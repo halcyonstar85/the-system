@@ -1,3 +1,4 @@
+import { expandFighterTree, eligibleTalent, levelUpFighter } from "./progression.mjs";
 import { towerBackgrounds, backgroundData, backgroundFeature } from "./backgrounds.mjs";
 import { applySystemAdvancement } from "./advancement.mjs";
 const ID="the-system";
@@ -46,24 +47,26 @@ async function openTalents(actor){
  if(source){const {nodes}=await loadFighterTree(source);const learned=nodes.filter(n=>actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid)).map(n=>n.uuid);if(learned.length===1){tree={points:0,learned,nodes};await actor.setFlag(ID,"talentTree",tree);}}
  }
  if(!tree?.nodes?.length)return ui.notifications.warn("No talent tree is initialized for this character.");
+ if(actor.classes?.fighter){tree=await expandFighterTree(actor,tree);await actor.setFlag(ID,"talentTree",tree);}
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
  let selected=0,busy=false;
  const render=()=>{
  const t=actor.getFlag(ID,"talentTree");const node=t.nodes[selected];
- el.innerHTML='<div class="ts-window"><header><small>SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1><small>'+t.points+' TALENT POINTS AVAILABLE</small></header><main><h2>Martial Foundation</h2><p>Choose a fighting discipline.</p><div class="ts-grid">'+t.nodes.map((n,i)=>'<button data-node="'+i+'" class="'+(i===selected?"selected":"")+'"><img src="'+esc(n.img)+'"><small>'+esc(n.branch)+'</small>'+esc(n.name)+'<small>'+ (t.learned.includes(n.uuid)?"ACQUIRED":"LEVEL "+n.level+" · "+n.cost+" TP")+'</small></button>').join("")+'</div><aside><h3>'+esc(node.name)+'</h3><p>Requires Fighter level '+node.level+' · '+node.cost+' TP</p><div id="ts-description"></div></aside></main><footer><button data-act="close">Close</button><button data-act="fate" '+(t.points<1?"disabled":"")+'>Let the Fates Decide</button><button data-act="buy" '+(t.points<node.cost||t.learned.includes(node.uuid)?"disabled":"")+'>Acquire talent</button></footer></div>';
+ el.innerHTML='<div class="ts-window"><header><small>SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1><small>'+t.points+' TALENT POINTS AVAILABLE</small></header><main><h2>Class Talents</h2><div class="ts-grid">'+t.nodes.map((n,i)=>'<button data-node="'+i+'" class="'+(i===selected?"selected":"")+'"><img src="'+esc(n.img)+'"><small>'+esc(n.branch)+'</small>'+esc(n.name)+'<small>'+ (t.learned.includes(n.uuid)?"ACQUIRED":eligibleTalent(actor,t,n)?"AVAILABLE · "+n.cost+" TP":"LEVEL "+n.level+" · "+n.cost+" TP")+'</small></button>').join("")+'</div><aside><h3>'+esc(node.name)+'</h3><p>Requires Fighter level '+node.level+' · '+node.cost+' TP</p><div id="ts-description"></div></aside></main><footer><button data-act="close">Close</button>'+(game.user.isGM&&actor.classes?.fighter?.system.levels<20?'<button data-act="level">Level Up</button>':"")+'<button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>Acquire talent</button></footer></div>';
  const target=el.querySelector("#ts-description");fromUuid(node.uuid).then(async d=>{if(target.isConnected&&d)target.innerHTML=await foundry.applications.ux.TextEditor.implementation.enrichHTML(d.system.description?.value??"",{secrets:false});}).catch(console.warn);
  };
  el.addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b||b.disabled||busy)return;
  if(b.dataset.node!==undefined){selected=Number(b.dataset.node);render();return;}
  if(b.dataset.act==="close"){el.remove();return;}
- if(b.dataset.act==="fate"){selected=pick(tree.nodes.map((_,i)=>i));render();return;}
+ if(b.dataset.act==="level"){el.remove();try{await levelUpFighter(actor);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}await openTalents(actor);return;}
+ if(b.dataset.act==="fate"){const t=actor.getFlag(ID,"talentTree");const available=t.nodes.map((n,i)=>eligibleTalent(actor,t,n)?i:null).filter(i=>i!==null);if(available.length)selected=pick(available);render();return;}
  if(b.dataset.act!=="buy")return;
  busy=true;b.disabled=true;
  let created;
  try{
  const t=foundry.utils.deepClone(actor.getFlag(ID,"talentTree"));const n=t.nodes[selected];
- if(!actor.isOwner||!n||t.points<n.cost||t.learned.includes(n.uuid)||Number(actor.classes?.fighter?.system.levels??0)<n.level)throw Error("Talent requirements not met.");
+ if(!actor.isOwner||!eligibleTalent(actor,t,n))throw Error("Talent requirements not met.");
  if(actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid))throw Error("This ability is already owned.");
  const doc=await fromUuid(n.uuid);if(!doc||doc.type!=="feat")throw Error("Talent item is unavailable.");
  const data=doc.toObject();delete data._id;delete data.folder;delete data.ownership;
@@ -235,7 +238,7 @@ async function openCreator(){
  const added=await a.createEmbeddedDocuments("Item",[data]);if(!added.length)throw Error("Talent acquisition failed.");
  }
  initialTree.points=0;initialTree.learned=[n.uuid];
- await a.setFlag(ID,"talentTree",initialTree);
+ await a.setFlag(ID,"talentTree",await expandFighterTree(a,initialTree));
  }
  if(s.background.id&&!a.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){
  const [feature]=await a.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);
@@ -264,7 +267,7 @@ Hooks.once("init",()=>{
  game.keybindings.register(ID,"talents",{name:"Open talent tree",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{launchTalents().catch(e=>ui.notifications.error(e.message));return true;}});
  game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});
 });
-Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents,chooseTalentActor};console.info("The System | Ready. Alt+N opens creator.");});
+Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents,chooseTalentActor,levelUpFighter};console.info("The System | Ready. Alt+N opens creator.");});
 Hooks.on("renderActorDirectory",(app,html)=>{
  const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;
  if(game.user.can("ACTOR_CREATE")&&!root.querySelector(".ts-launch")){const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.addEventListener("click",openCreator);root.prepend(b);}
