@@ -1,0 +1,36 @@
+{
+  "id": "the-system",
+  "title": "The System",
+  "description": "Tower Saga character creator — development prototype.",
+  "version": "0.0.1",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "The Tower Saga"
+    }
+  ],
+  "relationships": {
+    "systems": [
+      {
+        "id": "dnd5e",
+        "type": "system",
+        "compatibility": {
+          "minimum": "6.0.6",
+          "verified": "6.0.6"
+        }
+      }
+    ]
+  },
+  "esmodules": [
+    "scripts/creator.mjs"
+  ],
+  "styles": [
+    "styles/system.css"
+  ],
+  "url": "https://github.com/halcyonstar85/the-system",
+  "manifest": "https://raw.githubusercontent.com/halcyonstar85/the-system/main/module.json",
+  "download": "https://github.com/halcyonstar85/the-system/archive/refs/heads/main.zip"
+}
