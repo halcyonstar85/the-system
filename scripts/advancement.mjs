@@ -34,8 +34,22 @@ async function applyFlow(flow){
  if(!available)break;
  const opts=available.choices.asOptions().filter(o=>!o.disabled&&o.value);
  if(!opts.length)break;
- const key=opts.length===1?opts[0].value:(await choose(available.label||title,opts))[0];
- await a.apply(l,{key});
+ const {available:slots}=await a.unfulfilledChoices();
+ const keys=new Set(opts.map(o=>o.value));
+ const same=slots.every(slot=>{const set=slot.choices.asSet();return set.size===keys.size&&[...set].every(k=>keys.has(k));});
+ const replacement=c.allowReplacements&&slots.every(slot=>slot.choices.asSet().size===0);
+ const count=Math.min(opts.length,(same||replacement)?slots.length:1);
+ if(!count)break;
+ const kind=opts[0].value.split(":")[0];
+ const heading=({skills:"Skill Proficiencies",languages:"Languages",tool:"Tool Proficiencies",tools:"Tool Proficiencies",weapon:"Weapon Proficiencies",armor:"Armor Proficiencies",saves:"Saving Throws"})[kind]??"Proficiencies";
+ const name=c.mode==="expertise"?"Expertise":heading;
+ const choices=opts.map(o=>({...o,group:kind==="languages"?o.group?.replace(/^Languages - /,""):undefined}));
+ const selected=await choose(name,choices,count);
+ for(const key of selected){
+ const current=await a.availableChoices();
+ if(!current?.choices.asSet().has(key))throw Error("Invalid proficiency selection: "+key);
+ await a.apply(l,{key});a.actor.reset();
+ }
  if(i===99)throw Error("Too many trait selections.");
  }
  const remaining=await a.unfulfilledChoices();
@@ -109,10 +123,20 @@ export async function applySystemAdvancement(M,actor,data){
  if(step.flow)await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0));
  }
  const updates=clone.toObject(),items=updates.items;delete updates.items;
+ if(data.type==="race"||data.type==="species"){
+ const ancestry=items.find(i=>i.type===data.type&&i.name===data.name);
+ if(!ancestry)throw Error("Ancestry was not embedded: "+data.name);
+ updates.system.details.race=ancestry._id;
+ }
  const create=[],item=[];
  for(const d of items)(actor.items.has(d._id)?item:create).push(d);
  const keep=new Set(items.map(i=>i._id)),remove=actor.items.filter(i=>!keep.has(i.id)).map(i=>i.id);
  if(Hooks.call("dnd5e.preAdvancementManagerComplete",manager,updates,create,item,remove)===false)throw Error("Advancement prevented.");
  await actor.performBulkUpdate({actor:updates,create,item,delete:remove},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});
+ if(data.type==="race"||data.type==="species"){
+ const ancestry=actor.items.find(i=>i.type===data.type&&i.name===data.name);
+ if(!ancestry)throw Error("Ancestry was not saved: "+data.name);
+ await actor.update({"system.details.race":ancestry.id});
+ }
  Hooks.callAll("dnd5e.advancementManagerComplete",manager);
 }
