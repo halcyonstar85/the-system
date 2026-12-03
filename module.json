@@ -2,7 +2,7 @@
   "id": "the-system",
   "title": "The System",
   "description": "Tower Saga character creator — development prototype.",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
