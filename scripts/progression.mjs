@@ -1,0 +1,66 @@
+import {runSystemAdvancement} from "./advancement.mjs";
+const ID="the-system";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const milestones=[
+ {id:"xF1VTcJ3AdkbTsdQ",level:2,branch:"Martial Foundation"},
+ {id:"q9g1MLXuLZyxjQMg",level:5,branch:"Martial Foundation"},
+ {id:"653ZHbNcmm7ZGXbw",level:9,branch:"Martial Foundation"}
+];
+const locks=new Set();
+export async function expandFighterTree(actor,tree){
+ const t=foundry.utils.deepClone(tree);
+ for(const n of t.nodes){if(n.level===1)n.group="style";}
+ for(const m of milestones){
+ const doc=await fromUuid("Compendium.dnd5e.classfeatures.Item."+m.id);
+ if(!doc)throw Error("Missing Fighter feature: "+m.id);
+ if(!t.nodes.some(n=>n.uuid===doc.uuid||n.name===doc.name))t.nodes.push({uuid:doc.uuid,name:doc.name,img:doc.img,branch:m.branch,level:m.level,cost:1,group:"core"});
+ const node=t.nodes.find(n=>n.name===doc.name);
+ if(actor.items.some(i=>i.name===node.name||i.flags?.dnd5e?.sourceId===node.uuid)&&!t.learned.includes(node.uuid))t.learned.push(node.uuid);
+ }
+ return t;
+}
+export function eligibleTalent(actor,tree,n){
+ return !!n&&Number(actor.classes?.fighter?.system.levels??0)>=n.level&&tree.points>=n.cost&&!tree.learned.includes(n.uuid)&&
+ !(n.group==="style"&&tree.nodes.some(x=>x.group==="style"&&tree.learned.includes(x.uuid)))&&
+ !actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid);
+}
+function confirm(actor,clone,level,tree){
+ return new Promise(resolve=>{
+ const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
+ const abilities=Object.entries(clone.system.abilities).filter(([k,v])=>v.value!==actor.system.abilities[k]?.value).map(([k,v])=>k.toUpperCase()+" "+actor.system.abilities[k].value+" → "+v.value);
+ const hp=actor.system.attributes.hp.max, next=clone.system.attributes.hp.max;
+ const before=actor.getFlag(ID,"talentTree")?.points??0;
+ el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / LEVEL UP</small><h1>'+esc(actor.name)+'</h1><small>FIGHTER '+(level-1)+' → '+level+'</small></header><main><div class="ts-grid"><aside><h3>Maximum HP</h3><p>'+hp+' → '+next+'</p></aside><aside><h3>Proficiency Bonus</h3><p>+'+actor.system.attributes.prof+' → +'+clone.system.attributes.prof+'</p></aside><aside><h3>Talent Points</h3><p>'+before+' → '+tree.points+'</p></aside></div>'+(abilities.length?'<aside><h3>Attributes</h3><p>'+esc(abilities.join(" / "))+'</p></aside>':"")+(milestones.some(m=>m.level===level)?'<aside><h3>Unlocked Talent</h3><p>'+esc(tree.nodes.find(n=>n.group==="core"&&n.level===level)?.name)+'</p></aside>':"")+'</main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">Level Up</button></footer></div>';
+ el.addEventListener("click",e=>{const v=e.target.closest("button")?.dataset.confirm;if(!v)return;el.remove();resolve(v==="yes");});
+ });
+}
+export async function levelUpFighter(actor){
+ if(!game.user.isGM)throw Error("Only the GM can approve a level increase.");
+ if(!actor?.isOwner||actor.getFlag(ID,"draft"))throw Error("Select a completed character.");
+ if(document.getElementById("ts-creator")||locks.has(actor.id))return false;
+ const fighter=actor.classes?.fighter;
+ if(!fighter||Object.keys(actor.classes).length!==1)throw Error("Select a single-class Fighter.");
+ const current=Number(fighter.system.levels);
+ if(current>=20)throw Error("Maximum level reached.");
+ const oldTree=actor.getFlag(ID,"talentTree");if(!oldTree)throw Error("Initialize the talent tree first.");
+ locks.add(actor.id);
+ try{
+ const M=game.dnd5e.applications.advancement.AdvancementManager;
+ const manager=M.forLevelChange(actor,fighter.id,1);
+ const level=current+1;
+ const tree=await expandFighterTree(actor,oldTree);
+ if(milestones.some(m=>m.level===level)&&!tree.nodes.some(n=>n.group==="core"&&n.level===level&&tree.learned.includes(n.uuid)))tree.points++;
+ // Suppress only the three specific base grants moved into the talent tree and the archetype placeholder.
+ const ids=new Set([...milestones.map(m=>m.id),"ax8M0X0q1GGWM26j"]);
+ const skip=flow=>flow.item.id===fighter.id&&flow.advancement.toObject().type==="ItemGrant"&&
+ flow.advancement.configuration.items.every(x=>ids.has(x.uuid.split(".").pop()));
+ const ok=await runSystemAdvancement(M,manager,{},{
+ skip,
+ prepare:clone=>{clone.updateSource({"flags.the-system.talentTree":tree});clone.reset();},
+ confirm:clone=>confirm(actor,clone,level,tree)
+ });
+ if(ok)ui.notifications.info(actor.name+" reached level "+level+".");
+ return ok;
+ }catch(err){if(err.message==="Character initialization canceled.")return false;throw err;}
+ finally{locks.delete(actor.id);}
+}
