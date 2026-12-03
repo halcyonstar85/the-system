@@ -6,6 +6,43 @@ const branches={Fighter:["Vanguard","Slayer","Duelist","Blademaster","Marksman"]
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const native=n=>/\b(human|dwarf|gnome|halfling)\b/i.test(n)&&!/half[- ](elf|orc)/i.test(n);
+const styleBranches={"Archery":"Marksman","Defense":"Vanguard","Dueling":"Duelist","Great Weapon Fighting":"Slayer","Protection":"Vanguard","Two-Weapon Fighting":"Blademaster"};
+async function openTalents(actor){
+ if(!actor?.isOwner)throw Error("You do not own this character.");
+ if(document.getElementById("ts-creator"))return;
+ const tree=actor.getFlag(ID,"talentTree");
+ if(!tree?.nodes?.length)return ui.notifications.warn("No talent tree is initialized for this character.");
+ const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
+ let selected=0,busy=false;
+ const render=()=>{
+ const t=actor.getFlag(ID,"talentTree");const node=t.nodes[selected];
+ el.innerHTML='<div class="ts-window"><header><small>SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1><small>'+t.points+' TALENT POINTS AVAILABLE</small></header><main><h2>Martial Foundation</h2><p>Choose a fighting discipline.</p><div class="ts-grid">'+t.nodes.map((n,i)=>'<button data-node="'+i+'" class="'+(i===selected?"selected":"")+'"><img src="'+esc(n.img)+'"><small>'+esc(n.branch)+'</small>'+esc(n.name)+'<small>'+ (t.learned.includes(n.uuid)?"ACQUIRED":"LEVEL "+n.level+" · "+n.cost+" TP")+'</small></button>').join("")+'</div><aside><h3>'+esc(node.name)+'</h3><p>Requires Fighter level '+node.level+' · '+node.cost+' TP</p><div id="ts-description"></div></aside></main><footer><button data-act="close">Close</button><button data-act="fate" '+(t.points<1?"disabled":"")+'>Let the Fates Decide</button><button data-act="buy" '+(t.points<node.cost||t.learned.includes(node.uuid)?"disabled":"")+'>Acquire talent</button></footer></div>';
+ const target=el.querySelector("#ts-description");fromUuid(node.uuid).then(async d=>{if(target.isConnected&&d)target.innerHTML=await foundry.applications.ux.TextEditor.implementation.enrichHTML(d.system.description?.value??"",{secrets:false});}).catch(console.warn);
+ };
+ el.addEventListener("click",async e=>{
+ const b=e.target.closest("button");if(!b||b.disabled||busy)return;
+ if(b.dataset.node!==undefined){selected=Number(b.dataset.node);render();return;}
+ if(b.dataset.act==="close"){el.remove();return;}
+ if(b.dataset.act==="fate"){selected=pick(tree.nodes.map((_,i)=>i));render();return;}
+ if(b.dataset.act!=="buy")return;
+ busy=true;b.disabled=true;
+ let created;
+ try{
+ const t=foundry.utils.deepClone(actor.getFlag(ID,"talentTree"));const n=t.nodes[selected];
+ if(!actor.isOwner||!n||t.points<n.cost||t.learned.includes(n.uuid)||Number(actor.classes?.fighter?.system.levels??0)<n.level)throw Error("Talent requirements not met.");
+ if(actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid))throw Error("This ability is already owned.");
+ const doc=await fromUuid(n.uuid);if(!doc||doc.type!=="feat")throw Error("Talent item is unavailable.");
+ const data=doc.toObject();delete data._id;delete data.folder;delete data.ownership;
+ foundry.utils.setProperty(data,"flags.dnd5e.sourceId",n.uuid);
+ [created]=await actor.createEmbeddedDocuments("Item",[data]);if(!created)throw Error("Talent creation failed.");
+ t.points-=n.cost;t.learned.push(n.uuid);
+ try{await actor.setFlag(ID,"talentTree",t);}catch(err){await created.delete();throw err;}
+ ui.notifications.info(n.name+" acquired.");
+ }catch(err){console.error(ID,err);ui.notifications.error(err.message);}finally{busy=false;render();}
+ });
+ render();
+}
+
 let loading=false;
 async function openCreator(){
  if(loading||document.getElementById("ts-creator"))return;
@@ -71,11 +108,29 @@ async function openCreator(){
  try{
  const M=game.dnd5e?.applications?.advancement?.AdvancementManager;
  if(!M?.forNewItem)throw Error("Native advancement manager unavailable.");
+ let initialTree=null;
  const items=await Promise.all([s.class,s.race,s.background].map(async entry=>{
  const doc=await fromUuid(entry.uuid);
  if(!doc)throw Error("Missing compendium item: "+entry.name);
  const data=doc.toObject();delete data._id;delete data.folder;delete data.ownership;
  if(data.type==="class"){data.system.levels=1;if(Array.isArray(data.system.advancement))data.system.advancement=data.system.advancement.filter(x=>String(x.type).toLowerCase()!=="subclass");}
+ if(data.type==="class"&&data.name==="Fighter"&&Array.isArray(data.system.advancement)){
+ const style=data.system.advancement.find(x=>x.type==="ItemChoice"&&/fighting style/i.test(x.title??"")&&x.configuration?.choices?.["1"]?.count===1);
+ if(style){
+ const nodes=[];
+ for(const entry of style.configuration.pool??[]){
+ const uuid=typeof entry==="string"?entry:entry.uuid;
+ if(!uuid)continue;
+ const feat=await fromUuid(uuid);
+ if(feat?.type==="feat"&&styleBranches[feat.name])nodes.push({uuid,name:feat.name,img:feat.img,branch:styleBranches[feat.name],level:1,cost:1});
+ }
+ if(nodes.length===6){
+ initialTree={points:1,learned:[],nodes};
+ const choices=style.configuration.choices;delete choices["1"];
+ if(!Object.keys(choices).length)data.system.advancement=data.system.advancement.filter(x=>x!==style);
+ }else ui.notifications.warn("The System: Fighting Style pool incomplete; using native selection.");
+ }else ui.notifications.warn("The System: Fighting Style advancement not recognized; using native selection.");
+ }
  return data;
  }));
  const a=await Actor.create({name:s.name.trim(),type:"character",ownership:{default:0,[game.user.id]:3},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:native(s.race.name)?"native":"extraplanar"}}});
@@ -84,8 +139,10 @@ async function openCreator(){
  const advance=async index=>{
  if(index===items.length){
  await a.setFlag(ID,"nativeAdvancementComplete",true);
+ if(initialTree)await a.setFlag(ID,"talentTree",initialTree);
  a.sheet.render(true);
  ui.notifications.info("Native advancement completed. Review starting equipment, spells and character stats.");
+ if(initialTree)await openTalents(a);
  return;
  }
  const data=items[index];
@@ -116,7 +173,8 @@ async function openCreator(){
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable if imported compendiums contain exclusively 2014 content.",scope:"world",config:true,type:Boolean,default:false});
+ game.keybindings.register(ID,"talents",{name:"Open talent tree",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{const a=canvas.tokens.controlled[0]?.actor??game.user.character;if(a)openTalents(a).catch(e=>ui.notifications.error(e.message));else ui.notifications.warn("Select your character token first.");return true;}});
  game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});
 });
-Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator};console.info("The System | Ready. Alt+N opens creator.");});
+Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents};console.info("The System | Ready. Alt+N opens creator.");});
 Hooks.on("renderActorDirectory",(app,html)=>{const root=html instanceof HTMLElement?html:html?.[0];if(!root||!game.user.can("ACTOR_CREATE")||root.querySelector(".ts-launch"))return;const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.addEventListener("click",openCreator);root.prepend(b);});
