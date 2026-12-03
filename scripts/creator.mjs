@@ -1,0 +1,77 @@
+const ID="the-system";
+const keys=["str","dex","con","int","wis","cha"];
+const costs=[0,1,2,3,4,5,7,9];
+const sources={race:["ddb-species","dnd5e.races"],class:["ddb-classes","dnd5e.classes"],background:["ddb-backgrounds","dnd5e.backgrounds"]};
+const branches={Fighter:["Vanguard","Slayer","Duelist","Blademaster","Marksman"],Barbarian:["Ravager","Juggernaut","Brawler"],Bard:["Inspiration","Manipulation","Performance"],Cleric:["Restoration","Divine Wrath","Sanctuary"],Druid:["Primal Magic","Beast Mastery","Restoration"],Monk:["Striker","Body Mastery","Ki Mastery"],Paladin:["Crusader","Protector","Divine Healer"],Ranger:["Sharpshooter","Stalker","Survivalist","Warden"],Rogue:["Infiltrator","Skirmisher","Cutthroat","Trickster"],Sorcerer:["Amplification","Manipulation","Efficiency"],Warlock:["Eldritch Power","Pact Armament","Occult Knowledge"],Wizard:["Destruction","Control","Protection","Utility"],Artificer:["Enchantment","Fabrication","Utility"]};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const native=n=>/\b(human|dwarf|gnome|halfling)\b/i.test(n)&&!/half[- ](elf|orc)/i.test(n);
+let loading=false;
+async function openCreator(){
+ if(loading||document.getElementById("ts-creator"))return;
+ if(!game.user.can("ACTOR_CREATE"))return ui.notifications.warn("You need permission to create Actors.");
+ loading=true;
+ try{
+ const catalog={};
+ for(const [type,[suffix,fallback]] of Object.entries(sources)){
+ const packs=[...game.packs.filter(p=>p.documentName==="Item"&&p.collection.endsWith(suffix)),game.packs.get(fallback)].filter(Boolean);
+ const seen=new Map();
+ for(const p of packs){
+ try{const idx=await p.getIndex({fields:["type","img","system.source.rules"]});
+ for(const e of idx){
+ if(!(type==="race"?["race","species"].includes(e.type):e.type===type))continue;
+ const rules=String(e.system?.source?.rules??"");
+ if(rules==="2024"||(p.collection!==fallback&&rules!=="2014"&&!game.settings.get(ID,"untagged")))continue;
+ const k=e.name.toLowerCase().trim();if(seen.has(k))continue;
+ seen.set(k,{name:e.name,img:e.img,uuid:e.uuid??"Compendium."+p.collection+".Item."+e._id});
+ }}catch(e){console.warn(ID,p.collection,e);}
+ }
+ catalog[type]=[...seen.values()].sort((a,b)=>a.name.localeCompare(b.name));
+ }
+ if(Object.values(catalog).some(a=>!a.length))throw Error("Missing 2014 ancestry, class or background compendium content.");
+ const s={step:0,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
+ const stages=["Ancestry","Class","Attributes","Background","Identity","Review"];
+ const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
+ const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
+ let busy=false;
+ const render=()=>{
+ const type=["race","class",null,"background"][s.step];
+ let body="";
+ if(type){
+ body='<div class="ts-grid">'+catalog[type].map((e,i)=>'<button type="button" data-choice="'+i+'" class="'+(s[type]?.uuid===e.uuid?"selected":"")+'"><img src="'+esc(e.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(e.name)+(type==="race"?'<small>'+(native(e.name)?"Native":"Extraplanar")+'</small>':"")+'</button>').join("")+'</div>';
+ if(s[type]){body+='<aside><h3>'+esc(s[type].name)+'</h3>';
+ if(type==="race")body+=native(s.race.name)?"Native ancestry of Orenthis.":'<div class="ts-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<strong>APPROVED</strong>EXTRAPLANAR REGISTRY • LAVSTEAD</div>';
+ if(type==="class")body+='<p>Base talent branches (preview)</p>'+ (branches[s.class.name]??[]).map(b=>'<p class="ts-branch">'+esc(b)+'</p>').join("")+'<p>Specializations are discovered through adventuring.</p>';
+ body+='</aside>';}
+ }else if(s.step===2){
+ body='<h3>'+ (27-spent())+' / 27 points available</h3>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial adjustments are not yet applied in this prototype.</p><button data-action="reset">Reset</button>';
+ }else if(s.step===4){body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';}
+ else{body='<aside><h3>'+esc(s.name)+'</h3><p>'+esc(s.race.name)+' · '+esc(s.class.name)+' · '+esc(s.background.name)+'</p><p>'+keys.map((k,i)=>k.toUpperCase()+" "+s.scores[i]).join(" / ")+'</p><p>Development build: creates a draft Actor only. Race, class, background and their features are not applied.</p></aside>';}
+ const valid=[!!s.race,!!s.class,spent()===27,!!s.background,!!s.name.trim(),true][s.step];
+ el.innerHTML='<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(s.step+1)+' OF 6</small></header><main><h2>'+stages[s.step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(!s.step?"disabled":"")+'>Back</button>'+(s.step<4?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid?"disabled":"")+'>'+(s.step===5?"Create draft":"Continue")+'</button></footer></div>';
+ el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!s.name.trim();});
+ };
+ el.addEventListener("click",async e=>{
+ const b=e.target.closest("button");if(!b||b.disabled||busy)return;
+ const type=["race","class",null,"background"][s.step];
+ if(b.dataset.choice!==undefined)s[type]=catalog[type][Number(b.dataset.choice)];
+ if(b.dataset.stat!==undefined){const i=Number(b.dataset.stat),v=s.scores[i]+Number(b.dataset.delta);if(v>=8&&v<=15&&spent()-costs[s.scores[i]-8]+costs[v-8]<=27)s.scores[i]=v;}
+ switch(b.dataset.action){
+ case "close":el.remove();return;
+ case "back":s.step--;break;
+ case "reset":s.scores=keys.map(()=>8);break;
+ case "fate":if(type)s[type]=pick(catalog[type]);else if(s.step===2){do{s.scores=keys.map(()=>8);while(spent()<27){const a=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!a.length)break;s.scores[pick(a)]++;}}while(spent()!==27);}break;
+ case "next":if(s.step<5){s.step++;break;}
+ busy=true;b.disabled=true;
+ try{const a=await Actor.create({name:s.name.trim(),type:"character",system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:native(s.race.name)?"native":"extraplanar"}}});if(!a)throw Error("Actor creation canceled.");el.remove();a.sheet.render(true);ui.notifications.info("Draft created.");return;}catch(err){console.error(ID,err);ui.notifications.error(err.message);busy=false;}break;
+ }render();
+ });
+ render();
+ }catch(e){console.error(ID,e);ui.notifications.error("The System: "+e.message);}finally{loading=false;}
+}
+Hooks.once("init",()=>{
+ game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable if imported compendiums contain exclusively 2014 content.",scope:"world",config:true,type:Boolean,default:false});
+ game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});
+});
+Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator};console.info("The System | Ready. Alt+N opens creator.");});
+Hooks.on("renderActorDirectory",(app,html)=>{const root=html instanceof HTMLElement?html:html?.[0];if(!root||!game.user.can("ACTOR_CREATE")||root.querySelector(".ts-launch"))return;const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.addEventListener("click",openCreator);root.prepend(b);});
