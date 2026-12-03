@@ -56,6 +56,12 @@ export async function classTree(actor,old=null){
  if(d.name!=="Grappler")continue;
  add({uuid:d.uuid,name:d.name,img:d.img,level:4,cost:1,group:"general",line:"Base",prerequisites:[],ability:{str:13}});
  }}
+ // Small lines belong on the base canvas; preserve node IDs and prerequisite links.
+ const counts=new Map();
+ for(const n of nodes)if(n.line!=="Base")counts.set(n.line,(counts.get(n.line)??0)+1);
+ for(const n of nodes)if(n.line!=="Base"&&(counts.get(n.line)??0)<=2){
+ n.branch=n.line;n.line="Base";
+ }
  for(const n of nodes)if(actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid||i.getFlag("the-system","talentId")===n.uuid)||old?.learned?.includes(n.uuid))learned.push(n.uuid);
  return {className:name,points:old?.points??Math.max(0,Number(cls.system.levels)-1),nodes,learned,economyVersion:2};
 }
