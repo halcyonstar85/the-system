@@ -40,9 +40,19 @@ async function loadFighterTree(uuid){
  return fighterTree(doc.toObject());
 }
 
+const talentWindows=new Map(),talentOpening=new Set();
+function toggleTalents(actor){
+ const existing=talentWindows.get(actor.uuid);
+ if(existing?.isConnected){existing.remove();talentWindows.delete(actor.uuid);return;}
+ return openTalents(actor);
+}
 async function openTalents(actor){
  if(!actor?.isOwner)throw Error("You do not own this character.");
- if(document.getElementById("ts-creator"))return;
+ const existing=talentWindows.get(actor.uuid);
+ if(existing?.isConnected){existing.classList.remove("collapsed");existing.style.zIndex=String(nextTalentZ());return;}
+ if(talentOpening.has(actor.uuid))return;
+ talentOpening.add(actor.uuid);
+ try{
  let tree=actor.getFlag(ID,"talentTree");
  if(!tree&&actor.getFlag(ID,"nativeAdvancementComplete")&&actor.classes?.fighter){
  const source=actor.getFlag(ID,"class");
@@ -51,8 +61,8 @@ async function openTalents(actor){
  if(activeClass(actor)&&!actor.classes?.fighter){tree=await classTree(actor,tree);await actor.setFlag(ID,"talentTree",tree);}
  if(!tree?.nodes?.length)return ui.notifications.warn("No talent tree is initialized for this character.");
  if(actor.classes?.fighter){tree=await expandFighterTree(actor,tree);await actor.setFlag(ID,"talentTree",tree);}
- const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
- el.classList.add("ts-talent-overlay");
+ const el=document.createElement("section");el.className="ts-cs ts-talent-float";el.style.zIndex=String(nextTalentZ());document.body.append(el);talentWindows.set(actor.uuid,el);
+ installTalentWindow(el);
  let selected=tree.nodes.findIndex(n=>n.line==="Base"),busy=false,tab="Base";
  const names={"Base":"Base","Archery":"Marksman","Great Weapon Fighting":"Slayer","Dueling":"Duelist","Two-Weapon Fighting":"Blademaster","Defense":"Vanguard","Protection":"Guardian"};
  const order=Object.keys(names);
@@ -94,10 +104,10 @@ async function openTalents(actor){
  const tabs=getTabs(t);
  const visible=t.nodes.map((n,i)=>({n,i})).filter(({n})=>n.line===tab);
  const placed=layout(visible),map=new Map(placed.map(p=>[p.n.uuid,p]));
- const step=100,offset=64,nodeSize=52;
+ const step=72,offset=42,nodeSize=46;
  const x=p=>offset+p.col*step,y=p=>offset+p.row*step;
- const height=Math.max(650,...placed.map(p=>y(p)+offset));
- const width=528;
+ const height=Math.max(260,...placed.map(p=>y(p)+offset));
+ const width=372;
  const state=n=>t.learned.includes(n.uuid)?"acquired":eligibleTalent(actor,t,n)?"available":"locked";
  const status=n=>state(n)==="acquired"?"Acquired":state(n)==="available"?"Available":(n.prerequisites??[]).some(id=>!t.learned.includes(id))?"Prerequisite required":"Locked";
  const links=placed.flatMap(p=>(p.n.prerequisites??[]).map(id=>{
@@ -110,10 +120,10 @@ async function openTalents(actor){
  const stats=Object.entries(node.ability??{}).map(([k,v])=>k.toUpperCase()+" "+v);
  const oldScroll=el.querySelector(".ts-graph-scroll");
  const scroll=oldScroll&&oldScroll.dataset.line===tab?[oldScroll.scrollLeft,oldScroll.scrollTop]:null;
- workflowPage(el,'<div class="ts-window"><header class="ts-talent-header"><div><small>THE SYSTEM / CLASS TALENTS</small><h1>'+esc(activeClass(actor)?.name.toUpperCase()??"Talents")+'</h1></div><div class="ts-talent-balance"><small>LEVEL '+esc(activeClass(actor)?.system.levels??1)+'</small><strong>'+esc(t.points)+' TP</strong></div></header><main class="ts-talent-main"><nav class="ts-tree-tabs">'+tabs.map((name,i)=>'<button data-tab="'+i+'" class="'+(name===tab?"selected":"")+'">'+esc(names[name]??name)+'</button>').join("")+'</nav><div class="ts-talent-workspace"><div class="ts-graph-scroll" data-line="'+esc(tab)+'">'+graph+'</div><aside class="ts-talent-details"><div class="ts-detail-title"><img src="'+esc(node.img||"icons/svg/sword.svg")+'" alt=""><div><h3>'+esc(node.name)+'</h3><small class="ts-detail-state '+state(node)+'">'+status(node)+'</small></div></div><div class="ts-detail-meta"><span>Required level</span><b>'+node.level+'</b><span>Cost</span><b>'+node.cost+' TP</b></div>'+((req.length||stats.length)?'<h4>Prerequisites</h4><p>'+esc([...req,...stats].join(", "))+'</p>':"")+'<div id="ts-description"></div><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>'+(state(node)==="acquired"?"Acquired":"Acquire Talent")+'</button></aside></div></main><footer><button data-act="close">Close</button><button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header class="ts-talent-header"><span>◆ SYSTEM / TALENTS · '+esc(actor.name)+'</span><div><span class="ts-talent-balance"><strong>'+esc(t.points)+' TP</strong></span><button data-act="minimize" title="Minimize"><i class="fas fa-minus"></i></button><button data-act="close" title="Close"><i class="fas fa-xmark"></i></button></div></header><main class="ts-talent-main"><div class="ts-talent-class"><strong>'+esc(activeClass(actor)?.name??"Talents")+'</strong><small>Level '+esc(activeClass(actor)?.system.levels??1)+'</small></div><nav class="ts-tree-tabs">'+tabs.map((name,i)=>'<button data-tab="'+i+'" class="'+(name===tab?"selected":"")+'">'+esc(names[name]??name)+'</button>').join("")+'</nav><div class="ts-talent-workspace"><div class="ts-graph-scroll" data-line="'+esc(tab)+'">'+graph+'</div><aside class="ts-talent-details"><div class="ts-detail-title"><img src="'+esc(node.img||"icons/svg/sword.svg")+'" alt=""><div><h3>'+esc(node.name)+'</h3><small class="ts-detail-state '+state(node)+'">'+status(node)+'</small></div></div><div class="ts-detail-meta"><span>Required level</span><b>'+node.level+'</b><span>Cost</span><b>'+node.cost+' TP</b></div>'+((req.length||stats.length)?'<h4>Prerequisites</h4><p>'+esc([...req,...stats].join(", "))+'</p>':"")+'<div class="ts-talent-description"></div><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>'+(state(node)==="acquired"?"Acquired":"Acquire Talent")+'</button></aside></div></main><footer><button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button></footer></div>');
  const viewport=el.querySelector(".ts-graph-scroll");
  if(scroll){viewport.scrollLeft=scroll[0];viewport.scrollTop=scroll[1];}
- const target=el.querySelector("#ts-description");
+ const target=el.querySelector(".ts-talent-description");
  if(node.description)target.textContent=node.description;
  if(node.sourceUuid||!node.uuid.startsWith("fighter:"))fromUuid(node.sourceUuid??node.uuid).then(async d=>{if(target.isConnected&&d)target.innerHTML=await foundry.applications.ux.TextEditor.implementation.enrichHTML(d.system.description?.value??"",{secrets:false});}).catch(console.warn);
  };
@@ -121,7 +131,8 @@ async function openTalents(actor){
  const b=e.target.closest("button");if(!b||b.disabled||busy)return;
  if(b.dataset.tab!==undefined){const t=actor.getFlag(ID,"talentTree");tab=getTabs(t)[Number(b.dataset.tab)];selected=t.nodes.findIndex(n=>n.line===tab);render();return;}
  if(b.dataset.node!==undefined){selected=Number(b.dataset.node);render();return;}
- if(b.dataset.act==="close"){el.remove();return;}
+ if(b.dataset.act==="close"){el.remove();talentWindows.delete(actor.uuid);return;}
+ if(b.dataset.act==="minimize"){el.classList.toggle("collapsed");return;}
 
  if(b.dataset.act==="fate"){const t=actor.getFlag(ID,"talentTree");const available=t.nodes.map((n,i)=>eligibleTalent(actor,t,n)?i:null).filter(i=>i!==null);if(available.length){selected=pick(available);tab=t.nodes[selected].line;}render();return;}
  if(b.dataset.act!=="buy")return;
@@ -139,10 +150,24 @@ async function openTalents(actor){
  t.points-=n.cost;t.learned.push(n.uuid);
  try{await actor.setFlag(ID,"talentTree",t);}catch(err){await created.delete();throw err;}
  ui.notifications.info(n.name+" acquired.");
- }catch(err){console.error(ID,err);ui.notifications.error(err.message);}finally{busy=false;render();}
+ }catch(err){console.error(ID,err);ui.notifications.error(err.message);}finally{busy=false;if(el.isConnected)render();}
  });
  render();
+ }finally{talentOpening.delete(actor.uuid);}
 }
+
+function nextTalentZ(){return Math.max(110,...Array.from(document.querySelectorAll(".ts-cs")).map(e=>Number(e.style.zIndex)||110))+1;}
+function installTalentWindow(root){
+ root.addEventListener("pointerdown",e=>{
+ root.style.zIndex=String(nextTalentZ());
+ const header=e.target.closest(".ts-talent-header");if(!header||e.button!==0||e.target.closest("button"))return;
+ const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+ root.setPointerCapture(e.pointerId);
+ const move=e=>{root.style.left=Math.max(0,Math.min(innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(innerHeight-35,e.clientY-dy))+"px";};
+ root.addEventListener("pointermove",move);root.addEventListener("lostpointercapture",()=>root.removeEventListener("pointermove",move),{once:true});
+ });
+}
+Hooks.on("deleteActor",a=>{talentWindows.get(a.uuid)?.remove();talentWindows.delete(a.uuid);});
 
 async function chooseTalentActor(){
  if(document.getElementById("ts-creator"))return;
@@ -154,7 +179,7 @@ async function chooseTalentActor(){
 }
 async function launchTalents(){
  const a=game.user.character;
- if(a?.isOwner&&(a.getFlag(ID,"talentTree")?.nodes?.length||activeClass(a)))return openTalents(a);
+ if(a?.isOwner&&(a.getFlag(ID,"talentTree")?.nodes?.length||activeClass(a)))return toggleTalents(a);
  return chooseTalentActor();
 }
 
@@ -333,7 +358,7 @@ Hooks.once("init",()=>{
  game.keybindings.register(ID,"talents",{name:"Open talent tree",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{launchTalents().catch(e=>ui.notifications.error(e.message));return true;}});
  game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});
 });
-Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents,chooseTalentActor,levelUpFighter,approveLevel};console.info("The System | Ready. Alt+N opens creator.");});
+Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents,toggleTalents,chooseTalentActor,levelUpFighter,approveLevel};console.info("The System | Ready. Alt+N opens creator.");});
 Hooks.on("renderActorDirectory",(app,html)=>{
  const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;
  if(game.user.can("ACTOR_CREATE")&&!root.querySelector(".ts-launch")){const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.addEventListener("click",openCreator);root.prepend(b);}
