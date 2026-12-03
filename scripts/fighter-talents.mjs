@@ -25,6 +25,14 @@ const feats=[
 ];
 // These are original Tower Saga follow-up talents, not published feats.
 const advanced=[
+ ["Battlefield Awareness","base","Awareness",2,[],"Once per short or long rest, when you roll initiative, you may add 1d4 to the result."],
+ ["Steady Resolve","base","Endurance",2,[],"Once per short or long rest, when you fail a saving throw against being frightened, you may add 1d4 to the result."],
+ ["Steady Aim","Archery","Marksman",2,[],"Once per short or long rest, when you miss with a ranged weapon attack, add 1d4 to the roll."],
+ ["Heavy Impact","Great Weapon Fighting","Slayer",2,[],"Once per short or long rest, when you hit with a heavy melee weapon, you may add 1d4 to the damage."],
+ ["Measured Strike","Dueling","Duelist",2,[],"Once per short or long rest, when you hit with a melee weapon held in one hand while holding no other weapon, add 1d4 to its damage."],
+ ["Twin Precision","Two-Weapon Fighting","Blademaster",2,[],"Once per short or long rest, when you miss with your two-weapon fighting bonus-action attack, add 1d4 to the attack roll."],
+ ["Brace","Defense","Vanguard",2,[],"Once per short or long rest, when you take damage while wearing armor, use your reaction to reduce that damage by 1d4."],
+ ["Shield Interpose","Protection","Guardian",2,[],"Once per short or long rest, when an ally within 5 feet is hit by an attack, use your reaction while wielding a shield to reduce the damage by 1d4."],
  ["Precision Follow-up","Archery","Marksman",8,["Sharpshooter"],"Once per short or long rest, after missing with a ranged weapon attack, add 1d6 to the attack roll, potentially turning it into a hit."],
  ["Devastating Follow-up","Great Weapon Fighting","Slayer",8,["Great Weapon Master"],"Once per short or long rest, when you hit with a heavy melee weapon, add one weapon damage die to the damage."],
  ["Riposte","Dueling","Duelist",8,["Defensive Duelist"],"Once per short or long rest, when a creature misses you with a melee attack, use your reaction to make a melee weapon attack against it."],
@@ -43,6 +51,7 @@ export async function buildFeats(actor,tree){
  const source=!custom?imported.get(name.toLowerCase()):null;
  const id="fighter:"+slug(name);
  const styleNode=tree.nodes.find(n=>n.group==="style"&&n.name.replace(/^Fighting Style\s*[:–-]\s*/i,"")===style);
+ if(style!=="base"&&!styleNode)throw Error("Missing fighting style: "+style);
  const prerequisites=[...(styleNode?[styleNode.uuid]:[]),...requires.map(n=>"fighter:"+slug(n))];
  const node={uuid:id,sourceUuid:source?.uuid,name,img:source?.img??"icons/svg/sword.svg",branch,level,cost:1,group:style==="base"?"general":"branch",line:style==="base"?"Base":style,prerequisites,ability,description,custom,manual:!source};
  const index=tree.nodes.findIndex(n=>n.uuid===id);
@@ -53,5 +62,5 @@ export async function buildFeats(actor,tree){
 }
 export async function talentData(node){
  if(node.sourceUuid){const d=await fromUuid(node.sourceUuid);if(d)return d.toObject();}
- return {name:node.name,type:"feat",img:node.img,system:{identifier:slug(node.name),description:{value:"<p>"+node.description+"</p>"},source:{rules:"2014",custom:node.custom?"The Tower Saga":"2014 feat reference"},type:{value:"feat",subtype:""}},flags:{"the-system":{talentId:node.uuid}}};
+ return {name:node.name,type:"feat",img:node.img,system:{identifier:slug(node.name),description:{value:"<p>"+node.description+"</p>"},source:{rules:"2014",custom:node.custom?"The Tower Saga":"2014 feat reference"},type:{value:"feat",subtype:""},...(node.custom?{uses:{max:"1",spent:0,recovery:[{period:"sr",type:"recoverAll"}]}}:{})},flags:{"the-system":{talentId:node.uuid}}};
 }
