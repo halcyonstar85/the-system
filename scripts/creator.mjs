@@ -1,3 +1,4 @@
+import {talentData} from "./fighter-talents.mjs";
 import { expandFighterTree, eligibleTalent, levelUpFighter, levelReady, approveLevel } from "./progression.mjs";
 import { towerBackgrounds, backgroundData, backgroundFeature } from "./backgrounds.mjs";
 import { applySystemAdvancement } from "./advancement.mjs";
@@ -49,18 +50,34 @@ async function openTalents(actor){
  if(!tree?.nodes?.length)return ui.notifications.warn("No talent tree is initialized for this character.");
  if(actor.classes?.fighter){tree=await expandFighterTree(actor,tree);await actor.setFlag(ID,"talentTree",tree);}
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
- let selected=0,busy=false;
+ let selected=tree.nodes.findIndex(n=>n.line==="Base"),busy=false,tab="Base";
  const render=()=>{
  const t=actor.getFlag(ID,"talentTree");const node=t.nodes[selected];
- el.innerHTML='<div class="ts-window"><header><small>SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1><small>'+t.points+' TALENT POINTS AVAILABLE</small></header><main><h2>Class Talents</h2><div class="ts-grid">'+t.nodes.map((n,i)=>'<button data-node="'+i+'" class="'+(i===selected?"selected":"")+'"><img src="'+esc(n.img)+'"><small>'+esc(n.branch)+'</small>'+esc(n.name)+'<small>'+ (t.learned.includes(n.uuid)?"ACQUIRED":eligibleTalent(actor,t,n)?"AVAILABLE · "+n.cost+" TP":"LEVEL "+n.level+" · "+n.cost+" TP")+'</small></button>').join("")+'</div><aside><h3>'+esc(node.name)+'</h3><p>Requires Fighter level '+node.level+' · '+node.cost+' TP</p><div id="ts-description"></div></aside></main><footer><button data-act="close">Close</button>'+'<button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>Acquire talent</button></footer></div>';
- const target=el.querySelector("#ts-description");fromUuid(node.uuid).then(async d=>{if(target.isConnected&&d)target.innerHTML=await foundry.applications.ux.TextEditor.implementation.enrichHTML(d.system.description?.value??"",{secrets:false});}).catch(console.warn);
+ const tabs=["Base",...t.nodes.filter(n=>n.group==="style").map(n=>n.line)];
+ const visible=t.nodes.map((n,i)=>({n,i})).filter(({n})=>n.line===tab);
+ const lanes=tab==="Base"?[...new Set(visible.map(({n})=>n.branch))]:["Fighting Style","Feats","Advanced"];
+ const status=n=>t.learned.includes(n.uuid)?"Acquired":eligibleTalent(actor,t,n)?"Available":(n.prerequisites??[]).some(id=>!t.learned.includes(id))?"Prerequisite required":"Locked";
+ const tile=({n,i})=>'<button data-node="'+i+'" class="ts-talent '+(i===selected?"selected ":"")+(t.learned.includes(n.uuid)?"acquired":eligibleTalent(actor,t,n)?"available":"locked")+'"><img src="'+esc(n.img)+'"><strong>'+esc(n.name)+'</strong><small>LV '+n.level+' · '+n.cost+' TP</small><small>'+status(n)+'</small></button>';
+ // Each prerequisite chain is displayed vertically; independent feats have no artificial arrows.
+ const graph=tab==="Base"?lanes.map(lane=>'<div class="ts-lane"><h3>'+esc(lane)+'</h3>'+visible.filter(({n})=>n.branch===lane).sort((a,b)=>a.n.level-b.n.level).map(tile).join("")+'</div>').join(""):(()=>{
+ const root=visible.find(({n})=>n.group==="style");
+ const children=visible.filter(({n})=>n.group==="branch"&&!(n.prerequisites??[]).some(id=>id.startsWith("fighter:")));
+ return '<div class="ts-style-root">'+(root?tile(root):"")+'</div><div class="ts-connector">↓</div><div class="ts-tree-lanes">'+children.map(child=>'<div class="ts-lane">'+tile(child)+visible.filter(({n})=>(n.prerequisites??[]).includes(child.n.uuid)).map(next=>'<div class="ts-connector">↓</div>'+tile(next)).join("")+'</div>').join("")+'</div>';
+ })();
+ const req=(node.prerequisites??[]).map(id=>t.nodes.find(n=>n.uuid===id)?.name??id);
+ const stats=Object.entries(node.ability??{}).map(([k,v])=>k.toUpperCase()+" "+v);
+ el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1><small>'+t.points+' TALENT POINTS AVAILABLE</small></header><main><nav class="ts-tree-tabs">'+tabs.map((name,i)=>'<button data-tab="'+i+'" class="'+(name===tab?"selected":"")+'">'+esc(name)+'</button>').join("")+'</nav><div class="'+(tab==="Base"?"ts-tree-lanes":"ts-style-tree")+'">'+graph+'</div><aside><h3>'+esc(node.name)+'</h3><p>Fighter level '+node.level+' · '+node.cost+' TP</p>'+((req.length||stats.length)?'<p>Requires: '+esc([...req,...stats].join(", "))+'</p>':"")+'<div id="ts-description"></div></aside></main><footer><button data-act="close">Close</button><button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>Acquire talent</button></footer></div>';
+ const target=el.querySelector("#ts-description");
+ if(node.description)target.textContent=node.description;
+ if(node.sourceUuid||!node.uuid.startsWith("fighter:"))fromUuid(node.sourceUuid??node.uuid).then(async d=>{if(target.isConnected&&d)target.innerHTML=await foundry.applications.ux.TextEditor.implementation.enrichHTML(d.system.description?.value??"",{secrets:false});}).catch(console.warn);
  };
  el.addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b||b.disabled||busy)return;
+ if(b.dataset.tab!==undefined){const t=actor.getFlag(ID,"talentTree");tab=["Base",...t.nodes.filter(n=>n.group==="style").map(n=>n.line)][Number(b.dataset.tab)];selected=t.nodes.findIndex(n=>n.line===tab);render();return;}
  if(b.dataset.node!==undefined){selected=Number(b.dataset.node);render();return;}
  if(b.dataset.act==="close"){el.remove();return;}
 
- if(b.dataset.act==="fate"){const t=actor.getFlag(ID,"talentTree");const available=t.nodes.map((n,i)=>eligibleTalent(actor,t,n)?i:null).filter(i=>i!==null);if(available.length)selected=pick(available);render();return;}
+ if(b.dataset.act==="fate"){const t=actor.getFlag(ID,"talentTree");const available=t.nodes.map((n,i)=>eligibleTalent(actor,t,n)?i:null).filter(i=>i!==null);if(available.length){selected=pick(available);tab=t.nodes[selected].line;}render();return;}
  if(b.dataset.act!=="buy")return;
  busy=true;b.disabled=true;
  let created;
@@ -68,9 +85,10 @@ async function openTalents(actor){
  const t=foundry.utils.deepClone(actor.getFlag(ID,"talentTree"));const n=t.nodes[selected];
  if(!actor.isOwner||!eligibleTalent(actor,t,n))throw Error("Talent requirements not met.");
  if(actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid))throw Error("This ability is already owned.");
- const doc=await fromUuid(n.uuid);if(!doc||doc.type!=="feat")throw Error("Talent item is unavailable.");
- const data=doc.toObject();delete data._id;delete data.folder;delete data.ownership;
- foundry.utils.setProperty(data,"flags.dnd5e.sourceId",n.uuid);
+ const doc=n.uuid.startsWith("fighter:")?null:await fromUuid(n.uuid);if(!n.uuid.startsWith("fighter:")&&(!doc||doc.type!=="feat"))throw Error("Talent item is unavailable.");
+ const data=doc?doc.toObject():await talentData(n);delete data._id;delete data.folder;delete data.ownership;
+ if(doc||n.sourceUuid)foundry.utils.setProperty(data,"flags.dnd5e.sourceId",doc?.uuid??n.sourceUuid);
+ foundry.utils.setProperty(data,"flags.the-system.talentId",n.uuid);
  [created]=await actor.createEmbeddedDocuments("Item",[data]);if(!created)throw Error("Talent creation failed.");
  t.points-=n.cost;t.learned.push(n.uuid);
  try{await actor.setFlag(ID,"talentTree",t);}catch(err){await created.delete();throw err;}
