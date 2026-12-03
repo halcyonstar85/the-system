@@ -50,30 +50,71 @@ async function openTalents(actor){
  if(!tree?.nodes?.length)return ui.notifications.warn("No talent tree is initialized for this character.");
  if(actor.classes?.fighter){tree=await expandFighterTree(actor,tree);await actor.setFlag(ID,"talentTree",tree);}
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
+ el.classList.add("ts-talent-overlay");
  let selected=tree.nodes.findIndex(n=>n.line==="Base"),busy=false,tab="Base";
+ const names={"Base":"Base","Archery":"Marksman","Great Weapon Fighting":"Slayer","Dueling":"Duelist","Two-Weapon Fighting":"Blademaster","Defense":"Vanguard","Protection":"Guardian"};
+ const order=Object.keys(names);
+ const getTabs=t=>order.filter(line=>t.nodes.some(n=>n.line===line));
+ const basePositions={
+ "Second Wind":[0,0],"Action Surge":[0,1],"Steady Resolve":[1,1],"Battlefield Awareness":[2,1],
+ "Athlete":[3,2],"Grappler":[4,2],"Tough":[1,2],"Durable":[0,2],"Alert":[2,2],
+ "Mobile":[3,3],"Lucky":[4,3],"Skilled":[0,3],"Resilient":[1,3],"Martial Adept":[2,3],
+ "Tavern Brawler":[4,4],"Extra Attack":[0,4],"Indomitable":[0,5]
+ };
+ const layout=visible=>{
+ const positions=new Map(),used=new Set();
+ const put=(entry,col,row)=>{positions.set(entry.n.uuid,{...entry,col,row});used.add(col+":"+row);};
+ if(tab==="Base"){
+ for(const e of visible){const p=basePositions[e.n.name];if(p)put(e,...p);}
+ for(const e of visible.filter(e=>!positions.has(e.n.uuid))){let slot=0;while(used.has(slot%5+":"+Math.floor(slot/5)))slot++;put(e,slot%5,Math.floor(slot/5));}
+ }else{
+ const root=visible.find(e=>e.n.group==="style");
+ if(root)put(root,2,0);
+ const early=visible.filter(e=>e.n.group==="branch"&&e.n.level<4);
+ early.forEach((e,i)=>put(e,1+i,1));
+ const middle=visible.filter(e=>e.n.group==="branch"&&e.n.level>=4&&e.n.level<8);
+ const columns=[2,3,0,4,1];
+ middle.forEach((e,i)=>put(e,columns[i%5],2+Math.floor(i/5)));
+ for(const e of visible.filter(e=>!positions.has(e.n.uuid))){
+ const parent=(e.n.prerequisites??[]).map(id=>positions.get(id)).find(p=>p&&p.n.group!=="style");
+ let col=parent?.col??2,row=Math.max(4,(parent?.row??0)+2);
+ while(used.has(col+":"+row))row++;
+ put(e,col,row);
+ }
+ }
+ return [...positions.values()];
+ };
  const render=()=>{
  const t=actor.getFlag(ID,"talentTree");const node=t.nodes[selected];
- const tabs=["Base",...t.nodes.filter(n=>n.group==="style").map(n=>n.line)];
+ const tabs=getTabs(t);
  const visible=t.nodes.map((n,i)=>({n,i})).filter(({n})=>n.line===tab);
- const lanes=tab==="Base"?[...new Set(visible.map(({n})=>n.branch))]:["Fighting Style","Feats","Advanced"];
- const status=n=>t.learned.includes(n.uuid)?"Acquired":eligibleTalent(actor,t,n)?"Available":(n.prerequisites??[]).some(id=>!t.learned.includes(id))?"Prerequisite required":"Locked";
- const tile=({n,i})=>'<button data-node="'+i+'" class="ts-talent '+(i===selected?"selected ":"")+(t.learned.includes(n.uuid)?"acquired":eligibleTalent(actor,t,n)?"available":"locked")+'"><img src="'+esc(n.img)+'"><strong>'+esc(n.name)+'</strong><small>LV '+n.level+' · '+n.cost+' TP</small><small>'+status(n)+'</small></button>';
- // Each prerequisite chain is displayed vertically; independent feats have no artificial arrows.
- const graph=tab==="Base"?lanes.map(lane=>'<div class="ts-lane"><h3>'+esc(lane)+'</h3>'+visible.filter(({n})=>n.branch===lane).sort((a,b)=>a.n.level-b.n.level).map(tile).join("")+'</div>').join(""):(()=>{
- const root=visible.find(({n})=>n.group==="style");
- const children=visible.filter(({n})=>n.group==="branch"&&!(n.prerequisites??[]).some(id=>id.startsWith("fighter:")));
- return '<div class="ts-style-root">'+(root?tile(root):"")+'</div><div class="ts-connector">↓</div><div class="ts-tree-lanes">'+children.map(child=>'<div class="ts-lane">'+tile(child)+visible.filter(({n})=>(n.prerequisites??[]).includes(child.n.uuid)).map(next=>'<div class="ts-connector">↓</div>'+tile(next)).join("")+'</div>').join("")+'</div>';
- })();
+ const placed=layout(visible),map=new Map(placed.map(p=>[p.n.uuid,p]));
+ const step=100,offset=64,nodeSize=52;
+ const x=p=>offset+p.col*step,y=p=>offset+p.row*step;
+ const height=Math.max(650,...placed.map(p=>y(p)+offset));
+ const width=528;
+ const state=n=>t.learned.includes(n.uuid)?"acquired":eligibleTalent(actor,t,n)?"available":"locked";
+ const status=n=>state(n)==="acquired"?"Acquired":state(n)==="available"?"Available":(n.prerequisites??[]).some(id=>!t.learned.includes(id))?"Prerequisite required":"Locked";
+ const links=placed.flatMap(p=>(p.n.prerequisites??[]).map(id=>{
+ const from=map.get(id);if(!from)return "";
+ const a=x(from),b=y(from)+nodeSize/2,d=x(p),e=y(p)-nodeSize/2,mid=(b+e)/2;
+ return '<path class="ts-tree-link '+(t.learned.includes(id)?"fulfilled":"")+'" d="M'+a+' '+b+' V'+mid+' H'+d+' V'+e+'"/>';
+ })).join("");
+ const graph='<div class="ts-icon-graph" style="width:'+width+'px;height:'+height+'px"><svg class="ts-graph-lines" viewBox="0 0 '+width+' '+height+'" aria-hidden="true">'+links+'</svg>'+placed.map(p=>'<button type="button" data-node="'+p.i+'" class="ts-icon-node '+state(p.n)+(p.i===selected?" selected":"")+'" style="left:'+x(p)+'px;top:'+y(p)+'px" title="'+esc(p.n.name+" · Level "+p.n.level+" · "+p.n.cost+" TP")+'" aria-label="'+esc(p.n.name)+'" aria-pressed="'+(p.i===selected)+'"><img src="'+esc(p.n.img||"icons/svg/sword.svg")+'" alt=""><span class="ts-node-rank">'+(state(p.n)==="acquired"?"1/1":"0/1")+'</span></button>').join("")+'</div>';
  const req=(node.prerequisites??[]).map(id=>t.nodes.find(n=>n.uuid===id)?.name??id);
  const stats=Object.entries(node.ability??{}).map(([k,v])=>k.toUpperCase()+" "+v);
- el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1><small>'+t.points+' TALENT POINTS AVAILABLE</small></header><main><nav class="ts-tree-tabs">'+tabs.map((name,i)=>'<button data-tab="'+i+'" class="'+(name===tab?"selected":"")+'">'+esc(name)+'</button>').join("")+'</nav><div class="'+(tab==="Base"?"ts-tree-lanes":"ts-style-tree")+'">'+graph+'</div><aside><h3>'+esc(node.name)+'</h3><p>Fighter level '+node.level+' · '+node.cost+' TP</p>'+((req.length||stats.length)?'<p>Requires: '+esc([...req,...stats].join(", "))+'</p>':"")+'<div id="ts-description"></div></aside></main><footer><button data-act="close">Close</button><button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>Acquire talent</button></footer></div>';
+ const oldScroll=el.querySelector(".ts-graph-scroll");
+ const scroll=oldScroll&&oldScroll.dataset.line===tab?[oldScroll.scrollLeft,oldScroll.scrollTop]:null;
+ workflowPage(el,'<div class="ts-window"><header class="ts-talent-header"><div><small>THE SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1></div><div class="ts-talent-balance"><small>LEVEL '+esc(actor.classes?.fighter?.system.levels??1)+'</small><strong>'+esc(t.points)+' TP</strong></div></header><main class="ts-talent-main"><nav class="ts-tree-tabs">'+tabs.map((name,i)=>'<button data-tab="'+i+'" class="'+(name===tab?"selected":"")+'">'+esc(names[name]??name)+'</button>').join("")+'</nav><div class="ts-talent-workspace"><div class="ts-graph-scroll" data-line="'+esc(tab)+'">'+graph+'</div><aside class="ts-talent-details"><div class="ts-detail-title"><img src="'+esc(node.img||"icons/svg/sword.svg")+'" alt=""><div><h3>'+esc(node.name)+'</h3><small class="ts-detail-state '+state(node)+'">'+status(node)+'</small></div></div><div class="ts-detail-meta"><span>Required level</span><b>'+node.level+'</b><span>Cost</span><b>'+node.cost+' TP</b></div>'+((req.length||stats.length)?'<h4>Prerequisites</h4><p>'+esc([...req,...stats].join(", "))+'</p>':"")+'<div id="ts-description"></div><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>'+(state(node)==="acquired"?"Acquired":"Acquire Talent")+'</button></aside></div></main><footer><button data-act="close">Close</button><button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button></footer></div>');
+ const viewport=el.querySelector(".ts-graph-scroll");
+ if(scroll){viewport.scrollLeft=scroll[0];viewport.scrollTop=scroll[1];}
  const target=el.querySelector("#ts-description");
  if(node.description)target.textContent=node.description;
  if(node.sourceUuid||!node.uuid.startsWith("fighter:"))fromUuid(node.sourceUuid??node.uuid).then(async d=>{if(target.isConnected&&d)target.innerHTML=await foundry.applications.ux.TextEditor.implementation.enrichHTML(d.system.description?.value??"",{secrets:false});}).catch(console.warn);
  };
  el.addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b||b.disabled||busy)return;
- if(b.dataset.tab!==undefined){const t=actor.getFlag(ID,"talentTree");tab=["Base",...t.nodes.filter(n=>n.group==="style").map(n=>n.line)][Number(b.dataset.tab)];selected=t.nodes.findIndex(n=>n.line===tab);render();return;}
+ if(b.dataset.tab!==undefined){const t=actor.getFlag(ID,"talentTree");tab=getTabs(t)[Number(b.dataset.tab)];selected=t.nodes.findIndex(n=>n.line===tab);render();return;}
  if(b.dataset.node!==undefined){selected=Number(b.dataset.node);render();return;}
  if(b.dataset.act==="close"){el.remove();return;}
 
