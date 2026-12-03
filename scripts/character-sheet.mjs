@@ -48,6 +48,71 @@ async function unarmed(a,event){
 }
 
 
+
+const bags=new Map();
+const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","Back","shirt"],["body","Armor","shield-halved"],["wrists","Wrists","hands"],["hands","Hands","hand"],["waist","Waist","grip-lines"],["feet","Feet","shoe-prints"],["ring1","Ring","ring"],["ring2","Ring","ring"],["main","Main Hand","sword"],["off","Off Hand","shield"],["focus","Focus","wand-sparkles"],["other","Accessory","gem"]];
+const bagTypes=["weapon","equipment","consumable","loot","container","tool","backpack"];
+function isBagItem(i){return bagTypes.includes(i.type)&&i.system.identifier!=="unarmed-strike";}
+function possibleSlots(i){
+ if(i.type==="weapon")return ["main","off"];
+ const t=i.system.type?.value,n=i.name.toLowerCase();
+ if(t==="shield")return ["off"];
+ if(["light","medium","heavy","natural"].includes(t))return ["body"];
+ if(t==="ring")return ["ring1","ring2"];
+ if(["wand","rod"].includes(t)||/\b(staff|focus|orb)\b/.test(n))return ["focus","main","off"];
+ if(/helmet|helm|hat|crown|circlet|headband|hood|goggles|mask/.test(n))return ["head"];
+ if(/amulet|necklace|pendant|periapt|choker|brooch/.test(n))return ["neck"];
+ if(/cloak|cape|mantle/.test(n))return ["back"];
+ if(/bracer|bracelet|wrist/.test(n))return ["wrists"];
+ if(/glove|gauntlet|mitt/.test(n))return ["hands"];
+ if(/belt|girdle|sash/.test(n))return ["waist"];
+ if(/boot|shoe|slipper|sandal/.test(n))return ["feet"];
+ if(t==="clothing"||/robe|vest|armor|armour/.test(n))return ["body"];
+ return ["other"];
+}
+function equippedSlots(a){
+ const placed=new Map(),overflow=[];
+ const items=a.items.filter(i=>isBagItem(i)&&i.system.equipped);
+ // Explicit assignments take priority; older equipped items are placed by their type or name.
+ for(const i of items){const slot=i.getFlag(ID,"gearSlot");if(gearSlots.some(s=>s[0]===slot)&&!placed.has(slot))placed.set(slot,i);}
+ for(const i of items){if([...placed.values()].includes(i))continue;const slot=possibleSlots(i).find(s=>!placed.has(s));if(slot)placed.set(slot,i);else overflow.push(i);}
+ return {placed,overflow};
+}
+function paperDoll(a){
+ const {placed,overflow}=equippedSlots(a),att=a.system.attributes.attunement??{},attuned=a.items.filter(i=>i.system.attuned),max=Number(att.max??3);
+ const slot=([key,name,ico])=>{const i=placed.get(key),title=i?name+" — "+i.name:name;
+ return '<div class="ts-gear-slot" data-gear-slot="'+key+'" title="'+esc(title)+'">'+btn(i?"item:"+i.id:"slot:"+key,title,i?'<img src="'+esc(i.img)+'">':icon(ico))+'<small>'+esc(name)+'</small>'+(i?'<div class="ts-gear-controls">'+btn("equip:"+i.id,"Unequip "+i.name,icon("xmark"))+(i.system.attunement?btn("attune:"+i.id,i.system.attuned?"Unattune":"Attune",icon("link"),i.system.attuned?'class="selected"':""):"")+'</div>':"")+'</div>';};
+ return '<div class="ts-gear-toolbar"><span>'+esc(a.name)+'</span>'+btn("bag","Open Inventory",icon("bag-shopping")+" Bag")+'</div><div class="ts-paper-doll"><div class="ts-gear-side">'+gearSlots.slice(0,7).map(slot).join("")+'</div><div class="ts-gear-center"><img src="'+esc(a.img)+'"><div class="ts-gear-attunement"><small>Attunement · '+esc(att.value??attuned.length)+' / '+esc(max)+'</small><div>'+Array.from({length:Math.min(max,30)},(_,j)=>{const i=attuned[j];return i?btn("attune:"+i.id,"Unattune "+i.name,'<img src="'+esc(i.img)+'">','class="selected"'):'<span title="Available attunement slot">'+icon("link")+'</span>';}).join("")+'</div></div></div><div class="ts-gear-side">'+gearSlots.slice(7).map(slot).join("")+'</div></div>'+(overflow.length?'<div class="ts-cs-caption">Other equipped items</div><div class="ts-cs-items">'+overflow.map(i=>inventoryRow(i,"equipment")).join("")+'</div>':"");
+}
+function bagCategory(i){if(i.type==="weapon")return "weapons";if(i.type==="equipment")return "gear";if(i.type==="consumable")return "consumables";if(["container","backpack"].includes(i.type))return "containers";if(i.type==="tool")return "tools";return "materials";}
+const bagFilters=[["all","All","border-all"],["weapons","Weapons","swords"],["gear","Gear","shirt"],["consumables","Consumables","flask"],["tools","Tools","hammer"],["materials","Materials & Loot","gem"],["containers","Containers","bag-shopping"]];
+function paintBag(w){
+ const a=w.actor,s=a.system,items=a.items.filter(isBagItem),query=w.search.toLowerCase(),shown=items.filter(i=>(w.filter==="all"||bagCategory(i)===w.filter)&&i.name.toLowerCase().includes(query)).sort((x,y)=>x.name.localeCompare(y.name)),enc=s.attributes.encumbrance;
+ w.root.querySelector(".ts-bag-wallet").innerHTML=Object.entries(s.currency??{}).map(([k,v])=>'<label>'+esc(k.toUpperCase())+' <input type="number" min="0" step="1" data-currency="'+esc(k)+'" value="'+esc(v)+'"></label>').join("");
+ w.root.querySelector(".ts-bag-filters").innerHTML=bagFilters.map(([k,n,ico])=>btn("filter:"+k,n,icon(ico),w.filter===k?'class="selected"':"")).join("");
+ w.root.querySelector(".ts-bag-count").textContent=shown.length+" / "+items.length+" items"+(Number.isFinite(enc?.value)?" · "+Math.round(enc.value*10)/10+" / "+(enc.max??"—")+" "+(enc.units??"lb"):"");
+ w.root.querySelector(".ts-bag-grid").innerHTML=shown.map(i=>{const t=i.system,identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item");return '<div class="ts-bag-card '+(t.equipped?"equipped":"")+'">'+btn("item:"+i.id,n,'<img src="'+esc(i.img)+'"><span>'+esc(n)+'</span>')+'<div class="ts-bag-controls">'+("quantity" in t?'<input data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+("equipped" in t?btn("equip:"+i.id,t.equipped?"Unequip":"Equip",icon("shirt"),t.equipped?'class="selected"':""):"")+(t.attunement&&identified?btn("attune:"+i.id,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+(t.activities?.size?btn("useitem:"+i.id,"Use "+n,icon("dice-d20")):"")+btn("deleteitem:"+i.id,"Remove "+n,icon("trash"))+'</div></div>';}).join("");
+}
+async function equipToSlot(a,item,key){
+ if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
+ if(!possibleSlots(item).includes(key)&&key!=="other"){ui.notifications.warn("This item does not fit that slot.");return;}
+ const {placed}=equippedSlots(a),existing=placed.get(key);
+ if(existing&&existing.id!==item.id)await existing.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});
+ await item.update({"system.equipped":true,"flags.the-system.gearSlot":key});
+}
+async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(item.system.equipped)return item.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true});}
+function moveWindow(root){
+ const header=root.querySelector("header");root.addEventListener("pointerdown",()=>root.style.zIndex=String(++z));header.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button"))return;const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,Math.min(innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
+}
+function openBag(a,filter="all"){
+ if(!a?.isOwner)return;
+ let w=bags.get(a.uuid);if(w){w.filter=filter;w.root.style.zIndex=String(++z);w.root.classList.remove("collapsed");paintBag(w);return;}
+ const root=document.createElement("section");root.className="ts-cs ts-bag";root.style.zIndex=String(++z);root.innerHTML='<header><span>◆ SYSTEM / INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ts-cs-main"><div class="ts-bag-wallet ts-cs-money"></div><div class="ts-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ts-bag-filters"></nav></div><small class="ts-bag-count"></small><div class="ts-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);
+ root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "item":i?.sheet.render(true);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await i?.use({event:e});break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+}
+async function toggleAttune(a,item){if(!item?.system.attunement)return;const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");return;}await item.update({"system.attuned":!item.system.attuned});}
+
 function inventoryRow(i,page){
  const s=i.system, canEquip="equipped" in s, canAttune=!!s.attunement, identified=game.user.isGM||s.identified!==false;
  const name=identified?i.name:(s.unidentified?.name||i.name);
@@ -62,14 +127,14 @@ async function dropOnCharacter(w,event){
  const a=w.actor;if(!a.isOwner)return;
  const data=foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
  if(data.type!=="Item")return;
- const item=await Item.implementation.fromDropData(data);if(!item||item.parent?.uuid===a.uuid)return;
+ const item=await Item.implementation.fromDropData(data);if(!item)return;const slot=event.target.closest("[data-gear-slot]")?.dataset.gearSlot;if(item.parent?.uuid===a.uuid){if(slot)await equipToSlot(a,item,slot);return;}
  // Delegate to the system's own item-drop implementation for advancement, containers and stacking.
  const sheet=a.sheet;
  if(typeof sheet._onDropCreateItems!=="function")throw Error("Native item import is unavailable.");
  // The original sheet may be on Inventory, where spells become scrolls. Import spells through its spellbook.
  const tabs=sheet.tabGroups, previous=tabs?.primary;
  if(item.type==="spell"&&tabs)tabs.primary="spells";
- try{await sheet._onDropCreateItems(event,[item],"copy");}
+ try{const created=await sheet._onDropCreateItems(event,[item],"copy");if(slot&&created?.length===1)await equipToSlot(a,created[0],slot);}
  finally{if(tabs)tabs.primary=previous;}
 }
 async function runShortcut(actorUuid,action){
@@ -87,7 +152,7 @@ async function runShortcut(actorUuid,action){
  if(op==="useitem"||op==="item")return a.items.get(k)?.use();
  if(op==="rule"){openCharacter(a);const w=windows.get(a.uuid);w.root.classList.remove("collapsed");w.page=k==="Opportunity Attack"?"reaction":"action";paint(w);return basicAction(w,k);}
 }
-Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.runShortcut=async(...args)=>{try{return await runShortcut(...args);}catch(e){console.error(ID,e);ui.notifications.error(e.message);}};m.api.openCharacter=openCharacter;});
+Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.runShortcut=async(...args)=>{try{return await runShortcut(...args);}catch(e){console.error(ID,e);ui.notifications.error(e.message);}};m.api.openCharacter=openCharacter;m.api.openBag=openBag;});
 Hooks.on("hotbarDrop",(bar,data,slot)=>{
  if(data.type!=="TheSystemAction")return;
  (async()=>{
@@ -111,18 +176,19 @@ function installDragDrop(w){
  root.addEventListener("dragover",e=>{e.preventDefault();e.dataTransfer.dropEffect="copy";root.classList.add("ts-cs-drop");});
  root.addEventListener("dragleave",e=>{if(!root.contains(e.relatedTarget))root.classList.remove("ts-cs-drop");});
  root.addEventListener("drop",e=>{e.preventDefault();e.stopPropagation();root.classList.remove("ts-cs-drop");dropOnCharacter(w,e).catch(err=>{console.error(ID,err);ui.notifications.error(err.message);});});
- root.addEventListener("change",async e=>{const input=e.target.closest("[data-quantity],[data-currency],[data-hp],[data-xp]");if(!input)return;const value=Number(input.value);if(!Number.isFinite(value)||value<0||!Number.isInteger(value)){paint(w);return;}try{
+ root.addEventListener("change",async e=>{const input=e.target.closest("[data-quantity],[data-currency],[data-hp],[data-xp]");if(!input)return;const value=Number(input.value);if(!Number.isFinite(value)||value<0||!Number.isInteger(value)){(w.paint??(()=>paint(w)))();return;}try{
  if(input.dataset.quantity)await a.items.get(input.dataset.quantity)?.update({"system.quantity":value});
  else if(input.dataset.currency)await a.update({["system.currency."+input.dataset.currency]:value});
  else if(input.hasAttribute("data-hp"))await a.update({"system.attributes.hp.value":Math.min(value,a.system.attributes.hp.max)});
  else if(input.hasAttribute("data-xp"))await a.update({"system.details.xp.value":value});
- }catch(err){ui.notifications.error(err.message);paint(w);}});
+ }catch(err){ui.notifications.error(err.message);(w.paint??(()=>paint(w)))();}});
 }
 
 function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  if(page==="skills"){return '<div class="ts-cs-skills">'+Object.entries(s.skills??{}).sort((a,b)=>label(c.skills[a[0]]).localeCompare(label(c.skills[b[0]]))).map(([k,v])=>btn("skill:"+k,label(c.skills[k]),'<span class="'+(v.value?"trained":"")+'">'+(v.value?"●":"○")+' '+esc(label(c.skills[k]))+'</span><b>'+sign(v.total??v.mod)+'</b>')).join("")+'</div><div class="ts-cs-traits">'+[["Armor",trait(s.traits?.armorProf,c.armorProficiencies)],["Weapons",trait(s.traits?.weaponProf,c.weaponProficiencies)],["Tools",Object.entries(s.tools??{}).filter(([,v])=>v.value).map(([k,v])=>label(v.label??c.toolProficiencies?.[k]??k)).join(", ")||"—"]].map(([k,v])=>'<div><small>'+k+'</small> '+esc(v)+'</div>').join("")+'</div>';}
  if(page==="conditions"){return '<div class="ts-cs-traits">'+Array.from(a.statuses??[]).map(x=>'<div>'+esc(label(CONFIG.statusEffects.find(e=>e.id===x)?.name??x))+'</div>').join("")+fatigueEffects.slice(0,attr.exhaustion??0).map(x=>'<div>'+esc(x)+'</div>').join("")+[["Resistances","dr"],["Immunities","di"],["Vulnerabilities","dv"]].map(([n,k])=>'<div><small>'+n+'</small> '+esc(trait(s.traits?.[k],c.damageTypes))+'</div>').join("")+'</div>';}
- if(["equipment","inventory","spells"].includes(page)){
+ if(page==="equipment"||page==="inventory")return paperDoll(a);
+ if(page==="spells"){
  const items=a.items.filter(i=>page==="spells"?i.type==="spell":page==="equipment"?["weapon","equipment"].includes(i.type):["weapon","equipment","consumable","loot","container","tool","backpack"].includes(i.type));
  const att=attr.attunement??{};
  const currency=page==="inventory"?'<div class="ts-cs-money">'+Object.entries(s.currency??{}).map(([k,v])=>'<label>'+esc(k.toUpperCase())+' <input type="number" min="0" step="1" data-currency="'+esc(k)+'" value="'+esc(v)+'"></label>').join("")+'</div>':"";
@@ -137,16 +203,16 @@ function paint(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details
  const bar=(name,value,max,kind,min=0)=>'<div class="ts-cs-bar '+kind+'"><span>'+name+'</span><div><b style="width:'+progress(value,max,min)+'%"></b></div><span><input type="number" min="0" step="1" data-'+kind+' value="'+esc(value)+'"> / '+esc(max)+'</span></div>';
  const stats=["str","dex","con","int","wis","cha"].map(k=>{const t=s.abilities[k]??{};return '<div class="ts-cs-stat"><div><small>'+k.toUpperCase()+'</small><strong>'+esc(t.value)+'</strong><small>'+sign(t.mod)+'</small></div><aside>'+btn("check:"+k,k.toUpperCase()+" check",icon("dice-d20")+sign(t.check?.value??t.mod))+btn("save:"+k,k.toUpperCase()+" saving throw",icon("shield-halved")+sign(t.save?.value??t.mod),(t.save?.prof?.multiplier??t.proficient)>=1?'class="trained"':"")+'</aside></div>';}).join("");
  const dots=(k)=>[1,2,3].map(i=>btn("death:"+k+":"+i,k+" "+i,"",'class="ts-cs-dot '+k+((death[k]??0)>=i?" filled":"")+'"')).join("");
- w.root.querySelector(".ts-cs-main").innerHTML='<div class="ts-cs-top"><img class="ts-cs-portrait" src="'+esc(a.img)+'"><div class="ts-cs-head"><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small>'+bar("HP",h.value,h.max,"hp")+bar("XP",x.value??0,x.max??0,"xp",x.min??0)+'<div class="ts-cs-summary"><div class="ts-cs-stats">'+stats+'</div><div class="ts-cs-trackers"><small>Death Saves</small><div class="ts-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><small>Fatigue · '+ex+'/6</small><div class="ts-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,fatigueEffects.slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'"')).join("")+'</div><div class="ts-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div></div><div class="ts-cs-defense"><div class="ts-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div><div class="ts-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ts-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ts-cs-content"><div class="ts-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section><nav class="ts-cs-footer">'+[["equipment","shirt","Equipment"],["inventory","backpack","Inventory"],["spells","book-open","Spells"],["talents","sitemap","Talents"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="talents"?"talents":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
+ w.root.querySelector(".ts-cs-main").innerHTML='<div class="ts-cs-top"><img class="ts-cs-portrait" src="'+esc(a.img)+'"><div class="ts-cs-head"><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small>'+bar("HP",h.value,h.max,"hp")+bar("XP",x.value??0,x.max??0,"xp",x.min??0)+'<div class="ts-cs-summary"><div class="ts-cs-stats">'+stats+'</div><div class="ts-cs-trackers"><small>Death Saves</small><div class="ts-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><small>Fatigue · '+ex+'/6</small><div class="ts-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,fatigueEffects.slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'"')).join("")+'</div><div class="ts-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div></div><div class="ts-cs-defense"><div class="ts-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div><div class="ts-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ts-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ts-cs-content"><div class="ts-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section><nav class="ts-cs-footer">'+[["equipment","shirt","Equipment"],["bag","bag-shopping","Bag"],["spells","book-open","Spells"],["talents","sitemap","Talents"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="talents"?"talents":k==="bag"?"bag":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
 }
 export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.style.zIndex=String(++z);return;}const root=document.createElement("section");root.className="ts-cs";root.style.zIndex=String(++z);root.innerHTML='<header><span>◆ SYSTEM / CHARACTER</span><div>'+btn("native","Original sheet",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ts-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);paint(w);installDragDrop(w);
  root.addEventListener("pointerdown",()=>root.style.zIndex=String(++z));const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button"))return;const rect=root.getBoundingClientRect(),dx=e.clientX-rect.left,dy=e.clientY-rect.top;header.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,Math.min(innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":a.sheet.render(true);break;case "page":w.page=k;paint(w);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":{const item=a.items.get(k);if(item)await item.update({"system.equipped":!item.system.equipped});break;}case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const activity=a.items.get(k)?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await a.items.get(k)?.use({event:e});break;case "talents":await game.modules.get(ID).api.openTalents(a);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":a.sheet.render(true);break;case "page":w.page=k;paint(w);break;case "bag":openBag(a);break;case "slot":openBag(a,["main","off"].includes(k)?"all":"gear");break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const activity=a.items.get(k)?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await a.items.get(k)?.use({event:e});break;case "talents":await game.modules.get(ID).api.openTalents(a);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 let z=110;
-function refresh(a){const w=windows.get(a?.uuid);if(w&&w.root.isConnected)paint(w);}
+function refresh(a){const w=windows.get(a?.uuid);if(w&&w.root.isConnected)paint(w);const b=bags.get(a?.uuid);if(b?.root.isConnected)paintBag(b);}
 Hooks.on("updateActor",refresh);
 for(const event of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(event,d=>refresh(d.parent?.documentName==="Actor"?d.parent:d.parent?.parent));
-Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);});
+Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);bags.get(a.uuid)?.root.remove();bags.delete(a.uuid);});
 Hooks.on("renderApplicationV2",(app,html)=>{const a=app.document;if(a?.type!=="character"||!a.isOwner||app!==a.sheet)return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ts-cs-launch"))return;const b=document.createElement("button");b.className="ts-cs-launch header-control";b.title="The System — Character";b.innerHTML=icon("user");b.onclick=()=>openCharacter(a);h.append(b);});
 Hooks.once("init",()=>game.keybindings.register(ID,"character",{name:"Open System character sheet",editable:[{key:"KeyC",modifiers:["Alt"]}],onDown:()=>{const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)openCharacter(a);else{const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner);if(actors.length===1)openCharacter(actors[0]);else ui.notifications.info("Select a character or open its sheet.");}return true;}}));
