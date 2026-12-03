@@ -48,7 +48,7 @@ async function chooseTalentActor(){
  const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner).sort((a,b)=>a.name.localeCompare(b.name));
  if(!actors.length)return ui.notifications.warn("No owned characters available.");
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
- el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CHARACTER SELECTION</small><h1>Talents</h1></header><main><p>Select a character. No token is required.</p><div class="ts-grid">'+actors.map((a,i)=>'<button data-actor="'+i+'"><img src="'+esc(a.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(a.name)+'<small>'+(a.getFlag(ID,"talentTree")?.nodes?.length?"Talent tree available":"Not initialized")+'</small></button>').join("")+'</div></main><footer><button data-close>Close</button></footer></div>';
+ el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CHARACTER SELECTION</small><h1>Talents</h1></header><main><p>Select Character</p><div class="ts-grid">'+actors.map((a,i)=>'<button data-actor="'+i+'"><img src="'+esc(a.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(a.name)+'<small>'+(a.getFlag(ID,"talentTree")?.nodes?.length?"Available":"Unavailable")+'</small></button>').join("")+'</div></main><footer><button data-close>Close</button></footer></div>';
  el.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;if(b.hasAttribute("data-close")){el.remove();return;}if(b.dataset.actor!==undefined){const a=actors[Number(b.dataset.actor)];if(!a?.isOwner)return;if(!a.getFlag(ID,"talentTree")?.nodes?.length){ui.notifications.warn("This character has no initialized talent tree. Create a new Fighter with successful talent initialization.");return;}el.remove();await openTalents(a);}});
 }
 async function launchTalents(){
@@ -127,23 +127,33 @@ async function openCreator(){
  const doc=await fromUuid(entry.uuid);
  if(!doc)throw Error("Missing compendium item: "+entry.name);
  const data=doc.toObject();delete data._id;delete data.folder;delete data.ownership;
- if(data.type==="class"){data.system.levels=1;if(Array.isArray(data.system.advancement))data.system.advancement=data.system.advancement.filter(x=>String(x.type).toLowerCase()!=="subclass");}
- if(data.type==="class"&&data.name==="Fighter"&&Array.isArray(data.system.advancement)){
- const style=data.system.advancement.find(x=>x.type==="ItemChoice"&&/fighting style/i.test(x.title??"")&&x.configuration?.choices?.["1"]?.count===1);
- if(style){
+ if(data.type==="class"){
+ data.system.levels=1;
+ const original=data.system.advancement??{};
+ const entries=Object.entries(original);
+ const remove=new Set(entries.filter(([,x])=>String(x.type).toLowerCase()==="subclass").map(([k])=>k));
+ if(data.name==="Fighter"){
+ const match=entries.find(([,x])=>x.type==="ItemChoice"&&/fighting style/i.test(x.name||x.title||"")&&Number(x.configuration?.choices?.["1"]?.count??x.configuration?.choices?.["1"])===1);
+ if(!match)throw Error("Fighter talent initialization failed: Fighting Style advancement not found. See console.");
+ const [key,style]=match;
  const nodes=[];
  for(const entry of style.configuration.pool??[]){
  const uuid=typeof entry==="string"?entry:entry.uuid;
  if(!uuid)continue;
  const feat=await fromUuid(uuid);
- if(feat?.type==="feat"&&styleBranches[feat.name])nodes.push({uuid,name:feat.name,img:feat.img,branch:styleBranches[feat.name],level:1,cost:1});
+ if(!feat||feat.type!=="feat")continue;
+ const name=feat.name.replace(/^Fighting Style\s*[:–-]\s*/i,"");
+ const branch=styleBranches[name];
+ if(branch&&!nodes.some(n=>n.name===name))nodes.push({uuid,name:feat.name,img:feat.img,branch,level:1,cost:1});
  }
- if(nodes.length===6){
+ console.info("The System | Fighter talent pool",nodes);
+ if(nodes.length!==6)throw Error("Fighter talent initialization failed: resolved "+nodes.length+" of 6 fighting styles.");
  initialTree={points:1,learned:[],nodes};
- const choices=style.configuration.choices;delete choices["1"];
- if(!Object.keys(choices).length)data.system.advancement=data.system.advancement.filter(x=>x!==style);
- }else ui.notifications.warn("The System: Fighting Style pool incomplete; using native selection.");
- }else ui.notifications.warn("The System: Fighting Style advancement not recognized; using native selection.");
+ delete style.configuration.choices["1"];
+ if(!Object.keys(style.configuration.choices).length)remove.add(key);
+ }
+ const retained=entries.filter(([key])=>!remove.has(key));
+ data.system.advancement=Array.isArray(original)?retained.map(([,x])=>x):Object.fromEntries(retained);
  }
  return data;
  }));
