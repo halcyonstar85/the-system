@@ -25,17 +25,41 @@ const actionText={
  Search:"Make a Wisdom (Perception) or Intelligence (Investigation) check, as appropriate."
 };
 async function announce(a,name,detail){return ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<h3>"+esc(name)+"</h3><p>"+esc(detail)+"</p>"});}
-function pickAction(w,name,choices){w.root.querySelector(".ts-cs-content").innerHTML='<div class="ts-cs-caption">'+esc(name)+'</div><div class="ts-cs-items">'+choices.map(([action,title,img])=>'<div>'+btn(action,title,(img?'<img src="'+esc(img)+'">':"")+'<span>'+esc(title)+'</span>')+'</div>').join("")+'</div>'+btn("page:"+w.page,"Back","Back");}
+const actionPopups=new Map();
+function closeActionPopup(a){const el=actionPopups.get(a.uuid);if(el){el.remove();actionPopups.delete(a.uuid);}}
+function pickAction(w,name,choices,event){
+ const a=w.actor;closeActionPopup(a);
+ const root=document.createElement("section");root.className="ts-cs ts-action-popup";root.style.zIndex=String(nextWindowZ());
+ root.innerHTML='<header><span>'+esc(name)+'</span><div>'+btn("popupclose","Close",icon("xmark"))+'</div></header><div class="ts-cs-main"><div class="ts-cs-items">'+choices.map(([action,title,img])=>'<div>'+btn(action,title,(img?'<img src="'+esc(img)+'">':icon("dice-d20"))+'<span>'+esc(title)+'</span>')+'</div>').join("")+'</div></div>';
+ document.body.append(root);actionPopups.set(a.uuid,root);moveWindow(root);
+ const anchor=event?.target?.closest?.("button")?.getBoundingClientRect()??w.root?.getBoundingClientRect();
+ const r=root.getBoundingClientRect();root.style.left=Math.max(4,Math.min(innerWidth-r.width-4,anchor?anchor.right+6:(innerWidth-r.width)/2))+"px";root.style.top=Math.max(4,Math.min(innerHeight-r.height-4,anchor?.top??(innerHeight-r.height)/2))+"px";
+ const popup={actor:a,root,paint:()=>{}};installDragDrop(popup);
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");closeActionPopup(a);try{
+ if(op==="popupclose")return;
+ if(op==="skill")await a.rollSkill({skill:k,event:e});
+ else if(op==="basicattack"||op==="activity")await a.items.get(k)?.system.activities?.get(i)?.use({event:e});
+ else if(op==="unarmed")await unarmed(a,e);
+ else if(op==="useitem")await useItemOptions(a.items.get(k),e,w);
+ else if(op==="announce")await announce(a,k,actionText[k]??k);
+ }catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+}
+async function useItemOptions(item,event,w){
+ if(!item?.isOwner)return;
+ const choices=item.system.activities?.filter(a=>a.canUse)??[];
+ if(choices.length<=1||event?.shiftKey)return item.use({event});
+ return pickAction(w??{actor:item.actor},item.name,choices.map(a=>["activity:"+item.id+":"+a.id,a.name||item.name,a.img||item.img]),event);
+}
 async function basicAction(w,name,event){const a=w.actor;
  if(name==="Attack"||name==="Opportunity Attack"){
  const choices=[];
  for(const item of a.items){if(item.type==="spell"||item.type==="weapon"&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.type!=="attack"||!activity.canUse)continue;if(name==="Opportunity Attack"&&(activity.attack?.type?.value!=="melee"||item.type!=="weapon"&&!/unarmed strike/i.test(item.name)))continue;choices.push(["basicattack:"+item.id+":"+activity.id,item.name+(activity.name&&activity.name!==item.name?" — "+activity.name:""),item.img]);}}
  if(!choices.some(x=>/unarmed strike/i.test(x[1])))choices.push(["unarmed:"+ (name==="Opportunity Attack"?"reaction":"action"),"Unarmed Strike","icons/skills/melee/unarmed-punch-fist.webp"]);
- pickAction(w,name,choices);return;
+ pickAction(w,name,choices,event);return;
  }
- if(name==="Search"){pickAction(w,name,[["skill:prc","Perception"],["skill:inv","Investigation"]]);return;}
+ if(name==="Search"){pickAction(w,name,[["skill:prc","Perception"],["skill:inv","Investigation"]],event);return;}
  if(name==="Hide"){await a.rollSkill({skill:"ste",event});return;}
- if(name==="Use an Object"){const choices=a.items.filter(i=>["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object"]);pickAction(w,name,choices);return;}
+ if(name==="Use an Object"){const choices=a.items.filter(i=>["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object"]);pickAction(w,name,choices,event);return;}
  if(name==="Dodge"&&CONFIG.statusEffects.some(e=>e.id==="dodging")&&!a.statuses.has("dodging")){
  await a.toggleStatusEffect("dodging",{active:true});
  }
@@ -110,7 +134,7 @@ function openBag(a,filter="all"){
  let w=bags.get(a.uuid);if(w){w.filter=filter;w.root.style.zIndex=String(nextWindowZ());w.root.classList.remove("collapsed");paintBag(w);return;}
  const root=document.createElement("section");root.className="ts-cs ts-bag";root.style.zIndex=String(nextWindowZ());root.innerHTML='<header><span>◆ SYSTEM / INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ts-cs-main"><div class="ts-bag-wallet ts-cs-money"></div><div class="ts-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ts-bag-filters"></nav></div><small class="ts-bag-count"></small><div class="ts-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "item":i?.sheet.render(true);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await i?.use({event:e});break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "item":i?.sheet.render(true);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 async function toggleAttune(a,item){if(!item?.system.attunement)return;const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");return;}await item.update({"system.attuned":!item.system.attuned});}
 
@@ -128,7 +152,7 @@ async function gearMenu(item,event){
  const choice=await foundry.applications.api.DialogV2.wait({window:{title:name},content:"",buttons,close:()=>null});
  if(choice==="chat")await item.displayCard();
  else if(choice==="description")item.sheet.render(true);
- else if(choice==="use")await item.use({event});
+ else if(choice==="use")await useItemOptions(item,event,windows.get(item.actor?.uuid));
 }
 let activeTooltip=null;
 function installItemTips(w){
@@ -196,8 +220,8 @@ async function runShortcut(actorUuid,action){
  if(op==="rest")return k==="short"?a.shortRest():a.longRest();
  if(op==="unarmed")return unarmed(a);
  if(op==="activity"||op==="basicattack")return a.items.get(k)?.system.activities.get(i)?.use();
- if(op==="useitem"||op==="item")return a.items.get(k)?.use();
- if(op==="rule"){openCharacter(a);const w=windows.get(a.uuid);w.root.classList.remove("collapsed");w.page=k==="Opportunity Attack"?"reaction":"action";paint(w);return basicAction(w,k);}
+ if(op==="useitem"||op==="item")return useItemOptions(a.items.get(k),undefined,windows.get(a.uuid));
+ if(op==="rule")return basicAction(windows.get(a.uuid)??{actor:a},k);
 }
 Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.runShortcut=async(...args)=>{try{return await runShortcut(...args);}catch(e){console.error(ID,e);ui.notifications.error(e.message);}};m.api.openCharacter=openCharacter;m.api.openBag=openBag;});
 Hooks.on("hotbarDrop",(bar,data,slot)=>{
@@ -254,13 +278,13 @@ function paint(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details
 }
 export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.style.zIndex=String(nextWindowZ());return;}const root=document.createElement("section");root.className="ts-cs";root.style.zIndex=String(nextWindowZ());root.innerHTML='<header><span>◆ SYSTEM / CHARACTER</span><div>'+btn("native","Original sheet",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ts-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);paint(w);installDragDrop(w);
  root.addEventListener("pointerdown",()=>root.style.zIndex=String(nextWindowZ()));const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button"))return;const rect=root.getBoundingClientRect(),dx=e.clientX-rect.left,dy=e.clientY-rect.top;header.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,Math.min(innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":a.sheet.render(true);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const activity=a.items.get(k)?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await a.items.get(k)?.use({event:e});break;case "talents":await game.modules.get(ID).api.toggleTalents(a);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":a.sheet.render(true);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const activity=a.items.get(k)?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;case "talents":await game.modules.get(ID).api.toggleTalents(a);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 let z=110;
 function nextWindowZ(){z=Math.max(z,...Array.from(document.querySelectorAll(".ts-cs")).map(e=>Number(e.style.zIndex)||110))+1;return z;}
 function refresh(a){const w=windows.get(a?.uuid);if(w&&w.root.isConnected)paint(w);const b=bags.get(a?.uuid);if(b?.root.isConnected)paintBag(b);}
 Hooks.on("updateActor",refresh);
 for(const event of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(event,d=>refresh(d.parent?.documentName==="Actor"?d.parent:d.parent?.parent));
-Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);bags.get(a.uuid)?.root.remove();bags.delete(a.uuid);});
+Hooks.on("deleteActor",a=>{closeActionPopup(a);windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);bags.get(a.uuid)?.root.remove();bags.delete(a.uuid);});
 Hooks.on("renderApplicationV2",(app,html)=>{const a=app.document;if(a?.type!=="character"||!a.isOwner||app!==a.sheet)return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ts-cs-launch"))return;const b=document.createElement("button");b.className="ts-cs-launch header-control";b.title="The System — Character";b.innerHTML=icon("user");b.onclick=()=>openCharacter(a);h.append(b);});
 Hooks.once("init",()=>game.keybindings.register(ID,"character",{name:"Open System character sheet",editable:[{key:"KeyC",modifiers:["Alt"]}],onDown:()=>{const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)openCharacter(a);else{const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner);if(actors.length===1)openCharacter(actors[0]);else ui.notifications.info("Select a character or open its sheet.");}return true;}}));
