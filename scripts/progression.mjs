@@ -24,18 +24,32 @@ export function eligibleTalent(actor,tree,n){
  !(n.group==="style"&&tree.nodes.some(x=>x.group==="style"&&tree.learned.includes(x.uuid)))&&
  !actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid);
 }
+export function levelReady(actor){
+ const level=Number(actor?.classes?.fighter?.system.levels??0);
+ if(!actor?.isOwner||actor.getFlag(ID,"draft")||!actor.getFlag(ID,"talentTree")||!level||level>=20||Object.keys(actor.classes).length!==1)return false;
+ const xp=actor.system.details.xp;
+ return Number(actor.getFlag(ID,"approvedLevel")??0)>level ||
+ (game.settings.get("dnd5e","levelingMode")!=="milestone"&&Number.isFinite(xp?.max)&&xp.value>=xp.max);
+}
+export async function approveLevel(actor){
+ if(!game.user.isGM)throw Error("GM permission required.");
+ const level=Number(actor.classes?.fighter?.system.levels??0);
+ if(!level||level>=20||!actor.getFlag(ID,"talentTree")||actor.getFlag(ID,"draft")||Object.keys(actor.classes).length!==1)throw Error("Select a completed single-class Fighter.");
+ await actor.setFlag(ID,"approvedLevel",level+1);
+ ui.notifications.info(actor.name+" — Level Up Available");
+}
 function confirm(actor,clone,level,tree){
  return new Promise(resolve=>{
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
  const abilities=Object.entries(clone.system.abilities).filter(([k,v])=>v.value!==actor.system.abilities[k]?.value).map(([k,v])=>k.toUpperCase()+" "+actor.system.abilities[k].value+" → "+v.value);
  const hp=actor.system.attributes.hp.max, next=clone.system.attributes.hp.max;
  const before=actor.getFlag(ID,"talentTree")?.points??0;
- el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / LEVEL UP</small><h1>'+esc(actor.name)+'</h1><small>FIGHTER '+(level-1)+' → '+level+'</small></header><main><div class="ts-grid"><aside><h3>Maximum HP</h3><p>'+hp+' → '+next+'</p></aside><aside><h3>Proficiency Bonus</h3><p>+'+actor.system.attributes.prof+' → +'+clone.system.attributes.prof+'</p></aside><aside><h3>Talent Points</h3><p>'+before+' → '+tree.points+'</p></aside></div>'+(abilities.length?'<aside><h3>Attributes</h3><p>'+esc(abilities.join(" / "))+'</p></aside>':"")+(milestones.some(m=>m.level===level)?'<aside><h3>Unlocked Talent</h3><p>'+esc(tree.nodes.find(n=>n.group==="core"&&n.level===level)?.name)+'</p></aside>':"")+'</main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">Level Up</button></footer></div>';
+ el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / LEVEL UP</small><h1>'+esc(actor.name)+'</h1><small>FIGHTER '+(level-1)+' → '+level+'</small></header><main><div class="ts-grid"><aside><h3>Maximum HP</h3><p>'+hp+' → '+next+'</p></aside><aside><h3>Proficiency Bonus</h3><p>+'+actor.system.attributes.prof+' → +'+clone.system.attributes.prof+'</p></aside><aside><h3>Talent Points</h3><p>'+before+' → '+tree.points+'</p></aside></div>'+(abilities.length?'<aside><h3>Attributes</h3><p>'+esc(abilities.join(" / "))+'</p></aside>':"")+'</main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">Level Up</button></footer></div>';
  el.addEventListener("click",e=>{const v=e.target.closest("button")?.dataset.confirm;if(!v)return;el.remove();resolve(v==="yes");});
  });
 }
 export async function levelUpFighter(actor){
- if(!game.user.isGM)throw Error("Only the GM can approve a level increase.");
+ if(!levelReady(actor))throw Error("No level increase available.");
  if(!actor?.isOwner||actor.getFlag(ID,"draft"))throw Error("Select a completed character.");
  if(document.getElementById("ts-creator")||locks.has(actor.id))return false;
  const fighter=actor.classes?.fighter;
@@ -56,7 +70,7 @@ export async function levelUpFighter(actor){
  flow.advancement.configuration.items.every(x=>ids.has(x.uuid.split(".").pop()));
  const ok=await runSystemAdvancement(M,manager,{},{
  skip,
- prepare:clone=>{clone.updateSource({"flags.the-system.talentTree":tree});clone.reset();},
+ prepare:clone=>{clone.updateSource({"flags.the-system.talentTree":tree,"flags.the-system.approvedLevel":0});clone.reset();},
  confirm:clone=>confirm(actor,clone,level,tree)
  });
  if(ok)ui.notifications.info(actor.name+" reached level "+level+".");
