@@ -42,9 +42,10 @@ async function applyFlow(flow){
  if(!count)break;
  const kind=opts[0].value.split(":")[0];
  const heading=({skills:"Skill Proficiencies",languages:"Languages",tool:"Tool Proficiencies",tools:"Tool Proficiencies",weapon:"Weapon Proficiencies",armor:"Armor Proficiencies",saves:"Saving Throws"})[kind]??"Proficiencies";
- const name=c.mode==="expertise"?"Expertise":heading;
- const choices=opts.map(o=>({...o,group:kind==="languages"?o.group?.replace(/^Languages - /,""):undefined}));
- const selected=await choose(name,choices,count);
+ const mixed=new Set(opts.map(o=>o.value.split(":")[0])).size>1;
+ const name=c.mode==="expertise"?"Expertise":mixed?"Tools and Languages":heading;
+ const choices=opts.map(o=>({...o,group:mixed?(o.value.startsWith("languages:")?"Language":"Tool"):kind==="languages"?o.group?.replace(/^Languages - /,""):undefined}));
+ const selected=await choose(flow.item.name+" — "+name,choices,count);
  for(const key of selected){
  const current=await a.availableChoices();
  if(!current?.choices.asSet().has(key))throw Error("Invalid proficiency selection: "+key);
