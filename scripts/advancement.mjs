@@ -145,6 +145,26 @@ async function applyFlow(flow){
  if(a._validateItemType(d,{strict:false})===false)continue;
  if(d.system.assertPrerequisites&&d.system.assertPrerequisites(a.actor,{level:l||a.actor.system.details.level})!==true)continue;
  opts.push(option(e.uuid,d.name,d.img));}
+ if(c.type==="spell"&&!opts.length){
+ const restriction=String(c.restriction?.level??"");
+ const cls=flow.item;
+ const knownOnly=/signature spells/i.test(title);
+ const max=Math.min(9,Math.ceil(Number(cls.system.levels??l)/2));
+ const pool=knownOnly?a.actor.items.filter(i=>i.type==="spell"):await game.packs.get("dnd5e.spells").getDocuments();
+ for(const d of pool){
+ if(d.type!=="spell")continue;
+ const level=Number(d.system.level);
+ if(restriction==="available"?level>max:restriction&&level!==Number(restriction))continue;
+ if(!knownOnly&&/mystic arcanum/i.test(title)){
+ const lists=game.dnd5e?.registry?.spellLists;
+ // Prefer the native restriction validator below; do not offer unverified list entries.
+ const source=await a._validateItemType(d,{strict:true});
+ if(source!==true)continue;
+ }
+ if(await a._validateItemType(d,{strict:true})===false)continue;
+ opts.push(option(d.uuid,d.name,d.img));
+ }
+ }
  const selected=await choose(title,opts,count);
  const abilities=Array.from(c.spell?.ability??[]);
  const [ability]=abilities.length>1?await choose("Spellcasting Attribute",abilities.map(k=>option(k,label(CONFIG.DND5E.abilities[k]?.label??k)))):[abilities[0]];
