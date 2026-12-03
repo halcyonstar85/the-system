@@ -43,6 +43,20 @@ async function openTalents(actor){
  render();
 }
 
+async function chooseTalentActor(){
+ if(document.getElementById("ts-creator"))return;
+ const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner).sort((a,b)=>a.name.localeCompare(b.name));
+ if(!actors.length)return ui.notifications.warn("No owned characters available.");
+ const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
+ el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CHARACTER SELECTION</small><h1>Talents</h1></header><main><p>Select a character. No token is required.</p><div class="ts-grid">'+actors.map((a,i)=>'<button data-actor="'+i+'"><img src="'+esc(a.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(a.name)+'<small>'+(a.getFlag(ID,"talentTree")?.nodes?.length?"Talent tree available":"Not initialized")+'</small></button>').join("")+'</div></main><footer><button data-close>Close</button></footer></div>';
+ el.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;if(b.hasAttribute("data-close")){el.remove();return;}if(b.dataset.actor!==undefined){const a=actors[Number(b.dataset.actor)];if(!a?.isOwner)return;if(!a.getFlag(ID,"talentTree")?.nodes?.length){ui.notifications.warn("This character has no initialized talent tree. Create a new Fighter with successful talent initialization.");return;}el.remove();await openTalents(a);}});
+}
+async function launchTalents(){
+ const a=game.user.character;
+ if(a?.isOwner&&a.getFlag(ID,"talentTree")?.nodes?.length)return openTalents(a);
+ return chooseTalentActor();
+}
+
 let loading=false;
 async function openCreator(){
  if(loading||document.getElementById("ts-creator"))return;
@@ -173,8 +187,18 @@ async function openCreator(){
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable if imported compendiums contain exclusively 2014 content.",scope:"world",config:true,type:Boolean,default:false});
- game.keybindings.register(ID,"talents",{name:"Open talent tree",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{const a=canvas.tokens.controlled[0]?.actor??game.user.character;if(a)openTalents(a).catch(e=>ui.notifications.error(e.message));else ui.notifications.warn("Select your character token first.");return true;}});
+ game.keybindings.register(ID,"talents",{name:"Open talent tree",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{launchTalents().catch(e=>ui.notifications.error(e.message));return true;}});
  game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});
 });
-Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents};console.info("The System | Ready. Alt+N opens creator.");});
-Hooks.on("renderActorDirectory",(app,html)=>{const root=html instanceof HTMLElement?html:html?.[0];if(!root||!game.user.can("ACTOR_CREATE")||root.querySelector(".ts-launch"))return;const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.addEventListener("click",openCreator);root.prepend(b);});
+Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents,chooseTalentActor};console.info("The System | Ready. Alt+N opens creator.");});
+Hooks.on("renderActorDirectory",(app,html)=>{
+ const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;
+ if(game.user.can("ACTOR_CREATE")&&!root.querySelector(".ts-launch")){const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.addEventListener("click",openCreator);root.prepend(b);}
+ if(!root.querySelector(".ts-talents-launch")){const b=document.createElement("button");b.className="ts-talents-launch";b.type="button";b.textContent="◆ The System — Talents";b.addEventListener("click",()=>chooseTalentActor().catch(e=>ui.notifications.error(e.message)));root.prepend(b);}
+});
+Hooks.on("renderApplicationV2",(app,html)=>{
+ const a=app.document;if(a?.documentName!=="Actor"||a.type!=="character"||!a.isOwner||app!==a.sheet)return;
+ const root=html instanceof HTMLElement?html:html?.[0];const header=root?.querySelector(".window-header")??app.element?.querySelector(".window-header");
+ if(!header||header.querySelector(".ts-sheet-talents"))return;
+ const b=document.createElement("button");b.type="button";b.className="ts-sheet-talents header-control";b.title="The System — Talents";b.setAttribute("aria-label",b.title);b.innerHTML='<i class="fas fa-sitemap"></i>';b.addEventListener("click",()=>openTalents(a).catch(e=>ui.notifications.error(e.message)));header.append(b);
+});
