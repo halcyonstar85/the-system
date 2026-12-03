@@ -1,3 +1,4 @@
+import {buildFeats} from "./fighter-talents.mjs";
 import {runSystemAdvancement} from "./advancement.mjs";
 const ID="the-system";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -9,7 +10,7 @@ const milestones=[
 const locks=new Set();
 export async function expandFighterTree(actor,tree){
  const t=foundry.utils.deepClone(tree);
- for(const n of t.nodes){if(n.level===1)n.group="style";}
+ for(const n of t.nodes){if(n.level===1&&n.group!=="core"){n.group="style";n.line=n.name.replace(/^Fighting Style\s*[:–-]\s*/i,"");}}
  for(const m of milestones){
  const doc=await fromUuid("Compendium.dnd5e.classfeatures.Item."+m.id);
  if(!doc)throw Error("Missing Fighter feature: "+m.id);
@@ -17,10 +18,14 @@ export async function expandFighterTree(actor,tree){
  const node=t.nodes.find(n=>n.name===doc.name);
  if(actor.items.some(i=>i.name===node.name||i.flags?.dnd5e?.sourceId===node.uuid)&&!t.learned.includes(node.uuid))t.learned.push(node.uuid);
  }
- return t;
+ const wind=await fromUuid("Compendium.dnd5e.classfeatures.Item.nTjmWbyHweXuIqwc");
+ if(wind&&!t.nodes.some(n=>n.name===wind.name))t.nodes.push({uuid:wind.uuid,name:wind.name,img:wind.img,branch:"Martial Foundation",line:"Base",level:1,cost:0,group:"core"});
+ for(const n of t.nodes.filter(n=>n.group==="core")){n.line="Base";n.prerequisites=[];if(actor.items.some(i=>i.name===n.name)&&!t.learned.includes(n.uuid))t.learned.push(n.uuid);}
+ if(t.economyVersion!==2){const level=Number(actor.classes?.fighter?.system.levels??1);t.points+=Math.max(0,level-1-milestones.filter(m=>m.level<=level).length);t.economyVersion=2;}
+ return buildFeats(actor,t);
 }
 export function eligibleTalent(actor,tree,n){
- return !!n&&Number(actor.classes?.fighter?.system.levels??0)>=n.level&&tree.points>=n.cost&&!tree.learned.includes(n.uuid)&&
+ return !!n&&(n.prerequisites??[]).every(id=>tree.learned.includes(id))&&Object.entries(n.ability??{}).every(([k,v])=>actor.system.abilities[k]?.value>=v)&&Number(actor.classes?.fighter?.system.levels??0)>=n.level&&tree.points>=n.cost&&!tree.learned.includes(n.uuid)&&
  !(n.group==="style"&&tree.nodes.some(x=>x.group==="style"&&tree.learned.includes(x.uuid)))&&
  !actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid);
 }
@@ -63,7 +68,7 @@ export async function levelUpFighter(actor){
  const manager=M.forLevelChange(actor,fighter.id,1);
  const level=current+1;
  const tree=await expandFighterTree(actor,oldTree);
- if(milestones.some(m=>m.level===level)&&!tree.nodes.some(n=>n.group==="core"&&n.level===level&&tree.learned.includes(n.uuid)))tree.points++;
+ tree.points++;
  // Suppress only the three specific base grants moved into the talent tree and the archetype placeholder.
  const ids=new Set([...milestones.map(m=>m.id),"ax8M0X0q1GGWM26j"]);
  const skip=flow=>flow.item.id===fighter.id&&flow.advancement.toObject().type==="ItemGrant"&&
