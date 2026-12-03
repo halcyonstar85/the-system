@@ -17,10 +17,11 @@ async function openCreator(){
  const packs=[...game.packs.filter(p=>p.documentName==="Item"&&p.collection.endsWith(suffix)),game.packs.get(fallback)].filter(Boolean);
  const seen=new Map();
  for(const p of packs){
- try{const idx=await p.getIndex({fields:["type","img","system.source.rules"]});
+ try{const idx=await p.getDocuments();
  for(const e of idx){
  if(!(type==="race"?["race","species"].includes(e.type):e.type===type))continue;
- const rules=String(e.system?.source?.rules??"");
+ const source=e.system?.source;
+ const rules=String(source && typeof source==="object" ? source.rules??"" : "");
  if(rules==="2024"||(p.collection!==fallback&&rules!=="2014"&&!game.settings.get(ID,"untagged")))continue;
  const k=e.name.toLowerCase().trim();if(seen.has(k))continue;
  seen.set(k,{name:e.name,img:e.img,uuid:e.uuid??"Compendium."+p.collection+".Item."+e._id});
