@@ -66,3 +66,5 @@
 .ts-talent-float footer{flex:none;display:flex;padding:5px 7px;border-top:1px solid #487f9c;justify-content:flex-end}.ts-talent-float footer button{padding:5px 9px}
 .ts-talent-float.collapsed{height:34px!important;max-height:34px;resize:none}.ts-talent-float.collapsed main,.ts-talent-float.collapsed footer{display:none}
 @media(max-width:750px){.ts-talent-float{left:2vw;top:60px}.ts-talent-float .ts-talent-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(120px,1fr) minmax(100px,.65fr)}}
+
+.ts-action-popup{width:275px;min-width:200px;max-width:95vw;max-height:65vh;resize:none;overflow:hidden;display:flex;flex-direction:column}.ts-action-popup header{flex:none}.ts-action-popup .ts-cs-main{overflow:auto;min-height:0;padding:6px}.ts-action-popup .ts-cs-items>div{margin-bottom:3px}.ts-action-popup .ts-cs-items button{padding:6px;min-height:30px}.ts-action-popup .ts-cs-items button>i{width:24px;text-align:center;color:#91c3df}.ts-action-popup .ts-cs-items button span{white-space:normal;overflow-wrap:anywhere}
