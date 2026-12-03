@@ -1,4 +1,4 @@
-import { expandFighterTree, eligibleTalent, levelUpFighter } from "./progression.mjs";
+import { expandFighterTree, eligibleTalent, levelUpFighter, levelReady, approveLevel } from "./progression.mjs";
 import { towerBackgrounds, backgroundData, backgroundFeature } from "./backgrounds.mjs";
 import { applySystemAdvancement } from "./advancement.mjs";
 const ID="the-system";
@@ -52,14 +52,14 @@ async function openTalents(actor){
  let selected=0,busy=false;
  const render=()=>{
  const t=actor.getFlag(ID,"talentTree");const node=t.nodes[selected];
- el.innerHTML='<div class="ts-window"><header><small>SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1><small>'+t.points+' TALENT POINTS AVAILABLE</small></header><main><h2>Class Talents</h2><div class="ts-grid">'+t.nodes.map((n,i)=>'<button data-node="'+i+'" class="'+(i===selected?"selected":"")+'"><img src="'+esc(n.img)+'"><small>'+esc(n.branch)+'</small>'+esc(n.name)+'<small>'+ (t.learned.includes(n.uuid)?"ACQUIRED":eligibleTalent(actor,t,n)?"AVAILABLE · "+n.cost+" TP":"LEVEL "+n.level+" · "+n.cost+" TP")+'</small></button>').join("")+'</div><aside><h3>'+esc(node.name)+'</h3><p>Requires Fighter level '+node.level+' · '+node.cost+' TP</p><div id="ts-description"></div></aside></main><footer><button data-act="close">Close</button>'+(game.user.isGM&&actor.classes?.fighter?.system.levels<20?'<button data-act="level">Level Up</button>':"")+'<button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>Acquire talent</button></footer></div>';
+ el.innerHTML='<div class="ts-window"><header><small>SYSTEM / CLASS TALENTS</small><h1>FIGHTER</h1><small>'+t.points+' TALENT POINTS AVAILABLE</small></header><main><h2>Class Talents</h2><div class="ts-grid">'+t.nodes.map((n,i)=>'<button data-node="'+i+'" class="'+(i===selected?"selected":"")+'"><img src="'+esc(n.img)+'"><small>'+esc(n.branch)+'</small>'+esc(n.name)+'<small>'+ (t.learned.includes(n.uuid)?"ACQUIRED":eligibleTalent(actor,t,n)?"AVAILABLE · "+n.cost+" TP":"LEVEL "+n.level+" · "+n.cost+" TP")+'</small></button>').join("")+'</div><aside><h3>'+esc(node.name)+'</h3><p>Requires Fighter level '+node.level+' · '+node.cost+' TP</p><div id="ts-description"></div></aside></main><footer><button data-act="close">Close</button>'+'<button data-act="fate" '+(!t.nodes.some(n=>eligibleTalent(actor,t,n))?"disabled":"")+'>Let the Fates Decide</button><button data-act="buy" '+(!eligibleTalent(actor,t,node)?"disabled":"")+'>Acquire talent</button></footer></div>';
  const target=el.querySelector("#ts-description");fromUuid(node.uuid).then(async d=>{if(target.isConnected&&d)target.innerHTML=await foundry.applications.ux.TextEditor.implementation.enrichHTML(d.system.description?.value??"",{secrets:false});}).catch(console.warn);
  };
  el.addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b||b.disabled||busy)return;
  if(b.dataset.node!==undefined){selected=Number(b.dataset.node);render();return;}
  if(b.dataset.act==="close"){el.remove();return;}
- if(b.dataset.act==="level"){el.remove();try{await levelUpFighter(actor);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}await openTalents(actor);return;}
+
  if(b.dataset.act==="fate"){const t=actor.getFlag(ID,"talentTree");const available=t.nodes.map((n,i)=>eligibleTalent(actor,t,n)?i:null).filter(i=>i!==null);if(available.length)selected=pick(available);render();return;}
  if(b.dataset.act!=="buy")return;
  busy=true;b.disabled=true;
@@ -267,7 +267,7 @@ Hooks.once("init",()=>{
  game.keybindings.register(ID,"talents",{name:"Open talent tree",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{launchTalents().catch(e=>ui.notifications.error(e.message));return true;}});
  game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});
 });
-Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents,chooseTalentActor,levelUpFighter};console.info("The System | Ready. Alt+N opens creator.");});
+Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents,chooseTalentActor,levelUpFighter,approveLevel};console.info("The System | Ready. Alt+N opens creator.");});
 Hooks.on("renderActorDirectory",(app,html)=>{
  const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;
  if(game.user.can("ACTOR_CREATE")&&!root.querySelector(".ts-launch")){const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.addEventListener("click",openCreator);root.prepend(b);}
@@ -278,4 +278,26 @@ Hooks.on("renderApplicationV2",(app,html)=>{
  const root=html instanceof HTMLElement?html:html?.[0];const header=root?.querySelector(".window-header")??app.element?.querySelector(".window-header");
  if(!header||header.querySelector(".ts-sheet-talents"))return;
  const b=document.createElement("button");b.type="button";b.className="ts-sheet-talents header-control";b.title="The System — Talents";b.setAttribute("aria-label",b.title);b.innerHTML='<i class="fas fa-sitemap"></i>';b.addEventListener("click",()=>openTalents(a).catch(e=>ui.notifications.error(e.message)));header.append(b);
+});
+
+function refreshLevelControls(actor,header){
+ header.querySelectorAll(".ts-level-control").forEach(b=>b.remove());
+ if(!actor?.isOwner||actor.getFlag(ID,"draft")||!actor.classes?.fighter||!actor.getFlag(ID,"talentTree")||Object.keys(actor.classes).length!==1||actor.classes.fighter.system.levels>=20)return;
+ const ready=levelReady(actor);
+ if(!ready&&!game.user.isGM)return;
+ const b=document.createElement("button");b.type="button";b.className="ts-level-control header-control";
+ b.title=ready?"Level Up Available":"Authorize Level Up";b.setAttribute("aria-label",b.title);
+ b.innerHTML=ready?'<i class="fas fa-arrow-up"></i> Level Up':'<i class="fas fa-check"></i> Authorize Level Up';
+ b.addEventListener("click",async()=>{b.disabled=true;try{if(ready)await levelUpFighter(actor);else await approveLevel(actor);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}finally{if(header.isConnected)refreshLevelControls(actor,header);}});
+ header.append(b);
+}
+Hooks.on("renderApplicationV2",(app,html)=>{
+ const a=app.document;if(a?.documentName!=="Actor"||a.type!=="character"||app!==a.sheet)return;
+ const root=html instanceof HTMLElement?html:html?.[0];const header=root?.querySelector(".window-header")??app.element?.querySelector(".window-header");
+ if(header)refreshLevelControls(a,header);
+});
+Hooks.on("updateActor",(a,changes)=>{
+ if(a.type!=="character"||!a.isOwner)return;
+ const header=a.sheet?.element?.querySelector?.(".window-header");
+ if(header)refreshLevelControls(a,header);
 });
