@@ -1,3 +1,4 @@
+import { applySystemAdvancement } from "./advancement.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"];
 const costs=[0,1,2,3,4,5,7,9];
@@ -210,31 +211,17 @@ async function openCreator(){
  await a.setFlag(ID,"talentTree",initialTree);
  }
  await a.setFlag(ID,"nativeAdvancementComplete",true);
+ await a.update({"system.attributes.hp.value":a.system.attributes.hp.max});
  a.sheet.render(true);
  ui.notifications.info("Character created.");
  return;
  }
- const data=items[index];
- const manager=M.forNewItem(a,data);
- if(!manager.steps.length){
- await a.createEmbeddedDocuments("Item",[data]);
+ await applySystemAdvancement(M,a,items[index]);
  return advance(index+1);
- }
- const hook=Hooks.on("dnd5e.advancementManagerComplete",completed=>{
- if(completed!==manager)return;
- Hooks.off("dnd5e.advancementManagerComplete",hook);
- // Give the native manager time to close before opening the next one.
- setTimeout(()=>advance(index+1).catch(err=>{console.error(ID,err);ui.notifications.error(err.message);}),250);
- });
- // Remove the listener if the player cancels this manager.
- const close=manager.close.bind(manager);
- manager.close=async (...args)=>{const result=await close(...args);if(!manager.rendered)Hooks.off("dnd5e.advancementManagerComplete",hook);return result;};
- ui.notifications.info("The System: Complete "+data.name+" advancement.");
- await manager.render(true);
  };
  await advance(0);
  return;
- }catch(err){console.error(ID,err);ui.notifications.error(err.message);busy=false;}break;
+ }catch(err){console.error(ID,err);ui.notifications.error(err.message);busy=false;if(!el.isConnected)return;}break;
  }render();
  });
  render();
