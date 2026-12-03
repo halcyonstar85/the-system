@@ -80,7 +80,7 @@ async function chooseTalentActor(){
  const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner).sort((a,b)=>a.name.localeCompare(b.name));
  if(!actors.length)return ui.notifications.warn("No owned characters available.");
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
- el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CHARACTER SELECTION</small><h1>Talents</h1></header><main><p>Select Character</p><div class="ts-grid">'+actors.map((a,i)=>'<button data-actor="'+i+'"><img src="'+esc(a.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(a.name)+'<small>'+(a.getFlag(ID,"talentTree")?.nodes?.length||a.classes?.fighter?"Fighter":"—")+'</small></button>').join("")+'</div></main><footer><button data-close>Close</button></footer></div>';
+ el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CHARACTER SELECTION</small><h1>Talents</h1></header><main><p>Select Character</p><div class="ts-grid">'+actors.map((a,i)=>'<button data-actor="'+i+'"><img src="'+esc(a.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(a.name)+'<small>'+(a.classes?.fighter?"Fighter":"")+'</small></button>').join("")+'</div></main><footer><button data-close>Close</button></footer></div>';
  el.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;if(b.hasAttribute("data-close")){el.remove();return;}if(b.dataset.actor!==undefined){const a=actors[Number(b.dataset.actor)];if(!a?.isOwner)return;el.remove();await openTalents(a);}});
 }
 async function launchTalents(){
@@ -143,7 +143,7 @@ async function openCreator(){
  const valid=[!!s.race,!!s.class,spent()===27,!!s.background,!!s.talent,!!s.name.trim(),true][s.step];
  el.innerHTML='<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(s.class?.name!=='Fighter'&&s.step>=5?s.step:s.step+1)+' OF '+(s.class?.name==='Fighter'?7:6)+'</small></header><main><h2>'+stages[s.step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(!s.step?"disabled":"")+'>Back</button>'+(s.step<5?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid?"disabled":"")+'>'+(s.step===6?"Create Character":"Continue")+'</button></footer></div>';
  const description=el.querySelector("#ts-creation-talent-description");const chosen=fighterNodes.find(n=>n.uuid===s.talent);
- if(description&&chosen)description.innerHTML=chosen.description;
+ if(description&&chosen){const editor=foundry.applications.ux.TextEditor.implementation;editor.enrichHTML(chosen.description,{secrets:false}).then(html=>{if(description.isConnected)description.innerHTML=html;}).catch(console.warn);}
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!s.name.trim();});
  };
  el.addEventListener("click",async e=>{
