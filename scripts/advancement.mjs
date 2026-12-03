@@ -2,23 +2,76 @@
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
 const label=s=>game.i18n.localize(s||"Selection");
+export function workflowWindow(){
+ let el=document.getElementById("ts-creator");
+ if(!el){el=document.createElement("section");el.id="ts-creator";document.body.append(el);}
+ return el;
+}
+export function workflowPending(el){
+ // Keep the current page mounted while asynchronous document operations run.
+ el.querySelectorAll("button,input").forEach(b=>b.disabled=true);
+ el.setAttribute("aria-busy","true");
+}
+export function workflowPage(el,html){
+ el.removeAttribute("aria-busy");
+ // Preserve the outer window, replacing only its contents between steps.
+ const template=document.createElement("template");template.innerHTML=html;
+ const next=template.content.firstElementChild;
+ const existing=el.querySelector(":scope > .ts-window");
+ if(existing&&next?.classList.contains("ts-window"))existing.replaceChildren(...next.childNodes);
+ else el.replaceChildren(template.content);
+}
 function choose(title,options,count=1,{optional=false}={}){
  if(count===0)return Promise.resolve([]);
  if(!options.length){if(optional)return Promise.resolve([]);throw Error("No eligible options for "+title);}
  if(!optional&&options.length<count)throw Error("Insufficient eligible options for "+title);
  return new Promise((resolve,reject)=>{
- const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
+ const el=workflowWindow();
  let selected=new Set();
  function render(){
- el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main><div class="ts-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected":"")+'">'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+esc(o.label)+(o.group?'<small>'+esc(o.group)+'</small>':"")+'</button>').join("")+'</div></main><footer><button data-act="cancel">Cancel</button><button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>';
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main><div class="ts-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected":"")+'">'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+esc(o.label)+(o.group?'<small>'+esc(o.group)+'</small>':"")+'</button>').join("")+'</div></main><footer><button data-act="cancel">Cancel</button><button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>');
  }
+ const controller=new AbortController();
  el.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
  if(b.dataset.choice!==undefined){const i=Number(b.dataset.choice);if(selected.has(i))selected.delete(i);else if(count===1){selected.clear();selected.add(i);}else if(selected.size<count)selected.add(i);render();return;}
- if(b.dataset.act==="cancel"){el.remove();reject(Error("Character initialization canceled."));}
+ if(b.dataset.act==="cancel"){controller.abort();workflowPending(el);reject(Error("Character initialization canceled."));}
  if(b.dataset.act==="fate"){selected.clear();const pool=options.map((_,i)=>i);while(selected.size<count&&pool.length){const i=random(pool);selected.add(i);pool.splice(pool.indexOf(i),1);}render();}
- if(b.dataset.act==="next"){el.remove();resolve([...selected].map(i=>options[i].value));}
- });render();
+ if(b.dataset.act==="next"){controller.abort();workflowPending(el);resolve([...selected].map(i=>options[i].value));}
+ },{signal:controller.signal});render();
+ });
+}
+function allocateAttributes(a,points){
+ const c=a.configuration;
+ const entries=Object.entries(CONFIG.DND5E.abilities).filter(([k])=>a.canImprove(k));
+ const values=Object.fromEntries(entries.map(([k])=>[k,Number(a.actor.system.abilities[k].value)]));
+ const limits=Object.fromEntries(entries.map(([k])=>{
+ const v=a.actor.system.abilities[k];
+ const assigned=(a.value.assignments?.[k]??0)-(c.fixed[k]??0);
+ const max=Math.max(Number(v.max??20),c.max??-Infinity);
+ return [k,c.locked.has(k)?0:Math.max(0,Math.min((c.cap??Infinity)-assigned,max-values[k]))];
+ }));
+ if(Object.values(limits).reduce((x,y)=>x+y,0)<points)throw Error("Insufficient eligible attribute increases.");
+ return new Promise((resolve,reject)=>{
+ const el=workflowWindow(),controller=new AbortController();
+ const allocations=Object.fromEntries(entries.map(([k])=>[k,0]));
+ const spent=()=>Object.values(allocations).reduce((x,y)=>x+y,0);
+ const render=()=>{
+ const remaining=points-spent();
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>Attribute Improvement</h1><small>'+remaining+' / '+points+' POINTS AVAILABLE</small></header><main><div class="ts-attribute-allocation">'+entries.map(([k,v])=>'<div class="ts-stat"><span>'+esc(label(v.label))+'</span><span class="ts-score-before">'+values[k]+'</span><span class="ts-score-arrow">→</span><button data-attribute="'+k+'" data-delta="-1" '+(!allocations[k]?"disabled":"")+'>−</button><b>'+ (values[k]+allocations[k])+'</b><button data-attribute="'+k+'" data-delta="1" '+(!remaining||allocations[k]>=limits[k]?"disabled":"")+'>+</button><span class="ts-score-delta">'+(allocations[k]?"+"+allocations[k]:"—")+'</span></div>').join("")+'</div></main><footer><button data-alloc="cancel">Cancel</button><button data-alloc="reset">Reset</button><button data-alloc="fate">Let the Fates Decide</button><button data-alloc="next" '+(remaining?"disabled":"")+'>Continue</button></footer></div>');
+ };
+ el.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b||b.disabled)return;
+ if(b.dataset.attribute){const k=b.dataset.attribute,d=Number(b.dataset.delta);if(d===-1&&allocations[k]>0||d===1&&spent()<points&&allocations[k]<limits[k])allocations[k]+=d;render();return;}
+ const action=b.dataset.alloc;
+ if(action==="cancel"){controller.abort();workflowPending(el);reject(Error("Character initialization canceled."));return;}
+ if(action==="reset"||action==="fate"){
+ for(const k of Object.keys(allocations))allocations[k]=0;
+ if(action==="fate")while(spent()<points){const eligible=Object.keys(allocations).filter(k=>allocations[k]<limits[k]);if(!eligible.length)break;allocations[random(eligible)]++;}
+ render();return;
+ }
+ if(action==="next"&&spent()===points){controller.abort();workflowPending(el);resolve(Object.fromEntries(Object.entries(allocations).filter(([,v])=>v>0)));}
+ },{signal:controller.signal});render();
  });
 }
 const option=(value,name,img)=>({value,label:name,img});
@@ -58,15 +111,13 @@ async function applyFlow(flow){
  return;
  }
  if(type==="AbilityScoreImprovement"){
- await a.apply(l,{}, {initial:true});
- for(let i=0;i<Number(c.points??0);i++){
- const opts=Object.entries(CONFIG.DND5E.abilities).filter(([k])=>{
- const v=a.actor.system.abilities[k];const assigned=(a.value.assignments?.[k]??0)-(c.fixed[k]??0);
- return a.canImprove(k)&&!c.locked.has(k)&&assigned<(c.cap??Infinity)&&v.value<Math.max(v.max,c.max??-Infinity);
- }).map(([k,v])=>option(k,label(v.label)+" ("+a.actor.system.abilities[k].value+" → "+(a.actor.system.abilities[k].value+1)+")"));
- const [key]=await choose("Attribute Improvement",opts);
- await a.apply(l,{type:"asi",assignments:{[key]:1}});
- }return;
+ await a.apply(l,{}, {initial:true});a.actor.reset();
+ const points=Number(c.points??0);
+ if(points>0){
+ const assignments=await allocateAttributes(a,points);
+ await a.apply(l,{type:"asi",assignments});a.actor.reset();
+ }
+ return;
  }
  if(type==="Size"){
  const sizes=Array.from(c.sizes);const [size]=sizes.length>1?await choose("Size",sizes.map(k=>option(k,label(CONFIG.DND5E.actorSizes[k]?.label??k)))):[sizes[0]??"med"];
