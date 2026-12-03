@@ -105,7 +105,10 @@ async function applyFlow(flow){
  throw Error("Unsupported advancement: "+type+" ("+title+")");
 }
 export async function applySystemAdvancement(M,actor,data){
- const manager=M.forNewItem(actor,data);
+ return runSystemAdvancement(M,M.forNewItem(actor,data),data);
+}
+export async function runSystemAdvancement(M,manager,data={},options={}){
+ const actor=manager.actor;
  const clone=manager.clone;
  const seen=new Set();
  const process=async(flow,level)=>{
@@ -121,8 +124,10 @@ export async function applySystemAdvancement(M,actor,data){
  for(const step of manager.steps){
  if(step.type!=="forward")throw Error("Unexpected advancement step: "+step.type);
  if(step.class){step.class.item.updateSource({"system.levels":step.class.level});clone.reset();}
- if(step.flow)await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0));
+ if(step.flow&&!options.skip?.(step.flow))await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0));
  }
+ if(options.prepare)await options.prepare(clone);
+ if(options.confirm&&!await options.confirm(clone))return false;
  const updates=clone.toObject(),items=updates.items;delete updates.items;
  if(data.type==="race"||data.type==="species"){
  const ancestry=items.find(i=>i.type===data.type&&i.name===data.name);
@@ -140,4 +145,5 @@ export async function applySystemAdvancement(M,actor,data){
  await actor.update({"system.details.race":ancestry.id});
  }
  Hooks.callAll("dnd5e.advancementManagerComplete",manager);
+ return true;
 }
