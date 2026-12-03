@@ -1,5 +1,5 @@
 import {buildFeats} from "./fighter-talents.mjs";
-import {runSystemAdvancement} from "./advancement.mjs";
+import {runSystemAdvancement,workflowWindow,workflowPage,workflowPending} from "./advancement.mjs";
 const ID="the-system";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const milestones=[
@@ -45,12 +45,12 @@ export async function approveLevel(actor){
 }
 function confirm(actor,clone,level,tree){
  return new Promise(resolve=>{
- const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
+ const el=workflowWindow(),controller=new AbortController();
  const abilities=Object.entries(clone.system.abilities).filter(([k,v])=>v.value!==actor.system.abilities[k]?.value).map(([k,v])=>k.toUpperCase()+" "+actor.system.abilities[k].value+" → "+v.value);
  const hp=actor.system.attributes.hp.max, next=clone.system.attributes.hp.max;
  const before=actor.getFlag(ID,"talentTree")?.points??0;
- el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / LEVEL UP</small><h1>'+esc(actor.name)+'</h1><small>FIGHTER '+(level-1)+' → '+level+'</small></header><main><div class="ts-grid"><aside><h3>Maximum HP</h3><p>'+hp+' → '+next+'</p></aside><aside><h3>Proficiency Bonus</h3><p>+'+actor.system.attributes.prof+' → +'+clone.system.attributes.prof+'</p></aside><aside><h3>Talent Points</h3><p>'+before+' → '+tree.points+'</p></aside></div>'+(abilities.length?'<aside><h3>Attributes</h3><p>'+esc(abilities.join(" / "))+'</p></aside>':"")+'</main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">Level Up</button></footer></div>';
- el.addEventListener("click",e=>{const v=e.target.closest("button")?.dataset.confirm;if(!v)return;el.remove();resolve(v==="yes");});
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM / LEVEL UP</small><h1>'+esc(actor.name)+'</h1><small>FIGHTER '+(level-1)+' → '+level+'</small></header><main><div class="ts-grid"><aside><h3>Maximum HP</h3><p>'+hp+' → '+next+'</p></aside><aside><h3>Proficiency Bonus</h3><p>+'+actor.system.attributes.prof+' → +'+clone.system.attributes.prof+'</p></aside><aside><h3>Talent Points</h3><p>'+before+' → '+tree.points+'</p></aside></div>'+(abilities.length?'<aside><h3>Attributes</h3><p>'+esc(abilities.join(" / "))+'</p></aside>':"")+'</main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">Level Up</button></footer></div>');
+ el.addEventListener("click",e=>{const v=e.target.closest("button")?.dataset.confirm;if(!v)return;controller.abort();workflowPending(el);resolve(v==="yes");},{signal:controller.signal});
  });
 }
 export async function levelUpFighter(actor){
@@ -63,6 +63,8 @@ export async function levelUpFighter(actor){
  if(current>=20)throw Error("Maximum level reached.");
  const oldTree=actor.getFlag(ID,"talentTree");if(!oldTree)throw Error("Initialize the talent tree first.");
  locks.add(actor.id);
+ const el=workflowWindow();
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM / LEVEL UP</small><h1>'+esc(actor.name)+'</h1></header><main></main></div>');workflowPending(el);
  try{
  const M=game.dnd5e.applications.advancement.AdvancementManager;
  const manager=M.forLevelChange(actor,fighter.id,1);
@@ -81,5 +83,5 @@ export async function levelUpFighter(actor){
  if(ok)ui.notifications.info(actor.name+" reached level "+level+".");
  return ok;
  }catch(err){if(err.message==="Character initialization canceled.")return false;throw err;}
- finally{locks.delete(actor.id);}
+ finally{el.remove();locks.delete(actor.id);}
 }
