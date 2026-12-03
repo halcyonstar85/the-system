@@ -7,10 +7,42 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const native=n=>/\b(human|dwarf|gnome|halfling)\b/i.test(n)&&!/half[- ](elf|orc)/i.test(n);
 const styleBranches={"Archery":"Marksman","Defense":"Vanguard","Dueling":"Duelist","Great Weapon Fighting":"Slayer","Protection":"Vanguard","Two-Weapon Fighting":"Blademaster"};
+
+// Resolve the original 2014 Fighter choice directly from the source class.
+// Keep the underlying compendium and its mechanical effects intact.
+async function fighterTree(data){
+ const entries=Object.entries(data.system.advancement??{});
+ const match=entries.find(([id,x])=>x.type==="ItemChoice"&&
+ (id==="3hmYTgl5rz8Y5Z0I"||x._id==="3hmYTgl5rz8Y5Z0I"||
+ x.configuration?.restriction?.subtype==="fightingStyle"||
+ /fighting style/i.test(x.name||x.title||""))&&
+ Number(x.configuration?.choices?.["1"]?.count??x.configuration?.choices?.["1"])===1);
+ if(!match)throw Error("Fighter Fighting Style advancement not found.");
+ const [key,style]=match;const nodes=[];
+ for(const entry of style.configuration.pool??[]){
+ const uuid=typeof entry==="string"?entry:entry.uuid;if(!uuid)continue;
+ const feat=await fromUuid(uuid);
+ if(!feat||feat.type!=="feat")continue;
+ const name=feat.name.replace(/^Fighting Style\s*[:–-]\s*/i,"");
+ const branch=styleBranches[name];
+ if(branch&&!nodes.some(n=>n.name===feat.name))nodes.push({uuid:feat.uuid??uuid,name:feat.name,img:feat.img,branch,level:1,cost:1,description:feat.system.description?.value??""});
+ }
+ if(nodes.length!==6)throw Error("Fighter: expected six styles; found "+nodes.length+".");
+ return {key,nodes};
+}
+async function loadFighterTree(uuid){
+ const doc=await fromUuid(uuid);if(!doc)throw Error("Fighter source unavailable.");
+ return fighterTree(doc.toObject());
+}
+
 async function openTalents(actor){
  if(!actor?.isOwner)throw Error("You do not own this character.");
  if(document.getElementById("ts-creator"))return;
- const tree=actor.getFlag(ID,"talentTree");
+ let tree=actor.getFlag(ID,"talentTree");
+ if(!tree&&actor.getFlag(ID,"nativeAdvancementComplete")&&actor.classes?.fighter){
+ const source=actor.getFlag(ID,"class");
+ if(source){const {nodes}=await loadFighterTree(source);const learned=nodes.filter(n=>actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid)).map(n=>n.uuid);if(learned.length===1){tree={points:0,learned,nodes};await actor.setFlag(ID,"talentTree",tree);}}
+ }
  if(!tree?.nodes?.length)return ui.notifications.warn("No talent tree is initialized for this character.");
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
  let selected=0,busy=false;
@@ -48,12 +80,12 @@ async function chooseTalentActor(){
  const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner).sort((a,b)=>a.name.localeCompare(b.name));
  if(!actors.length)return ui.notifications.warn("No owned characters available.");
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
- el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CHARACTER SELECTION</small><h1>Talents</h1></header><main><p>Select Character</p><div class="ts-grid">'+actors.map((a,i)=>'<button data-actor="'+i+'"><img src="'+esc(a.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(a.name)+'<small>'+(a.getFlag(ID,"talentTree")?.nodes?.length?"Available":"Unavailable")+'</small></button>').join("")+'</div></main><footer><button data-close>Close</button></footer></div>';
- el.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;if(b.hasAttribute("data-close")){el.remove();return;}if(b.dataset.actor!==undefined){const a=actors[Number(b.dataset.actor)];if(!a?.isOwner)return;if(!a.getFlag(ID,"talentTree")?.nodes?.length){ui.notifications.warn("This character has no initialized talent tree. Create a new Fighter with successful talent initialization.");return;}el.remove();await openTalents(a);}});
+ el.innerHTML='<div class="ts-window"><header><small>THE SYSTEM / CHARACTER SELECTION</small><h1>Talents</h1></header><main><p>Select Character</p><div class="ts-grid">'+actors.map((a,i)=>'<button data-actor="'+i+'"><img src="'+esc(a.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(a.name)+'<small>'+(a.getFlag(ID,"talentTree")?.nodes?.length||a.classes?.fighter?"Fighter":"—")+'</small></button>').join("")+'</div></main><footer><button data-close>Close</button></footer></div>';
+ el.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;if(b.hasAttribute("data-close")){el.remove();return;}if(b.dataset.actor!==undefined){const a=actors[Number(b.dataset.actor)];if(!a?.isOwner)return;el.remove();await openTalents(a);}});
 }
 async function launchTalents(){
  const a=game.user.character;
- if(a?.isOwner&&a.getFlag(ID,"talentTree")?.nodes?.length)return openTalents(a);
+ if(a?.isOwner&&(a.getFlag(ID,"talentTree")?.nodes?.length||a.classes?.fighter))return openTalents(a);
  return chooseTalentActor();
 }
 
@@ -85,8 +117,9 @@ async function openCreator(){
  catalog[type]=[...seen.values()].sort((a,b)=>a.name.localeCompare(b.name));
  }
  if(Object.values(catalog).some(a=>!a.length))throw Error("Missing 2014 ancestry, class or background compendium content.");
- const s={step:0,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
- const stages=["Ancestry","Class","Attributes","Background","Identity","Review"];
+ const s={step:0,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8],talent:null};
+ let fighterNodes=[];
+ const stages=["Ancestry","Class","Attributes","Background","Talents","Identity","Review"];
  const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
  const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
  let busy=false;
@@ -100,24 +133,38 @@ async function openCreator(){
  if(type==="class")body+='<p>Base talent branches (preview)</p>'+ (branches[s.class.name]??[]).map(b=>'<p class="ts-branch">'+esc(b)+'</p>').join("")+'<p>Specializations are discovered through adventuring.</p>';
  body+='</aside>';}
  }else if(s.step===2){
- body='<h3>'+ (27-spent())+' / 27 points available</h3>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial adjustments are not yet applied in this prototype.</p><button data-action="reset">Reset</button>';
- }else if(s.step===4){body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';}
- else{body='<aside><h3>'+esc(s.name)+'</h3><p>'+esc(s.race.name)+' · '+esc(s.class.name)+' · '+esc(s.background.name)+'</p><p>'+keys.map((k,i)=>k.toUpperCase()+" "+s.scores[i]).join(" / ")+'</p><p>Development build: opens native D&D advancement windows for class, ancestry and background. Finish each window. Starting equipment and spells still require review.</p></aside>';}
- const valid=[!!s.race,!!s.class,spent()===27,!!s.background,!!s.name.trim(),true][s.step];
- el.innerHTML='<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(s.step+1)+' OF 6</small></header><main><h2>'+stages[s.step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(!s.step?"disabled":"")+'>Back</button>'+(s.step<4?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid?"disabled":"")+'>'+(s.step===5?"Create draft":"Continue")+'</button></footer></div>';
+ body='<h3>'+ (27-spent())+' / 27 points available</h3>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial modifiers are applied after allocation.</p><button data-action="reset">Reset</button>';
+  }else if(s.step===4){
+ body='<h3>Martial Foundation</h3><div class="ts-grid">'+fighterNodes.map((n,i)=>'<button data-talent="'+i+'" class="'+(s.talent===n.uuid?"selected":"")+'"><img src="'+esc(n.img)+'"><small>'+esc(n.branch)+'</small>'+esc(n.name)+'<small>LEVEL 1 · 1 TP</small></button>').join("")+'</div>';
+ const n=fighterNodes.find(n=>n.uuid===s.talent);
+ if(n)body+='<aside><h3>'+esc(n.name)+'</h3><div id="ts-creation-talent-description"></div></aside>';
+ }else if(s.step===5){body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';}
+ else{body='<aside><h3>'+esc(s.name)+'</h3><p>'+esc(s.race.name)+' · '+esc(s.class.name)+' · '+esc(s.background.name)+'</p><p>'+keys.map((k,i)=>k.toUpperCase()+" "+s.scores[i]).join(" / ")+'</p>'+(s.talent?'<p>Talent: '+esc(fighterNodes.find(n=>n.uuid===s.talent)?.name)+'</p>':"")+'</aside>';}
+ const valid=[!!s.race,!!s.class,spent()===27,!!s.background,!!s.talent,!!s.name.trim(),true][s.step];
+ el.innerHTML='<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(s.class?.name!=='Fighter'&&s.step>=5?s.step:s.step+1)+' OF '+(s.class?.name==='Fighter'?7:6)+'</small></header><main><h2>'+stages[s.step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(!s.step?"disabled":"")+'>Back</button>'+(s.step<5?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid?"disabled":"")+'>'+(s.step===6?"Create Character":"Continue")+'</button></footer></div>';
+ const description=el.querySelector("#ts-creation-talent-description");const chosen=fighterNodes.find(n=>n.uuid===s.talent);
+ if(description&&chosen)description.innerHTML=chosen.description;
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!s.name.trim();});
  };
  el.addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b||b.disabled||busy)return;
  const type=["race","class",null,"background"][s.step];
- if(b.dataset.choice!==undefined)s[type]=catalog[type][Number(b.dataset.choice)];
+ if(b.dataset.choice!==undefined){s[type]=catalog[type][Number(b.dataset.choice)];if(type==="class"){s.talent=null;fighterNodes=[];}}
+ if(b.dataset.talent!==undefined)s.talent=fighterNodes[Number(b.dataset.talent)]?.uuid??null;
  if(b.dataset.stat!==undefined){const i=Number(b.dataset.stat),v=s.scores[i]+Number(b.dataset.delta);if(v>=8&&v<=15&&spent()-costs[s.scores[i]-8]+costs[v-8]<=27)s.scores[i]=v;}
  switch(b.dataset.action){
  case "close":el.remove();return;
- case "back":s.step--;break;
+ case "back":s.step--;if(s.step===4&&s.class?.name!=="Fighter")s.step--;break;
  case "reset":s.scores=keys.map(()=>8);break;
- case "fate":if(type)s[type]=pick(catalog[type]);else if(s.step===2){do{s.scores=keys.map(()=>8);while(spent()<27){const a=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!a.length)break;s.scores[pick(a)]++;}}while(spent()!==27);}break;
- case "next":if(s.step<5){s.step++;break;}
+ case "fate":if(type){s[type]=pick(catalog[type]);if(type==="class"){s.talent=null;fighterNodes=[];}}else if(s.step===4){s.talent=pick(fighterNodes)?.uuid??null;}else if(s.step===2){do{s.scores=keys.map(()=>8);while(spent()<27){const a=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!a.length)break;s.scores[pick(a)]++;}}while(spent()!==27);}break;
+ case "next":if(s.step<6){
+ if(s.step===3&&s.class?.name==="Fighter"){
+ busy=true;b.disabled=true;
+ try{fighterNodes=(await loadFighterTree(s.class.uuid)).nodes;s.step=4;}
+ catch(err){console.error(ID,err);ui.notifications.error(err.message);}
+ finally{busy=false;}
+ }else{s.step++;if(s.step===4&&s.class?.name!=="Fighter")s.step++;}
+ break;}
  busy=true;b.disabled=true;
  try{
  const M=game.dnd5e?.applications?.advancement?.AdvancementManager;
@@ -133,22 +180,10 @@ async function openCreator(){
  const entries=Object.entries(original);
  const remove=new Set(entries.filter(([,x])=>String(x.type).toLowerCase()==="subclass").map(([k])=>k));
  if(data.name==="Fighter"){
- const match=entries.find(([,x])=>x.type==="ItemChoice"&&/fighting style/i.test(x.name||x.title||"")&&Number(x.configuration?.choices?.["1"]?.count??x.configuration?.choices?.["1"])===1);
- if(!match)throw Error("Fighter talent initialization failed: Fighting Style advancement not found. See console.");
- const [key,style]=match;
- const nodes=[];
- for(const entry of style.configuration.pool??[]){
- const uuid=typeof entry==="string"?entry:entry.uuid;
- if(!uuid)continue;
- const feat=await fromUuid(uuid);
- if(!feat||feat.type!=="feat")continue;
- const name=feat.name.replace(/^Fighting Style\s*[:–-]\s*/i,"");
- const branch=styleBranches[name];
- if(branch&&!nodes.some(n=>n.name===name))nodes.push({uuid,name:feat.name,img:feat.img,branch,level:1,cost:1});
- }
- console.info("The System | Fighter talent pool",nodes);
- if(nodes.length!==6)throw Error("Fighter talent initialization failed: resolved "+nodes.length+" of 6 fighting styles.");
- initialTree={points:1,learned:[],nodes};
+ const {key,nodes}=await fighterTree(data);
+ const style=original[key];const chosen=nodes.find(n=>n.uuid===s.talent);
+ if(!chosen)throw Error("Select a Fighter talent before creating the character.");
+ initialTree={points:1,learned:[],nodes:nodes.map(({description,...n})=>n)};
  delete style.configuration.choices["1"];
  if(!Object.keys(style.configuration.choices).length)remove.add(key);
  }
@@ -162,11 +197,21 @@ async function openCreator(){
  el.remove();
  const advance=async index=>{
  if(index===items.length){
+ if(initialTree){
+ const n=initialTree.nodes.find(n=>n.uuid===s.talent);
+ if(!n||Number(a.classes?.fighter?.system.levels??0)<1)throw Error("Fighter talent requirements not met.");
+ const doc=await fromUuid(n.uuid);if(!doc)throw Error("Talent source unavailable.");
+ const data=doc.toObject();delete data._id;delete data.folder;delete data.ownership;
+ foundry.utils.setProperty(data,"flags.dnd5e.sourceId",n.uuid);
+ if(!a.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid)){
+ const added=await a.createEmbeddedDocuments("Item",[data]);if(!added.length)throw Error("Talent acquisition failed.");
+ }
+ initialTree.points=0;initialTree.learned=[n.uuid];
+ await a.setFlag(ID,"talentTree",initialTree);
+ }
  await a.setFlag(ID,"nativeAdvancementComplete",true);
- if(initialTree)await a.setFlag(ID,"talentTree",initialTree);
  a.sheet.render(true);
- ui.notifications.info("Native advancement completed. Review starting equipment, spells and character stats.");
- if(initialTree)await openTalents(a);
+ ui.notifications.info("Character created.");
  return;
  }
  const data=items[index];
