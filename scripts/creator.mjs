@@ -16,17 +16,21 @@ async function openCreator(){
  for(const [type,[suffix,fallback]] of Object.entries(sources)){
  const packs=[...game.packs.filter(p=>p.documentName==="Item"&&p.collection.endsWith(suffix)),game.packs.get(fallback)].filter(Boolean);
  const seen=new Map();
+ const diagnostics=[];
  for(const p of packs){
  try{const idx=await p.getDocuments();
  for(const e of idx){
  if(!(type==="race"?["race","species"].includes(e.type):e.type===type))continue;
  const source=e.system?.source;
  const rules=String(source && typeof source==="object" ? source.rules??"" : "");
- if(rules==="2024"||(p.collection!==fallback&&rules!=="2014"&&!game.settings.get(ID,"untagged")))continue;
+ const accepted=rules==="2014" || (rules!=="2024" && (p.collection===fallback || (!rules && game.settings.get(ID,"untagged"))));
+ diagnostics.push({pack:p.collection,name:e.name,type:e.type,rules:rules||"(untagged)",accepted});
+ if(!accepted)continue;
  const k=e.name.toLowerCase().trim();if(seen.has(k))continue;
  seen.set(k,{name:e.name,img:e.img,uuid:e.uuid??"Compendium."+p.collection+".Item."+e._id});
  }}catch(e){console.warn(ID,p.collection,e);}
  }
+ console.groupCollapsed("The System | "+type+" catalog");console.table(diagnostics);console.groupEnd();
  catalog[type]=[...seen.values()].sort((a,b)=>a.name.localeCompare(b.name));
  }
  if(Object.values(catalog).some(a=>!a.length))throw Error("Missing 2014 ancestry, class or background compendium content.");
@@ -47,7 +51,7 @@ async function openCreator(){
  }else if(s.step===2){
  body='<h3>'+ (27-spent())+' / 27 points available</h3>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial adjustments are not yet applied in this prototype.</p><button data-action="reset">Reset</button>';
  }else if(s.step===4){body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';}
- else{body='<aside><h3>'+esc(s.name)+'</h3><p>'+esc(s.race.name)+' · '+esc(s.class.name)+' · '+esc(s.background.name)+'</p><p>'+keys.map((k,i)=>k.toUpperCase()+" "+s.scores[i]).join(" / ")+'</p><p>Development build: creates a draft Actor only. Race, class, background and their features are not applied.</p></aside>';}
+ else{body='<aside><h3>'+esc(s.name)+'</h3><p>'+esc(s.race.name)+' · '+esc(s.class.name)+' · '+esc(s.background.name)+'</p><p>'+keys.map((k,i)=>k.toUpperCase()+" "+s.scores[i]).join(" / ")+'</p><p>Development build: embeds the selected race, class and background as items. Advancement choices, racial bonuses, HP, proficiencies, equipment and spells are not finalized.</p></aside>';}
  const valid=[!!s.race,!!s.class,spent()===27,!!s.background,!!s.name.trim(),true][s.step];
  el.innerHTML='<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(s.step+1)+' OF 6</small></header><main><h2>'+stages[s.step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(!s.step?"disabled":"")+'>Back</button>'+(s.step<4?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid?"disabled":"")+'>'+(s.step===5?"Create draft":"Continue")+'</button></footer></div>';
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!s.name.trim();});
@@ -64,7 +68,14 @@ async function openCreator(){
  case "fate":if(type)s[type]=pick(catalog[type]);else if(s.step===2){do{s.scores=keys.map(()=>8);while(spent()<27){const a=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!a.length)break;s.scores[pick(a)]++;}}while(spent()!==27);}break;
  case "next":if(s.step<5){s.step++;break;}
  busy=true;b.disabled=true;
- try{const a=await Actor.create({name:s.name.trim(),type:"character",system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:native(s.race.name)?"native":"extraplanar"}}});if(!a)throw Error("Actor creation canceled.");el.remove();a.sheet.render(true);ui.notifications.info("Draft created.");return;}catch(err){console.error(ID,err);ui.notifications.error(err.message);busy=false;}break;
+ try{const items=await Promise.all([s.race,s.class,s.background].map(async entry=>{
+ const doc=await fromUuid(entry.uuid);
+ if(!doc)throw Error("Missing compendium item: "+entry.name);
+ const data=doc.toObject();delete data._id;delete data.folder;delete data.ownership;
+ if(data.type==="class")data.system.levels=1;
+ return data;
+ }));
+ const a=await Actor.create({name:s.name.trim(),type:"character",ownership:{default:0,[game.user.id]:3},items,system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:native(s.race.name)?"native":"extraplanar"}}});if(!a)throw Error("Actor creation canceled.");el.remove();a.sheet.render(true);ui.notifications.info("Draft created with ancestry, class and background items. Advancement is pending.");return;}catch(err){console.error(ID,err);ui.notifications.error(err.message);busy=false;}break;
  }render();
  });
  render();
