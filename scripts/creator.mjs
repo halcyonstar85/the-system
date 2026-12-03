@@ -1,3 +1,4 @@
+import { towerBackgrounds, backgroundData, backgroundFeature } from "./backgrounds.mjs";
 import { applySystemAdvancement } from "./advancement.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"];
@@ -118,6 +119,7 @@ async function openCreator(){
  try{
  const catalog={};
  for(const [type,[suffix,fallback]] of Object.entries(sources)){
+ if(type==="background"){catalog.background=towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name));continue;}
  const packs=[...game.packs.filter(p=>p.documentName==="Item"&&p.collection.endsWith(suffix)),game.packs.get(fallback)].filter(Boolean);
  const seen=new Map();
  const diagnostics=[];
@@ -151,6 +153,7 @@ async function openCreator(){
  body='<div class="ts-grid">'+catalog[type].map((e,i)=>'<button type="button" data-choice="'+i+'" class="'+(s[type]?.uuid===e.uuid?"selected":"")+'"><img src="'+esc(e.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(e.name)+(type==="race"?'<small>'+(native(e.name)?"Native":"Extraplanar")+'</small>':"")+'</button>').join("")+'</div>';
  if(s[type]){body+='<aside><h3>'+esc(s[type].name)+'</h3>';
  if(type==="race")body+=native(s.race.name)?"Native ancestry of Orenthis.":'<div class="ts-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<strong>APPROVED</strong>EXTRAPLANAR REGISTRY • LAVSTEAD</div>';
+ if(type==="background")body+='<p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p>';
  if(type==="class")body+='<p>Base talent branches (preview)</p>'+ (branches[s.class.name]??[]).map(b=>'<p class="ts-branch">'+esc(b)+'</p>').join("")+'<p>Specializations are discovered through adventuring.</p>';
  body+='</aside>';}
  }else if(s.step===2){
@@ -193,9 +196,10 @@ async function openCreator(){
  if(!M?.forNewItem)throw Error("Native advancement manager unavailable.");
  let initialTree=null;
  const items=await Promise.all([s.class,s.race,s.background].map(async entry=>{
- const doc=await fromUuid(entry.uuid);
- if(!doc)throw Error("Missing compendium item: "+entry.name);
- const data=doc.toObject();delete data._id;delete data.folder;delete data.ownership;
+ const custom=entry.uuid.startsWith("tower-background:");
+ const doc=custom?null:await fromUuid(entry.uuid);
+ if(!custom&&!doc)throw Error("Missing compendium item: "+entry.name);
+ const data=custom?backgroundData(entry):doc.toObject();delete data._id;delete data.folder;delete data.ownership;
  if(data.type==="background")standardizeBackground(data);
  if(data.type==="class"){
  data.system.levels=1;
@@ -232,6 +236,10 @@ async function openCreator(){
  }
  initialTree.points=0;initialTree.learned=[n.uuid];
  await a.setFlag(ID,"talentTree",initialTree);
+ }
+ if(s.background.id&&!a.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){
+ const [feature]=await a.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);
+ if(!feature)throw Error("Background feature could not be created.");
  }
  await a.update({"system.attributes.hp.value":a.system.attributes.hp.max});
  if(!await confirmCharacter(a,s)){await a.delete();draftActor=null;return;}
