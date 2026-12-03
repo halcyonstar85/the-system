@@ -13,3 +13,56 @@
 @media(max-width:1250px){.ts-bag{left: min(45vw,550px)}}@media(max-width:650px){.ts-bag{left:2vw;top:60px}}
 
 .ts-cs-background{line-height:1.1}.ts-cs-trackers{gap:3px}.ts-cs-rests{margin-top:2px}.ts-cs .ts-cs-wealth{display:flex;align-items:center;justify-content:center;gap:4px;font-size:10px;color:#e5c987;padding:3px 2px;margin-top:auto}.ts-gear-center .ts-gear-portrait{width:100%;flex:1;min-height:170px;background:transparent;border:1px solid transparent;padding:2px;display:grid;place-items:center}.ts-gear-center .ts-gear-portrait:hover{border-color:#71b9df;background:#17324688}.ts-gear-portrait img{width:100%;height:190px;object-fit:contain;border:0;filter:drop-shadow(0 0 7px #64bfff44)}.ts-item-tooltip{position:fixed;z-index:10000;pointer-events:none;width:300px;max-width:calc(100vw - 12px);max-height:60vh;overflow:hidden;display:flex;flex-direction:column;gap:5px;padding:9px 11px;background:#102638f5;border:1px solid #659dc0;border-radius:4px;color:#cceaff;box-shadow:0 4px 18px #0009;font:12px/1.4 system-ui,sans-serif}.ts-item-tooltip strong{color:#dbf4ff;font-size:14px}.ts-item-tooltip small{color:#9ec2d7;text-transform:capitalize}.ts-tip-description{white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-line-clamp:18;-webkit-box-orient:vertical}
+
+/* Icon-based talent canvas */
+.ts-talent-float .ts-window{width:min(1160px,96vw);height:min(880px,96vh);padding:22px}
+.ts-talent-float .ts-talent-header{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.ts-talent-float .ts-talent-header h1{margin:6px 0 0}
+.ts-talent-float .ts-talent-balance{text-align:right}
+.ts-talent-float .ts-talent-balance strong{display:block;color:#d8c28d;font-size:28px;letter-spacing:2px;margin-top:5px}
+.ts-talent-float .ts-talent-main{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:12px 0}
+.ts-talent-float .ts-talent-main .ts-tree-tabs{flex:none;margin-bottom:12px}
+.ts-talent-float .ts-talent-main .ts-tree-tabs button{min-width:78px;font-size:13px}
+.ts-talent-float .ts-talent-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,300px);gap:14px;min-height:0;flex:1}
+.ts-talent-float .ts-graph-scroll{position:relative;overflow:auto;min-width:0;min-height:0;border:1px solid #344f67;background:radial-gradient(ellipse at 50% 15%,#203950 0%,#101d2c 48%,#080f1a 100%);scrollbar-color:#3e617e #0b1522}
+.ts-talent-float .ts-icon-graph{position:relative;margin:0 auto;flex:none}
+.ts-talent-float .ts-graph-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.ts-talent-float .ts-tree-link{stroke:#425a70;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ts-talent-float .ts-tree-link.fulfilled{stroke:#8aadc6}
+.ts-talent-float button.ts-icon-node{position:absolute;transform:translate(-50%,-50%);display:block;width:52px;height:52px;min-height:0;padding:3px;border:1px solid #536b7e;border-radius:4px;background:#101c28;box-shadow:0 2px 7px #0009;overflow:visible;line-height:1}
+.ts-talent-float .ts-icon-node img{width:100%;height:100%;object-fit:cover;display:block;border:0;border-radius:2px}
+.ts-talent-float .ts-icon-node.locked img{filter:grayscale(1) brightness(.53)}
+.ts-talent-float .ts-icon-node.available{border-color:#91bddb;box-shadow:0 0 10px #7dc4ff55}
+.ts-talent-float .ts-icon-node.acquired{border-color:#80d9a5;box-shadow:0 0 10px #52c88966}
+.ts-talent-float .ts-icon-node.selected{outline:2px solid #d4ebff;outline-offset:3px;z-index:2}
+.ts-talent-float .ts-icon-node:hover{border-color:#f0e2b1;z-index:3}
+.ts-talent-float .ts-node-rank{position:absolute;right:-5px;bottom:-5px;font-size:10px;font-weight:700;color:#c4d4df;background:#09111b;border:1px solid #43576b;padding:2px 3px;border-radius:3px}
+.ts-talent-float .ts-icon-node.acquired .ts-node-rank{color:#92e1b2;border-color:#68af8b}
+.ts-talent-float .ts-talent-details{margin:0;padding:16px;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;background:#101c2a}
+.ts-talent-float .ts-detail-title{display:flex;align-items:center;gap:12px}
+.ts-talent-float .ts-detail-title img{width:48px;height:48px;object-fit:cover;border:1px solid #58788f;border-radius:4px}
+.ts-talent-float .ts-detail-title h3{font-size:19px;margin:0 0 5px}
+.ts-talent-float .ts-detail-state.acquired{color:#8fdbaf}
+.ts-talent-float .ts-detail-state.locked{color:#99a4af}
+.ts-talent-float .ts-detail-meta{display:grid;grid-template-columns:1fr auto;gap:8px;padding:12px 0;border-block:1px solid #304b65}
+.ts-talent-float .ts-talent-details h4,.ts-talent-float .ts-talent-details p{margin:0}
+.ts-talent-float .ts-talent-details .ts-talent-description{flex:1;line-height:1.5;overflow-wrap:anywhere}
+.ts-talent-float .ts-talent-details button[data-act="buy"]{width:100%;flex:none}
+
+.ts-talent-float{width:690px;height:545px;left:min(40vw,650px);top:90px;max-width:96vw;max-height:90vh;overflow:hidden;min-width:310px;min-height:34px}
+.ts-talent-float .ts-window{width:100%;height:100%;padding:0;display:flex;flex-direction:column;min-height:0}
+.ts-talent-float header.ts-talent-header{flex:none;gap:8px;padding:5px 8px;min-height:30px;font-size:12px}
+.ts-talent-float .ts-talent-header>div{align-items:center;gap:5px}
+.ts-talent-float .ts-talent-balance strong{display:block;color:#e3ca8c;font-size:13px;letter-spacing:0;margin:0 5px}
+.ts-talent-float .ts-talent-main{flex:1;min-height:0;overflow:hidden;padding:7px;gap:5px}
+.ts-talent-class{display:flex;align-items:center;justify-content:space-between;padding:0 2px}.ts-talent-class strong{font-size:15px;color:#d5f1ff}
+.ts-talent-float .ts-talent-main .ts-tree-tabs{display:flex;flex-wrap:wrap;gap:3px;margin:0 0 3px}.ts-talent-float .ts-talent-main .ts-tree-tabs button{flex:1;min-width:65px;font-size:11px;padding:5px}
+.ts-talent-float .ts-talent-workspace{grid-template-columns:minmax(0,1fr) minmax(160px,215px);gap:6px}
+.ts-talent-float .ts-graph-scroll{background:radial-gradient(ellipse at 50% 15%,#203950aa,#0e2334c9 65%,#081724cc)}
+.ts-talent-float button.ts-icon-node{width:46px;height:46px;padding:2px}
+.ts-talent-float .ts-talent-details{padding:8px;gap:7px;background:#102638c4;border:1px solid #365f7a}
+.ts-talent-float .ts-detail-title{gap:6px}.ts-talent-float .ts-detail-title img{width:36px;height:36px}.ts-talent-float .ts-detail-title h3{font:600 14px/1.2 system-ui;color:#d2eaff;border:0;margin:0 0 3px}
+.ts-talent-float .ts-detail-meta{gap:4px;padding:6px 0}.ts-talent-float .ts-talent-description{font-size:11px;line-height:1.4}
+.ts-talent-float footer{flex:none;display:flex;padding:5px 7px;border-top:1px solid #487f9c;justify-content:flex-end}.ts-talent-float footer button{padding:5px 9px}
+.ts-talent-float.collapsed{height:34px!important;max-height:34px;resize:none}.ts-talent-float.collapsed main,.ts-talent-float.collapsed footer{display:none}
+@media(max-width:750px){.ts-talent-float{left:2vw;top:60px}.ts-talent-float .ts-talent-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(120px,1fr) minmax(100px,.65fr)}}
