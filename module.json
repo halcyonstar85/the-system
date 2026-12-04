@@ -1,17 +1,13 @@
 {
-  "id": "the-system",
-  "title": "The System",
-  "description": "Tower Saga character creator — development prototype.",
-  "version": "0.0.29",
+  "id": "compact-character-sheet",
+  "title": "Compact Character Sheet",
+  "description": "A compact holographic character interface for D&D 5e: equipment, inventory, spellbook, and native activities.",
+  "version": "0.1.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
   },
-  "authors": [
-    {
-      "name": "The Tower Saga"
-    }
-  ],
+  "authors": [],
   "relationships": {
     "systems": [
       {
@@ -25,14 +21,12 @@
     ]
   },
   "esmodules": [
-    "scripts/creator.mjs",
     "scripts/character-sheet.mjs"
   ],
   "styles": [
-    "styles/system.css",
     "styles/character-sheet.css"
   ],
-  "url": "https://github.com/halcyonstar85/the-system",
-  "manifest": "https://raw.githubusercontent.com/halcyonstar85/the-system/main/module.json",
-  "download": "https://github.com/halcyonstar85/the-system/archive/refs/heads/main.zip"
+  "url": "https://github.com/halcyonstar85/the-system/tree/compact-character-sheet",
+  "manifest": "https://raw.githubusercontent.com/halcyonstar85/the-system/compact-character-sheet/module.json",
+  "download": "https://github.com/halcyonstar85/the-system/archive/refs/heads/compact-character-sheet.zip"
 }
