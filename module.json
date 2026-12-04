@@ -2,7 +2,7 @@
   "id": "compact-character-sheet",
   "title": "Compact Character Sheet",
   "description": "A compact holographic character interface for D&D 5e: equipment, inventory, spellbook, and native activities.",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -22,7 +22,8 @@
   },
   "esmodules": [
     "scripts/character-sheet.mjs",
-    "scripts/floating-chat.mjs"
+    "scripts/floating-chat.mjs",
+    "scripts/floating-sidebar.mjs"
   ],
   "styles": [
     "styles/character-sheet.css"
