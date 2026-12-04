@@ -126,3 +126,18 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 .ccs-hud-hotbar>.ccs-hud-native.ccs-hud-vertical{align-items:flex-start}
 .ccs-hud-frame>.ccs-hud-native.ccs-hud-hidden:is(#scene-controls,#controls,#hotbar){display:none!important}
 .ccs-hud-frame.collapsed{grid-template-rows:28px}
+
+/* Full-width headers and actual macro slot reflow. */
+.ccs-hud-frame{grid-template-columns:max-content}
+.ccs-hud-frame>.ccs-hud-handle{justify-self:stretch!important;width:auto!important;min-width:0;gap:2px;padding:3px;justify-content:flex-end}
+.ccs-hud-frame>.ccs-hud-handle>.ccs-hud-grip{flex:1 1 auto;min-width:12px;width:auto;justify-items:start}
+.ccs-hud-frame>.ccs-hud-handle>button{flex:0 0 17px;width:17px}
+.ccs-hud-frame>.ccs-hud-native:is(#scene-controls,#controls,#hotbar){justify-self:stretch!important;width:100%!important}
+.ccs-hud-hotbar>.ccs-hud-native.ccs-hud-vertical{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:3px;overflow:auto}
+#hotbar.ccs-hud-native .ccs-macro-wrapper{min-width:0!important;width:max-content!important;height:auto!important;max-width:none!important}
+#hotbar.ccs-hud-native.ccs-hud-vertical .ccs-macro-list{display:grid!important;grid-template-columns:repeat(2,44px)!important;grid-template-rows:none!important;grid-auto-flow:row!important;grid-auto-rows:44px!important;gap:3px!important;min-width:0!important;width:max-content!important;height:auto!important;max-width:none!important;position:relative!important;inset:auto!important;margin:0!important;padding:0!important}
+#hotbar.ccs-hud-native.ccs-hud-vertical .ccs-macro-list>*{position:relative!important;inset:auto!important;grid-area:auto!important;width:44px!important;height:44px!important;min-width:0!important;min-height:0!important;margin:0!important}
+#hotbar.ccs-hud-native:not(.ccs-hud-vertical) .ccs-macro-list{display:grid!important;grid-template-columns:repeat(10,44px)!important;grid-template-rows:44px!important;grid-auto-flow:row!important;gap:3px!important;width:max-content!important;height:auto!important}
+.ccs-launcher,.ccs-sidebar-panel.application,.ccs-floating-chat.application{opacity:.48;transition:opacity .22s ease}
+.ccs-launcher:hover,.ccs-launcher:focus-within,.ccs-sidebar-panel.application:hover,.ccs-sidebar-panel.application:focus-within,.ccs-floating-chat.application:hover,.ccs-floating-chat.application:focus-within{opacity:1}
+@media(prefers-reduced-motion:reduce){.ccs-launcher,.ccs-sidebar-panel.application,.ccs-floating-chat.application{transition:none}}
