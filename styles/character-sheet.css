@@ -77,3 +77,19 @@
 .ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(prose-mirror,.editor,.editor-container){border:0!important}
 .ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(.ProseMirror,textarea,[contenteditable="true"]){width:100%!important;max-width:none!important;min-width:0;min-height:52px;padding:7px;border:1px solid #497e9e!important;border-radius:4px;background:rgba(16,43,61,.20)!important;box-sizing:border-box}
 .ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(.ProseMirror,textarea,[contenteditable="true"]):focus{outline:none;border-color:#80c9eb!important}
+
+/* Modular sidebar launcher and native tab popouts. */
+body.ccs-sidebar-replaced #sidebar{display:none!important}
+.ccs-launcher{position:fixed;z-index:150;display:flex;align-items:center;gap:3px;padding:4px;border:1px solid #50a9cd;border-radius:5px;background:#0b2034ed;box-shadow:0 0 12px #298db744;color:#a5d4ed;max-width:98vw;max-height:95vh}
+.ccs-launcher.vertical,.ccs-launcher.vertical .ccs-launcher-buttons{flex-direction:column}
+.ccs-launcher-buttons{display:flex;gap:3px;flex-wrap:wrap}
+.ccs-launcher button{width:30px;height:30px;padding:0;display:grid;place-items:center;background:#142c40;color:#a5d4ed;border:1px solid #47718b;border-radius:3px;cursor:pointer}
+.ccs-launcher button:hover,.ccs-launcher button.selected{background:#28516a;border-color:#7cdbff}
+.ccs-launcher-grip{cursor:move;touch-action:none;display:grid;place-items:center;width:16px;height:30px;color:#628ba4}
+.ccs-sidebar-panel.application{background:rgba(6,22,36,.94);border:1px solid #50a9cd;border-radius:6px;box-shadow:0 0 18px #24a6e744;color:#cceaff;min-width:240px;min-height:180px;box-sizing:border-box;overflow:hidden;resize:none}
+.ccs-sidebar-panel>.window-header{background:#102638;color:#99dcf5;border-bottom:1px solid #487f9c;flex-shrink:0;min-height:30px}
+.ccs-sidebar-panel>.window-content{background:transparent;min-width:0;min-height:0}
+.ccs-sidebar-panel .ccs-panel-minimize{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 24px;color:#99dcf5}
+.ccs-panel-resize{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;touch-action:none;z-index:10;background:linear-gradient(135deg,transparent 48%,#70b5d5 49%,#70b5d5 56%,transparent 57%,transparent 68%,#70b5d5 69%,#70b5d5 76%,transparent 77%)}
+.ccs-sidebar-panel.ccs-panel-collapsed{min-height:0!important;height:32px!important;max-height:32px!important}
+.ccs-sidebar-panel.ccs-panel-collapsed>.window-content,.ccs-sidebar-panel.ccs-panel-collapsed>.ccs-panel-resize{display:none!important}
