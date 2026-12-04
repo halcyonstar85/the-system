@@ -50,3 +50,14 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.openChat=openChat;if(enabled())openChat();});
 Hooks.on("renderApplicationV2",app=>{if(!game.ready||!enabled())return;if(app===current)decorate(app);});
+
+Hooks.on("ccsCaptureLayout",snapshot=>{
+ if(current?.element?.isConnected){const p=rect(current.element),s=states.get(current);geometry=s?.collapsed?{...geometry,left:p.left,top:p.top}:p;}
+ snapshot.chat=foundry.utils.deepClone(geometry??game.settings.get(ID,"chatGeometry"));
+});
+Hooks.on("ccsApplyLayout",snapshot=>{
+ if(!snapshot.chat?.width)return;
+ clearTimeout(timer);geometry=fit(snapshot.chat);
+ if(current?.element?.isConnected){const s=states.get(current);if(s){s.changing=true;s.collapsed=false;current.element.classList.remove("ccs-chat-collapsed");updateButton(current.element,s);}current.setPosition(geometry);if(s)s.changing=false;}
+ persist();
+});
