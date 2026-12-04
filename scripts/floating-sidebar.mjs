@@ -54,7 +54,7 @@ async function toggle(k){
 function apply(){
  active=game.settings.get(ID,"floatingSidebar");
  document.body.classList.toggle("ccs-sidebar-replaced",active);
- if(active){layout=game.settings.get(ID,"sidebarLayout")??{};ui.sidebar.collapse();build();for(const [k,app] of Object.entries(ui.sidebar.popouts))if(app?.rendered)track(k,app);}
+ if(active){layout=game.settings.get(ID,"sidebarLayout")??{};ui.sidebar.collapse();build();if(!toolbar.querySelector(".ccs-launcher-buttons").children.length){document.body.classList.remove("ccs-sidebar-replaced");toolbar.remove();toolbar=null;active=false;ui.sidebar.expand();ui.notifications.warn("Floating sidebar tabs unavailable.");return;}for(const [k,app] of Object.entries(ui.sidebar.popouts))if(app?.rendered)track(k,app);}
  else{toolbar?.remove();toolbar=null;ui.sidebar.expand();}
 }
 Hooks.once("init",()=>{
