@@ -25,7 +25,7 @@ function build(){
  toolbar.style.zoom=String(Math.max(.55,Math.min(2.2,Number(layout.toolbar?.scale)||1)));toolbar.style.left=(layout.toolbar?.left??Math.max(8,innerWidth-520))/Number(toolbar.style.zoom)+"px";toolbar.style.top=(layout.toolbar?.top??75)/Number(toolbar.style.zoom)+"px";
  const grip=document.createElement("div");grip.className="ccs-launcher-grip";grip.title="Move toolbar";grip.innerHTML='<i class="fas fa-grip"></i>';
  const body=document.createElement("div");body.className="ccs-launcher-buttons";
- toolbar.append(grip,body,button("Change orientation","arrows-rotate",()=>{toolbar.classList.toggle("vertical");layout.toolbar={...layout.toolbar,vertical:toolbar.classList.contains("vertical")};updatePosition();}),button("Restore native sidebar","arrow-right-from-bracket",()=>game.settings.set(ID,"floatingSidebar",false)));
+ toolbar.append(grip,body,button("Change orientation","arrows-rotate",()=>{toolbar.classList.toggle("vertical");layout.toolbar={...layout.toolbar,vertical:toolbar.classList.contains("vertical")};updatePosition();}));
  const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";toolbar.append(resize);installScaleGrip(toolbar,resize,updatePosition);document.body.append(toolbar);paintButtons();updatePosition();
  grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const r=rect(toolbar),x=e.clientX-r.left,y=e.clientY-r.top;grip.setPointerCapture(e.pointerId);const move=e=>{toolbar.style.left=(e.clientX-x)/(Number(toolbar.style.zoom)||1)+"px";toolbar.style.top=(e.clientY-y)/(Number(toolbar.style.zoom)||1)+"px";};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);updatePosition();},{once:true});});
 }
@@ -52,11 +52,11 @@ async function toggle(k){
  else{const app=k==="chat"&&game.modules.get(ID).api?.openChat?await game.modules.get(ID).api.openChat():await ui[k].renderPopout();if(app)track(k,app);}
  }catch(e){console.error(ID,e);ui.notifications.error("Could not open sidebar window.");}finally{pending.delete(k);paintButtons();}
 }
-function apply(){
+async function apply(){
  active=game.settings.get(ID,"floatingSidebar");
  document.body.classList.toggle("ccs-sidebar-replaced",active);
  if(active){layout=game.settings.get(ID,"sidebarLayout")??{};ui.sidebar.collapse();build();if(!toolbar.querySelector(".ccs-launcher-buttons").children.length){document.body.classList.remove("ccs-sidebar-replaced");toolbar.remove();toolbar=null;active=false;ui.sidebar.expand();ui.notifications.warn("Floating sidebar tabs unavailable.");return;}for(const [k,app] of Object.entries(ui.sidebar.popouts))if(app?.rendered)track(k,app);}
- else{toolbar?.remove();toolbar=null;ui.sidebar.expand();}
+ else{toolbar?.remove();toolbar=null;for(const [k,s] of [...panels]){if(k==="chat")continue;try{await s.app.close();}catch(e){console.error(ID,e);}}panels.clear();if(!game.settings.get(ID,"floatingChat"))ui.sidebar.expand();}
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"sidebarLayout",{scope:"client",config:false,type:Object,default:{}});
