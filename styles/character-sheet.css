@@ -68,3 +68,12 @@
 .ccs-floating-chat.ccs-chat-collapsed{min-height:0!important;height:32px!important;max-height:32px!important}
 .ccs-floating-chat.ccs-chat-collapsed>.window-header{display:flex!important;visibility:visible!important;height:30px;min-height:30px}
 .ccs-floating-chat.ccs-chat-collapsed>.window-content,.ccs-floating-chat.ccs-chat-collapsed>.ccs-chat-resize{display:none!important}
+
+/* Compact composer: retain the native editor and submission handlers. */
+.ccs-floating-chat :is(#chat-form,.chat-form,.chat-input){width:100%;max-width:none;min-width:0;box-sizing:border-box;align-self:stretch}
+.ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(prose-mirror, .editor, .editor-container, .editor-content, .ProseMirror){width:100%;max-width:none;min-width:0;box-sizing:border-box}
+.ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(.editor-menu,.editor-toolbar,.prosemirror-menu,menu[role="toolbar"],[role="toolbar"],prose-mirror > menu){display:none!important}
+.ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(prose-mirror,.editor,.editor-container,.editor-content,.ProseMirror,textarea,[contenteditable="true"]){background:transparent!important;color:#d5f1ff!important;box-shadow:none!important}
+.ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(prose-mirror,.editor,.editor-container){border:0!important}
+.ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(.ProseMirror,textarea,[contenteditable="true"]){width:100%!important;max-width:none!important;min-width:0;min-height:52px;padding:7px;border:1px solid #497e9e!important;border-radius:4px;background:rgba(16,43,61,.20)!important;box-sizing:border-box}
+.ccs-floating-chat :is(#chat-form,.chat-form,.chat-input) :is(.ProseMirror,textarea,[contenteditable="true"]):focus{outline:none;border-color:#80c9eb!important}
