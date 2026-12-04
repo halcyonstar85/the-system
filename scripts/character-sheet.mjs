@@ -434,3 +434,20 @@ for(const event of ["createItem","updateItem","deleteItem","createActiveEffect",
 Hooks.on("deleteActor",a=>{closeSpellbook(a);closeActionPopup(a);windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);bags.get(a.uuid)?.root.remove();bags.delete(a.uuid);});
 Hooks.on("renderApplicationV2",(app,html)=>{const a=app.document;if(a?.type!=="character"||!a.isOwner||app!==a.sheet)return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ccs-cs-launch"))return;const b=document.createElement("button");b.className="ccs-cs-launch header-control";b.title="Compact Character Sheet";b.innerHTML=icon("user");b.onclick=()=>openCharacter(a);h.append(b);});
 Hooks.once("init",()=>{game.settings.register(ID,"showXP",{name:"Show XP bar",hint:"Hide for milestone advancement.",scope:"world",config:true,type:Boolean,default:true,onChange:()=>{for(const w of windows.values())paint(w);}});registerCompactSheet();game.keybindings.register(ID,"character",{name:"Open compact character sheet",editable:[{key:"KeyC",modifiers:["Alt"]}],onDown:()=>{const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)openCharacter(a);else{const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner);if(actors.length===1)openCharacter(actors[0]);else ui.notifications.info("Select a character or open its sheet.");}return true;}});});
+
+/* Optional client-side Escape protection. Never intercept explicit close controls. */
+Hooks.once("init",()=>{
+ game.settings.register(ID,"disableEscapeClose",{
+ name:"Disable Escape Window Closing",
+ hint:"Prevent Escape from closing open windows. Use their close buttons instead. Other Escape shortcuts are also suppressed while windows are open.",
+ scope:"client",config:true,type:Boolean,default:false
+ });
+ const protect=e=>{
+ if(e.key!=="Escape"||!game.settings.get(ID,"disableEscapeClose"))return;
+ const open=[...document.querySelectorAll(".application.window-app,.application:has(>.window-header),.window-app,.ccs-cs,.ccs-floating-chat,.ccs-sidebar-panel")].some(el=>el.isConnected&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden");
+ if(!open)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ };
+ window.addEventListener("keydown",protect,true);
+ window.addEventListener("keyup",protect,true);
+});
