@@ -10,7 +10,19 @@ function remember(r){layout[r.key]={...layout[r.key],...clamp(r),vertical:r.root
 function detach(r){if(!r.el)return;r.el.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");if(r.marker?.isConnected&&r.el.parentNode===r.root)r.marker.replaceWith(r.el);else r.marker?.remove();}
 function attach(r,el){r.el=el;r.marker=document.createComment("ccs-hud-original-position");el.before(r.marker);r.root.append(el);el.classList.add("ccs-hud-native");}
 function restore(key){const r=records.get(key);if(!r)return;detach(r);r.root.remove();records.delete(key);}
-function align(r){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;el.classList.toggle("ccs-hud-vertical",root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));}
+function markMacroList(el){
+ const candidates=[...el.querySelectorAll("#macro-list,.macro-list,.macro-slots,[data-slot],.macro,.macro-slot,[data-macro-id]")];
+ const counts=new Map();
+ for(const n of candidates){
+ if(n.matches("#macro-list,.macro-list,.macro-slots")){counts.set(n,Math.max(10,counts.get(n)??0));continue;}
+ const p=n.parentElement;if(p&&p!==el)counts.set(p,(counts.get(p)??0)+1);
+ }
+ const list=[...counts].filter(([n,count])=>count>=5&&n.children.length>=5).sort((a,b)=>b[1]-a[1])[0]?.[0];
+ for(const n of el.querySelectorAll(".ccs-macro-list"))if(n!==list)n.classList.remove("ccs-macro-list");
+ if(list){list.classList.add("ccs-macro-list");for(let p=list.parentElement;p&&p!==el;p=p.parentElement)p.classList.add("ccs-macro-wrapper");}
+}
+function align(r){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;el.classList.toggle("ccs-hud-vertical",root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));if(r.key==="hotbar")markMacroList(el);}
+
 function refresh(key){
  if(!ready||!game.settings.get(ID,key==="hotbar"?"themedHotbar":"floatingControls")){restore(key);return;}
  const el=locate(key);if(!el?.isConnected)return;
@@ -21,10 +33,10 @@ function refresh(key){
  root.classList.toggle("vertical",stored.vertical??key==="controls");root.classList.toggle("collapsed",!!stored.collapsed);
  r={key,root,el};records.set(key,r);
  const grip=document.createElement("span");grip.className="ccs-hud-grip";grip.title="Move "+targets[key].name;grip.innerHTML='<i class="fas fa-grip"></i>';
- const minimize=button("Minimize / restore",root.classList.contains("collapsed")?"window-maximize":"minus",()=>{root.classList.toggle("collapsed");minimize.innerHTML='<i class="fas fa-'+(root.classList.contains("collapsed")?"window-maximize":"minus")+'"></i>';remember(r);align(r);});
- const handle=document.createElement("div");handle.className="ccs-hud-handle";handle.append(grip,button("Change orientation","arrows-rotate",()=>{root.classList.toggle("vertical");remember(r);align(r);}),minimize,button("Restore native "+targets[key].name,"xmark",()=>game.settings.set(ID,key==="hotbar"?"themedHotbar":"floatingControls",false)));
+ const minimize=button("Minimize / restore",root.classList.contains("collapsed")?"window-maximize":"minus",()=>{root.classList.toggle("collapsed");minimize.innerHTML='<i class="fas fa-'+(root.classList.contains("collapsed")?"window-maximize":"minus")+'"></i>';align(r);remember(r);});
+ const handle=document.createElement("div");handle.className="ccs-hud-handle";handle.append(grip,button("Change orientation","arrows-rotate",()=>{root.classList.toggle("vertical");align(r);remember(r);}),minimize,button("Restore native "+targets[key].name,"xmark",()=>game.settings.set(ID,key==="hotbar"?"themedHotbar":"floatingControls",false)));
  root.append(handle);document.body.append(root);attach(r,el);align(r);clamp(r);
- grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;grip.setPointerCapture(e.pointerId);const move=e=>{root.style.left=(e.clientX-dx)+"px";root.style.top=(e.clientY-dy)+"px";clamp(r);align(r);};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);remember(r);align(r);},{once:true});});
+ grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;grip.setPointerCapture(e.pointerId);const move=e=>{root.style.left=(e.clientX-dx)+"px";root.style.top=(e.clientY-dy)+"px";clamp(r);align(r);};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);align(r);remember(r);},{once:true});});
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"hudLayout",{scope:"client",config:false,type:Object,default:{}});
