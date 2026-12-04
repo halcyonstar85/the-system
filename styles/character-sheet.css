@@ -114,13 +114,15 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 #hotbar.ccs-hud-native.ccs-hud-vertical{display:flex;flex-direction:column;max-height:calc(100vh - 40px);overflow:auto}
 #hotbar.ccs-hud-native.ccs-hud-vertical :is(#macro-list,.macro-list,.macro-slots){display:grid;grid-template-columns:repeat(2,44px);grid-auto-rows:44px;gap:3px;width:auto;height:auto}
 
-/* Keep the handle and actual controls in one compact, viewport-positioned frame. */
-.ccs-hud-frame{position:fixed;z-index:151;display:flex;flex-direction:column;align-items:flex-start;width:max-content;height:max-content;max-width:calc(100vw - 8px);pointer-events:none}
-.ccs-hud-frame>.ccs-hud-handle{position:relative;inset:auto;flex:0 0 auto;align-self:flex-start;z-index:1;pointer-events:auto}
-.ccs-hud-frame>.ccs-hud-native{position:relative!important;inset:auto!important;transform:none!important;translate:none!important;margin:0!important;flex:0 0 auto!important;align-self:flex-start!important;justify-self:start!important;width:max-content!important;height:max-content!important;min-width:0!important;min-height:0!important;max-width:calc(100vw - 8px)!important;max-height:calc(100vh - 40px)!important;box-sizing:border-box;pointer-events:auto}
+
+/* Explicit grid rows prevent Foundry's positioned HUD elements overlapping the header. */
+.ccs-hud-frame{position:fixed;z-index:151;display:grid!important;grid-template-columns:max-content;grid-template-rows:28px auto;align-items:start;justify-items:start;width:max-content;height:max-content;max-width:calc(100vw - 8px);pointer-events:none;isolation:isolate}
+.ccs-hud-frame>.ccs-hud-handle{grid-row:1;grid-column:1;position:relative!important;inset:auto!important;transform:none!important;translate:none!important;margin:0!important;box-sizing:border-box;height:28px;z-index:10!important;pointer-events:auto!important;opacity:1!important}
+.ccs-hud-frame>.ccs-hud-native:is(#scene-controls,#controls,#hotbar){grid-row:2;grid-column:1;position:relative!important;inset:auto!important;top:auto!important;left:auto!important;right:auto!important;bottom:auto!important;transform:none!important;translate:none!important;margin:0!important;flex:none!important;align-self:start!important;justify-self:start!important;width:max-content!important;height:max-content!important;min-width:0!important;min-height:0!important;max-width:calc(100vw - 8px)!important;max-height:calc(100vh - 40px)!important;box-sizing:border-box;pointer-events:auto!important;z-index:0!important}
 .ccs-hud-controls>.ccs-hud-native{display:flex!important;flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:3px;padding:4px}
 .ccs-hud-controls>.ccs-hud-native>:is(ol,ul,menu,nav,.control-tools,.main-controls,.controls,.tools){position:relative!important;inset:auto!important;width:max-content!important;height:max-content!important;min-width:0!important;min-height:0!important;flex:0 0 auto!important;align-self:flex-start}
 .ccs-hud-controls>.ccs-hud-native:not(.ccs-hud-vertical){flex-direction:column}
 .ccs-hud-hotbar>.ccs-hud-native{display:flex;align-items:center;justify-content:flex-start}
 .ccs-hud-hotbar>.ccs-hud-native.ccs-hud-vertical{align-items:flex-start}
-.ccs-hud-frame>.ccs-hud-native.ccs-hud-hidden{display:none!important}
+.ccs-hud-frame>.ccs-hud-native.ccs-hud-hidden:is(#scene-controls,#controls,#hotbar){display:none!important}
+.ccs-hud-frame.collapsed{grid-template-rows:28px}
