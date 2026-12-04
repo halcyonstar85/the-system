@@ -1,3 +1,4 @@
+import {installScaleGrip} from "./hud-scale.mjs";
 const ID="compact-character-sheet";
 let toolbar,layout={},timer,active=false;
 const panels=new Map(),pending=new Set();
@@ -17,16 +18,16 @@ function available(){
 }
 function button(name,ico,action){const b=document.createElement("button");b.type="button";b.title=name;b.setAttribute("aria-label",name);b.innerHTML='<i class="fas fa-'+ico+'"></i>';b.addEventListener("click",action);return b;}
 function paintButtons(){if(!toolbar)return;const body=toolbar.querySelector(".ccs-launcher-buttons");body.replaceChildren();for(const {k,name,ico} of available()){const b=button(name,ico,()=>toggle(k));b.dataset.tabKey=k;b.classList.toggle("selected",!!ui.sidebar.popouts[k]?.rendered);body.append(b);}}
-function updatePosition(){if(!toolbar)return;const r=rect(toolbar);toolbar.style.left=Math.max(0,Math.min(innerWidth-r.width,r.left))+"px";toolbar.style.top=Math.max(0,Math.min(innerHeight-r.height,r.top))+"px";layout.toolbar={...layout.toolbar,left:parseFloat(toolbar.style.left),top:parseFloat(toolbar.style.top)};save();}
+function updatePosition(){if(!toolbar)return;const r=rect(toolbar);const left=Math.max(0,Math.min(innerWidth-r.width,r.left)),top=Math.max(0,Math.min(innerHeight-r.height,r.top)),scale=Number(toolbar.style.zoom)||1;toolbar.style.left=left/scale+"px";toolbar.style.top=top/scale+"px";layout.toolbar={...layout.toolbar,left,top,scale};save();}
 function build(){
  if(toolbar?.isConnected)return;
  toolbar=document.createElement("section");toolbar.className="ccs-launcher";toolbar.classList.toggle("vertical",!!layout.toolbar?.vertical);
- toolbar.style.left=(layout.toolbar?.left??Math.max(8,innerWidth-520))+"px";toolbar.style.top=(layout.toolbar?.top??75)+"px";
+ toolbar.style.zoom=String(Math.max(.55,Math.min(2.2,Number(layout.toolbar?.scale)||1)));toolbar.style.left=(layout.toolbar?.left??Math.max(8,innerWidth-520))/Number(toolbar.style.zoom)+"px";toolbar.style.top=(layout.toolbar?.top??75)/Number(toolbar.style.zoom)+"px";
  const grip=document.createElement("div");grip.className="ccs-launcher-grip";grip.title="Move toolbar";grip.innerHTML='<i class="fas fa-grip"></i>';
  const body=document.createElement("div");body.className="ccs-launcher-buttons";
  toolbar.append(grip,body,button("Change orientation","arrows-rotate",()=>{toolbar.classList.toggle("vertical");layout.toolbar={...layout.toolbar,vertical:toolbar.classList.contains("vertical")};updatePosition();}),button("Restore native sidebar","arrow-right-from-bracket",()=>game.settings.set(ID,"floatingSidebar",false)));
- document.body.append(toolbar);paintButtons();updatePosition();
- grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const r=rect(toolbar),x=e.clientX-r.left,y=e.clientY-r.top;grip.setPointerCapture(e.pointerId);const move=e=>{toolbar.style.left=(e.clientX-x)+"px";toolbar.style.top=(e.clientY-y)+"px";};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);updatePosition();},{once:true});});
+ const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";toolbar.append(resize);installScaleGrip(toolbar,resize,updatePosition);document.body.append(toolbar);paintButtons();updatePosition();
+ grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const r=rect(toolbar),x=e.clientX-r.left,y=e.clientY-r.top;grip.setPointerCapture(e.pointerId);const move=e=>{toolbar.style.left=(e.clientX-x)/(Number(toolbar.style.zoom)||1)+"px";toolbar.style.top=(e.clientY-y)/(Number(toolbar.style.zoom)||1)+"px";};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);updatePosition();},{once:true});});
 }
 function track(k,app){
  const el=app.element;if(!el?.isConnected)return;
