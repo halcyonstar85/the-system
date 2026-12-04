@@ -151,3 +151,6 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 .ccs-launcher{padding-right:12px;padding-bottom:12px}
 .ccs-hud-frame>.ccs-hud-native:is(#scene-controls,#controls,#hotbar){padding-bottom:12px}
 @media(prefers-reduced-motion:reduce){.ccs-hud-frame{transition:none}}
+
+.ccs-cs button.ccs-portrait-edit{padding:0;overflow:hidden;display:grid;place-items:center;min-height:170px;max-height:220px;background:#132c3c99;border:1px solid #396d89;cursor:pointer}.ccs-portrait-edit img{width:100%;height:100%;max-height:220px;object-fit:contain;border:0}.ccs-cs button.ccs-portrait-edit:hover{border-color:#80c9eb;box-shadow:0 0 8px #54c5ff55}
+@container (max-width:450px){.ccs-character-window button.ccs-portrait-edit{width:72px;height:80px;min-height:0}.ccs-portrait-edit img{max-height:80px}}
