@@ -154,3 +154,10 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 
 .ccs-cs button.ccs-portrait-edit{padding:0;overflow:hidden;display:grid;place-items:center;min-height:170px;max-height:220px;background:#132c3c99;border:1px solid #396d89;cursor:pointer}.ccs-portrait-edit img{width:100%;height:100%;max-height:220px;object-fit:contain;border:0}.ccs-cs button.ccs-portrait-edit:hover{border-color:#80c9eb;box-shadow:0 0 8px #54c5ff55}
 @container (max-width:450px){.ccs-character-window button.ccs-portrait-edit{width:72px;height:80px;min-height:0}.ccs-portrait-edit img{max-height:80px}}
+
+/* Portraits occupy the complete artwork panel without internal padding. */
+.ccs-cs button.ccs-portrait-edit,.ccs-cs .ccs-gear-center button.ccs-gear-portrait{position:relative;display:block;padding:0!important;overflow:hidden;min-width:0;isolation:isolate}
+.ccs-cs button.ccs-portrait-edit{align-self:stretch;height:auto;max-height:none}
+.ccs-cs .ccs-gear-center button.ccs-gear-portrait{align-self:stretch;flex:1 1 0;min-height:190px}
+.ccs-cs button.ccs-portrait-edit>img,.ccs-cs button.ccs-gear-portrait>img{position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;object-fit:cover;object-position:center;display:block;border:0;filter:none}
+@container (max-width:450px){.ccs-character-window button.ccs-portrait-edit{width:72px;height:80px;min-height:0}.ccs-character-window .ccs-gear-center button.ccs-gear-portrait{min-height:100px}}
