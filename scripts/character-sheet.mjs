@@ -193,7 +193,7 @@ function paintSpellbook(w){
  const a=w.actor,s=a.system,items=a.items.filter(i=>i.type==="spell"),q=w.search.trim().toLowerCase();
  const shown=items.filter(i=>(w.level==="all"||String(i.system.level)===w.level)&&(!w.prepared||!i.system.canPrepare||i.system.level===0||i.system.prepared>0)&&[i.name,label(CONFIG.DND5E.spellSchools?.[i.system.school]),i.system.method].some(v=>String(v??"").toLowerCase().includes(q))).sort((x,y)=>x.system.level-y.system.level||x.name.localeCompare(y.name));
  const slots=Object.entries(s.spells??{}).filter(([k,v])=>v&&Number(v.max)>0);
- w.root.querySelector(".ccs-spell-slots").innerHTML=slots.map(([k,v])=>'<div class="ccs-spell-slot"><small>'+esc(k==="pact"?"Pact":/^spell[1-9]$/.test(k)?"Level "+k.slice(5):k)+'</small><div>'+Array.from({length:Math.min(30,Number(v.max))},(_,i)=>'<span class="'+(i<Number(v.value)?"filled":"")+'"></span>').join("")+'</div><small>'+esc(v.value)+' / '+esc(v.max)+'</small></div>').join("");
+ w.root.querySelector(".ccs-spell-slots").innerHTML=slots.map(([k,v])=>'<div class="ccs-spell-slot"><small>'+esc(k==="pact"?"Pact":/^spell[1-9]$/.test(k)?"Level "+k.slice(5):k)+'</small><div>'+Array.from({length:Math.min(30,Number(v.max))},(_,i)=>'<button type="button" class="ccs-slot-toggle '+(i<Number(v.value)?"filled":"")+'" data-do="spellslot:'+esc(k)+'" data-slot-index="'+i+'" title="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-label="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-pressed="'+(i<Number(v.value))+'"></button>').join("")+'</div><small>'+esc(v.value)+' / '+esc(v.max)+'</small></div>').join("");
  w.root.querySelector(".ccs-spell-filters").innerHTML=[["all","All"],["0","Cantrips"],...Array.from({length:9},(_,i)=>[String(i+1),String(i+1)])].map(([k,n])=>btn("level:"+k,n,n,w.level===k?'class="selected"':"")).join("");
  w.root.querySelector(".ccs-spell-count").textContent=shown.length+" / "+items.length+" spells";
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{
@@ -214,6 +214,16 @@ function openSpellbook(a){
  case "close":closeSpellbook(a);break;
  case "minimize":root.classList.toggle("collapsed");break;
  case "level":w.level=k;paintSpellbook(w);break;
+ case "spellslot":{
+ if(!a.isOwner||w.slotPending||!(/^(spell[1-9]|pact)$/.test(k)))break;
+ const slot=a.system.spells?.[k],max=Number(slot?.max),value=Number(slot?.value),index=Number(b.dataset.slotIndex);
+ if(!Number.isFinite(max)||!Number.isFinite(value)||!Number.isInteger(index)||index<0||index>=max)break;
+ const target=Math.max(0,Math.min(max,value+(index<value?-1:1)));
+ if(target===value)break;
+ w.slotPending=true;
+ try{await a.update({["system.spells."+k+".value"]:target});}finally{w.slotPending=false;if(w.root.isConnected)paintSpellbook(w);}
+ break;
+ }
  case "useitem":await useItemOptions(i,e,w);break;
  case "item":i?.sheet.render(true);break;
  case "spellchat":await i?.displayCard();break;
