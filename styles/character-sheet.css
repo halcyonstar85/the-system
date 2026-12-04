@@ -164,3 +164,8 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 
 /* Preserve the entire paper-doll artwork at the largest uncropped size. */
 .ccs-cs .ccs-gear-center button.ccs-gear-portrait>img{object-fit:contain!important;object-position:center;inset:0;width:100%!important;height:100%!important;padding:0!important;margin:0!important}
+
+/* Clickable native spell slot indicators. */
+.ccs-cs .ccs-spell-slot>div>button.ccs-slot-toggle{width:12px;height:12px;min-width:12px;min-height:12px;flex:0 0 12px;padding:0;margin:0;border:1px solid #527b97;border-radius:50%;background:#152c40;cursor:pointer;box-shadow:none}
+.ccs-cs .ccs-spell-slot>div>button.ccs-slot-toggle.filled{background:#7cc7f3;box-shadow:0 0 4px #5bbcf088}
+.ccs-cs .ccs-spell-slot>div>button.ccs-slot-toggle:is(:hover,:focus-visible){border-color:#d5f1ff;outline:1px solid #80c9eb;outline-offset:1px}
