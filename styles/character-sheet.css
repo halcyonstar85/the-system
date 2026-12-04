@@ -22,3 +22,10 @@
 .ccs-cs-defense .ccs-cs-ac{flex:0 0 40px;min-height:40px;display:flex;align-items:center;justify-content:center;gap:5px}.ccs-cs-defense .ccs-cs-ac i{font-size:23px;color:#7cb6d6}.ccs-cs-defense .ccs-cs-ac strong{position:static;font-size:22px}.ccs-cs-hd{flex:1;min-height:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 2px;border:1px solid #466d88;background:#173246;line-height:1.15}.ccs-cs-hd strong{font-size:11px;color:#d9efff;white-space:nowrap}.ccs-cs-hd small{font-size:9px}
 
 .ccs-hide-xp .ccs-cs-bar.hp>div{height:16px}.ccs-cs header button[data-do="levelup"]{color:#9be4b9;border:1px solid #477e70}.ccs-cs header button[data-do="levelup"]:hover{background:#24584e}
+
+/* Keep the spellbook window frame stationary while its contents scroll. */
+.ccs-cs.ccs-spellbook{display:flex;flex-direction:column;overflow:hidden;max-height:min(85vh,calc(100vh - 40px))}
+.ccs-spellbook>header{flex:0 0 auto;position:relative;z-index:1}
+.ccs-spellbook>.ccs-cs-main{flex:1 1 auto;min-height:0;overflow:auto;grid-auto-rows:max-content;align-content:start}
+.ccs-spellbook .ccs-bag-grid{max-height:none;overflow:visible}
+.ccs-spellbook.collapsed>.ccs-cs-main{display:none}
