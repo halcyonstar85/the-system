@@ -141,3 +141,13 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 .ccs-launcher,.ccs-sidebar-panel.application,.ccs-floating-chat.application{opacity:.48;transition:opacity .22s ease}
 .ccs-launcher:hover,.ccs-launcher:focus-within,.ccs-sidebar-panel.application:hover,.ccs-sidebar-panel.application:focus-within,.ccs-floating-chat.application:hover,.ccs-floating-chat.application:focus-within{opacity:1}
 @media(prefers-reduced-motion:reduce){.ccs-launcher,.ccs-sidebar-panel.application,.ccs-floating-chat.application{transition:none}}
+
+/* Fade the complete HUD, including its header, as one unit. */
+.ccs-hud-frame{opacity:.48;transition:opacity .22s ease}
+.ccs-hud-frame:hover,.ccs-hud-frame:focus-within,.ccs-hud-frame.ccs-hud-scaling,.ccs-launcher.ccs-hud-scaling{opacity:1}
+.ccs-hud-frame>.ccs-hud-native{opacity:1!important}
+.ccs-toolbar-scale-grip{position:absolute;right:0;bottom:0;width:12px;height:12px;cursor:nwse-resize;touch-action:none;pointer-events:auto;z-index:20;background:linear-gradient(135deg,transparent 48%,#70b5d5 49%,#70b5d5 56%,transparent 57%,transparent 68%,#70b5d5 69%,#70b5d5 76%,transparent 77%)}
+.ccs-hud-frame.collapsed>.ccs-toolbar-scale-grip{display:none}
+.ccs-launcher{padding-right:12px;padding-bottom:12px}
+.ccs-hud-frame>.ccs-hud-native:is(#scene-controls,#controls,#hotbar){padding-bottom:12px}
+@media(prefers-reduced-motion:reduce){.ccs-hud-frame{transition:none}}
