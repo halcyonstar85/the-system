@@ -93,3 +93,23 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 .ccs-panel-resize{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;touch-action:none;z-index:10;background:linear-gradient(135deg,transparent 48%,#70b5d5 49%,#70b5d5 56%,transparent 57%,transparent 68%,#70b5d5 69%,#70b5d5 76%,transparent 77%)}
 .ccs-sidebar-panel.ccs-panel-collapsed{min-height:0!important;height:32px!important;max-height:32px!important}
 .ccs-sidebar-panel.ccs-panel-collapsed>.window-content,.ccs-sidebar-panel.ccs-panel-collapsed>.ccs-panel-resize{display:none!important}
+
+/* Movable scene controls and hotbar; native buttons retain their event handlers. */
+.ccs-hud-handle{position:fixed;z-index:151;display:flex;align-items:center;gap:3px;padding:3px 4px;background:rgba(11,32,52,.94);border:1px solid #50a9cd;border-radius:4px 4px 0 0;color:#a5d4ed;box-shadow:0 0 12px #298db733;pointer-events:auto}
+.ccs-hud-handle button{width:21px;height:20px;min-width:0;min-height:0;display:grid;place-items:center;padding:0;background:#142c40;border:1px solid #47718b;border-radius:3px;color:#a5d4ed;font-size:10px;cursor:pointer}
+.ccs-hud-handle button:hover{background:#28516a;border-color:#7cdbff}
+.ccs-hud-grip{display:grid;place-items:center;width:22px;height:20px;cursor:move;touch-action:none}
+:is(#scene-controls,#controls,#hotbar).ccs-hud-native{position:fixed!important;left:var(--ccs-hud-left)!important;top:var(--ccs-hud-top)!important;right:auto!important;bottom:auto!important;transform:none!important;margin:0!important;z-index:150;pointer-events:auto;background:rgba(6,22,36,.90);border:1px solid #50a9cd;border-radius:0 5px 5px 5px;box-shadow:0 0 15px #298db744;padding:4px;box-sizing:border-box;max-width:calc(100vw - 8px)}
+:is(#scene-controls,#controls,#hotbar).ccs-hud-hidden{display:none!important}
+:is(#scene-controls,#controls).ccs-hud-native :is(button,.scene-control,.control-tool){background-color:#142c40;border:1px solid #47718b;border-radius:3px;color:#a5d4ed;box-shadow:none}
+:is(#scene-controls,#controls).ccs-hud-native :is(button,.scene-control,.control-tool):is(:hover,.active,.selected,[aria-pressed="true"]){background-color:#28516a;border-color:#7cdbff;color:#e2f6ff;box-shadow:0 0 6px #54c5ff55}
+:is(#scene-controls,#controls).ccs-hud-native:not(.ccs-hud-vertical){display:flex;flex-direction:column;width:max-content;height:auto}
+:is(#scene-controls,#controls).ccs-hud-native:not(.ccs-hud-vertical)>:is(ol,ul,menu,nav,.control-tools,.main-controls){display:flex;flex-direction:row;flex-wrap:wrap;gap:3px;width:auto;height:auto}
+#hotbar.ccs-hud-native{width:max-content;height:auto;max-width:calc(100vw - 8px);--hotbar-size:44px}
+#hotbar.ccs-hud-native :is(.macro,.macro-slot,[data-slot]){border:1px solid #47718b;border-radius:4px;background-color:#142c40;box-shadow:inset 0 0 8px #298db71c;color:#cceaff}
+#hotbar.ccs-hud-native :is(.macro,.macro-slot,[data-slot]):hover{border-color:#7cdbff;box-shadow:0 0 8px #54c5ff66}
+#hotbar.ccs-hud-native :is(.macro,.macro-slot) img{border-radius:3px}
+#hotbar.ccs-hud-native :is(.macro-key,.keybind,.macro-number){color:#cceaff;background:#0b2034cc;text-shadow:none}
+#hotbar.ccs-hud-native :is(button,.hotbar-page,.hotbar-controls){color:#a5d4ed;background-color:#142c40;border-color:#47718b}
+#hotbar.ccs-hud-native.ccs-hud-vertical{display:flex;flex-direction:column;max-height:calc(100vh - 40px);overflow:auto}
+#hotbar.ccs-hud-native.ccs-hud-vertical :is(#macro-list,.macro-list,.macro-slots){display:grid;grid-template-columns:repeat(2,44px);grid-auto-rows:44px;gap:3px;width:auto;height:auto}
