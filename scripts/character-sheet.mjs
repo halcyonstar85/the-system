@@ -107,7 +107,7 @@ function paperDoll(a){
  const {placed,overflow}=equippedSlots(a),att=a.system.attributes.attunement??{},attuned=a.items.filter(i=>i.system.attuned),max=Number(att.max??3);
  const slot=([key,name,ico])=>{const i=placed.get(key),title=i?name+" — "+i.name:name;
  return '<div class="ccs-gear-slot" data-gear-slot="'+key+'" title="'+esc(title)+'">'+btn(i?"gearitem:"+i.id:"slot:"+key,title,i?'<img src="'+esc(i.img)+'">':icon(ico))+'<small>'+esc(name)+'</small>'+(i?'<div class="ccs-gear-controls">'+btn("equip:"+i.id,"Unequip "+i.name,icon("xmark"))+(i.system.attunement?btn("attune:"+i.id,i.system.attuned?"Unattune":"Attune",icon("link"),i.system.attuned?'class="selected"':""):"")+'</div>':"")+'</div>';};
- return '<div class="ccs-paper-doll"><div class="ccs-gear-side">'+gearSlots.slice(0,7).map(slot).join("")+'</div><div class="ccs-gear-center">'+btn("bag","Open Inventory",'<img src="'+esc(a.img)+'">','class="ccs-gear-portrait"')+'<div class="ccs-gear-attunement"><small>Attunement · '+esc(att.value??attuned.length)+' / '+esc(max)+'</small><div>'+Array.from({length:Math.min(max,30)},(_,j)=>{const i=attuned[j];return i?btn("attune:"+i.id,"Unattune "+i.name,'<img src="'+esc(i.img)+'">','class="selected"'):'<span title="Available attunement slot">'+icon("link")+'</span>';}).join("")+'</div></div></div><div class="ccs-gear-side">'+gearSlots.slice(7).map(slot).join("")+'</div></div>'+(overflow.length?'<div class="ccs-cs-caption">Other equipped items</div><div class="ccs-cs-items">'+overflow.map(i=>inventoryRow(i,"equipment")).join("")+'</div>':"");
+ return '<div class="ccs-paper-doll"><div class="ccs-gear-side">'+gearSlots.slice(0,7).map(slot).join("")+'</div><div class="ccs-gear-center">'+btn("bag","Open Inventory · Right-click to edit artwork",'<img src="'+esc(equipmentArt(a).path??a.img)+'">','class="ccs-gear-portrait"')+'<div class="ccs-gear-attunement"><small>Attunement · '+esc(att.value??attuned.length)+' / '+esc(max)+'</small><div>'+Array.from({length:Math.min(max,30)},(_,j)=>{const i=attuned[j];return i?btn("attune:"+i.id,"Unattune "+i.name,'<img src="'+esc(i.img)+'">','class="selected"'):'<span title="Available attunement slot">'+icon("link")+'</span>';}).join("")+'</div></div></div><div class="ccs-gear-side">'+gearSlots.slice(7).map(slot).join("")+'</div></div>'+(overflow.length?'<div class="ccs-cs-caption">Other equipped items</div><div class="ccs-cs-items">'+overflow.map(i=>inventoryRow(i,"equipment")).join("")+'</div>':"");
 }
 function bagCategory(i){if(i.type==="weapon")return "weapons";if(i.type==="equipment")return "gear";if(i.type==="consumable")return "consumables";if(["container","backpack"].includes(i.type))return "containers";if(i.type==="tool")return "tools";return "materials";}
 const bagFilters=[["all","All","border-all"],["weapons","Weapons","swords"],["gear","Gear","shirt"],["consumables","Consumables","flask"],["tools","Tools","hammer"],["materials","Materials & Loot","gem"],["containers","Containers","bag-shopping"]];
@@ -340,22 +340,50 @@ function registerCompactSheet(){
  foundry.applications.apps.DocumentSheetConfig.registerSheet(Actor,ID,CompactCharacterSheet,{types:["character"],makeDefault:true,label:"Compact Character Sheet"});
 }
 
-async function editCharacterArt(a){
- if(!a?.isOwner)return;
- const mod=game.modules.get("tokenizer-2");
- if(mod?.active){
- const api=mod.api??globalThis.Tokenizer2;
- if(typeof api?.openEditor!=="function"){ui.notifications.warn("Tokenizer 2 is not ready. Check that it is up to date.");return;}
- await api.openEditor(a,a.isToken?a.token:undefined);
- return;
- }
- const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Character Artwork"},content:"",buttons:[{action:"avatar",label:"Avatar"},{action:"token",label:"Token"}],close:()=>null});
- if(!choice||!a.isOwner)return;
+function equipmentArt(a){return a.getFlag(ID,"equipmentArt")??{};}
+function tokenizerAPI(){const m=game.modules.get("tokenizer-2");return m?.active?(m.api??globalThis.Tokenizer2):null;}
+async function pickArtwork(a,choice){
  const isToken=choice==="token",doc=isToken&&a.isToken?a.token:a;
  const field=isToken?(a.isToken?"texture.src":"prototypeToken.texture.src"):"img";
- const current=isToken?(a.isToken?a.token?.texture?.src:a.prototypeToken?.texture?.src):a.img;
+ const current=choice==="equipment"?equipmentArt(a).path??a.img:isToken?(a.isToken?a.token?.texture?.src:a.prototypeToken?.texture?.src):a.img;
  const Picker=foundry.applications.apps.FilePicker.implementation;
- new Picker({type:"image",current,callback:async path=>{if(doc?.isOwner)await doc.update({[field]:path});}}).render(true);
+ new Picker({type:"image",current,callback:async path=>{
+ if(!a.isOwner||!doc?.isOwner)return;
+ if(choice==="equipment")await a.setFlag(ID,"equipmentArt",{path,avatarLayerStack:null});
+ else await doc.update({[field]:path});
+ }}).render(true);
+}
+async function editEquipmentArt(a){
+ if(!a?.isOwner)return;
+ const api=tokenizerAPI(),previous=equipmentArt(a);
+ const buttons=[];
+ if(typeof api?.openEditorStandalone==="function")buttons.push({action:"edit",label:"Tokenizer 2"});
+ buttons.push({action:"browse",label:"Choose Image"});
+ if(previous.path)buttons.push({action:"reset",label:"Use Avatar"});
+ const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Equipment Portrait"},content:"",buttons,close:()=>null});
+ if(!choice||!a.isOwner)return;
+ if(choice==="reset"){await a.unsetFlag(ID,"equipmentArt");return;}
+ if(choice==="browse"){await pickArtwork(a,"equipment");return;}
+ if(choice!=="edit")return;
+ // Standalone saves do not use an actor-specific approval queue. Never bypass it.
+ if(!game.user.isGM&&(typeof api.saveNeedsApproval!=="function"||await api.saveNeedsApproval(game.user)||!game.user.can("FILES_UPLOAD"))){
+ ui.notifications.warn("Ask your GM to edit the equipment portrait in Tokenizer 2, or choose an existing image.");return;
+ }
+ const name=a.name+" Equipment "+a.id;
+ const result=await api.openEditorStandalone({name,type:a.type,sourceImage:previous.path??a.img,hasPlayerOwner:a.hasPlayerOwner,userId:game.user.id,...(previous.avatarLayerStack?{avatarLayerStack:previous.avatarLayerStack}:{}),...(previous.layerStack?{layerStack:previous.layerStack}:{})});
+ if(!result||!a.isOwner)return;
+ // Only the standalone avatar output is used. Never apply actor/token patches.
+ if(!result.avatarPath){ui.notifications.warn("Save the Avatar in Tokenizer 2 to update the equipment portrait.");return;}
+ await a.setFlag(ID,"equipmentArt",{path:result.avatarPath,avatarLayerStack:result.avatarLayerStack??null,layerStack:result.layerStack??previous.layerStack??null});
+}
+async function editCharacterArt(a){
+ if(!a?.isOwner)return;
+ const api=tokenizerAPI();
+ const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Character Artwork"},content:"",buttons:[{action:"avatar",label:"Avatar"},{action:"token",label:"Token"},{action:"equipment",label:"Equipment Portrait"}],close:()=>null});
+ if(!choice||!a.isOwner)return;
+ if(choice==="equipment")return editEquipmentArt(a);
+ if(typeof api?.openEditor==="function")return api.openEditor(a,a.isToken?a.token:undefined);
+ return pickArtwork(a,choice);
 }
 function hitDicePanel(a){
  const groups=new Map();
@@ -377,6 +405,7 @@ function paint(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details
  w.root.querySelector(".ccs-cs-main").innerHTML='<div class="ccs-cs-top">'+btn("art","Edit avatar and token",'<img src="'+esc(a.img)+'" alt="">','class="ccs-cs-portrait ccs-portrait-edit"')+'<div class="ccs-cs-head"><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small><small class="ccs-cs-background">'+esc(a.items.find(i=>i.type==="background")?.name??"")+'</small>'+bar("HP",h.value,h.max,"hp")+(showXP?bar("XP",x.value??0,x.max??0,"xp",x.min??0):"")+'<div class="ccs-cs-summary"><div class="ccs-cs-stats">'+stats+'</div><div class="ccs-cs-trackers"><small>Death Saves</small><div class="ccs-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><small>Exhaustion · '+ex+'/6</small><div class="ccs-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,exhaustionEffects().slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'"')).join("")+'</div><div class="ccs-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div>'+walletSummary(a)+'</div><div class="ccs-cs-defense"><div class="ccs-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div>'+hitDicePanel(a)+'<div class="ccs-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ccs-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ccs-cs-content"><div class="ccs-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section><nav class="ccs-cs-footer">'+[["equipment","shirt","Equipment"],["bag","bag-shopping","Bag"],["spells","book-open","Spells"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="bag"?"bag":k==="spells"?"spellbook":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
 }
 export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.style.zIndex=String(nextWindowZ());return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.style.zIndex=String(nextWindowZ());root.innerHTML='<header><span>◆ CHARACTER</span><div>'+(game.user.isGM?btn("levelup","Advance one level",icon("arrow-up")):"")+btn("native","Original sheet",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);paint(w);installDragDrop(w);
+ root.addEventListener("contextmenu",async e=>{if(!e.target.closest(".ccs-gear-portrait"))return;e.preventDefault();e.stopPropagation();try{await editEquipmentArt(a);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  root.addEventListener("pointerdown",()=>root.style.zIndex=String(nextWindowZ()));const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button"))return;const rect=root.getBoundingClientRect(),dx=e.clientX-rect.left,dy=e.clientY-rect.top;header.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,Math.min(innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const activity=a.items.get(k)?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
