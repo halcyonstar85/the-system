@@ -353,6 +353,32 @@ async function pickArtwork(a,choice){
  else await doc.update({[field]:path});
  }}).render(true);
 }
+async function editStandaloneArt(a,kind){
+ if(!a?.isOwner)return;
+ const api=tokenizerAPI(),equipment=kind==="equipment",previous=equipment?equipmentArt(a):(a.getFlag(ID,"avatarArt")??{});
+ if(typeof api?.openEditorStandalone!=="function")return pickArtwork(a,kind);
+ if(!game.user.isGM&&(typeof api.saveNeedsApproval!=="function"||await api.saveNeedsApproval(game.user)||!game.user.can("FILES_UPLOAD"))){
+ ui.notifications.warn("Ask your GM to edit this artwork in Tokenizer 2, or select an existing image.");return pickArtwork(a,kind);
+ }
+ const label=equipment?"Equipment Portrait":"Avatar";
+ // Standalone mode deliberately receives no actor or token document.
+ // Distinct filenames avoid overwriting existing actor artwork on disk.
+ const result=await api.openEditorStandalone({
+ name:"CCS "+label+" "+a.id+" "+foundry.utils.randomID(8),
+ type:a.type,sourceImage:equipment?(previous.path??a.img):a.img,
+ hasPlayerOwner:a.hasPlayerOwner,userId:game.user.id,
+ ...(previous.avatarLayerStack?{avatarLayerStack:previous.avatarLayerStack}:{}),
+ ...(previous.layerStack?{layerStack:previous.layerStack}:{})
+ });
+ if(!result||!a.isOwner)return;
+ // The standalone editor may start on Token. Either saved image is routed
+ // exclusively to the requested artwork destination, never to the prototype.
+ const path=result.avatarPath||result.tokenPath;
+ if(typeof path!=="string"||!path)return;
+ const state={path,avatarLayerStack:result.avatarLayerStack??null,layerStack:result.layerStack??null};
+ if(equipment)await a.setFlag(ID,"equipmentArt",state);
+ else await a.update({img:path,["flags."+ID+".avatarArt"]:state});
+}
 async function editEquipmentArt(a){
  if(!a?.isOwner)return;
  const api=tokenizerAPI(),previous=equipmentArt(a);
@@ -362,19 +388,9 @@ async function editEquipmentArt(a){
  if(previous.path)buttons.push({action:"reset",label:"Use Avatar"});
  const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Equipment Portrait"},content:"",buttons,close:()=>null});
  if(!choice||!a.isOwner)return;
- if(choice==="reset"){await a.unsetFlag(ID,"equipmentArt");return;}
- if(choice==="browse"){await pickArtwork(a,"equipment");return;}
- if(choice!=="edit")return;
- // Standalone saves do not use an actor-specific approval queue. Never bypass it.
- if(!game.user.isGM&&(typeof api.saveNeedsApproval!=="function"||await api.saveNeedsApproval(game.user)||!game.user.can("FILES_UPLOAD"))){
- ui.notifications.warn("Ask your GM to edit the equipment portrait in Tokenizer 2, or choose an existing image.");return;
- }
- const name=a.name+" Equipment "+a.id;
- const result=await api.openEditorStandalone({name,type:a.type,sourceImage:previous.path??a.img,hasPlayerOwner:a.hasPlayerOwner,userId:game.user.id,...(previous.avatarLayerStack?{avatarLayerStack:previous.avatarLayerStack}:{}),...(previous.layerStack?{layerStack:previous.layerStack}:{})});
- if(!result||!a.isOwner)return;
- // Only the standalone avatar output is used. Never apply actor/token patches.
- if(!result.avatarPath){ui.notifications.warn("Save the Avatar in Tokenizer 2 to update the equipment portrait.");return;}
- await a.setFlag(ID,"equipmentArt",{path:result.avatarPath,avatarLayerStack:result.avatarLayerStack??null,layerStack:result.layerStack??previous.layerStack??null});
+ if(choice==="reset")return a.unsetFlag(ID,"equipmentArt");
+ if(choice==="browse")return pickArtwork(a,"equipment");
+ if(choice==="edit")return editStandaloneArt(a,"equipment");
 }
 async function editCharacterArt(a){
  if(!a?.isOwner)return;
@@ -382,6 +398,7 @@ async function editCharacterArt(a){
  const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Character Artwork"},content:"",buttons:[{action:"avatar",label:"Avatar"},{action:"token",label:"Token"},{action:"equipment",label:"Equipment Portrait"}],close:()=>null});
  if(!choice||!a.isOwner)return;
  if(choice==="equipment")return editEquipmentArt(a);
+ if(choice==="avatar")return editStandaloneArt(a,"avatar");
  if(typeof api?.openEditor==="function")return api.openEditor(a,a.isToken?a.token:undefined);
  return pickArtwork(a,choice);
 }
