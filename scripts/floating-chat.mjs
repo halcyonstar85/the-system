@@ -6,7 +6,7 @@ function rect(el){const r=el.getBoundingClientRect();return {left:r.left,top:r.t
 function fit(p){const width=Math.min(innerWidth-8,Math.max(280,Number(p.width)||380)),height=Math.min(innerHeight-8,Math.max(230,Number(p.height)||560));return {width,height,left:Math.max(0,Math.min(innerWidth-width,Number(p.left)||0)),top:Math.max(0,Math.min(innerHeight-height,Number(p.top)||0))};}
 function persist(){clearTimeout(timer);if(geometry)timer=setTimeout(()=>game.settings.set(ID,"chatGeometry",{...geometry}).catch(console.error),200);}
 function remember(app,s){if(!s.ready||s.changing||!app.element?.isConnected)return;const p=rect(app.element);if(s.collapsed)geometry={...geometry,left:p.left,top:p.top};else if(p.height>60&&p.width>0)geometry=p;persist();}
-function restoreSidebar(){ui.chat?.activate();ui.sidebar?.expand();}
+function restoreSidebar(){if(game.settings.get(ID,"floatingSidebar"))return;ui.chat?.activate();ui.sidebar?.expand();}
 function minimize(app,s){
  const el=app.element;s.changing=true;
  if(!s.collapsed){geometry=rect(el);s.collapsed=true;el.classList.add("ccs-chat-collapsed");}
@@ -37,6 +37,7 @@ function decorate(app){
  return s;
 }
 async function openChat(){
+ if(!enabled())return ui.chat.renderPopout();
  if(opening)return opening;
  opening=(async()=>{const app=ui.sidebar?.popouts?.chat??await ui.chat.renderPopout();if(!app?.element)throw Error("Native chat popout unavailable.");current=app;const s=decorate(app);if(s?.collapsed)minimize(app,s);app.bringToFront?.();ui.sidebar.collapse();return app;})().catch(e=>{console.error(ID,e);restoreSidebar();ui.notifications.error("Floating chat could not open.");}).finally(()=>opening=null);
  return opening;
