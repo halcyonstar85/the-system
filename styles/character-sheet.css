@@ -56,3 +56,14 @@
  .ccs-character-window .ccs-gear-center .ccs-gear-portrait{min-height:80px}
  .ccs-character-window .ccs-gear-portrait img{height:90px}
 }
+
+/* Native Foundry chat, in the same floating frame as the compact sheet. */
+.ccs-floating-chat.application{background:rgba(6,22,36,.94);border:1px solid #50a9cd;border-radius:6px;box-shadow:0 0 18px #24a6e744,inset 0 0 30px #298db71c;color:#cceaff;min-width:240px;max-width:96vw;max-height:90vh;resize:both;overflow:hidden;display:flex;flex-direction:column}
+.ccs-floating-chat>.window-header{flex:0 0 auto;background:#102638;color:#99dcf5;border-bottom:1px solid #487f9c;font:12px/1.25 system-ui,sans-serif;letter-spacing:.06em}
+.ccs-floating-chat>.window-content{flex:1 1 auto;min-height:0;min-width:0;overflow:hidden;background:transparent;display:flex;flex-direction:column}
+.ccs-floating-chat .chat-scroll{flex:1 1 auto;min-height:0;overflow-y:auto}
+.ccs-floating-chat .chat-log{min-width:0}
+.ccs-floating-chat .chat-input,.ccs-floating-chat .chat-controls{flex-shrink:0}
+.ccs-floating-chat .ccs-chat-minimize{color:#99dcf5}
+.ccs-floating-chat.ccs-chat-collapsed{resize:none;min-height:0;max-height:34px}
+.ccs-floating-chat.ccs-chat-collapsed>.window-content{display:none}
