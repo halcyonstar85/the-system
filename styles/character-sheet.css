@@ -67,3 +67,19 @@
 .ccs-floating-chat .ccs-chat-minimize{color:#99dcf5}
 .ccs-floating-chat.ccs-chat-collapsed{resize:none;min-height:0;max-height:34px}
 .ccs-floating-chat.ccs-chat-collapsed>.window-content{display:none}
+
+/* Let the native composer and third-party tray participate in the window layout. */
+.ccs-floating-chat.application{min-width:300px;min-height:240px;box-sizing:border-box;resize:none}
+.ccs-floating-chat>.window-header{min-height:30px;flex:0 0 auto;overflow:visible}
+.ccs-floating-chat>.window-header .ccs-chat-minimize{display:flex!important;align-items:center;justify-content:center;flex:0 0 24px;visibility:visible!important}
+.ccs-floating-chat>.window-content{width:100%;box-sizing:border-box;min-width:0;min-height:0;padding:4px;gap:4px}
+.ccs-floating-chat :is(.chat-form,#chat-form,.chat-input,#chat-message,.chat-controls,#chat-controls,.dice-tray,.dice-calculator,.dice-tray-container){box-sizing:border-box;min-width:0;max-width:100%}
+.ccs-floating-chat :is(.chat-form,#chat-form,.chat-input){width:100%;flex:0 0 auto}
+.ccs-floating-chat :is(textarea,#chat-message){width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical}
+.ccs-floating-chat :is(.chat-controls,#chat-controls,.dice-tray,.dice-tray-container){width:100%;flex-shrink:0;flex-wrap:wrap}
+.ccs-floating-chat :is(.dice-tray,.dice-calculator) :is(.flexrow,.dice-tray__buttons,.dice-tray__math){min-width:0;max-width:100%;flex-wrap:wrap}
+.ccs-floating-chat .chat-scroll{min-height:0;min-width:0;width:100%;flex:1 1 0}
+.ccs-floating-chat.ccs-chat-collapsed{min-height:0!important;max-height:34px!important;height:34px!important;overflow:hidden;resize:none}
+.ccs-floating-chat.ccs-chat-collapsed>.window-header{display:flex!important;visibility:visible!important}
+.ccs-floating-chat.ccs-chat-collapsed>.window-content{display:none!important}
+.ccs-floating-chat.ccs-chat-collapsed :is(.window-resize-handle,.resize-handle){display:none!important}
