@@ -67,3 +67,17 @@ Hooks.once("ready",()=>{apply();window.addEventListener("resize",updatePosition)
 Hooks.on("renderApplicationV2",app=>{if(!active)return;for(const [k,p] of Object.entries(ui.sidebar.popouts))if(p===app){track(k,p);break;}});
 Hooks.on("closeApplicationV2",app=>{if(!active)return;for(const [k,s] of panels)if(s.app===app)panels.delete(k);queueMicrotask(paintButtons);});
 Hooks.on("renderSidebar",()=>{if(active)paintButtons();});
+
+Hooks.on("ccsCaptureLayout",snapshot=>{
+ if(toolbar?.isConnected)layout.toolbar={...layout.toolbar,...rect(toolbar),scale:Number(toolbar.style.zoom)||1,vertical:toolbar.classList.contains("vertical")};
+ for(const [k,s] of panels)if(k!=="chat"&&s.app.element?.isConnected&&!s.collapsed)layout[k]=rect(s.app.element);
+ snapshot.sidebar=foundry.utils.deepClone(layout);
+});
+Hooks.on("ccsApplyLayout",snapshot=>{
+ if(!snapshot.sidebar)return;
+ clearTimeout(timer);layout=foundry.utils.deepClone(snapshot.sidebar);
+ if(toolbar?.isConnected){toolbar.remove();toolbar=null;}
+ if(active)build();
+ for(const [k,s] of panels)if(k!=="chat"&&layout[k]&&s.app.element?.isConnected){s.collapsed=false;s.app.element.classList.remove("ccs-panel-collapsed");const b=s.app.element.querySelector(".ccs-panel-minimize");if(b){b.innerHTML='<i class="fas fa-minus"></i>';b.title="Minimize";}s.app.setPosition(fit(layout[k]));}
+ save();
+});
