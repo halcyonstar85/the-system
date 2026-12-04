@@ -29,3 +29,30 @@
 .ccs-spellbook>.ccs-cs-main{flex:1 1 auto;min-height:0;overflow:auto;grid-auto-rows:max-content;align-content:start}
 .ccs-spellbook .ccs-bag-grid{max-height:none;overflow:visible}
 .ccs-spellbook.collapsed>.ccs-cs-main{display:none}
+
+/* Main character window: stationary title bar and one responsive scroll area. */
+.ccs-cs.ccs-character-window{display:flex;flex-direction:column;overflow:hidden;min-width:min(320px,96vw);min-height:34px;box-sizing:border-box;container-type:inline-size}
+.ccs-character-window>header{flex:0 0 auto;position:relative;z-index:1}
+.ccs-character-window>header>div{flex-shrink:0}
+.ccs-character-window>.ccs-cs-main{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;overflow:auto}
+.ccs-character-window>.ccs-cs-main>.ccs-cs-top,.ccs-character-window>.ccs-cs-main>nav{flex:0 0 auto}
+.ccs-character-window>.ccs-cs-main>.ccs-cs-content{flex:1 0 auto;min-height:190px;max-height:none;overflow:visible;min-width:0}
+.ccs-character-window:has(.ccs-paper-doll) .ccs-cs-content{max-height:none}
+.ccs-character-window.collapsed>.ccs-cs-main{display:none}
+.ccs-character-window .ccs-cs-summary{justify-content:flex-start}
+.ccs-character-window .ccs-cs-defense{margin-left:auto}
+@container (max-width:590px){
+ .ccs-character-window .ccs-cs-top{grid-template-columns:80px minmax(0,1fr)}
+ .ccs-character-window .ccs-cs-summary{gap:5px;justify-content:flex-start}
+ .ccs-character-window .ccs-cs-defense{margin-left:0}
+}
+@container (max-width:450px){
+ .ccs-character-window .ccs-cs-top{grid-template-columns:minmax(0,1fr)}
+ .ccs-character-window .ccs-cs-portrait{width:72px;height:80px;min-height:0;justify-self:start}
+ .ccs-character-window .ccs-cs-summary{gap:5px}
+ .ccs-character-window .ccs-cs-skills{grid-template-columns:minmax(0,1fr)}
+ .ccs-character-window .ccs-paper-doll{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px}
+ .ccs-character-window .ccs-gear-center{grid-column:1/-1;grid-row:1}
+ .ccs-character-window .ccs-gear-center .ccs-gear-portrait{min-height:80px}
+ .ccs-character-window .ccs-gear-portrait img{height:90px}
+}
