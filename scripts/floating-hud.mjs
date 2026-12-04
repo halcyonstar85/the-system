@@ -46,3 +46,13 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>{ready=true;layout=game.settings.get(ID,"hudLayout")??{};refresh("controls");refresh("hotbar");window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}});});
 for(const event of ["renderSceneControls","renderHotbar","renderApplicationV2","canvasReady"])Hooks.on(event,()=>{if(ready){refresh("controls");refresh("hotbar");}});
+
+Hooks.on("ccsCaptureLayout",snapshot=>{
+ for(const r of records.values()){const b=r.root.getBoundingClientRect();layout[r.key]={...layout[r.key],left:b.left,top:b.top,width:b.width,height:b.height,scale:Number(r.root.style.zoom)||1,vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};}
+ snapshot.hud=foundry.utils.deepClone(layout);
+});
+Hooks.on("ccsApplyLayout",snapshot=>{
+ if(!snapshot.hud)return;
+ clearTimeout(timer);for(const key of [...records.keys()])restore(key);
+ layout=foundry.utils.deepClone(snapshot.hud);refresh("controls");refresh("hotbar");save();
+});
