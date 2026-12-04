@@ -1,0 +1,32 @@
+const ID="compact-character-sheet";
+const records=new Map();
+let layout={},timer,ready=false;
+const targets={controls:{selector:"#scene-controls, #controls",name:"Scene Controls"},hotbar:{selector:"#hotbar",name:"Hotbar"}};
+function save(){clearTimeout(timer);timer=setTimeout(()=>game.settings.set(ID,"hudLayout",foundry.utils.deepClone(layout)).catch(console.error),200);}
+function button(title,ico,fn){const b=document.createElement("button");b.type="button";b.title=title;b.setAttribute("aria-label",title);b.innerHTML='<i class="fas fa-'+ico+'"></i>';b.addEventListener("click",fn);return b;}
+function locate(key){const app=key==="hotbar"?ui.hotbar:ui.controls;const el=app?.element;return el instanceof HTMLElement?el:document.querySelector(targets[key].selector);}
+function clamp(r){const {root}=r,box=root.getBoundingClientRect();const left=Math.max(0,Math.min(Math.max(0,innerWidth-box.width),parseFloat(root.style.left)||0));const top=Math.max(0,Math.min(Math.max(0,innerHeight-box.height),parseFloat(root.style.top)||0));root.style.left=left+"px";root.style.top=top+"px";return {left,top};}
+function remember(r){layout[r.key]={...layout[r.key],...clamp(r),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};save();}
+function restore(key){const r=records.get(key);if(!r)return;r.el?.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");r.root.remove();records.delete(key);}
+function align(r){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;const p=root.getBoundingClientRect();el.style.setProperty("--ccs-hud-left",p.left+"px");el.style.setProperty("--ccs-hud-top",p.bottom+"px");el.classList.toggle("ccs-hud-vertical",root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));}
+function refresh(key){
+ if(!ready||!game.settings.get(ID,key==="hotbar"?"themedHotbar":"floatingControls")){restore(key);return;}
+ const el=locate(key);if(!el?.isConnected)return;
+ let r=records.get(key);
+ if(r){if(r.el!==el){r.el?.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");r.el=el;}el.classList.add("ccs-hud-native");align(r);return;}
+ const p=el.getBoundingClientRect(),stored=layout[key]??{};
+ const root=document.createElement("div");root.className="ccs-hud-handle ccs-hud-"+key;root.style.left=(stored.left??Math.max(0,p.left))+"px";root.style.top=(stored.top??Math.max(0,p.top-25))+"px";
+ root.classList.toggle("vertical",stored.vertical??key==="controls");root.classList.toggle("collapsed",!!stored.collapsed);
+ r={key,root,el};records.set(key,r);
+ const grip=document.createElement("span");grip.className="ccs-hud-grip";grip.title="Move "+targets[key].name;grip.innerHTML='<i class="fas fa-grip"></i>';
+ const minimize=button("Minimize / restore",root.classList.contains("collapsed")?"window-maximize":"minus",()=>{root.classList.toggle("collapsed");minimize.innerHTML='<i class="fas fa-'+(root.classList.contains("collapsed")?"window-maximize":"minus")+'"></i>';remember(r);align(r);});
+ root.append(grip,button("Change orientation","arrows-rotate",()=>{root.classList.toggle("vertical");remember(r);align(r);}),minimize,button("Restore native "+targets[key].name,"xmark",()=>game.settings.set(ID,key==="hotbar"?"themedHotbar":"floatingControls",false)));
+ document.body.append(root);el.classList.add("ccs-hud-native");clamp(r);align(r);
+ grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;grip.setPointerCapture(e.pointerId);const move=e=>{root.style.left=(e.clientX-dx)+"px";root.style.top=(e.clientY-dy)+"px";clamp(r);align(r);};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);remember(r);align(r);},{once:true});});
+}
+Hooks.once("init",()=>{
+ game.settings.register(ID,"hudLayout",{scope:"client",config:false,type:Object,default:{}});
+ for(const [key,name] of [["floatingControls","Floating scene controls"],["themedHotbar","Holographic hotbar"]])game.settings.register(ID,key,{name,scope:"client",config:true,type:Boolean,default:true,onChange:()=>{refresh("controls");refresh("hotbar");}});
+});
+Hooks.once("ready",()=>{ready=true;layout=game.settings.get(ID,"hudLayout")??{};refresh("controls");refresh("hotbar");window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}});});
+for(const event of ["renderSceneControls","renderHotbar","renderApplicationV2","canvasReady"])Hooks.on(event,()=>{if(ready){refresh("controls");refresh("hotbar");}});
