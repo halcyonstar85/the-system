@@ -1,3 +1,4 @@
+import {installNativeLock} from "./window-lock.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
 const ID="compact-character-sheet";
 let toolbar,layout={},timer,active=false;
@@ -18,7 +19,7 @@ function available(){
 }
 function button(name,ico,action){const b=document.createElement("button");b.type="button";b.title=name;b.setAttribute("aria-label",name);b.innerHTML='<i class="fas fa-'+ico+'"></i>';b.addEventListener("click",action);return b;}
 function paintButtons(){if(!toolbar)return;const body=toolbar.querySelector(".ccs-launcher-buttons");body.replaceChildren();for(const {k,name,ico} of available()){const b=button(name,ico,()=>toggle(k));b.dataset.tabKey=k;b.classList.toggle("selected",!!ui.sidebar.popouts[k]?.rendered);body.append(b);}}
-function updatePosition(){if(!toolbar)return;const r=rect(toolbar);const left=Math.max(0,Math.min(innerWidth-r.width,r.left)),top=Math.max(0,Math.min(innerHeight-r.height,r.top)),scale=Number(toolbar.style.zoom)||1;toolbar.style.left=left/scale+"px";toolbar.style.top=top/scale+"px";layout.toolbar={...layout.toolbar,left,top,scale};save();}
+function updatePosition(){if(!toolbar)return;const r=rect(toolbar);const left=Math.max(0,Math.min(innerWidth-r.width,r.left)),top=Math.max(0,Math.min(innerHeight-r.height,r.top)),scale=Number(toolbar.style.zoom)||1;toolbar.style.left=left/scale+"px";toolbar.style.top=top/scale+"px";layout.toolbar={...layout.toolbar,left,top,scale,locked:toolbar.classList.contains("ccs-locked")};save();}
 function build(){
  if(toolbar?.isConnected)return;
  toolbar=document.createElement("section");toolbar.className="ccs-launcher";toolbar.classList.toggle("vertical",!!layout.toolbar?.vertical);
@@ -26,7 +27,7 @@ function build(){
  const grip=document.createElement("div");grip.className="ccs-launcher-grip";grip.title="Move toolbar";grip.innerHTML='<i class="fas fa-grip"></i>';
  const body=document.createElement("div");body.className="ccs-launcher-buttons";
  toolbar.append(grip,body,button("Change orientation","arrows-rotate",()=>{toolbar.classList.toggle("vertical");layout.toolbar={...layout.toolbar,vertical:toolbar.classList.contains("vertical")};updatePosition();}));
- const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";toolbar.append(resize);installScaleGrip(toolbar,resize,updatePosition);document.body.append(toolbar);paintButtons();updatePosition();
+ const lock=button("Lock toolbar","lock-open",()=>{toolbar.classList.toggle("ccs-locked");lock.innerHTML='<i class="fas fa-'+(toolbar.classList.contains("ccs-locked")?"lock":"lock-open")+'"></i>';updatePosition();});lock.classList.add("ccs-lock");toolbar.classList.toggle("ccs-locked",!!layout.toolbar?.locked);lock.innerHTML='<i class="fas fa-'+(layout.toolbar?.locked?"lock":"lock-open")+'"></i>';toolbar.prepend(lock);const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";toolbar.append(resize);installScaleGrip(toolbar,resize,updatePosition);document.body.append(toolbar);paintButtons();updatePosition();
  grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const r=rect(toolbar),x=e.clientX-r.left,y=e.clientY-r.top;grip.setPointerCapture(e.pointerId);const move=e=>{toolbar.style.left=(e.clientX-x)/(Number(toolbar.style.zoom)||1)+"px";toolbar.style.top=(e.clientY-y)/(Number(toolbar.style.zoom)||1)+"px";};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);updatePosition();},{once:true});});
 }
 function track(k,app){
@@ -40,7 +41,7 @@ function track(k,app){
  const remember=()=>{if(!s.ready||s.collapsed||!el.isConnected)return;const p=rect(el);if(p.height>60){layout[k]=p;save();}};
  const minimize=()=>{if(!s.collapsed){remember();s.collapsed=true;el.classList.add("ccs-panel-collapsed");}else{s.collapsed=false;el.classList.remove("ccs-panel-collapsed");app.setPosition(fit({...layout[k],left:rect(el).left,top:rect(el).top}));}b.innerHTML='<i class="fas fa-'+(s.collapsed?"window-maximize":"minus")+'"></i>';b.title=s.collapsed?"Restore":"Minimize";};
  const b=button("Minimize","minus",minimize);b.className="ccs-panel-minimize header-control";b.addEventListener("pointerdown",e=>e.stopPropagation());
- if(header){header.append(b);header.addEventListener("dblclick",e=>{if(e.target.closest("button"))return;e.stopImmediatePropagation();e.preventDefault();minimize();},true);}
+ if(header){installNativeLock(app,"sidebar:"+k);header.append(b);header.addEventListener("dblclick",e=>{if(e.target.closest("button"))return;e.stopImmediatePropagation();e.preventDefault();minimize();},true);}
  const grip=document.createElement("div");grip.className="ccs-panel-resize";el.append(grip);
  grip.addEventListener("pointerdown",e=>{if(e.button!==0||s.collapsed)return;e.preventDefault();e.stopPropagation();const p=rect(el),x=e.clientX,y=e.clientY;grip.setPointerCapture(e.pointerId);const move=e=>{app.setPosition(fit({...p,width:Math.min(innerWidth-p.left,p.width+e.clientX-x),height:Math.min(innerHeight-p.top,p.height+e.clientY-y)}));remember();};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);remember();},{once:true});});
  app.setPosition(fit(layout[k]??{width:340,height:480,left:Math.max(8,innerWidth-370),top:120}));s.ready=true;app.addEventListener("position",remember);
