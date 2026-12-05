@@ -350,9 +350,10 @@ async function chooseSkin(){
  if(result&&Object.hasOwn(SKINS,result))await game.settings.set(ID,"windowSkin",result);
 }
 async function sheetOptions(a){
- const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Character Sheet Options"},content:"",buttons:[{action:"native",label:"Open Original Sheet",icon:"fas fa-book-open"},{action:"skin",label:"Change Interface Skin",icon:"fas fa-palette"}],close:()=>null});
+ const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Character Sheet Options"},content:"",buttons:[{action:"native",label:"Open Original Sheet",icon:"fas fa-book-open"},{action:"skin",label:"Change Interface Skin",icon:"fas fa-palette"},{action:"settings",label:"Module Settings",icon:"fas fa-gear"}],close:()=>null});
  if(choice==="native")return showNative(a);
  if(choice==="skin")return chooseSkin();
+ if(choice==="settings"){const app=new foundry.applications.settings.SettingsConfig({initialCategory:ID});await app.render({force:true});const category=app.element?.querySelector(`[data-category="${ID}"]`);if(category)category.click();app.bringToFront?.();return app;}
 }
 async function showNative(a,tab){const sheet=getNativeSheet(a);await sheet.render({force:true});if(tab){const nav=sheet.element?.querySelector(`[data-action="tab"][data-tab="${tab}"],nav [data-tab="${tab}"]`);if(nav)nav.click();}return sheet;}
 async function advanceCharacter(a){
