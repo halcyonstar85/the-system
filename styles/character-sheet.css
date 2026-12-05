@@ -34,9 +34,9 @@
 .ccs-cs.ccs-character-window{display:flex;flex-direction:column;overflow:hidden;min-width:min(320px,96vw);min-height:34px;box-sizing:border-box;container-type:inline-size}
 .ccs-character-window>header{flex:0 0 auto;position:relative;z-index:1}
 .ccs-character-window>header>div{flex-shrink:0}
-.ccs-character-window>.ccs-cs-main{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;overflow:auto}
+.ccs-character-window>.ccs-cs-main{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;overflow:hidden}
 .ccs-character-window>.ccs-cs-main>.ccs-cs-top,.ccs-character-window>.ccs-cs-main>nav{flex:0 0 auto}
-.ccs-character-window>.ccs-cs-main>.ccs-cs-content{flex:1 0 auto;min-height:190px;max-height:none;overflow:visible;min-width:0}
+.ccs-character-window>.ccs-cs-main>.ccs-cs-content{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;min-width:0;overscroll-behavior:contain}
 .ccs-character-window:has(.ccs-paper-doll) .ccs-cs-content{max-height:none}
 .ccs-character-window.collapsed>.ccs-cs-main{display:none}
 .ccs-character-window .ccs-cs-summary{justify-content:flex-start}
@@ -269,3 +269,9 @@ body>.application:not(.ccs-floating-chat):not(.ccs-sidebar-panel),body>.window-a
  position:relative!important;inset:auto!important;flex:none!important;font-size:14px;
 }
 .ccs-hud-hotbar.vertical>.ccs-toolbar-scale-grip{width:8px;height:8px}
+
+/* Reserve the navigation rows; only the selected page scrolls. On very short
+   windows, allow the character overview to shrink and scroll independently. */
+.ccs-character-window>.ccs-cs-main>.ccs-cs-top{flex:0 1 auto;min-height:0;overflow:auto}
+.ccs-character-window>.ccs-cs-main>.ccs-cs-tabs,.ccs-character-window>.ccs-cs-main>.ccs-cs-footer{flex:0 0 auto;min-height:max-content}
+.ccs-character-window>.ccs-cs-main>.ccs-cs-footer{position:relative;z-index:1}
