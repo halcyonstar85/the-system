@@ -511,10 +511,11 @@ function nextWindowZ(){
  const roots=[...document.querySelectorAll(CCS_STACK_SELECTOR)].sort((a,b)=>(Number(getComputedStyle(a).zIndex)||36)-(Number(getComputedStyle(b).zIndex)||36));
  // Normalize the shared stack while leaving native dialogs above module windows.
  const step=Math.min(1,49/(roots.length+1));
- roots.forEach((el,i)=>el.style.zIndex=String(Math.floor(40+i*step)));
+ roots.forEach((el,i)=>setModuleWindowZ(el,Math.floor(40+i*step)));
  return Math.floor(40+roots.length*step)+1;
 }
-function raiseModuleWindow(root){if(root?.isConnected)root.style.zIndex=String(nextWindowZ());}
+function setModuleWindowZ(root,z){root.style.setProperty("--ccs-window-z",String(z));if(root.matches(".ccs-cs"))root.style.zIndex=String(z);}
+function raiseModuleWindow(root){if(root?.isConnected)setModuleWindowZ(root,nextWindowZ());}
 Hooks.once("ready",()=>{
  document.addEventListener("pointerdown",e=>{
  const root=e.target instanceof Element?e.target.closest(CCS_STACK_SELECTOR):null;
