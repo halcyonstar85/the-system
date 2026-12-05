@@ -210,7 +210,7 @@ function paintSpellbook(w){
  const a=w.actor,s=a.system,items=a.items.filter(i=>i.type==="spell"),q=w.search.trim().toLowerCase();
  const shown=items.filter(i=>(w.level==="all"||String(i.system.level)===w.level)&&(!w.prepared||!i.system.canPrepare||i.system.level===0||i.system.prepared>0)&&[i.name,label(CONFIG.DND5E.spellSchools?.[i.system.school]),i.system.method].some(v=>String(v??"").toLowerCase().includes(q))).sort((x,y)=>x.system.level-y.system.level||x.name.localeCompare(y.name));
  const slots=Object.entries(s.spells??{}).filter(([k,v])=>v&&Number(v.max)>0);
- w.root.querySelector(".ccs-spell-slots").innerHTML=slots.map(([k,v])=>'<div class="ccs-spell-slot"><small>'+esc(k==="pact"?"Pact":/^spell[1-9]$/.test(k)?"Level "+k.slice(5):k)+'</small><div>'+Array.from({length:Math.min(30,Number(v.max))},(_,i)=>'<button type="button" class="ccs-slot-toggle '+(i<Number(v.value)?"filled":"")+'" data-do="spellslot:'+esc(k)+'" data-slot-index="'+i+'" title="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-label="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-pressed="'+(i<Number(v.value))+'"></button>').join("")+'</div><small>'+esc(v.value)+' / '+esc(v.max)+'</small></div>').join("");
+ w.root.querySelector(".ccs-spell-slots").innerHTML=slots.map(([k,v])=>'<div class="ccs-spell-slot"><small>'+esc(k==="pact"?"Pact":/^spell[1-9]$/.test(k)?"Level "+k.slice(5):k)+'</small><div>'+Array.from({length:Math.min(30,Number(v.max))},(_,i)=>'<button type="button" class="ccs-slot-toggle '+(i<Number(v.value)?"filled":"")+'" data-do="spellslot:'+esc(k)+'" data-slot-index="'+i+'" title="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-label="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-pressed="'+(i<Number(v.value))+'"></button>').join("")+'</div></div>').join("");
  w.root.querySelector(".ccs-spell-filters").innerHTML=[["all","All"],["0","Cantrips"],...Array.from({length:9},(_,i)=>[String(i+1),String(i+1)])].map(([k,n])=>btn("level:"+k,n,n,w.level===k?'class="selected"':"")).join("");
  w.root.querySelector(".ccs-spell-count").textContent=shown.length+" / "+items.length+" spells";
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{
@@ -342,8 +342,11 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
 
 const nativeSheets=new WeakMap();
 function getNativeSheet(a){let sheet=nativeSheets.get(a);if(!sheet){const C=dnd5e.applications.actor.CharacterActorSheet;sheet=new C({document:a});nativeSheets.set(a,sheet);}return sheet;}
-const SKINS={holographic:"Holographic",basic:"Basic",goblin:"Goblin",spellcaster:"Spellcaster",fighter:"Fighter",devil:"Devil"};
-function applySkin(value){document.body.dataset.ccsSkin=Object.hasOwn(SKINS,value)?value:"holographic";}
+const SKINS={holographic:"Holographic",basic:"Basic",datapad:"Datapad",goblin:"Goblin",spellcaster:"Spellcaster",fighter:"Fighter",devil:"Devil"};
+function applySkin(value){
+ document.body.dataset.ccsSkin=Object.hasOwn(SKINS,value)?value:"holographic";
+ for(const w of windows.values())fitCharacterScreen(w.root);
+}
 async function chooseSkin(){
  const current=game.settings.get(ID,"windowSkin");
  const result=await foundry.applications.api.DialogV2.wait({window:{title:"Interface Skin"},content:'<div class="form-group"><label>Skin</label><select name="skin">'+Object.entries(SKINS).map(([k,v])=>'<option value="'+k+'"'+(k===current?' selected':'')+'>'+esc(v)+'</option>').join("")+'</select></div>',buttons:[{action:"apply",label:"Apply",callback:(event,button)=>button.form.elements.skin.value}],close:()=>null});
@@ -477,8 +480,7 @@ function paint(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details
  w.root.querySelector(".ccs-cs-main").innerHTML='<div class="ccs-cs-top">'+btn("art","Edit avatar and token",'<img src="'+esc(a.img)+'" alt="">','class="ccs-cs-portrait ccs-portrait-edit"')+'<div class="ccs-cs-head"><div class="ccs-cs-identity"><div><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small><small class="ccs-cs-background">'+esc(a.items.find(i=>i.type==="background")?.name??"")+'</small></div>'+btn("inspiration",at.inspiration?"Spend Inspiration":"Grant Inspiration",icon("star"),'class="ccs-inspiration '+(at.inspiration?"selected":"")+'" aria-pressed="'+Boolean(at.inspiration)+'"')+'</div>'+bar("HP",h.value,h.max,"hp")+(showXP?bar("XP",x.value??0,x.max??0,"xp",x.min??0):"")+'<div class="ccs-cs-summary"><div class="ccs-cs-stats">'+stats+'</div><div class="ccs-cs-trackers"><small>Death Saves</small><div class="ccs-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><div class="ccs-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div>'+walletSummary(a)+'</div><div class="ccs-fatigue-column" title="Exhaustion '+ex+' / 6"><small>'+icon("battery-quarter")+'</small><div class="ccs-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,"Exhaustion "+i+" · "+exhaustionEffects().slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'" aria-pressed="'+(ex>=i)+'"')).join("")+'</div><small>'+ex+'/6</small></div><div class="ccs-cs-defense"><div class="ccs-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div>'+hitDicePanel(a)+'<div class="ccs-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ccs-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ccs-cs-content"><div class="ccs-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section><nav class="ccs-cs-footer">'+[["equipment","shirt","Equipment"],["bag","bag-shopping","Bag"],["spells","book-open","Spells"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="bag"?"bag":k==="spells"?"spellbook":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
 }
 function installCharacterScaling(root){
- const baseWidth=620,baseHeight=720;
- const limit=()=>Math.min(2.2,(innerWidth-8)/baseWidth,(innerHeight-8)/baseHeight);
+ const limit=()=>{const [width,height]=characterScreenSize();return Math.min(2.2,(innerWidth-8)/width,(innerHeight-8)/height);};
  function place(scale,left,top){
  const z=Math.max(.1,Math.min(limit(),Math.max(.55,scale)));
  root.style.zoom=String(z);
@@ -542,7 +544,16 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>document.body.classList.toggle("ccs-no-hud-fade",!game.settings.get(ID,"hudFade")));
 
-Hooks.once("ready",()=>window.addEventListener("resize",()=>{for(const w of windows.values()){const root=w.root,b=root.getBoundingClientRect();const z=Math.max(.1,Math.min(Number(root.style.zoom)||1,(innerWidth-8)/620,(innerHeight-8)/720));root.style.zoom=String(z);const next=root.getBoundingClientRect();root.style.left=Math.max(0,Math.min(innerWidth-next.width,b.left))/z+"px";root.style.top=Math.max(0,Math.min(innerHeight-next.height,b.top))/z+"px";}}));
+function characterScreenSize(){return document.body.dataset.ccsSkin==="datapad"?[662,762]:[620,720];}
+function fitCharacterScreen(root){
+ const b=root.getBoundingClientRect(),[width,height]=characterScreenSize();
+ const z=Math.max(.1,Math.min(Number(root.style.zoom)||1,(innerWidth-8)/width,(innerHeight-8)/height));
+ root.style.zoom=String(z);const next=root.getBoundingClientRect();
+ root.style.left=Math.max(0,Math.min(innerWidth-next.width,b.left))/z+"px";
+ root.style.top=Math.max(0,Math.min(innerHeight-next.height,b.top))/z+"px";
+}
+Hooks.once("ready",()=>window.addEventListener("resize",()=>{for(const w of windows.values())fitCharacterScreen(w.root);}));
+
 
 Hooks.once("init",()=>game.settings.register(ID,"windowSkin",{name:"Interface skin",hint:"Choose the appearance of your compact windows, toolbars and hotbar.",scope:"client",config:true,type:String,choices:SKINS,default:"holographic",onChange:applySkin}));
 Hooks.once("ready",()=>applySkin(game.settings.get(ID,"windowSkin")));
