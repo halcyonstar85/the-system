@@ -20,7 +20,24 @@ function markMacroList(el){
  }
  const list=[...counts].filter(([n,count])=>count>=5&&n.children.length>=5).sort((a,b)=>b[1]-a[1])[0]?.[0];
  for(const n of el.querySelectorAll(".ccs-macro-list"))if(n!==list)n.classList.remove("ccs-macro-list");
- if(list){list.classList.add("ccs-macro-list");for(let p=list.parentElement;p&&p!==el;p=p.parentElement)p.classList.add("ccs-macro-wrapper");}
+ for(const n of el.querySelectorAll(".ccs-hotbar-grid,.ccs-hotbar-utility-group,.ccs-hotbar-utility-button,.ccs-macro-wrapper"))n.classList.remove("ccs-hotbar-grid","ccs-hotbar-utility-group","ccs-hotbar-utility-button","ccs-macro-wrapper");
+ if(list){
+ list.classList.add("ccs-macro-list");
+ // Mark the original DOM branches rather than moving or cloning native controls.
+ const controlSelector="button,a,[role='button'],[data-action]";
+ function markUtilities(node){
+ if(node.matches(controlSelector)&&!node.querySelector("button,a,[role='button']")){node.classList.add("ccs-hotbar-utility-button");return true;}
+ let found=false;
+ for(const child of node.children)if(markUtilities(child))found=true;
+ if(found)node.classList.add("ccs-hotbar-utility-group");
+ return found;
+ }
+ for(let child=list,parent=list.parentElement;parent&&el.contains(parent);child=parent,parent=parent.parentElement){
+ if(parent!==el)parent.classList.add("ccs-macro-wrapper","ccs-hotbar-grid");
+ for(const sibling of parent.children)if(sibling!==child)markUtilities(sibling);
+ if(parent===el)break;
+ }
+ }
 }
 function align(r){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;el.classList.toggle("ccs-hud-vertical",root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));if(r.key==="hotbar")markMacroList(el);}
 
