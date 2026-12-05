@@ -218,3 +218,14 @@ body>.application:not(.ccs-floating-chat):not(.ccs-sidebar-panel),body>.window-a
 }
 .ccs-hud-controls.vertical>.ccs-hud-native :is(button,.scene-control,.control-tool)>i{font-size:inherit!important}
 .ccs-hud-controls.vertical>.ccs-hud-native li:has(>button){width:var(--ccs-control-size)!important;margin:0!important;padding:0!important}
+
+/* Keep horizontal HUD padding even; the resize grip sits in the corner
+   without reserving a full extra strip beneath the controls. */
+.ccs-hud-controls:not(.vertical)>.ccs-hud-native:is(#scene-controls,#controls),
+.ccs-hud-hotbar:not(.vertical)>.ccs-hud-native#hotbar{
+ padding:4px!important;
+ border-radius:0 0 5px 5px;
+}
+.ccs-hud-frame:not(.vertical)>.ccs-toolbar-scale-grip{
+ width:8px;height:8px;
+}
