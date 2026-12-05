@@ -342,7 +342,7 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
 
 const nativeSheets=new WeakMap();
 function getNativeSheet(a){let sheet=nativeSheets.get(a);if(!sheet){const C=dnd5e.applications.actor.CharacterActorSheet;sheet=new C({document:a});nativeSheets.set(a,sheet);}return sheet;}
-const SKINS={holographic:"Holographic",goblin:"Goblin",spellcaster:"Spellcaster",fighter:"Fighter",devil:"Devil"};
+const SKINS={holographic:"Holographic",basic:"Basic",goblin:"Goblin",spellcaster:"Spellcaster",fighter:"Fighter",devil:"Devil"};
 function applySkin(value){document.body.dataset.ccsSkin=Object.hasOwn(SKINS,value)?value:"holographic";}
 async function chooseSkin(){
  const current=game.settings.get(ID,"windowSkin");
@@ -459,7 +459,18 @@ function hitDicePanel(a){
 function paint(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details.xp??{},level=s.details.level??Object.values(a.classes??{}).reduce((n,i)=>n+i.system.levels,0),ancestry=a.items.find(i=>i.type==="race")?.name??"",cls=Object.values(a.classes??{}).map(i=>i.name).join(" / "),v=sense(a),ex=Number(at.exhaustion??0),death=at.death??{},speed=at.movement?.speeds?.walk??at.movement?.speed??at.movement?.walk??0;
  const showXP=game.settings.get(ID,"showXP");
  const progress=(value,max,min=0)=>Math.max(0,Math.min(100,100*(value-min)/Math.max(1,max-min)));
- const bar=(name,value,max,kind,min=0)=>'<div class="ccs-cs-bar '+kind+'"><span>'+name+'</span><div><b style="width:'+progress(value,max,min)+'%"></b></div><span><input type="number" min="0" step="1" data-'+kind+' value="'+esc(value)+'"> / '+esc(max)+'</span></div>';
+ const bar=(name,value,max,kind,min=0)=>{
+ const hp=kind==="hp",style=hp?game.settings.get(ID,"hpDisplayStyle"):"standard";
+ let visual='<b style="width:'+progress(value,max,min)+'%"></b>';
+ if(hp&&style==="hearts"){
+ const count=Math.max(0,Math.ceil(Number(max)/10));
+ visual=Array.from({length:count},(_,i)=>{
+ const capacity=Math.max(0,Math.min(10,Number(max)-10*i)),filled=Math.max(0,Math.min(capacity,Number(value)-10*i));
+ return '<span class="ccs-hp-heart" title="'+filled+' / '+capacity+' HP" style="--hp-fill:'+filled*10+'%;--hp-capacity:'+capacity*10+'%"><i class="ccs-heart-fill"></i><i class="ccs-heart-outline"></i></span>';
+ }).join("");
+ }
+ return '<div class="ccs-cs-bar '+kind+(hp?' ccs-hp-'+style:'')+'"><span>'+name+'</span><div'+(hp?' role="img" aria-label="'+esc(value)+' of '+esc(max)+' hit points"':'')+'>'+visual+'</div><span><input type="number" min="0" step="1" data-'+kind+' value="'+esc(value)+'"> / '+esc(max)+'</span></div>';
+ };
  const stats=["str","dex","con","int","wis","cha"].map(k=>{const t=s.abilities[k]??{};return '<div class="ccs-cs-stat"><div><small>'+k.toUpperCase()+'</small><strong>'+esc(t.value)+'</strong><small>'+sign(t.mod)+'</small></div><aside>'+btn("check:"+k,k.toUpperCase()+" check",icon("dice-d20")+sign(t.check?.value??t.mod))+btn("save:"+k,k.toUpperCase()+" saving throw",icon("shield-halved")+sign(t.save?.value??t.mod),(t.save?.prof?.multiplier??t.proficient)>=1?'class="trained"':"")+'</aside></div>';}).join("");
  const dots=(k)=>[1,2,3].map(i=>btn("death:"+k+":"+i,k+" "+i,"",'class="ccs-cs-dot '+k+((death[k]??0)>=i?" filled":"")+'"')).join("");
  w.root.classList.toggle("ccs-hide-xp",!showXP);
@@ -519,3 +530,5 @@ Hooks.once("ready",()=>window.addEventListener("resize",()=>{for(const w of wind
 
 Hooks.once("init",()=>game.settings.register(ID,"windowSkin",{name:"Interface skin",hint:"Choose the appearance of your compact windows, toolbars and hotbar.",scope:"client",config:true,type:String,choices:SKINS,default:"holographic",onChange:applySkin}));
 Hooks.once("ready",()=>applySkin(game.settings.get(ID,"windowSkin")));
+
+Hooks.once("init",()=>game.settings.register(ID,"hpDisplayStyle",{name:"HP display style",hint:"Choose a glass liquid tube or hearts representing 10 HP each.",scope:"client",config:true,type:String,choices:{tube:"Glass Tube",hearts:"Hearts"},default:"tube",onChange:()=>{for(const w of windows.values())paint(w);}}));
