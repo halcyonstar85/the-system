@@ -1,4 +1,4 @@
-import {installNativeLock} from "./window-lock.mjs";
+import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
 const ID="compact-character-sheet";
 let toolbar,layout={},timer,active=false;
@@ -41,7 +41,7 @@ function track(k,app){
  const remember=()=>{if(!s.ready||s.collapsed||!el.isConnected)return;const p=rect(el);if(p.height>60){layout[k]=p;save();}};
  const minimize=()=>{if(!s.collapsed){remember();s.collapsed=true;el.classList.add("ccs-panel-collapsed");}else{s.collapsed=false;el.classList.remove("ccs-panel-collapsed");app.setPosition(fit({...layout[k],left:rect(el).left,top:rect(el).top}));}b.innerHTML='<i class="fas fa-'+(s.collapsed?"window-maximize":"minus")+'"></i>';b.title=s.collapsed?"Restore":"Minimize";};
  const b=button("Minimize","minus",minimize);b.className="ccs-panel-minimize header-control";b.addEventListener("pointerdown",e=>e.stopPropagation());
- if(header){installNativeLock(app,"sidebar:"+k);header.append(b);header.addEventListener("dblclick",e=>{if(e.target.closest("button"))return;e.stopImmediatePropagation();e.preventDefault();minimize();},true);}
+ if(header){installNativeLock(app,"sidebar:"+k);header.append(b);orderWindowHeader(header);header.addEventListener("dblclick",e=>{if(e.target.closest("button"))return;e.stopImmediatePropagation();e.preventDefault();minimize();},true);}
  const grip=document.createElement("div");grip.className="ccs-panel-resize";el.append(grip);
  grip.addEventListener("pointerdown",e=>{if(e.button!==0||s.collapsed)return;e.preventDefault();e.stopPropagation();const p=rect(el),x=e.clientX,y=e.clientY;grip.setPointerCapture(e.pointerId);const move=e=>{app.setPosition(fit({...p,width:Math.min(innerWidth-p.left,p.width+e.clientX-x),height:Math.min(innerHeight-p.top,p.height+e.clientY-y)}));remember();};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);remember();},{once:true});});
  app.setPosition(fit(layout[k]??{width:340,height:480,left:Math.max(8,innerWidth-370),top:120}));s.ready=true;app.addEventListener("position",remember);
