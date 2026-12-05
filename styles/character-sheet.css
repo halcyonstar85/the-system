@@ -229,3 +229,43 @@ body>.application:not(.ccs-floating-chat):not(.ccs-sidebar-panel),body>.window-a
 .ccs-hud-frame:not(.vertical)>.ccs-toolbar-scale-grip{
  width:8px;height:8px;
 }
+
+/* Vertical hotbar: two compact utility columns, aligned with the macro grid.
+   Keep the original elements and their delegated event handlers intact. */
+.ccs-hud-hotbar.vertical>.ccs-hud-native#hotbar:not(.ccs-hud-hidden){
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ grid-auto-rows:max-content;grid-auto-flow:row;align-items:center!important;
+ justify-items:stretch;align-content:start;gap:3px!important;padding:4px!important;
+ border-radius:0 0 5px 5px;overflow:auto;
+}
+#hotbar.ccs-hud-native.ccs-hud-vertical .ccs-hotbar-grid{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ grid-auto-rows:max-content;grid-column:1/-1;gap:3px!important;
+ align-items:center!important;justify-items:stretch;width:100%!important;height:auto!important;
+ min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;
+ position:relative!important;inset:auto!important;
+}
+#hotbar.ccs-hud-native.ccs-hud-vertical .ccs-macro-list{
+ grid-column:1/-1;grid-template-columns:repeat(2,minmax(44px,1fr))!important;
+ width:100%!important;justify-self:stretch;gap:3px!important;
+}
+#hotbar.ccs-hud-native.ccs-hud-vertical .ccs-macro-list>*{width:100%!important}
+#hotbar.ccs-hud-native.ccs-hud-vertical .ccs-hotbar-utility-group{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ grid-column:1/-1;grid-auto-flow:row;align-items:center!important;justify-items:stretch;
+ gap:3px!important;position:relative!important;inset:auto!important;
+ width:100%!important;height:auto!important;min-width:0!important;min-height:0!important;
+ max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;
+ flex:none!important;
+}
+#hotbar.ccs-hud-native.ccs-hud-vertical .ccs-hotbar-utility-group .ccs-hotbar-utility-group{
+ grid-column:auto;
+ grid-template-columns:minmax(0,1fr)!important;
+}
+#hotbar.ccs-hud-native.ccs-hud-vertical .ccs-hotbar-utility-button{
+ display:flex;align-items:center!important;justify-content:center!important;box-sizing:border-box;
+ width:100%!important;height:24px!important;min-width:0!important;min-height:0!important;
+ max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;
+ position:relative!important;inset:auto!important;flex:none!important;font-size:14px;
+}
+.ccs-hud-hotbar.vertical>.ccs-toolbar-scale-grip{width:8px;height:8px}
