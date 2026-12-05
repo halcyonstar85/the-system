@@ -685,3 +685,65 @@ body[data-ccs-skin="goblin"] .ccs-cs>header{font-family:Georgia,serif}
 body[data-ccs-skin="spellcaster"] .ccs-cs>header{font-family:Georgia,serif}
 body[data-ccs-skin="fighter"] .ccs-cs>header{font-weight:700}
 body[data-ccs-skin="devil"] .ccs-cs>header{font-family:Georgia,serif;font-weight:700}
+
+/* Holographic: appearance-only overrides. Basic retains every original skin color and frame. */
+body[data-ccs-skin="holographic"] :is(.ccs-cs,.ccs-launcher,.ccs-hud-handle,.ccs-hud-native,.ccs-floating-chat.application,.ccs-sidebar-panel.application){
+ background-color:rgba(5,19,36,.79);
+ background-image:linear-gradient(135deg,rgba(106,196,255,.075),transparent 42%,rgba(42,133,215,.055));
+ border-color:rgba(145,218,255,.78);
+ box-shadow:0 0 12px #60baff25,inset 0 0 0 1px #a6ddff16,inset 0 0 22px #55bfff0b;
+}
+body[data-ccs-skin="holographic"] :is(.ccs-cs>header,.ccs-floating-chat>.window-header,.ccs-sidebar-panel>.window-header){
+ background:linear-gradient(90deg,#72c9ff15,transparent 72%);border-color:#a7ddff4f;color:#d1eeff;
+}
+body[data-ccs-skin="holographic"] :is(.ccs-cs,.ccs-launcher,.ccs-hud-frame,.ccs-floating-chat,.ccs-sidebar-panel){
+ --ccs-tone-0:#d4efff;--ccs-tone-1:#9ebfd7;--ccs-tone-2:#a0dcffc7;
+ --ccs-tone-6:#9acfff55;--ccs-tone-7:#c4eaff;
+ --ccs-tone-8:#86c9ff42;--ccs-tone-9:#60aaff0e;--ccs-tone-10:#60baff29;
+ --ccs-tone-11:#c3edff;--ccs-tone-12:#78d1ff40;
+ --ccs-tone-13:#9acfff60;--ccs-tone-14:#4aa9ff0c;
+ --ccs-tone-20:#a0d6ff4f;--ccs-tone-21:#4aa9ff0e;
+ --ccs-tone-28:#122b4266;--ccs-tone-78:#9acfff55;--ccs-tone-79:#60baff29;
+}
+body[data-ccs-skin="holographic"] .ccs-cs :is(.ccs-cs-content,.ccs-cs-stat>div,.ccs-cs-ac,.ccs-cs-hd,.ccs-cs-senses span,.ccs-gear-slot){
+ background:linear-gradient(145deg,#69b8ff0d,#07192922);border-color:#9acfff42;box-shadow:none;
+}
+body[data-ccs-skin="holographic"] .ccs-cs button:not(.ccs-cs-dot):not(.ccs-slot-toggle):not(.ccs-inspiration):not(.ccs-cs-fatigue button){
+ background-color:#60baff0d;border-color:#a2d7ff42;
+}
+body[data-ccs-skin="holographic"] .ccs-cs header button{background:transparent}
+body[data-ccs-skin="holographic"] .ccs-cs button:not(.ccs-cs-dot):not(.ccs-slot-toggle):not(.ccs-inspiration):not(.ccs-cs-fatigue button):is(:hover,.selected){
+ background-color:#65caff29;border-color:#c3edff;box-shadow:0 0 7px #66caff40;
+}
+body[data-ccs-skin="holographic"] .ccs-cs .ccs-cs-content{scrollbar-color:#81c9ef80 #10263a55;scrollbar-width:thin}
+body[data-ccs-skin="holographic"] .ccs-cs-identity .ccs-inspiration:not(.selected){color:#8ebbd5}
+body[data-ccs-skin="holographic"] .ccs-cs-portrait{box-shadow:inset 0 0 10px #a9dfff18}
+/* HP display is independent of skins. Keep the existing HP row height and all adjacent controls in place. */
+.ccs-cs-bar.hp.ccs-hp-tube>div{
+ position:relative;height:16px;box-sizing:border-box;overflow:hidden;border-radius:9px;
+ border:1px solid #cad7e6a6;background:linear-gradient(180deg,#d6e4ef32,#09101be8 40%,#18212ec9 85%,#a1b9d133);
+ box-shadow:inset 0 1px 3px #0009,0 0 4px #b1c9e433;
+}
+.ccs-cs-bar.hp.ccs-hp-tube>div>b{
+ position:relative;border-radius:7px 5px 5px 7px;
+ background:linear-gradient(180deg,#ff959d 0%,#e9434e 26%,#b91731 57%,#670e25 100%);
+ box-shadow:inset -2px 0 3px #ffb4b680,inset 0 -2px 2px #45071777;
+}
+.ccs-cs-bar.hp.ccs-hp-tube>div:after{
+ content:"";position:absolute;top:2px;left:3px;right:3px;height:3px;border-radius:5px;
+ background:linear-gradient(90deg,#fff8,#fff3 70%,#fff0);pointer-events:none;
+}
+.ccs-cs-bar.hp.ccs-hp-hearts>div{
+ display:flex;align-items:center;gap:1px;height:16px;min-width:0;overflow:visible;
+ border:0;background:transparent;box-shadow:none;
+}
+.ccs-hp-heart{
+ position:relative;display:block;flex:1 1 0;max-width:19px;min-width:0;height:16px;
+ --heart-shape:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M12 21C10 19 1 13 1 7.6 1 1.9 8.2.2 12 5 15.8.2 23 1.9 23 7.6 23 13 14 19 12 21Z'/%3E%3C/svg%3E");
+}
+.ccs-hp-heart:before,.ccs-hp-heart .ccs-heart-fill,.ccs-hp-heart .ccs-heart-outline{
+ position:absolute;inset:0;display:block;pointer-events:none;
+}
+.ccs-hp-heart:before{content:"";mask:var(--heart-shape) center/100% 100% no-repeat;background:linear-gradient(#37404b,#161c25)}
+.ccs-hp-heart .ccs-heart-fill{mask:var(--heart-shape) center/100% 100% no-repeat;background:linear-gradient(180deg,#ff838d,#db273e 47%,#8c1329);clip-path:inset(calc(100% - var(--hp-fill)) 0 0 0)}
+.ccs-hp-heart .ccs-heart-outline{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23e2afbc' stroke-width='1.1' d='M12 21C10 19 1 13 1 7.6 1 1.9 8.2.2 12 5 15.8.2 23 1.9 23 7.6 23 13 14 19 12 21Z'/%3E%3C/svg%3E") center/100% 100% no-repeat}
