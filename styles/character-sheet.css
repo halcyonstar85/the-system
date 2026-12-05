@@ -192,7 +192,7 @@ body.ccs-no-hud-fade :is(.ccs-hud-frame,.ccs-launcher,.ccs-sidebar-panel.applica
 .ccs-effect-row span{flex:1}
 .ccs-cs .ccs-effect-row button{min-width:32px;min-height:28px}
 .ccs-hud-frame,.ccs-launcher{z-index:35!important}
-.ccs-floating-chat.application,.ccs-sidebar-panel.application{z-index:36!important}
+.ccs-floating-chat.application,.ccs-sidebar-panel.application{z-index:36}
 body>.application:not(.ccs-floating-chat):not(.ccs-sidebar-panel),body>.window-app:not(.ccs-floating-chat):not(.ccs-sidebar-panel){z-index:max(100,var(--z-index,100)) }
 
 /* Give the vertical scene controls two equally sized columns that fit the five-part header. */
@@ -770,3 +770,6 @@ body[data-ccs-skin="holographic"] .ccs-cs .ccs-spell-slot>div>button.ccs-slot-to
 body[data-ccs-skin="holographic"] .ccs-cs .ccs-spell-slot>div>button.ccs-slot-toggle:is(:hover,:focus-visible){
  border-color:transparent;outline:1px solid #b5e8ff;outline-offset:1px;filter:drop-shadow(0 0 3px #a2e6ff);
 }
+
+/* Module windows share a dynamic foreground stack; native dialogs remain above it. */
+.ccs-floating-chat.application,.ccs-sidebar-panel.application{z-index:var(--ccs-window-z,36)!important}
