@@ -1,3 +1,4 @@
+import {installNativeLock} from "./window-lock.mjs";
 const ID="compact-character-sheet";
 let current=null,opening=null,geometry=null,timer=null;
 const states=new WeakMap();
@@ -18,7 +19,7 @@ function decorate(app){
  const el=app.element;if(!el?.isConnected)return;
  let s=states.get(app);if(!s){s={ready:false,collapsed:false,changing:false};states.set(app,s);}
  el.classList.add("ccs-floating-chat");el.classList.toggle("ccs-chat-collapsed",s.collapsed);
- const header=el.querySelector(".window-header");if(header){
+ const header=el.querySelector(".window-header");if(header){installNativeLock(app,"chat");
  const title=header.querySelector(".window-title");if(title)title.textContent="◆ CHAT";
  if(!header.querySelector(".ccs-chat-minimize")){
  const b=document.createElement("button");b.type="button";b.className="ccs-chat-minimize header-control";b.addEventListener("pointerdown",e=>e.stopPropagation());b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();minimize(app,s);});header.append(b);
