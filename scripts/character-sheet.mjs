@@ -485,7 +485,7 @@ function installCharacterScaling(root){
  const z=Math.max(.1,Math.min(limit(),Math.max(.55,scale)));
  root.style.zoom=String(z);
  const b=root.getBoundingClientRect();
- root.style.left=Math.max(0,Math.min(Math.max(0,innerWidth-b.width),left))/z+"px";
+ root.style.left=Math.max(0,Math.min(Math.max(0,innerWidth-b.width-(document.body.dataset.ccsSkin==="datapad"?61*z:0)),left))/z+"px";
  root.style.top=Math.max(0,Math.min(Math.max(0,innerHeight-b.height),top))/z+"px";
  }
  const initial=root.getBoundingClientRect();
@@ -504,7 +504,20 @@ function installCharacterScaling(root){
 }
 export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(!game.settings.get(ID,"compactSheet"))return showNative(a);if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.style.zIndex=String(nextWindowZ());return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.style.zIndex=String(nextWindowZ());root.innerHTML='<header><span>◆ CHARACTER</span><div>'+(game.user.isGM?btn("levelup","Advance one level",icon("arrow-up")):"")+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);paint(w);installDragDrop(w);installWindowLock(root);installCharacterScaling(root);
  root.addEventListener("contextmenu",async e=>{if(!e.target.closest(".ccs-gear-portrait"))return;e.preventDefault();e.stopPropagation();try{await editEquipmentArt(a);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
- const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||root.classList.contains("ccs-locked")||e.target.closest("button"))return;const rect=root.getBoundingClientRect(),dx=e.clientX-rect.left,dy=e.clientY-rect.top;header.setPointerCapture(e.pointerId);const move=e=>{const z=Number(root.style.zoom)||1,b=root.getBoundingClientRect();root.style.left=Math.max(0,Math.min(Math.max(0,innerWidth-b.width),e.clientX-dx))/z+"px";root.style.top=Math.max(0,Math.min(Math.max(0,innerHeight-b.height),e.clientY-dy))/z+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
+ const header=root.querySelector("header");
+ const addon=document.createElement("span");addon.className="ccs-datapad-addon";addon.setAttribute("aria-hidden","true");root.append(addon);
+ function dragCharacter(e){
+ if(e.button!==0||root.classList.contains("ccs-locked")||e.target.closest("button"))return;
+ e.preventDefault();
+ const rect=root.getBoundingClientRect(),dx=e.clientX-rect.left,dy=e.clientY-rect.top,handle=e.currentTarget;
+ handle.setPointerCapture(e.pointerId);
+ const move=e=>{const z=Number(root.style.zoom)||1,b=root.getBoundingClientRect(),extra=document.body.dataset.ccsSkin==="datapad"&&!root.classList.contains("collapsed")?61*z:0;root.style.left=Math.max(0,Math.min(Math.max(0,innerWidth-b.width-extra),e.clientX-dx))/z+"px";root.style.top=Math.max(0,Math.min(Math.max(0,innerHeight-b.height),e.clientY-dy))/z+"px";};
+ handle.addEventListener("pointermove",move);handle.addEventListener("lostpointercapture",()=>handle.removeEventListener("pointermove",move),{once:true});
+ }
+ header.addEventListener("pointerdown",dragCharacter);
+ addon.addEventListener("pointerdown",dragCharacter);
+ root.addEventListener("pointerdown",e=>{if(e.target===root&&document.body.dataset.ccsSkin==="datapad")dragCharacter(e);});
+
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "sheetoptions":await sheetOptions(a);break;case "inspiration":await a.update({"system.attributes.inspiration":!a.system.attributes.inspiration});break;case "effecttoggle":{const effect=[...a.allApplicableEffects()].find(e=>e.uuid===decodeURIComponent(k));if(effect?.isOwner)await effect.update({disabled:!effect.disabled});break;}case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const activity=a.items.get(k)?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 let z=110;
@@ -544,12 +557,12 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>document.body.classList.toggle("ccs-no-hud-fade",!game.settings.get(ID,"hudFade")));
 
-function characterScreenSize(){return document.body.dataset.ccsSkin==="datapad"?[702,802]:[620,720];}
+function characterScreenSize(){return document.body.dataset.ccsSkin==="datapad"?[763,802]:[620,720];}
 function fitCharacterScreen(root){
  const b=root.getBoundingClientRect(),[width,height]=characterScreenSize();
  const z=Math.max(.1,Math.min(Number(root.style.zoom)||1,(innerWidth-8)/width,(innerHeight-8)/height));
  root.style.zoom=String(z);const next=root.getBoundingClientRect();
- root.style.left=Math.max(0,Math.min(innerWidth-next.width,b.left))/z+"px";
+ root.style.left=Math.max(0,Math.min(innerWidth-next.width-(document.body.dataset.ccsSkin==="datapad"?61*z:0),b.left))/z+"px";
  root.style.top=Math.max(0,Math.min(innerHeight-next.height,b.top))/z+"px";
 }
 Hooks.once("ready",()=>window.addEventListener("resize",()=>{for(const w of windows.values())fitCharacterScreen(w.root);}));
