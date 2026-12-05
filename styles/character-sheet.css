@@ -194,3 +194,27 @@ body.ccs-no-hud-fade :is(.ccs-hud-frame,.ccs-launcher,.ccs-sidebar-panel.applica
 .ccs-hud-frame,.ccs-launcher{z-index:35!important}
 .ccs-floating-chat.application,.ccs-sidebar-panel.application{z-index:36!important}
 body>.application:not(.ccs-floating-chat):not(.ccs-sidebar-panel),body>.window-app:not(.ccs-floating-chat):not(.ccs-sidebar-panel){z-index:max(100,var(--z-index,100)) }
+
+/* Give the vertical scene controls two equally sized columns that fit the five-part header. */
+.ccs-hud-controls.vertical:not(.collapsed){--ccs-control-size:44px;min-width:101px}
+.ccs-hud-controls.vertical>.ccs-hud-handle{justify-content:space-between}
+.ccs-hud-controls.vertical>.ccs-hud-handle>.ccs-hud-grip{flex:1 1 12px;justify-items:center}
+.ccs-hud-controls.vertical>.ccs-hud-native:is(#scene-controls,#controls){
+ --control-size:var(--ccs-control-size);
+ --scene-control-size:var(--ccs-control-size);
+ justify-content:center!important;align-items:flex-start!important;
+ gap:3px!important;padding:4px 4px 12px!important;
+ border-radius:0 0 5px 5px;
+}
+.ccs-hud-controls.vertical>.ccs-hud-native>:is(ol,ul,menu,nav,.control-tools,.main-controls,.controls,.tools){
+ display:flex!important;flex-direction:column!important;align-items:center!important;
+ width:var(--ccs-control-size)!important;flex:0 0 var(--ccs-control-size)!important;
+ padding:0!important;margin:0!important;gap:3px!important;
+}
+.ccs-hud-controls.vertical>.ccs-hud-native :is(button,.scene-control,.control-tool){
+ box-sizing:border-box;width:var(--ccs-control-size)!important;height:var(--ccs-control-size)!important;
+ min-width:0!important;min-height:0!important;max-width:none!important;
+ margin:0!important;padding:0!important;font-size:19px!important;
+}
+.ccs-hud-controls.vertical>.ccs-hud-native :is(button,.scene-control,.control-tool)>i{font-size:inherit!important}
+.ccs-hud-controls.vertical>.ccs-hud-native li:has(>button){width:var(--ccs-control-size)!important;margin:0!important;padding:0!important}
