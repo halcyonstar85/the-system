@@ -171,3 +171,26 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 .ccs-cs .ccs-spell-slot>div>button.ccs-slot-toggle:is(:hover,:focus-visible){border-color:#d5f1ff;outline:1px solid #80c9eb;outline-offset:1px}
 
 body.ccs-no-hud-fade :is(.ccs-hud-frame,.ccs-launcher,.ccs-sidebar-panel.application,.ccs-floating-chat.application){opacity:1!important;transition:none!important}
+
+/* Session feedback: easier skill clicks, stable minimized headers and native dialogs above custom UI. */
+.ccs-cs-skills{gap:5px 7px}
+.ccs-cs .ccs-cs-skills button{min-height:28px;padding:5px 7px;font-size:12px;border:1px solid #365a73}
+.ccs-cs-stat aside{gap:4px}
+.ccs-cs .ccs-cs-stat button{min-height:22px}
+.ccs-cs.ccs-spellbook.collapsed,.ccs-cs.ccs-bag.collapsed,.ccs-cs.ccs-character-window.collapsed{height:32px!important;min-height:0!important;max-height:32px!important;overflow:hidden!important;resize:none!important}
+.ccs-cs.collapsed>header{display:flex!important;flex:0 0 30px!important;min-height:30px;visibility:visible!important}
+.ccs-cs.collapsed>.ccs-cs-main{display:none!important}
+.ccs-cs.ccs-locked{resize:none!important}
+.ccs-locked :is(.ccs-toolbar-scale-grip,.ccs-chat-resize,.ccs-panel-resize,.ccs-hud-grip,.ccs-launcher-grip){pointer-events:none!important;opacity:.3}
+.ccs-hud-frame.ccs-locked .ccs-hud-handle button:not(.ccs-lock),.ccs-launcher.ccs-locked>button:not(.ccs-lock),.ccs-cs.ccs-locked>header button[data-do="close"],.ccs-cs.ccs-locked>header button[data-do="minimize"]{pointer-events:none!important;opacity:.35}
+.ccs-locked>.window-header :is([data-action="close"],.ccs-chat-minimize,.ccs-panel-minimize){pointer-events:none!important;opacity:.35}
+.ccs-locked>header,.ccs-locked>.window-header{cursor:default!important}
+.ccs-cs .ccs-inspiration.selected{color:#ffe19a;border-color:#e5c987;background:#5c482c}
+.ccs-effects{display:grid;gap:5px}
+.ccs-effect-row{display:flex;align-items:center;gap:7px;padding:4px;border:1px solid #365a73;border-radius:3px}
+.ccs-effect-row img{width:26px;height:26px;object-fit:contain}
+.ccs-effect-row span{flex:1}
+.ccs-cs .ccs-effect-row button{min-width:32px;min-height:28px}
+.ccs-hud-frame,.ccs-launcher{z-index:35!important}
+.ccs-floating-chat.application,.ccs-sidebar-panel.application{z-index:36!important}
+body>.application:not(.ccs-floating-chat):not(.ccs-sidebar-panel),body>.window-app:not(.ccs-floating-chat):not(.ccs-sidebar-panel){z-index:max(100,var(--z-index,100)) }
