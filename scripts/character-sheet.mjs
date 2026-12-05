@@ -544,7 +544,7 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>document.body.classList.toggle("ccs-no-hud-fade",!game.settings.get(ID,"hudFade")));
 
-function characterScreenSize(){return document.body.dataset.ccsSkin==="datapad"?[662,762]:[620,720];}
+function characterScreenSize(){return document.body.dataset.ccsSkin==="datapad"?[702,802]:[620,720];}
 function fitCharacterScreen(root){
  const b=root.getBoundingClientRect(),[width,height]=characterScreenSize();
  const z=Math.max(.1,Math.min(Number(root.style.zoom)||1,(innerWidth-8)/width,(innerHeight-8)/height));
