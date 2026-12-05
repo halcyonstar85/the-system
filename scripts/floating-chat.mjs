@@ -1,4 +1,4 @@
-import {installNativeLock} from "./window-lock.mjs";
+import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 const ID="compact-character-sheet";
 let current=null,opening=null,geometry=null,timer=null;
 const states=new WeakMap();
@@ -24,7 +24,7 @@ function decorate(app){
  if(!header.querySelector(".ccs-chat-minimize")){
  const b=document.createElement("button");b.type="button";b.className="ccs-chat-minimize header-control";b.addEventListener("pointerdown",e=>e.stopPropagation());b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();minimize(app,s);});header.append(b);
  }
- updateButton(el,s);
+ updateButton(el,s);orderWindowHeader(header);
  if(s.header!==header){s.header=header;header.addEventListener("dblclick",e=>{if(e.target.closest("button"))return;e.preventDefault();e.stopImmediatePropagation();minimize(app,s);},true);}
  }
  if(!el.querySelector(":scope > .ccs-chat-resize")){
