@@ -816,3 +816,58 @@ body[data-ccs-skin="datapad"] :is(.ccs-launcher,.ccs-hud-handle,.ccs-hud-native)
  background-image:linear-gradient(135deg,#80908019,transparent 45%,#a1b49a0c);
 }
 body[data-ccs-skin="datapad"] .ccs-character-window.ccs-locked,body[data-ccs-skin="datapad"] .ccs-character-window.ccs-locked>.ccs-datapad-addon{cursor:default}
+
+/* Datapad remote projectors: only the emitter is a physical device. */
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-handle{
+ background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22120%22%20height%3D%2228%22%20viewBox%3D%220%200%20120%2028%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22m%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23a1a99b%22%2F%3E%3Cstop%20offset%3D%22.14%22%20stop-color%3D%22%23626e65%22%2F%3E%3Cstop%20offset%3D%22.22%22%20stop-color%3D%22%23414b46%22%2F%3E%3Cstop%20offset%3D%22.77%22%20stop-color%3D%22%23303c38%22%2F%3E%3Cstop%20offset%3D%22.9%22%20stop-color%3D%22%23748076%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2326332e%22%2F%3E%3C%2FlinearGradient%3E%3Cpattern%20id%3D%22s%22%20width%3D%2229%22%20height%3D%2217%22%20patternUnits%3D%22userSpaceOnUse%22%3E%3Cpath%20d%3D%22m2%203%2010%202m7%208%206-3%22%20fill%3D%22none%22%20stroke%3D%22%23b5c1ae%22%20stroke-width%3D%22.6%22%20opacity%3D%22.5%22%2F%3E%3Cpath%20d%3D%22m2%204%2010%202m7%208%206-3%22%20fill%3D%22none%22%20stroke%3D%22%23161c19%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fpattern%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M5%201H114L119%206V22L114%2027H5L1%2022V6Z%22%20fill%3D%22url(%23m)%22%20stroke%3D%22%23151e1b%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M5%201H114L119%206V22L114%2027H5L1%2022V6Z%22%20fill%3D%22url(%23s)%22%2F%3E%3Cpath%20d%3D%22M7%203H113M4%207V21M116%207V21%22%20fill%3D%22none%22%20stroke%3D%22%23c2c9b8%22%20stroke-width%3D%22.6%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%226%22%20width%3D%22104%22%20height%3D%2216%22%20rx%3D%222%22%20fill%3D%22%2314231e%22%20stroke%3D%22%23839184%22%20stroke-width%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M11%2024H109%22%20stroke%3D%22%23193629%22%20stroke-width%3D%224%22%2F%3E%3Cpath%20d%3D%22M12%2024H108%22%20stroke%3D%22%2379f5a4%22%20stroke-width%3D%221.8%22%2F%3E%3Cpath%20d%3D%22M12%2024H108%22%20stroke%3D%22%23daffdb%22%20stroke-width%3D%22.7%22%2F%3E%3Cg%20fill%3D%22%2329332d%22%20stroke%3D%22%23adb6a5%22%20stroke-width%3D%22.6%22%3E%3Ccircle%20cx%3D%225%22%20cy%3D%227%22%20r%3D%222.3%22%2F%3E%3Ccircle%20cx%3D%22115%22%20cy%3D%227%22%20r%3D%222.3%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22m3.5%208%203-2m107%202%203-2%22%20stroke%3D%22%23101b16%22%20stroke-width%3D%22.8%22%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat!important;
+ border-color:#59665a;box-shadow:0 2px 4px #000a,0 0 0 1px #26322b;
+ border-radius:3px 3px 1px 1px;isolation:isolate;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-handle::before{
+ content:"";position:absolute;left:4px;top:-3px;width:24px;height:7px;
+ background:linear-gradient(135deg,transparent 5%,#93988f 6% 90%,transparent 91%),repeating-linear-gradient(0deg,#bcc0b466 0 1px,#424b4433 1px 2px);
+ clip-path:polygon(0 10%,95% 0,100% 85%,5% 100%);transform:rotate(-8deg);pointer-events:none;z-index:-1;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-handle::after{
+ content:"";position:absolute;right:5px;top:-4px;width:18px;height:8px;border:2px solid #9f7045;border-bottom:0;border-radius:9px 9px 0 0;box-shadow:0 -1px 0 1px #182019;pointer-events:none;z-index:-1;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-handle button{
+ background:#1b2c23c9;border-color:#65786a;color:#d9ead5;box-shadow:none;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-native:is(#scene-controls,#controls,#hotbar){
+ background:linear-gradient(180deg,#afffba50 0,#4de58c25 12px,#163e2b66 36px,#10271e3d 100%)!important;
+ border-color:#81efad75;border-top-color:#d0ffdb;
+ box-shadow:0 -2px 9px #a6ffc77a,inset 0 8px 12px -7px #b7ffcead,0 0 6px #57d69a25;
+ border-radius:0 0 3px 3px;
+}
+body[data-ccs-skin="datapad"] :is(#scene-controls,#controls,#hotbar).ccs-hud-native :is(button,.scene-control,.control-tool,.macro,.macro-slot,[data-slot]){
+ background-color:#50b97a15;border-color:#8beeb44d;color:#d1ffe1;box-shadow:none;text-shadow:0 0 4px #91ffb660;
+}
+body[data-ccs-skin="datapad"] :is(#scene-controls,#controls,#hotbar).ccs-hud-native :is(button,.scene-control,.control-tool,.macro,.macro-slot,[data-slot]):is(:hover,.active,.selected,[aria-pressed="true"]){
+ background-color:#70efab38;border-color:#b6ffcf;box-shadow:0 0 7px #6ef3a866;color:#e9fff1;
+}
+/* The sidebar launcher retains its exact layout: its grip and lock are the emitter,
+   while the native launcher buttons are the projected strip. */
+body[data-ccs-skin="datapad"] .ccs-launcher{
+ background:transparent;border-color:transparent;box-shadow:none;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher>.ccs-launcher-grip,
+body[data-ccs-skin="datapad"] .ccs-launcher>button{
+ background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22120%22%20height%3D%2228%22%20viewBox%3D%220%200%20120%2028%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22m%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23a1a99b%22%2F%3E%3Cstop%20offset%3D%22.14%22%20stop-color%3D%22%23626e65%22%2F%3E%3Cstop%20offset%3D%22.22%22%20stop-color%3D%22%23414b46%22%2F%3E%3Cstop%20offset%3D%22.77%22%20stop-color%3D%22%23303c38%22%2F%3E%3Cstop%20offset%3D%22.9%22%20stop-color%3D%22%23748076%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2326332e%22%2F%3E%3C%2FlinearGradient%3E%3Cpattern%20id%3D%22s%22%20width%3D%2229%22%20height%3D%2217%22%20patternUnits%3D%22userSpaceOnUse%22%3E%3Cpath%20d%3D%22m2%203%2010%202m7%208%206-3%22%20fill%3D%22none%22%20stroke%3D%22%23b5c1ae%22%20stroke-width%3D%22.6%22%20opacity%3D%22.5%22%2F%3E%3Cpath%20d%3D%22m2%204%2010%202m7%208%206-3%22%20fill%3D%22none%22%20stroke%3D%22%23161c19%22%20stroke-width%3D%22.7%22%2F%3E%3C%2Fpattern%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M5%201H114L119%206V22L114%2027H5L1%2022V6Z%22%20fill%3D%22url(%23m)%22%20stroke%3D%22%23151e1b%22%20stroke-width%3D%221.5%22%2F%3E%3Cpath%20d%3D%22M5%201H114L119%206V22L114%2027H5L1%2022V6Z%22%20fill%3D%22url(%23s)%22%2F%3E%3Cpath%20d%3D%22M7%203H113M4%207V21M116%207V21%22%20fill%3D%22none%22%20stroke%3D%22%23c2c9b8%22%20stroke-width%3D%22.6%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%226%22%20width%3D%22104%22%20height%3D%2216%22%20rx%3D%222%22%20fill%3D%22%2314231e%22%20stroke%3D%22%23839184%22%20stroke-width%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M11%2024H109%22%20stroke%3D%22%23193629%22%20stroke-width%3D%224%22%2F%3E%3Cpath%20d%3D%22M12%2024H108%22%20stroke%3D%22%2379f5a4%22%20stroke-width%3D%221.8%22%2F%3E%3Cpath%20d%3D%22M12%2024H108%22%20stroke%3D%22%23daffdb%22%20stroke-width%3D%22.7%22%2F%3E%3Cg%20fill%3D%22%2329332d%22%20stroke%3D%22%23adb6a5%22%20stroke-width%3D%22.6%22%3E%3Ccircle%20cx%3D%225%22%20cy%3D%227%22%20r%3D%222.3%22%2F%3E%3Ccircle%20cx%3D%22115%22%20cy%3D%227%22%20r%3D%222.3%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22m3.5%208%203-2m107%202%203-2%22%20stroke%3D%22%23101b16%22%20stroke-width%3D%22.8%22%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;border:1px solid #68766a;
+ border-radius:2px;color:#d9ead5;box-shadow:0 0 0 1px #26322b;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher>.ccs-launcher-buttons{
+ background:linear-gradient(90deg,#b1ffbd50 0,#4ce68c29 12px,#163e2b44 40px,#10271e22 100%);
+ border-radius:2px;box-shadow:0 0 6px #60ed9e3d,inset 4px 0 7px -3px #b8ffd2a0;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher.vertical>.ccs-launcher-buttons{
+ background:linear-gradient(180deg,#b1ffbd50 0,#4ce68c29 12px,#163e2b44 40px,#10271e22 100%);
+ box-shadow:0 0 6px #60ed9e3d,inset 0 4px 7px -3px #b8ffd2a0;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher-buttons button{
+ background:#50b97a15;border-color:#8beeb44d;color:#d1ffe1;
+ text-shadow:0 0 4px #91ffb660;box-shadow:none;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher-buttons button:is(:hover,.selected){
+ background:#70efab38;border-color:#b6ffcf;box-shadow:0 0 7px #6ef3a866;
+}
