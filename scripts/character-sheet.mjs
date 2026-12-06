@@ -461,22 +461,31 @@ function hitDicePanel(a){
  return '<div class="ccs-cs-hd" title="'+esc(rows.map(([d,h])=>h.value+" / "+h.max+" "+d).join(" · ")||"No Hit Dice")+'"><small>Hit Dice</small>'+ (rows.length?rows.map(([d,h])=>'<strong>'+esc(h.value+" / "+h.max+" "+d)+'</strong>').join(""):'<strong>—</strong>')+'</div>';
 }
 
-function defenseGlyphs(a){
- const traits=a.system.traits??{},config=CONFIG.DND5E;
+function renderDefenseGlyphs(a){
+ const traits=a.system?.traits??{},config=CONFIG.DND5E??{};
  const glyphs={acid:"flask",bludgeoning:"hammer",cold:"snowflake",fire:"fire",force:"burst",lightning:"bolt",necrotic:"skull",piercing:"arrow-up",poison:"skull-crossbones",psychic:"brain",radiant:"sun",slashing:"swords",thunder:"volume-high",blinded:"eye-slash",charmed:"heart",deafened:"ear-deaf",frightened:"face-fearful",grappled:"hand",incapacitated:"ban",invisible:"ghost",paralyzed:"lock",petrified:"mountain",poisoned:"skull-crossbones",prone:"person-falling",restrained:"link",stunned:"stars",unconscious:"bed",exhaustion:"battery-empty",disease:"virus"};
  const groups=[["dr","Resistance","resist",config.damageTypes,"shield-halved"],["di","Immunity","immune",config.damageTypes,"shield"],["dv","Vulnerability","weak",config.damageTypes,"triangle-exclamation"],["ci","Condition Immunity","immune",config.conditionTypes??config.conditions,"shield"]];
  const rows=[];
  for(const [key,title,style,labels,fallback] of groups){
+  try{
   const t=traits[key];if(!t)continue;
-  const values=Array.from(t.value??[]).map(k=>({name:label(labels?.[k]??k),glyph:glyphs[k]??fallback}));
+  const raw=t.value;
+  const keys=typeof raw==="string"?[raw]:raw&&typeof raw[Symbol.iterator]==="function"?Array.from(raw):raw&&typeof raw==="object"?Object.keys(raw).filter(k=>raw[k]===true):[];
+  const values=keys.filter(k=>typeof k==="string").map(k=>{
+   const entry=labels?.[k],name=typeof entry==="string"?entry:typeof entry?.label==="string"?entry.label:typeof entry?.name==="string"?entry.name:k;
+   let localized=name;try{localized=game.i18n.localize(name);}catch(_){}
+   return {name:typeof localized==="string"?localized:k,glyph:Object.hasOwn(glyphs,k)?glyphs[k]:fallback};
+  });
   if(t.custom)for(const name of String(t.custom).split(";").map(s=>s.trim()).filter(Boolean))values.push({name,glyph:fallback});
   if(!values.length)continue;
   const all=title+": "+values.map(v=>v.name).join(", ");
   const badges=values.slice(0,5).map(v=>'<span class="ccs-trait-icon" title="'+esc(title+": "+v.name)+'" aria-label="'+esc(title+": "+v.name)+'">'+icon(v.glyph)+'</span>').join("");
   rows.push('<div class="ccs-trait-row '+style+'" title="'+esc(all)+'"><span class="ccs-trait-kind" aria-label="'+esc(title)+'">'+icon(fallback)+'</span>'+badges+(values.length>5?'<span class="ccs-trait-more" title="'+esc(all)+'">+'+(values.length-5)+'</span>':"")+'</div>');
+ }catch(err){console.warn(ID,"Skipping malformed defense trait",key,err);}
  }
  return rows.length?'<div class="ccs-defense-glyphs" aria-label="Damage defenses and condition immunities">'+rows.join("")+'</div>':"";
 }
+function defenseGlyphs(a){try{return renderDefenseGlyphs(a);}catch(err){console.warn(ID,"Defense glyph rendering failed",err);return "";}}
 async function editCharacter(a){
  if(!a.isOwner&&!game.user.isGM)return;
  const sheet=await showNative(a);
@@ -488,7 +497,7 @@ async function editCharacter(a){
  return sheet;
 }
 
-function paint(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details.xp??{},level=s.details.level??Object.values(a.classes??{}).reduce((n,i)=>n+i.system.levels,0),ancestry=a.items.find(i=>i.type==="race")?.name??"",cls=Object.values(a.classes??{}).map(i=>i.name).join(" / "),v=sense(a),ex=Number(at.exhaustion??0),death=at.death??{},speed=at.movement?.speeds?.walk??at.movement?.speed??at.movement?.walk??0;
+function renderCharacter(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details.xp??{},level=s.details.level??Object.values(a.classes??{}).reduce((n,i)=>n+i.system.levels,0),ancestry=a.items.find(i=>i.type==="race")?.name??"",cls=Object.values(a.classes??{}).map(i=>i.name).join(" / "),v=sense(a),ex=Number(at.exhaustion??0),death=at.death??{},speed=at.movement?.speeds?.walk??at.movement?.speed??at.movement?.walk??0;
  const showXP=game.settings.get(ID,"showXP");
  const progress=(value,max,min=0)=>Math.max(0,Math.min(100,100*(value-min)/Math.max(1,max-min)));
  const bar=(name,value,max,kind,min=0)=>{
@@ -507,6 +516,14 @@ function paint(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details
  const dots=(k)=>[1,2,3].map(i=>btn("death:"+k+":"+i,k+" "+i,"",'class="ccs-cs-dot '+k+((death[k]??0)>=i?" filled":"")+'"')).join("");
  w.root.classList.toggle("ccs-hide-xp",!showXP);
  w.root.querySelector(".ccs-cs-main").innerHTML='<div class="ccs-cs-top">'+btn("art","Edit avatar and token",'<img src="'+esc(a.img)+'" alt="">','class="ccs-cs-portrait ccs-portrait-edit"')+'<div class="ccs-cs-head"><div class="ccs-cs-identity"><div><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small><small class="ccs-cs-background">'+esc(a.items.find(i=>i.type==="background")?.name??"")+'</small></div>'+defenseGlyphs(a)+btn("inspiration",at.inspiration?"Spend Inspiration":"Grant Inspiration",icon("star"),'class="ccs-inspiration '+(at.inspiration?"selected":"")+'" aria-pressed="'+Boolean(at.inspiration)+'"')+'</div>'+bar("HP",h.value,h.max,"hp")+(showXP?bar("XP",x.value??0,x.max??0,"xp",x.min??0):"")+'<div class="ccs-cs-summary"><div class="ccs-cs-stats">'+stats+'</div><div class="ccs-cs-trackers"><small>Death Saves</small><div class="ccs-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><div class="ccs-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div>'+walletSummary(a)+'</div><div class="ccs-fatigue-column" title="Exhaustion '+ex+' / 6"><small>'+icon("battery-quarter")+'</small><div class="ccs-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,"Exhaustion "+i+" · "+exhaustionEffects().slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'" aria-pressed="'+(ex>=i)+'"')).join("")+'</div><small>'+ex+'/6</small></div><div class="ccs-cs-defense"><div class="ccs-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div>'+hitDicePanel(a)+'<div class="ccs-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ccs-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ccs-cs-content"><div class="ccs-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section><nav class="ccs-cs-footer">'+[["equipment","shirt","Equipment"],["bag","bag-shopping","Bag"],["spells","book-open","Spells"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="bag"?"bag":k==="spells"?"spellbook":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
+}
+function paint(w){
+ try{return renderCharacter(w);}catch(err){
+  console.error(ID,"Character rendering failed",err);
+  const main=w.root.querySelector(".ccs-cs-main");
+  if(main&&!main.querySelector(".ccs-cs-top")){main.innerHTML='<p>Unable to render this character. You can still close this window or open the original sheet.</p>'+btn("native","Open Original Sheet","Open Original Sheet");}
+  return false;
+ }
 }
 function installCharacterScaling(root){
  const limit=()=>{const [width,height]=characterScreenSize();return Math.min(2.2,(innerWidth-8)/width,(innerHeight-8)/height);};
@@ -531,7 +548,7 @@ function installCharacterScaling(root){
  grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",end,{once:true});
  });
 }
-export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(!game.settings.get(ID,"compactSheet"))return showNative(a);if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.style.zIndex=String(nextWindowZ());return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.style.zIndex=String(nextWindowZ());root.innerHTML='<header><span>◆ CHARACTER</span><div>'+(game.user.isGM?btn("levelup","Advance one level",icon("arrow-up")):"")+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);paint(w);installDragDrop(w);installWindowLock(root);installCharacterScaling(root);
+export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(!game.settings.get(ID,"compactSheet"))return showNative(a);if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.style.zIndex=String(nextWindowZ());return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.style.zIndex=String(nextWindowZ());root.innerHTML='<header><span>◆ CHARACTER</span><div>'+(game.user.isGM?btn("levelup","Advance one level",icon("arrow-up")):"")+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);
  root.addEventListener("contextmenu",async e=>{if(!e.target.closest(".ccs-gear-portrait"))return;e.preventDefault();e.stopPropagation();try{await editEquipmentArt(a);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  const header=root.querySelector("header");
  const addon=document.createElement("span");addon.className="ccs-datapad-addon";addon.setAttribute("aria-hidden","true");root.append(addon);
@@ -548,6 +565,8 @@ export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(
  root.addEventListener("pointerdown",e=>{if(e.target===root&&document.body.dataset.ccsSkin==="datapad")dragCharacter(e);});
 
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "sheetoptions":await sheetOptions(a);break;case "inspiration":await a.update({"system.attributes.inspiration":!a.system.attributes.inspiration});break;case "effecttoggle":{const effect=[...a.allApplicableEffects()].find(e=>e.uuid===decodeURIComponent(k));if(effect?.isOwner)await effect.update({disabled:!effect.disabled});break;}case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const activity=a.items.get(k)?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ try{installDragDrop(w);installWindowLock(root);installCharacterScaling(root);}catch(err){console.error(ID,"Character controls setup failed",err);root.classList.remove("ccs-locked");}
+ paint(w);
 }
 let z=110;
 const CCS_STACK_SELECTOR=".ccs-cs,.ccs-floating-chat.application,.ccs-sidebar-panel.application";
