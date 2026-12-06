@@ -1073,3 +1073,67 @@ body[data-ccs-skin="datapad"] .ccs-spellbook .ccs-spell-slot>div>button.ccs-slot
 body[data-ccs-skin="datapad"] .ccs-spellbook .ccs-spell-slot>div>button.ccs-slot-toggle:is(:hover,:focus-visible){
  outline:1px solid #b6ffcf;outline-offset:1px;filter:drop-shadow(0 0 4px #a3ffc9);
 }
+
+/* Datapad companion projections. Headers use a thin, textured hardware graphic
+   rather than extra padding or border thickness. Native geometry is retained. */
+body[data-ccs-skin="datapad"] :is(.ccs-cs.ccs-bag,.ccs-cs.ccs-spellbook,.ccs-floating-chat.application,.ccs-sidebar-panel.application){
+ --ccs-tone-0:#d1ffe0;--ccs-tone-1:#a4d9b5;--ccs-tone-7:#c6ffda;
+ --ccs-tone-8:#8beeb44d;--ccs-tone-9:#50b97a15;--ccs-tone-10:#70efab38;
+ --ccs-tone-11:#b6ffcf;--ccs-tone-12:#6ef3a844;--ccs-tone-21:#50b97a15;
+ --ccs-tone-33:#50b97a15;--ccs-tone-42:#8beeb44d;--ccs-tone-53:#50b97a12;
+ --ccs-tone-69:#0b291bb3;--ccs-tone-70:#d1ffe1;--ccs-tone-71:#8beeb46b;
+ --ccs-tone-73:#50b97a15;--ccs-tone-74:#b6ffcf;
+ background:linear-gradient(180deg,#afffba40 0,#4de58c24 44px,#0d3525aa 130px,#081e16a6 100%);
+ border-color:#81efad75;box-shadow:0 0 11px #57d69a33,inset 0 0 12px #60f29e16;
+ color:#d1ffe0;
+}
+body[data-ccs-skin="datapad"] :is(.ccs-bag>header,.ccs-spellbook>header,.ccs-floating-chat>.window-header){
+ background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20540%2032%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22m%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23a2ab9e%22%2F%3E%3Cstop%20offset%3D%22.15%22%20stop-color%3D%22%2365736b%22%2F%3E%3Cstop%20offset%3D%22.22%22%20stop-color%3D%22%2348564e%22%2F%3E%3Cstop%20offset%3D%22.74%22%20stop-color%3D%22%23303d36%22%2F%3E%3Cstop%20offset%3D%22.9%22%20stop-color%3D%22%23788477%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2329372e%22%2F%3E%3C%2FlinearGradient%3E%3Cpattern%20id%3D%22grain%22%20width%3D%2247%22%20height%3D%2229%22%20patternUnits%3D%22userSpaceOnUse%22%3E%3Cpath%20d%3D%22m3%205%2013%202m10%2012%208-4m-24%209%205-2%22%20stroke%3D%22%23aeb8a5%22%20stroke-width%3D%22.55%22%20opacity%3D%22.4%22%2F%3E%3Cpath%20d%3D%22m3%206%2013%202m10%2012%208-4%22%20stroke%3D%22%2319271f%22%20stroke-width%3D%22.7%22%20opacity%3D%22.7%22%2F%3E%3C%2Fpattern%3E%3C%2Fdefs%3E%3Crect%20width%3D%22540%22%20height%3D%2232%22%20fill%3D%22url(%23m)%22%2F%3E%3Crect%20width%3D%22540%22%20height%3D%2232%22%20fill%3D%22url(%23grain)%22%2F%3E%3Cpath%20d%3D%22M0%203H540M0%2028H540%22%20stroke%3D%22%23a2b09e%22%20stroke-width%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M0%205H540M0%2026H540%22%20stroke%3D%22%2323332a%22%20stroke-width%3D%221%22%2F%3E%3Cpath%20d%3D%22M0%200H12L20%208V24L12%2032H0M540%200H528L520%208V24L528%2032H540%22%20fill%3D%22%23647369%22%20stroke%3D%22%2326352b%22%2F%3E%3Cpath%20d%3D%22M229%200%20238%200%20243%205%20292%205%20299%200%20307%200%22%20fill%3D%22none%22%20stroke%3D%22%2319221b%22%20stroke-width%3D%224%22%2F%3E%3Cpath%20d%3D%22M229%200%20238%200%20243%205%20292%205%20299%200%20307%200%22%20fill%3D%22none%22%20stroke%3D%22%23ad7547%22%20stroke-width%3D%222.4%22%2F%3E%3Cpath%20d%3D%22M229%200%20238%200%20243%205%20292%205%20299%200%20307%200%22%20fill%3D%22none%22%20stroke%3D%22%23dfb17a%22%20stroke-width%3D%22.65%22%2F%3E%3Cg%20fill%3D%22%23303b32%22%20stroke%3D%22%23a5ae9c%22%20stroke-width%3D%22.5%22%3E%3Crect%20x%3D%22224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%224%22%20rx%3D%22.8%22%2F%3E%3Crect%20x%3D%22304%22%20y%3D%220%22%20width%3D%228%22%20height%3D%224%22%20rx%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2216%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%22532%22%20cy%3D%2216%22%20r%3D%222.5%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22m6.5%2017%203-2m521%202%203-2%22%20stroke%3D%22%23111c15%22%20stroke-width%3D%22.8%22%2F%3E%3Cpath%20d%3D%22M321%200%20343%200%20345%207%20324%209Z%22%20fill%3D%22%23969b90%22%20stroke%3D%22%234d5a50%22%20stroke-width%3D%22.6%22%2F%3E%3Cpath%20d%3D%22m325%202%2017-1m-16%204%2017-1%22%20stroke%3D%22%23bfc2b6%22%20stroke-width%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M19%2030H521%22%20stroke%3D%22%23173e29%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M20%2030H520%22%20stroke%3D%22%23a4ffc0%22%20stroke-width%3D%221.4%22%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
+ border-color:#baffcc;color:#e3f6df;
+ box-shadow:inset 0 -2px 0 #a7ffba,0 2px 8px #78ffad66;
+ text-shadow:0 1px 2px #10251b,0 0 3px #10251b;
+}
+body[data-ccs-skin="datapad"] :is(.ccs-bag>header,.ccs-spellbook>header,.ccs-floating-chat>.window-header) button{
+ background-color:transparent;color:#e3f6df;
+}
+body[data-ccs-skin="datapad"] :is(.ccs-bag>header,.ccs-spellbook>header,.ccs-floating-chat>.window-header) button:hover{
+ background-color:#91e6a52b;color:#effff0;
+}
+body[data-ccs-skin="datapad"] :is(.ccs-bag>.ccs-cs-main,.ccs-spellbook>.ccs-cs-main,.ccs-floating-chat>.window-content,.ccs-sidebar-panel>.window-content){
+ background:linear-gradient(180deg,#afffba25,transparent 90px);
+}
+body[data-ccs-skin="datapad"] .ccs-bag :is(.ccs-bag-tools input[type="search"],.ccs-bag-grid button:not(.ccs-slot-toggle),.ccs-bag-filters button){
+ background-color:#50b97a15;border-color:#8beeb44d;color:#d1ffe1;
+}
+body[data-ccs-skin="datapad"] .ccs-bag :is(.ccs-bag-grid button:not(.ccs-slot-toggle),.ccs-bag-filters button):is(:hover,.selected){
+ background-color:#70efab38;border-color:#b6ffcf;box-shadow:0 0 7px #6ef3a855;
+}
+/* Keep the entire sidebar interface projected, including its launcher grip,
+   lock and rotation buttons. Uniform square controls and perimeter padding. */
+body[data-ccs-skin="datapad"] .ccs-launcher{
+ box-sizing:border-box;padding:4px;gap:3px;
+ background:linear-gradient(180deg,#afffba28,#163e2b55);
+ border-color:#81efad75;border-radius:3px;box-shadow:0 0 8px #57d69a33;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher>.ccs-launcher-buttons{
+ gap:3px;align-items:center;justify-content:center;
+ padding:0;margin:0;background:transparent;box-shadow:none;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher :is(button,.ccs-launcher-grip){
+ box-sizing:border-box;flex:0 0 30px;width:30px;height:30px;
+ min-width:30px;min-height:30px;max-width:30px;max-height:30px;
+ padding:0;margin:0;display:grid;place-items:center;
+ background:#50b97a15;border:1px solid #8beeb44d;border-radius:3px;
+ color:#d1ffe1;box-shadow:none;text-shadow:0 0 4px #91ffb660;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher button:is(:hover,.selected){
+ background:#70efab38;border-color:#b6ffcf;box-shadow:0 0 7px #6ef3a866;
+}
+body[data-ccs-skin="datapad"] .ccs-launcher>.ccs-toolbar-scale-grip{width:8px;height:8px}
+body[data-ccs-skin="datapad"] .ccs-sidebar-panel>.window-header{
+ background:linear-gradient(180deg,#afffba40,#163e2b66);
+ border-color:#81efad75;color:#d1ffe0;box-shadow:inset 0 1px 0 #b6ffcf66;
+}
+body[data-ccs-skin="datapad"] .ccs-sidebar-panel>.window-header button{
+ background:transparent;color:#d1ffe0;
+}
