@@ -1240,3 +1240,48 @@ body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed) .ccs-cs-foot
 .ccs-trait-icon{display:inline-grid;place-items:center;flex:0 0 16px;width:16px;height:16px;border:1px solid currentColor;border-radius:3px;background:#0003;font-size:10px;box-sizing:border-box;cursor:help}
 .ccs-trait-more{font-size:9px;cursor:help}
 .ccs-trait-icon:hover{background:#ffffff18}
+
+/* One unframed glyph per actual trait, anchored immediately left of inspiration. */
+.ccs-character-window .ccs-cs-identity>.ccs-defense-glyphs{
+ flex:1 1 auto;margin-left:auto;max-width:230px;display:flex;flex-direction:row;
+ flex-wrap:wrap;align-items:center;justify-content:flex-end;align-content:center;
+ align-self:center;gap:3px 7px;min-width:0;
+}
+.ccs-defense-glyphs .ccs-trait-row{flex:0 1 auto;gap:4px;justify-content:flex-end}
+.ccs-defense-glyphs .ccs-trait-icon{
+ border:0;background:none;border-radius:0;box-shadow:none;
+ width:16px;height:16px;flex:0 0 16px;font-size:13px;
+}
+.ccs-defense-glyphs .ccs-trait-icon:hover{background:none;filter:brightness(1.3)}
+/* Six equal ability cells in the original 3-by-2 footprint. The icon, score,
+   modifier and both roll targets have identical dimensions for every ability. */
+.ccs-character-window .ccs-cs-stats{grid-template-columns:repeat(3,82px);gap:4px}
+.ccs-character-window .ccs-cs-stat{
+ display:grid;grid-template-columns:52px 28px;grid-template-rows:52px;
+ width:82px;height:52px;min-width:0;gap:2px;align-items:stretch;
+}
+body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
+ display:grid;grid-template-columns:1fr;grid-template-rows:15px 20px 13px;
+ place-items:center;align-content:center;gap:0;width:52px;height:52px;
+ border:0;background:none;box-shadow:none;padding:0;min-width:0;
+}
+.ccs-character-window .ccs-stat-glyph{
+ display:grid;place-items:center;width:18px;height:15px;font-size:13px;
+ line-height:1;color:var(--ccs-tone-7,#99dcf5);
+}
+.ccs-character-window .ccs-cs-stat strong{font-size:18px;line-height:20px;font-variant-numeric:tabular-nums}
+.ccs-character-window .ccs-cs-stat small{font-size:10px;line-height:13px;font-variant-numeric:tabular-nums}
+.ccs-character-window .ccs-cs-stat aside{display:grid;grid-template-rows:repeat(2,1fr);gap:4px;align-items:center}
+body[data-ccs-skin] .ccs-character-window .ccs-cs-stat aside>button{
+ display:grid;place-items:center;width:28px;height:24px;min-height:0;
+ padding:0;border:0;background:none;box-shadow:none;font-size:13px;
+ color:var(--ccs-tone-7,#99dcf5);
+}
+body[data-ccs-skin] .ccs-character-window .ccs-cs-stat aside>button.trained{
+ color:#82dbc5;
+}
+body[data-ccs-skin] .ccs-character-window .ccs-cs-stat aside>button:is(:hover,:focus-visible){
+ background:var(--ccs-tone-10,#60baff29);border:0;box-shadow:none;
+ outline:1px solid var(--ccs-tone-11,#7cdbff);outline-offset:-2px;
+}
+.ccs-character-window .ccs-cs-stat aside>button i{font-size:13px;line-height:1}
