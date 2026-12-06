@@ -1,8 +1,8 @@
 {
   "id": "the-system",
   "title": "The System",
-  "description": "Tower Saga character creator — development prototype.",
-  "version": "0.0.29",
+  "description": "Tower Saga character creation, custom progression, talents and holographic HUD.",
+  "version": "0.0.30",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -26,7 +26,11 @@
   },
   "esmodules": [
     "scripts/creator.mjs",
-    "scripts/character-sheet.mjs"
+    "scripts/character-sheet.mjs",
+    "scripts/floating-chat.mjs",
+    "scripts/floating-sidebar.mjs",
+    "scripts/floating-hud.mjs",
+    "scripts/publish-layout.mjs"
   ],
   "styles": [
     "styles/system.css",

@@ -61,7 +61,7 @@ async function openTalents(actor){
  if(activeClass(actor)&&!actor.classes?.fighter){tree=await classTree(actor,tree);await actor.setFlag(ID,"talentTree",tree);}
  if(!tree?.nodes?.length)return ui.notifications.warn("No talent tree is initialized for this character.");
  if(actor.classes?.fighter){tree=await expandFighterTree(actor,tree);await actor.setFlag(ID,"talentTree",tree);}
- const el=document.createElement("section");el.className="ts-cs ts-talent-float";el.style.zIndex=String(nextTalentZ());document.body.append(el);talentWindows.set(actor.uuid,el);
+ const el=document.createElement("section");el.className="ccs-cs ccs-talent-float";el.style.zIndex=String(nextTalentZ());document.body.append(el);talentWindows.set(actor.uuid,el);
  installTalentWindow(el);
  let selected=tree.nodes.findIndex(n=>n.line==="Base"),busy=false,tab="Base";
  const names={"Base":"Base","Archery":"Marksman","Great Weapon Fighting":"Slayer","Dueling":"Duelist","Two-Weapon Fighting":"Blademaster","Defense":"Vanguard","Protection":"Guardian"};
@@ -156,7 +156,7 @@ async function openTalents(actor){
  }finally{talentOpening.delete(actor.uuid);}
 }
 
-function nextTalentZ(){return Math.max(110,...Array.from(document.querySelectorAll(".ts-cs")).map(e=>Number(e.style.zIndex)||110))+1;}
+function nextTalentZ(){return game.modules.get(ID).api?.nextWindowZ?.()??80;}
 function installTalentWindow(root){
  root.addEventListener("pointerdown",e=>{
  root.style.zIndex=String(nextTalentZ());
@@ -358,7 +358,7 @@ Hooks.once("init",()=>{
  game.keybindings.register(ID,"talents",{name:"Open talent tree",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{launchTalents().catch(e=>ui.notifications.error(e.message));return true;}});
  game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});
 });
-Hooks.once("ready",()=>{game.modules.get(ID).api={openCreator,openTalents,toggleTalents,chooseTalentActor,levelUpFighter,approveLevel};console.info("The System | Ready. Alt+N opens creator.");});
+Hooks.once("ready",()=>{Object.assign(game.modules.get(ID).api??={}, {openCreator,openTalents,toggleTalents,chooseTalentActor,levelUpFighter,approveLevel});console.info("The System | Ready. Alt+N opens creator.");});
 Hooks.on("renderActorDirectory",(app,html)=>{
  const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;
  if(game.user.can("ACTOR_CREATE")&&!root.querySelector(".ts-launch")){const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.addEventListener("click",openCreator);root.prepend(b);}
