@@ -1285,3 +1285,25 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat aside>button:is(:hover,:f
  outline:1px solid var(--ccs-tone-11,#7cdbff);outline-offset:-2px;
 }
 .ccs-character-window .ccs-cs-stat aside>button i{font-size:13px;line-height:1}
+
+/* Full-cell ability glyphs behind the score and modifier. Preserve the
+   existing 82x52 cell footprint and independent check/save targets. */
+body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
+ position:relative;display:block;isolation:isolate;overflow:hidden;
+ width:52px;height:52px;padding:0;border:0;background:none;box-shadow:none;
+}
+.ccs-character-window .ccs-stat-value>.ccs-stat-glyph{
+ position:absolute;inset:0;display:grid;place-items:center;
+ width:52px;height:52px;font-size:46px;line-height:1;
+ color:var(--ccs-tone-7,#99dcf5);opacity:.29;pointer-events:none;z-index:0;
+}
+.ccs-character-window .ccs-stat-value>.ccs-stat-glyph i{
+ font-size:inherit;line-height:1;
+}
+.ccs-character-window .ccs-stat-value>:is(strong,small){
+ position:absolute;left:0;right:0;text-align:center;z-index:1;
+ margin:0;font-variant-numeric:tabular-nums;
+ text-shadow:0 1px 3px #000,0 0 3px #000;
+}
+.ccs-character-window .ccs-stat-value>strong{top:9px;font-size:22px;line-height:24px}
+.ccs-character-window .ccs-stat-value>small{top:34px;font-size:11px;line-height:13px}
