@@ -907,3 +907,65 @@ body[data-ccs-skin="datapad"] .ccs-hud-frame:not(.vertical)>.ccs-hud-handle>.ccs
 body[data-ccs-skin="datapad"] .ccs-hud-frame{opacity:1}
 body[data-ccs-skin="datapad"] .ccs-hud-frame:not(:hover):not(:focus-within):not(.ccs-hud-scaling)>.ccs-hud-native{opacity:.65!important}
 body.ccs-no-hud-fade[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-native{opacity:1!important}
+
+/* Fixed physical projector, variable-width projected field. The housing never
+   stretches or rotates with the native bar. All switches stay in the housing. */
+body[data-ccs-skin="datapad"] .ccs-hud-frame{
+ --ccs-projector-width:132px;--ccs-projector-height:66px;--ccs-projector-gap:30px;
+ grid-template-columns:minmax(var(--ccs-projector-width),max-content);
+ grid-template-rows:var(--ccs-projector-height) var(--ccs-projector-gap) auto;
+ justify-items:center;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-handle{
+ grid-row:1;justify-self:center!important;
+ width:var(--ccs-projector-width)!important;min-width:var(--ccs-projector-width)!important;max-width:var(--ccs-projector-width)!important;
+ height:var(--ccs-projector-height)!important;box-sizing:border-box;justify-content:center!important;
+ padding:23px 9px 17px;gap:3px;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-handle>.ccs-hud-grip{
+ flex:1 1 20px!important;width:auto!important;min-width:12px!important;max-width:34px;
+ background:repeating-linear-gradient(0deg,#303b34 0 2px,#929c8b 2px 3px,#556159 3px 5px);
+ border:1px solid #1e2922;box-shadow:inset 0 1px 2px #0008;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-handle>button{
+ flex:0 0 17px!important;width:17px!important;max-width:17px!important;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-native:is(#scene-controls,#controls,#hotbar){
+ grid-row:3;justify-self:center!important;width:max-content!important;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame.collapsed{grid-template-rows:var(--ccs-projector-height)}
+body[data-ccs-skin="datapad"] .ccs-hud-frame:not(.collapsed)::before{
+ content:"";grid-column:1;grid-row:2;align-self:stretch;justify-self:stretch;
+ min-width:0;min-height:0;pointer-events:none;
+ background:linear-gradient(180deg,#c5ffcfb0 0%,#7cffb056 20%,#52e58d28 68%,#8dffb347 100%);
+ clip-path:polygon(calc(50% - 47px) 0,calc(50% + 47px) 0,100% 100%,0 100%);
+ filter:drop-shadow(0 0 5px #6cff9f66);
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame>.ccs-hud-handle::after{
+ content:"";position:absolute;left:13px;right:13px;top:auto;bottom:6px;width:auto;height:4px;
+ border:0;border-radius:2px;z-index:1;pointer-events:none;
+ background:linear-gradient(180deg,#efffef,#a7ffba 40%,#49e889 100%);
+ box-shadow:0 0 3px #eefff0,0 0 7px 2px #8cffad,0 0 14px 3px #48e98688;
+}
+body[data-ccs-skin="datapad"] .ccs-hud-frame.collapsed>.ccs-hud-handle::after{
+ background:#375641;box-shadow:none;
+}
+/* Scene-control emitter has a scavenged auxiliary module mounted at its side. */
+body[data-ccs-skin="datapad"] .ccs-hud-controls>.ccs-hud-handle::before{
+ content:"";position:absolute;left:auto;right:-15px;top:6px;width:24px;height:34px;
+ border:1px solid #242f28;border-radius:3px;transform:none;clip-path:none;z-index:2;pointer-events:none;
+ background:radial-gradient(circle at 64% 26%,#caffb4 0 2px,#7df06c 3px,#355c36 5px,transparent 6px),
+ repeating-linear-gradient(0deg,transparent 0 4px,#263c3044 4px 5px),
+ linear-gradient(135deg,#a0a594,#5f6d5d 30%,#26362d 65%,#7a8571);
+ box-shadow:inset 0 0 0 2px #75806c,2px 2px 4px #0009;
+ animation:ccs-projector-module 2s steps(1,end) infinite;
+}
+@keyframes ccs-projector-module{0%,69%{filter:brightness(1.18)}70%,100%{filter:brightness(.75)}}
+@media(prefers-reduced-motion:reduce){body[data-ccs-skin="datapad"] .ccs-hud-controls>.ccs-hud-handle::before{animation:none}}
+body[data-ccs-skin="datapad"] .ccs-hud-controls>.ccs-hud-handle{background-color:#596b5e!important}
+body[data-ccs-skin="datapad"] .ccs-hud-hotbar>.ccs-hud-handle{filter:hue-rotate(-8deg)}
+/* Projected key legends have no physical backing plate. */
+body[data-ccs-skin="datapad"] #hotbar.ccs-hud-native :is(.macro-key,.keybind,.macro-number,.key,[data-keybind],.slot-number){
+ background:transparent!important;background-color:transparent!important;border:0!important;box-shadow:none!important;
+ color:#46b96c!important;text-shadow:0 0 2px #b9ffca,0 0 5px #76ffab99!important;font-weight:700;
+}
