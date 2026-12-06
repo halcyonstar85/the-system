@@ -1307,3 +1307,157 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 }
 .ccs-character-window .ccs-stat-value>strong{top:9px;font-size:22px;line-height:24px}
 .ccs-character-window .ccs-stat-value>small{top:34px;font-size:11px;line-height:13px}
+
+/* Leather: a separate material skin. No changes to geometry, sizing or behavior. */
+body[data-ccs-skin="leather"]{
+ --ccs-tone-0:rgba(243,229,213,1);
+ --ccs-tone-1:rgba(40,15,5,0.91);
+ --ccs-tone-2:rgba(170,144,112,1);
+ --ccs-tone-3:rgba(174,137,91,0.267);
+ --ccs-tone-4:rgba(142,114,79,0.11);
+ --ccs-tone-5:rgba(193,177,158,1);
+ --ccs-tone-6:rgba(134,115,91,1);
+ --ccs-tone-7:rgba(220,200,175,1);
+ --ccs-tone-8:rgba(109,79,63,1);
+ --ccs-tone-9:rgba(68,41,28,0.788);
+ --ccs-tone-10:rgba(106,74,55,1);
+ --ccs-tone-11:rgba(218,192,158,1);
+ --ccs-tone-12:rgba(205,173,131,0.333);
+ --ccs-tone-13:rgba(125,92,72,1);
+ --ccs-tone-14:rgba(60,34,22,0.6);
+ --ccs-tone-15:rgba(245,233,219,1);
+ --ccs-tone-16:rgba(201,186,169,1);
+ --ccs-tone-17:rgba(79,52,40,1);
+ --ccs-tone-18:rgba(119,91,76,1);
+ --ccs-tone-19:rgba(194,168,135,1);
+ --ccs-tone-20:rgba(123,92,76,1);
+ --ccs-tone-21:rgba(63,36,24,1);
+ --ccs-tone-22:rgba(183,170,154,1);
+ --ccs-tone-23:rgba(90,64,52,1);
+ --ccs-tone-24:rgba(161,148,133,1);
+ --ccs-tone-25:rgba(78,52,40,1);
+ --ccs-tone-26:rgba(160,140,115,1);
+ --ccs-tone-27:rgba(78,49,33,1);
+ --ccs-tone-28:rgba(56,30,19,1);
+ --ccs-tone-29:rgba(128,108,83,1);
+ --ccs-tone-30:rgba(250,240,229,1);
+ --ccs-tone-31:rgba(201,167,122,1);
+ --ccs-tone-32:rgba(119,103,84,1);
+ --ccs-tone-33:rgba(68,41,28,1);
+ --ccs-tone-34:rgba(114,83,65,1);
+ --ccs-tone-35:rgba(50,25,14,0.659);
+ --ccs-tone-36:rgba(222,205,184,1);
+ --ccs-tone-37:rgba(214,186,151,1);
+ --ccs-tone-38:rgba(185,151,106,0.533);
+ --ccs-tone-39:rgba(121,92,77,1);
+ --ccs-tone-40:rgba(57,31,19,1);
+ --ccs-tone-41:rgba(245,232,217,1);
+ --ccs-tone-42:rgba(114,83,67,1);
+ --ccs-tone-43:rgba(58,32,20,0.533);
+ --ccs-tone-44:rgba(158,143,126,1);
+ --ccs-tone-45:rgba(70,42,28,0.439);
+ --ccs-tone-46:rgba(122,106,87,1);
+ --ccs-tone-47:rgba(210,180,142,0.267);
+ --ccs-tone-48:rgba(133,117,97,1);
+ --ccs-tone-49:rgba(63,36,24,1);
+ --ccs-tone-50:rgba(163,147,127,1);
+ --ccs-tone-51:rgba(245,233,219,1);
+ --ccs-tone-52:rgba(128,111,90,1);
+ --ccs-tone-53:rgba(56,30,19,0.6);
+ --ccs-tone-54:rgba(110,80,63,1);
+ --ccs-tone-55:rgba(195,179,160,1);
+ --ccs-tone-56:rgba(192,169,141,1);
+ --ccs-tone-57:rgba(68,41,28,0.533);
+ --ccs-tone-58:rgba(56,30,19,0.961);
+ --ccs-tone-59:rgba(167,147,123,1);
+ --ccs-tone-60:rgba(248,236,223,1);
+ --ccs-tone-61:rgba(202,184,163,1);
+ --ccs-tone-62:rgba(63,37,25,1);
+ --ccs-tone-63:rgba(209,185,155,1);
+ --ccs-tone-64:rgba(197,168,131,0.533);
+ --ccs-tone-65:rgba(212,197,180,1);
+ --ccs-tone-66:rgba(190,170,145,1);
+ --ccs-tone-67:rgba(247,235,222,1);
+ --ccs-tone-68:rgba(40,15,5,0.94);
+ --ccs-tone-69:rgba(60,33,20,0.8);
+ --ccs-tone-70:rgba(246,233,219,1);
+ --ccs-tone-71:rgba(135,116,93,1);
+ --ccs-tone-72:rgba(185,164,137,1);
+ --ccs-tone-73:rgba(60,33,20,0.2);
+ --ccs-tone-74:rgba(205,183,155,1);
+ --ccs-tone-75:rgba(52,26,14,0.929);
+ --ccs-tone-76:rgba(142,114,79,0.267);
+ --ccs-tone-77:rgba(218,201,181,1);
+ --ccs-tone-78:rgba(122,105,85,1);
+ --ccs-tone-79:rgba(98,68,51,1);
+ --ccs-tone-80:rgba(147,131,112,1);
+ --ccs-tone-81:rgba(52,26,14,0.94);
+ --ccs-tone-82:rgba(142,114,79,0.2);
+ --ccs-tone-83:rgba(40,15,5,0.9);
+ --ccs-tone-84:rgba(250,239,228,1);
+ --ccs-tone-85:rgba(205,173,131,0.4);
+ --ccs-tone-86:rgba(52,26,14,0.8);
+ --ccs-tone-87:rgba(144,129,112,1);
+
+ --ccs-leather-grain:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22180%22%20height%3D%22180%22%20viewBox%3D%220%200%20180%20180%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22g%22%20x%3D%220%22%20y%3D%220%22%20width%3D%22100%25%22%20height%3D%22100%25%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.075%20.105%22%20numOctaves%3D%224%22%20seed%3D%2217%22%20stitchTiles%3D%22stitch%22%20result%3D%22n%22%2F%3E%3CfeDiffuseLighting%20in%3D%22n%22%20surfaceScale%3D%222.4%22%20diffuseConstant%3D%221.15%22%20lighting-color%3D%22%23b99a7c%22%3E%3CfeDistantLight%20azimuth%3D%22225%22%20elevation%3D%2247%22%2F%3E%3C%2FfeDiffuseLighting%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Crect%20width%3D%22180%22%20height%3D%22180%22%20filter%3D%22url(%23g)%22%20opacity%3D%22.42%22%2F%3E%3C%2Fsvg%3E");
+ --ccs-steel-grain:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%2248%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22b%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.035%20.8%22%20numOctaves%3D%222%22%20seed%3D%227%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20type%3D%22saturate%22%20values%3D%220%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Crect%20width%3D%22128%22%20height%3D%2248%22%20filter%3D%22url(%23b)%22%20opacity%3D%22.18%22%2F%3E%3C%2Fsvg%3E");
+ --ccs-leather-surface:var(--ccs-leather-grain),radial-gradient(ellipse at 25% 0,#80503544,transparent 65%),linear-gradient(145deg,#51301e,#2a170e 75%,#3d2416);
+ --ccs-steel-face:var(--ccs-steel-grain),linear-gradient(180deg,#a7aeb0 0%,#777e81 9%,#535a5e 14%,#383f43 72%,#545b5e 90%,#262c30 100%);
+ --ccs-steel-edge:#20272a;
+ --ccs-steel-text:#f2f1e8;
+}
+body[data-ccs-skin="leather"] :is(.ccs-cs,.ccs-launcher,.ccs-hud-handle,.ccs-hud-native,.ccs-floating-chat.application,.ccs-sidebar-panel.application){
+ background:var(--ccs-leather-surface);
+ background-size:180px 180px,100% 100%,100% 100%;
+ background-blend-mode:soft-light,normal,normal;
+ border-color:#805a3b;border-radius:6px;
+ box-shadow:0 3px 12px #120a06bb,0 0 0 1px #24150d,inset 0 0 0 2px #25150f,inset 0 0 0 3px #98704c55,inset 0 0 14px #1b0c06aa;
+}
+body[data-ccs-skin="leather"] :is(.ccs-cs>header,.ccs-floating-chat>.window-header,.ccs-sidebar-panel>.window-header){
+ background:var(--ccs-leather-grain),linear-gradient(180deg,#70482d,#452816 65%,#362012);
+ background-blend-mode:soft-light,normal;
+ border-color:#a37b54;color:#f0dfc7;
+ box-shadow:inset 0 1px 0 #ae815355,inset 0 -2px 0 #20120b;
+}
+body[data-ccs-skin="leather"] .ccs-cs>header>span{
+ font-family:Georgia,serif;font-weight:bold;text-shadow:0 1px 2px #1b1009;
+}
+/* Inset stitched seams, drawn as outlines so they do not consume layout space. */
+body[data-ccs-skin="leather"] :is(.ccs-cs-content,.ccs-bag-grid,.ccs-floating-chat>.window-content,.ccs-sidebar-panel>.window-content){
+ outline:1px dashed #b58b5e7a;outline-offset:-3px;
+ background-color:#24150d99;border-color:#6b472d;
+ box-shadow:inset 0 0 12px #140a06aa;
+}
+body[data-ccs-skin="leather"] :is(.ccs-cs,.ccs-floating-chat,.ccs-sidebar-panel) :is(input:not([type="checkbox"]),select,textarea,[contenteditable="true"]){
+ background-color:#24160f;border-color:#8f7050;color:#f0dfc7;
+}
+/* Raised steel controls, with a brushed face and a dark beveled edge. 
+   State-only indicators, spell slots, and the transparent ability glyphs
+   retain their existing functional treatments. */
+body[data-ccs-skin="leather"] :is(.ccs-cs button:not(.ccs-cs-dot,.ccs-slot-toggle,.ccs-inspiration,.ccs-cs-fatigue button,.ccs-portrait-edit,.ccs-gear-portrait),.ccs-launcher button,.ccs-hud-handle button,.ccs-floating-chat .window-header button,.ccs-sidebar-panel .window-header button,.ccs-hud-native:is(#scene-controls,#controls) :is(button,.scene-control,.control-tool),#hotbar.ccs-hud-native :is(button,.macro,.macro-slot,[data-slot])){
+ background-color:#454c50;
+ background-image:var(--ccs-steel-face);
+ background-size:128px 48px,100% 100%;
+ background-blend-mode:soft-light,normal;
+ color:var(--ccs-steel-text);border-color:var(--ccs-steel-edge);
+ border-radius:3px;box-shadow:inset 0 1px 0 #e0e3dd99,inset 0 -2px 0 #20272a,0 1px 2px #140b06aa;
+ text-shadow:0 1px 2px #14191c;
+}
+body[data-ccs-skin="leather"] :is(.ccs-cs button:not(.ccs-cs-dot,.ccs-slot-toggle,.ccs-inspiration,.ccs-cs-fatigue button,.ccs-portrait-edit,.ccs-gear-portrait),.ccs-launcher button,.ccs-hud-handle button,.ccs-floating-chat .window-header button,.ccs-sidebar-panel .window-header button,.ccs-hud-native:is(#scene-controls,#controls) :is(button,.scene-control,.control-tool),#hotbar.ccs-hud-native :is(button,.macro,.macro-slot,[data-slot])):is(:hover,.selected,.active,[aria-pressed="true"]){
+ background-image:var(--ccs-steel-grain),linear-gradient(180deg,#b9c3c5,#76868b 13%,#435157 80%,#66767b);
+ border-color:#b4c4c7;color:#fff9ec;
+ box-shadow:inset 0 1px 0 #e9f0eacc,inset 0 -2px 0 #242d30,0 0 4px #c9d4ce45;
+}
+body[data-ccs-skin="leather"] .ccs-cs button:active{box-shadow:inset 0 2px 4px #12171799}
+body[data-ccs-skin="leather"] .ccs-character-window .ccs-cs-stat aside>button{
+ background:none;border:0;box-shadow:none;text-shadow:0 1px 2px #120c07;color:#d0d4d4;
+}
+body[data-ccs-skin="leather"] .ccs-character-window .ccs-cs-stat aside>button.trained{color:#82dbc5}
+body[data-ccs-skin="leather"] .ccs-character-window .ccs-cs-stat aside>button:is(:hover,:focus-visible){background:#c3c9c91f;box-shadow:none}
+body[data-ccs-skin="leather"] :is(.ccs-cs-ac,.ccs-cs-hd,.ccs-cs-senses span,.ccs-gear-slot){
+ border-color:#8a7764;background:linear-gradient(150deg,#17100b70,#69442a44);box-shadow:inset 0 1px 3px #160c08aa;
+}
+body[data-ccs-skin="leather"] .ccs-cs-identity>.ccs-inspiration:not(.selected){color:#a1a9a9}
+body[data-ccs-skin="leather"] #hotbar.ccs-hud-native :is(.macro-key,.keybind,.macro-number,.slot-number){
+ color:#eee5d7;background:#2c2018d9;text-shadow:0 1px 1px #130d08;
+}
