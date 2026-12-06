@@ -1165,3 +1165,68 @@ body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)::before{
  background:linear-gradient(160deg,#d6ffe20e 0%,#c1ffda03 26%,transparent 55%),radial-gradient(ellipse at 50% 0,#b1ffc91a,transparent 48%);
 }
 body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>.ccs-sheet-scale-grip{z-index:6}
+
+/* Physical control deck: square display opening between two chassis crossbars.
+   Existing header/footer DOM, actions, and logical outer dimensions are retained. */
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)::before,
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)::after{
+ content:none;background:none;
+}
+body[data-ccs-skin="datapad"] .ccs-cs.ccs-character-window:not(.collapsed){
+ background:#26352d;background-clip:padding-box;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>header{
+ background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20618%2048%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22steel%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23738077%22%2F%3E%3Cstop%20offset%3D%22.12%22%20stop-color%3D%22%23a2aa99%22%2F%3E%3Cstop%20offset%3D%22.24%22%20stop-color%3D%22%23657167%22%2F%3E%3Cstop%20offset%3D%22.72%22%20stop-color%3D%22%23414e45%22%2F%3E%3Cstop%20offset%3D%22.92%22%20stop-color%3D%22%23747e70%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%232d3930%22%2F%3E%3C%2FlinearGradient%3E%3Cpattern%20id%3D%22wear%22%20width%3D%2253%22%20height%3D%2231%22%20patternUnits%3D%22userSpaceOnUse%22%3E%3Cpath%20d%3D%22m3%205%2014%202m10%2013%208-4m-31%2012%205-2m36-17%204%201%22%20stroke%3D%22%23c4c9b8%22%20stroke-width%3D%22.6%22%20opacity%3D%22.42%22%2F%3E%3Cpath%20d%3D%22m3%206%2014%202m10%2013%208-4%22%20stroke%3D%22%2318251d%22%20stroke-width%3D%22.8%22%20opacity%3D%22.65%22%2F%3E%3C%2Fpattern%3E%3C%2Fdefs%3E%3Crect%20width%3D%22618%22%20height%3D%2248%22%20fill%3D%22url(%23steel)%22%2F%3E%3Crect%20width%3D%22618%22%20height%3D%2248%22%20fill%3D%22url(%23wear)%22%2F%3E%3Cpath%20d%3D%22M0%201H618M0%2045H618%22%20stroke%3D%22%23a8b0a0%22%20stroke-width%3D%221.4%22%2F%3E%3Cpath%20d%3D%22M0%204H618M0%2047H618%22%20stroke%3D%22%231a2620%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M0%200H13L22%2010V38L13%2048H0M618%200H605L596%2010V38L605%2048H618%22%20fill%3D%22%234c5b50%22%20stroke%3D%22%2326332b%22%2F%3E%3Cpath%20d%3D%22M192%200%20201%205H267L274%200%22%20stroke%3D%22%23263028%22%20stroke-width%3D%224%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M192%200%20201%205H267L274%200%22%20stroke%3D%22%23a27448%22%20stroke-width%3D%222.2%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M197%200%20204%203H264%22%20stroke%3D%22%23d4a16b%22%20stroke-width%3D%22.6%22%20fill%3D%22none%22%2F%3E%3Cg%20fill%3D%22%23303a30%22%20stroke%3D%22%23aeb7a4%22%20stroke-width%3D%22.7%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2224%22%20r%3D%223%22%2F%3E%3Ccircle%20cx%3D%22610%22%20cy%3D%2224%22%20r%3D%223%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22m6%2026%204-4m598%204%204-4%22%20stroke%3D%22%23152018%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
+ border-radius:0;border-bottom-color:#101d16;
+ box-shadow:inset 0 -2px 0 #142119,0 1px 0 #849082;
+ color:#e5ebd9;text-shadow:0 1px 2px #18231b;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>header>span{
+ font-weight:700;color:#c6cfbc;text-shadow:0 -1px 0 #26342b,0 1px 0 #142219;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>header button{
+ background:linear-gradient(180deg,#a1a99a,#5e6d60 27%,#3b493f 84%,#59675a);
+ border:1px solid #202d25;border-radius:3px;
+ color:#e0e8d5;box-shadow:inset 0 1px 0 #c0c6b0a0,inset 0 -2px 0 #202d25,0 1px 1px #101913;
+ text-shadow:0 1px 1px #16241b;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>header button:is(:hover,.selected){
+ background:linear-gradient(180deg,#b0b9a1,#768674 40%,#4a5b4c);
+ color:#eaffd9;border-color:#27352a;box-shadow:inset 0 1px 0 #c5ceb9,0 0 4px #b5ed9d55;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>header button[data-do="close"]{color:#ffb5a3}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>header button.ccs-lock[aria-pressed="true"]{color:#f7d18e}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>.ccs-cs-main{
+ position:relative;isolation:isolate;border-radius:0;box-shadow:none;
+ background:transparent;
+}
+/* Glass occupies the three content rows; the physical navigation deck is a
+   separate surface and covers the bottom padding without moving its controls. */
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>.ccs-cs-main::before{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:radial-gradient(ellipse at 48% 0,#4fc18036,transparent 67%),linear-gradient(180deg,#153e2a,#061910 85%);
+ border-radius:0;
+ box-shadow:inset 0 0 0 2px #15231b,inset 0 0 0 4px #080f0b,inset 0 0 0 5px #63816c,inset 0 0 18px 6px #020d07;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>.ccs-cs-main>.ccs-cs-footer{
+ isolation:isolate;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed)>.ccs-cs-main>.ccs-cs-footer::before{
+ content:"";position:absolute;inset:-4px -8px -8px;z-index:-1;pointer-events:none;
+ background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20618%2048%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22steel%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23738077%22%2F%3E%3Cstop%20offset%3D%22.12%22%20stop-color%3D%22%23a2aa99%22%2F%3E%3Cstop%20offset%3D%22.24%22%20stop-color%3D%22%23657167%22%2F%3E%3Cstop%20offset%3D%22.72%22%20stop-color%3D%22%23414e45%22%2F%3E%3Cstop%20offset%3D%22.92%22%20stop-color%3D%22%23747e70%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%232d3930%22%2F%3E%3C%2FlinearGradient%3E%3Cpattern%20id%3D%22wear%22%20width%3D%2253%22%20height%3D%2231%22%20patternUnits%3D%22userSpaceOnUse%22%3E%3Cpath%20d%3D%22m3%205%2014%202m10%2013%208-4m-31%2012%205-2m36-17%204%201%22%20stroke%3D%22%23c4c9b8%22%20stroke-width%3D%22.6%22%20opacity%3D%22.42%22%2F%3E%3Cpath%20d%3D%22m3%206%2014%202m10%2013%208-4%22%20stroke%3D%22%2318251d%22%20stroke-width%3D%22.8%22%20opacity%3D%22.65%22%2F%3E%3C%2Fpattern%3E%3C%2Fdefs%3E%3Crect%20width%3D%22618%22%20height%3D%2248%22%20fill%3D%22url(%23steel)%22%2F%3E%3Crect%20width%3D%22618%22%20height%3D%2248%22%20fill%3D%22url(%23wear)%22%2F%3E%3Cpath%20d%3D%22M0%201H618M0%2045H618%22%20stroke%3D%22%23a8b0a0%22%20stroke-width%3D%221.4%22%2F%3E%3Cpath%20d%3D%22M0%204H618M0%2047H618%22%20stroke%3D%22%231a2620%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M0%200H13L22%2010V38L13%2048H0M618%200H605L596%2010V38L605%2048H618%22%20fill%3D%22%234c5b50%22%20stroke%3D%22%2326332b%22%2F%3E%3Cpath%20d%3D%22M192%200%20201%205H267L274%200%22%20stroke%3D%22%23263028%22%20stroke-width%3D%224%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M192%200%20201%205H267L274%200%22%20stroke%3D%22%23a27448%22%20stroke-width%3D%222.2%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M197%200%20204%203H264%22%20stroke%3D%22%23d4a16b%22%20stroke-width%3D%22.6%22%20fill%3D%22none%22%2F%3E%3Cg%20fill%3D%22%23303a30%22%20stroke%3D%22%23aeb7a4%22%20stroke-width%3D%22.7%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2224%22%20r%3D%223%22%2F%3E%3Ccircle%20cx%3D%22610%22%20cy%3D%2224%22%20r%3D%223%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22m6%2026%204-4m598%204%204-4%22%20stroke%3D%22%23152018%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
+ box-shadow:0 -2px 0 #080f0b,0 -3px 0 #6d8572,inset 0 1px 0 #97a393;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed) .ccs-cs-footer button{
+ background:linear-gradient(180deg,#899687,#677667 20%,#39483e 83%,#536353);
+ color:#e1ead7;border:1px solid #202c24;border-radius:5px;
+ box-shadow:inset 0 1px 0 #c3cbb6,inset 0 -3px 0 #243129,0 1px 2px #17221b;
+ text-shadow:0 1px 1px #142119;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed) .ccs-cs-footer button:is(:hover,.selected){
+ background:linear-gradient(180deg,#8ca28a,#607c61 27%,#354c3a 90%);
+ border-color:#25382a;color:#e5ffd8;
+ box-shadow:inset 0 1px 0 #c0d5ad,inset 0 -3px 0 #25372a,0 0 5px #91e99a66;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed) .ccs-cs-footer button:active{
+ box-shadow:inset 0 2px 4px #15231a;
+}
