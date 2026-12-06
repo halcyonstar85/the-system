@@ -342,7 +342,7 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
 
 const nativeSheets=new WeakMap();
 function getNativeSheet(a){let sheet=nativeSheets.get(a);if(!sheet){const C=dnd5e.applications.actor.CharacterActorSheet;sheet=new C({document:a});nativeSheets.set(a,sheet);}return sheet;}
-const SKINS={holographic:"Holographic",basic:"Basic",datapad:"Datapad",goblin:"Goblin",spellcaster:"Spellcaster",fighter:"Fighter",devil:"Devil"};
+const SKINS={holographic:"Holographic",basic:"Basic",datapad:"Datapad",goblin:"Goblin",spellcaster:"Spellcaster",fighter:"Fighter",devil:"Devil",leather:"Leather"};
 function applySkin(value){
  document.body.dataset.ccsSkin=Object.hasOwn(SKINS,value)?value:"holographic";
  for(const w of windows.values())fitCharacterScreen(w.root);
