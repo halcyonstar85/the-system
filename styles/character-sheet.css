@@ -1012,3 +1012,64 @@ body[data-ccs-skin="datapad"] .ccs-hud-hotbar>.ccs-hud-handle>.ccs-hud-grip{
  body[data-ccs-skin="datapad"] .ccs-hud-frame:not(.collapsed)::after,
  body[data-ccs-skin="datapad"] .ccs-hud-controls>.ccs-hud-handle>.ccs-projector-led{animation:none}
 }
+
+/* Datapad: opaque emissive display inside the physical casing, plus free-space spellbook projection.
+   Only paint properties change; no spacing, sizing, scroll behavior or actions are altered. */
+body[data-ccs-skin="datapad"] :is(.ccs-character-window,.ccs-spellbook){
+ --ccs-tone-0:#d1ffe0;--ccs-tone-1:#a4d9b5;--ccs-tone-7:#c6ffda;
+ --ccs-tone-8:#8beeb44d;--ccs-tone-9:#50b97a15;--ccs-tone-10:#70efab38;
+ --ccs-tone-11:#b6ffcf;--ccs-tone-12:#6ef3a844;--ccs-tone-21:#50b97a15;
+ --ccs-tone-33:#50b97a15;--ccs-tone-42:#8beeb44d;--ccs-tone-53:#50b97a12;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window{
+ background-color:#071a12;
+ background-image:radial-gradient(ellipse at 50% 0,#27644355,transparent 65%),repeating-linear-gradient(0deg,#bcffcb05 0 1px,transparent 1px 4px);
+ background-clip:padding-box;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window>header{
+ background:linear-gradient(180deg,#286c43,#102c1e);
+ border-bottom-color:#9affb380;color:#d1ffe0;text-shadow:0 0 5px #91ffb660;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window>.ccs-cs-main{
+ background:radial-gradient(ellipse at 50% 0,#6cf9a617,transparent 65%),repeating-linear-gradient(0deg,#b9ffce05 0 1px,transparent 1px 4px);
+ box-shadow:inset 0 10px 24px -14px #9effba70;
+}
+body[data-ccs-skin="datapad"] :is(.ccs-character-window,.ccs-spellbook) :is(.ccs-cs-content,.ccs-cs-stat>div,.ccs-cs-ac,.ccs-cs-hd,.ccs-cs-senses span,.ccs-gear-slot,.ccs-spell-slot){
+ background:linear-gradient(145deg,#70efab0d,#071c111c);
+ border-color:#8beeb44d;box-shadow:none;
+}
+body[data-ccs-skin="datapad"] :is(.ccs-character-window,.ccs-spellbook) button:not(.ccs-cs-dot):not(.ccs-cs-fatigue button):not(.ccs-inspiration):not(.ccs-slot-toggle){
+ background-color:#50b97a15;border-color:#8beeb44d;color:#d1ffe1;text-shadow:0 0 4px #91ffb640;
+}
+body[data-ccs-skin="datapad"] :is(.ccs-character-window,.ccs-spellbook) button:not(.ccs-cs-dot):not(.ccs-cs-fatigue button):not(.ccs-inspiration):not(.ccs-slot-toggle):is(:hover,.selected){
+ background-color:#70efab38;border-color:#b6ffcf;box-shadow:0 0 7px #6ef3a855;
+}
+body[data-ccs-skin="datapad"] .ccs-character-window>header button{background:transparent}
+body[data-ccs-skin="datapad"] .ccs-character-window .ccs-cs-identity>.ccs-inspiration.selected{color:#ffe19a}
+body[data-ccs-skin="datapad"] .ccs-character-window .ccs-cs-bar.hp{color:#efb0bd}
+body[data-ccs-skin="datapad"] .ccs-character-window .ccs-cs-wealth{color:#e5c987}
+body[data-ccs-skin="datapad"] .ccs-cs.ccs-spellbook{
+ background:linear-gradient(180deg,#afffba40 0,#4de58c24 44px,#0d3525aa 130px,#081e16a6 100%);
+ border-color:#81efad75;box-shadow:0 0 11px #57d69a33,inset 0 0 12px #60f29e16;
+}
+body[data-ccs-skin="datapad"] .ccs-spellbook>header{
+ background:linear-gradient(180deg,#819087,#38483f 35%,#27362f 85%,#61776a);
+ border-color:#baffcc;box-shadow:inset 0 -2px 0 #a7ffba,0 2px 8px #78ffad66;color:#e3f6df;
+}
+body[data-ccs-skin="datapad"] .ccs-spellbook>.ccs-cs-main{
+ background:linear-gradient(180deg,#afffba25,transparent 90px);
+}
+body[data-ccs-skin="datapad"] .ccs-spellbook input[type="search"]{
+ background:#0b291bb3;border-color:#8beeb46b;color:#d1ffe1;
+}
+body[data-ccs-skin="datapad"] .ccs-spellbook .ccs-spell-slot>div>button.ccs-slot-toggle{
+ background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20d%3D%22M8%2010%201%207l3%208%205%203%202%206%205%204%205-4%202-6%205-3%203-8-7%203-3-4-5-2-5%202Z%22%20fill%3D%22%23102b20%22%20stroke%3D%22%2356866a%22%20stroke-width%3D%221.25%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22m4%2010%204%204%201%203m19-7-4%204-1%203M10%2011l4%202m8-2-4%202%22%20fill%3D%22none%22%20stroke%3D%22%23436e53%22%20stroke-width%3D%221.2%22%2F%3E%3Cpath%20d%3D%22m10%2014%204%201-1%202-3-1Zm12%200-4%201%201%202%203-1ZM15%2017l-1%204h4l-1-4m-5%206%204%201%204-1%22%20fill%3D%22%2356866a%22%20stroke%3D%22%2356866a%22%20stroke-width%3D%22.7%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat!important;
+ border-color:transparent;border-radius:0;box-shadow:none;filter:none;
+}
+body[data-ccs-skin="datapad"] .ccs-spellbook .ccs-spell-slot>div>button.ccs-slot-toggle.filled{
+ background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20d%3D%22M8%2010%201%207l3%208%205%203%202%206%205%204%205-4%202-6%205-3%203-8-7%203-3-4-5-2-5%202Z%22%20fill%3D%22%2383eaa0%22%20stroke%3D%22%23d5ffdd%22%20stroke-width%3D%221.25%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22m4%2010%204%204%201%203m19-7-4%204-1%203M10%2011l4%202m8-2-4%202%22%20fill%3D%22none%22%20stroke%3D%22%23265b39%22%20stroke-width%3D%221.2%22%2F%3E%3Cpath%20d%3D%22m10%2014%204%201-1%202-3-1Zm12%200-4%201%201%202%203-1ZM15%2017l-1%204h4l-1-4m-5%206%204%201%204-1%22%20fill%3D%22%23183b29%22%20stroke%3D%22%23183b29%22%20stroke-width%3D%22.7%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat!important;
+ filter:drop-shadow(0 0 3px #86ffaaa0);
+}
+body[data-ccs-skin="datapad"] .ccs-spellbook .ccs-spell-slot>div>button.ccs-slot-toggle:is(:hover,:focus-visible){
+ outline:1px solid #b6ffcf;outline-offset:1px;filter:drop-shadow(0 0 4px #a3ffc9);
+}
