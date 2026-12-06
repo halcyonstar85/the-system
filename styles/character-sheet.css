@@ -1230,3 +1230,13 @@ body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed) .ccs-cs-foot
 body[data-ccs-skin="datapad"] .ccs-character-window:not(.collapsed) .ccs-cs-footer button:active{
  box-shadow:inset 0 2px 4px #15231a;
 }
+
+/* Compact identity defenses: occupy the unused space beside the character name. */
+.ccs-cs-identity>div:first-child{flex:0 1 auto;min-width:0}
+.ccs-cs-identity>.ccs-defense-glyphs{flex:1 1 0;min-width:0;max-width:230px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;align-content:start;justify-content:end;align-self:center}
+.ccs-defense-glyphs .ccs-trait-row{display:flex;align-items:center;justify-content:flex-end;gap:2px;min-width:0;flex-wrap:wrap;line-height:1}
+.ccs-trait-row.resist{color:#82dbc5}.ccs-trait-row.immune{color:#f5d68e}.ccs-trait-row.weak{color:#ff9696}
+.ccs-trait-kind{font-size:10px;opacity:.85}
+.ccs-trait-icon{display:inline-grid;place-items:center;flex:0 0 16px;width:16px;height:16px;border:1px solid currentColor;border-radius:3px;background:#0003;font-size:10px;box-sizing:border-box;cursor:help}
+.ccs-trait-more{font-size:9px;cursor:help}
+.ccs-trait-icon:hover{background:#ffffff18}
