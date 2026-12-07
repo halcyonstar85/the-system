@@ -7,9 +7,20 @@ const rank=(a,k)=>Number(Object.values(a.classes??{}).find(c=>norm(c.system.iden
 const ranks=a=>Object.values(a.classes??{}).reduce((n,c)=>n+Number(c.system.levels),0);
 export function state(a){return foundry.utils.deepClone(a.getFlag(ID,"progression")??null);}
 export function activeSkillLineName(a,k,ascension){
- // Rank-one subclasses retain their chosen name even while reserved at rank zero.
- // Naming is presentation only; ascensionReady still controls mechanical grants.
- return skillLineName(k,ASC_RANK[k]===1||ascensionReady(k,rank(a,k))?ascension:null);
+ // A reserved specialization is known by its own name before activation.
+ // Mechanical subclass grants remain gated by ascensionReady.
+ return skillLineName(k,ascension);
+}
+export function skillLineDisplay(a,k,ascension,s=state(a)){
+ const line=s?.lines?.[k],current=rank(a,k);
+ return {name:activeSkillLineName(a,k,ascension),pending:!!ascension&&!ascensionReady(k,current),crystal:line?.acquiredVia==="crystal",initial:k===initialKey(s),required:ASC_RANK[k]};
+}
+function skillLineHeader(a,k,ascension,s){
+ const display=skillLineDisplay(a,k,ascension,s);
+ const name='<span class="ts-skill-line-name'+(display.pending?" ts-ascension-reserved":"")+'"'+(display.pending?' title="Subclass abilities unlock at rank '+display.required+'"':"")+'>'+esc(display.name)+'</span>';
+ const crystal=display.crystal?' <span class="ts-crystal-source" title="Skill line acquired through an Ascension Crystal" aria-label="Skill line acquired through an Ascension Crystal"><svg viewBox="0 0 20 24" aria-hidden="true"><path d="M10 1 18 8 15 18 10 23 3 16 2 8Z"/><path d="m10 1 2 9 6-2M2 8l10 2-2 13M3 16l9-6 3 8"/></svg></span>':"";
+ const locked=display.initial?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"";
+ return '<strong>'+name+crystal+locked+'</strong>';
 }
 // Display titles only: the stored class key and compendium subclass name
 // remain unchanged for advancements, crystals, and respecialization.
@@ -71,6 +82,13 @@ function acquisitionSource(s,k){
  // original line; treat unidentified secondary lines as crystal-acquired so
  // an older respec cannot turn a rare crystal into permanent free access.
  return k===s.initial?"initial":"crystal";
+}
+// Provenance belongs to the line itself, not the specialization crystal.
+// A crystal applied to an existing permanent line must never make it temporary.
+function ascendedLine(s,k,subclassName){
+ const previous=s.lines[k],old=previous?.ascension;
+ const baseOrigin=previous?.baseOrigin??(k===initialKey(s)&&ASC_RANK[k]===1&&old&&standard(k,old)?old:null);
+ return {...(previous??{}),ascension:subclassName,acquiredVia:previous?acquisitionSource(s,k):"crystal",...(baseOrigin?{baseOrigin}:{})};
 }
 function respecPlan(s){
  const initial=initialKey(s),retained={},erased=[],legacy=[];
@@ -284,14 +302,14 @@ function plainDescription(html){
  doc.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());return readableRulesText(doc.body.textContent).trim();
 }
 function showRankReward(a,k,old,before,{evolved=false,obtained=false,ascension=null}={}){
- const current=rank(a,k),name=activeSkillLineName(a,k,ascension),rewards=rewardChanges(before,rewardSnapshot(a));
+ const current=rank(a,k),display=skillLineDisplay(a,k,ascension),name=display.name,rewards=rewardChanges(before,rewardSnapshot(a));
  const special=evolved||obtained;
  const root=document.createElement("section");root.className="ts-reward-overlay"+(special?" ts-reward-ascension":"");root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");root.setAttribute("aria-label","Advancement complete");
  const badge=special?'<div class="ts-reward-sigil"><span></span><i class="fas fa-star"></i><span></span></div>':'<div class="ts-reward-sigil"><i class="fas fa-angle-double-up"></i></div>';
  const heading=special?"SKILL LINE OBTAINED":"RANK ADVANCED";
- const pending=obtained&&ascension&&!ascensionReady(k,current)?"<p class='ts-reward-pending'>"+esc(skillLineName(k,ascension))+" activates at rank "+ASC_RANK[k]+".</p>":"";
+ const pending=display.pending?"<p class='ts-reward-pending'>"+esc(skillLineName(k,ascension))+" activates at rank "+ASC_RANK[k]+".</p>":"";
  const rows=rewards.map(r=>'<article class="ts-reward-row">'+(r.img?'<img src="'+esc(r.img)+'" alt="">':'<i class="'+esc(r.icon??"fas fa-check")+'"></i>')+'<div><strong>'+esc(r.name)+'</strong><small>'+esc(r.detail)+'</small>'+(r.type==="feat"&&r.description?'<details><summary>Feature description</summary><p>'+esc(plainDescription(r.description))+'</p></details>':"")+'</div></article>').join("");
- root.innerHTML='<div class="ts-reward-panel">'+badge+'<div class="ts-reward-kicker">THE SYSTEM</div><h1>'+heading+'</h1><h2>'+esc(name)+'</h2><p class="ts-reward-rank">'+(current!==old?"Rank "+old+" → "+current:"Rank "+current)+'</p>'+pending+'<div class="ts-reward-body"><h3>Congratulations!</h3>'+(rows?'<div class="ts-reward-list">'+rows+'</div>':'<p>'+(obtained&&current===0?"Skill line registered. Invest AP to begin learning its abilities.":"Advancement complete. No additional feature items or tracked stat changes were recorded.")+'</p>')+'</div><button type="button" class="ts-reward-continue">Continue</button></div>';
+ root.innerHTML='<div class="ts-reward-panel">'+badge+'<div class="ts-reward-kicker">THE SYSTEM</div><h1>'+heading+'</h1><h2'+(display.pending?' class="ts-ascension-reserved"':"")+'>'+esc(name)+'</h2><p class="ts-reward-rank">'+(current!==old?"Rank "+old+" → "+current:"Rank "+current)+'</p>'+pending+'<div class="ts-reward-body"><h3>Congratulations!</h3>'+(rows?'<div class="ts-reward-list">'+rows+'</div>':'<p>'+(obtained&&current===0?"Skill line registered. Invest AP to begin learning its abilities.":"Advancement complete. No additional feature items or tracked stat changes were recorded.")+'</p>')+'</div><button type="button" class="ts-reward-continue">Continue</button></div>';
  document.body.append(root);
  return new Promise(resolve=>{
  const controller=new AbortController(),close=()=>{controller.abort();root.remove();resolve();};
@@ -384,9 +402,7 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  "<p>"+esc(name)+(wasLocked?" will be unlocked at rank 0.":" will be reserved at rank "+n+".")+"</p><p>Subclass abilities unlock at rank "+ASC_RANK[k]+".</p>";
  if(!await confirmConsumable(a,item,detail))return;
  assertConsumableAvailable(a,item);
- const previous=s.lines[k];
- const baseOrigin=previous?.baseOrigin??(k===initialKey(s)&&ASC_RANK[k]===1&&old&&standard(k,old)?old:null);
- s.lines[k]={...(previous??{}),ascension:sub.name,acquiredVia:wasLocked?"crystal":acquisitionSource(s,k),...(baseOrigin?{baseOrigin}:{})};
+ s.lines[k]=ascendedLine(s,k,sub.name);
  const work=stage(a);
  const oldSub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  if(oldSub){await reverseTree(work,oldSub,n);work.items.delete(oldSub.id);work.reset();}
@@ -544,7 +560,7 @@ function respecWarning(a,s,plan,k,original,keepSub,existingSub,refund){
  if(currentRank>1)losses.push("Ranks "+(currentRank===2?"2":"2–"+currentRank)+" of "+current+" and their acquired abilities.");
  if(s.lines[k].ascension&&!keepSub)losses.push(current+" specialization and its exclusive abilities.");
  for(const key of plan.erased)losses.push(skillLineName(key,s.lines[key].ascension)+" — skill line erased.");
- for(const key of Object.keys(plan.retained).filter(key=>key!==k))if(rank(a,key)>0||s.lines[key].ascension)losses.push(skillLineName(key,s.lines[key].ascension)+" — reset to rank 0.");
+ for(const key of Object.keys(plan.retained).filter(key=>key!==k))if(rank(a,key)>0||s.lines[key].ascension)losses.push(skillLineName(key,s.lines[key].ascension)+" — "+title(key)+" retained at rank 0"+(s.lines[key].ascension?"; specialization relinquished":"")+".");
  const books=(s.books??[]).map(b=>b.name??b.key).filter(Boolean);
  if(books.length)losses.push("Learned Skill Books: "+books.join(", ")+".");
  const recovered=Math.max(0,refund-availableAP(a));
@@ -669,7 +685,7 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  if(!respecReady(a)||state(a).respecAuthorization!==authorization)throw Error("SIDE authorization is no longer valid.");
  if(JSON.stringify(a.toObject())!==originalActor)throw Error("Character changed during respecialization. Reopen the System and retry.");
  await commit(a,finished);
- const matches=record=>!!record&&Object.keys(record.lines??{}).sort().join("|")===Object.keys(s.lines).sort().join("|")&&Object.keys(s.lines).every(key=>record.lines[key].ascension===s.lines[key].ascension)&&!record.books?.length&&record.initial===k&&record.respecAuthorization===null&&(!early||sameOrigin(record.lines[k].baseOrigin,chosen.name));
+ const matches=record=>!!record&&Object.keys(record.lines??{}).sort().join("|")===Object.keys(s.lines).sort().join("|")&&Object.keys(s.lines).every(key=>record.lines[key].ascension===s.lines[key].ascension&&record.lines[key].acquiredVia===s.lines[key].acquiredVia)&&!record.books?.length&&record.initial===k&&record.respecAuthorization===null&&(!early||sameOrigin(record.lines[k].baseOrigin,chosen.name));
  if(!matches(state(a)))await a.update({["flags."+ID+".progression"]:_replace(s)});
  if(!matches(state(a))||rank(a,k)!==1||ranks(a)!==1||!correctSubclass(a)||availableAP(a)!==refund)throw Error("Respecialization could not be verified; check actor data.");
  ui.notifications.info("Reconfiguration complete. "+original+" · Rank 1. "+refund+" AP available.");
@@ -862,7 +878,7 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const resources=rankResourceMilestones(k,n,ascension??"");
  const lines=["+HP",...spells,...resources,...features.filter(x=>!(spells.some(v=>/^Choose .*cantrip/i.test(v))&&/^Cantrips?:\s*\d/i.test(x))&&!(spells.some(v=>/^Choose .*spell/i.test(v))&&/^Spells Known:\s*\d/i.test(x)))];
  if(locked)lines.unshift("Permanent Tower attunement — first AP is locked for life.");
- if(star&&!lines.some(x=>x==="Activate "+skillLineName(k,ascension)))lines.unshift("Activate "+skillLineName(k,ascension));
+ if(ascension&&n===ASC_RANK[k]&&!lines.some(x=>x==="Activate "+skillLineName(k,ascension)))lines.unshift("Activate "+skillLineName(k,ascension));
  if(n===10&&current<10)lines.push("Reveals ranks 11–20.");
  if(!names)lines.push("Loading additional feature details…");
  const detail=[...new Set(lines)].join("\n");
@@ -917,7 +933,7 @@ export function openProgression(a){
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
  const pendingKey=root.dataset.pendingKey,pendingRank=Number(root.dataset.pendingRank),cost=rankTargetCost(a,pendingKey,pendingRank,s);
  if(!Number.isFinite(cost)||cost>availableAP(a)){delete root.dataset.pendingKey;delete root.dataset.pendingRank;}
- const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div>'+renderSkillTrack(a,k,root,v.ascension)+'</section>').join("")||'<small>No skill lines unlocked.</small>';
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head">'+skillLineHeader(a,k,v.ascension,s)+'<small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div>'+renderSkillTrack(a,k,root,v.ascension)+'</section>').join("")||'<small>No skill lines unlocked.</small>';
  const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';

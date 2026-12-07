@@ -656,3 +656,9 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-line-track.ts-track-revealing>.ts-glow-earned{animation:ts-track-glow-compress 780ms cubic-bezier(.24,.7,.25,1) var(--ts-reveal-delay,0ms) both}
 .ts-line-track.ts-track-revealing:before{animation:ts-track-backbone-expand 780ms cubic-bezier(.24,.7,.25,1) var(--ts-reveal-delay,0ms) both}
 @media(prefers-reduced-motion:reduce){.ts-line-track.ts-track-revealing>.ts-track-node,.ts-line-track.ts-track-revealing>.ts-glow-earned,.ts-line-track.ts-track-revealing:before{animation:none}}
+
+/* Specialization readiness and line acquisition are independent visual states. */
+.ts-skill-line-name{color:inherit}
+.ts-progression .ts-ascension-reserved,.ccs-cs .ts-ascension-reserved,.ts-reward-panel .ts-ascension-reserved{color:#e6c77e;text-shadow:0 0 5px #e6c77e33}
+.ts-crystal-source{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;width:13px;height:16px;margin-left:2px;color:var(--ccs-tone-7,#99dcf5)}
+.ts-crystal-source svg{width:12px;height:15px;overflow:visible;fill:#65b9e72b;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 2px #65b9e755)}
