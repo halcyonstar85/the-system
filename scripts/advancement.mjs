@@ -615,6 +615,104 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  return true;
 }
 
+
+// 2014 class-rank entitlements. Slot previews are separate from Foundry's
+// actual derived slot capacities; the native system remains authoritative.
+export const HIT_DICE={artificer:8,barbarian:12,bard:8,cleric:8,druid:8,fighter:10,monk:8,paladin:10,ranger:10,rogue:8,sorcerer:6,warlock:8,wizard:6};
+const FULL_SLOTS=[[],[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
+const KNOWN={
+ sorcerer:[0,2,3,4,5,6,7,8,9,10,11,12,12,13,13,14,14,15,15,15,15],
+ bard:[0,4,5,6,7,8,9,10,11,12,14,15,15,16,18,19,19,20,22,22,22],
+ warlock:[0,2,3,4,5,6,7,8,9,10,10,11,11,12,12,13,13,14,14,15,15],
+ ranger:[0,0,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11],
+ wizard:Array.from({length:21},(_,i)=>i?4+2*i:0)
+};
+const FULL=new Set(["bard","cleric","druid","sorcerer","wizard"]);
+const PREP={cleric:"wis",druid:"wis",wizard:"int",paladin:"cha",artificer:"int"};
+const thirdCaster=(k,sub)=>k==="fighter"&&norm(specialization(sub??""))==="eldritchknight"||k==="rogue"&&norm(specialization(sub??""))==="arcanetrickster";
+function casterType(k,sub,n){
+ if(!n)return null;
+ if(FULL.has(k))return "full";
+ if(k==="warlock")return "pact";
+ if(k==="artificer")return "artificer";
+ if(["paladin","ranger"].includes(k)&&n>=2)return "half";
+ if(thirdCaster(k,sub)&&n>=3)return "third";
+ return null;
+}
+export function classSlots(k,n,sub=""){
+ const type=casterType(k,sub,n);
+ if(type==="pact")return {slots:[],pact:n===1?1:n<11?2:n<17?3:4,pactLevel:Math.min(5,Math.ceil(n/2))};
+ const level=type==="full"?n:type==="half"||type==="artificer"?Math.ceil(n/2):type==="third"?Math.ceil(n/3):0;
+ return {slots:FULL_SLOTS[Math.min(20,level)]??[],pact:0,pactLevel:0};
+}
+function cantripCount(k,n,sub){
+ if(!n)return 0;
+ const start=({sorcerer:4,cleric:3,wizard:3,bard:2,druid:2,warlock:2,artificer:2})[k]??0;
+ if(start)return start+(n>=4?1:0)+(n>=10?1:0);
+ if(thirdCaster(k,sub)&&n>=3)return (k==="rogue"?3:2)+(n>=10?1:0);
+ return 0;
+}
+function knownCount(k,n,sub){
+ if(thirdCaster(k,sub))return [0,0,0,3,4,4,4,5,6,6,7,8,8,9,10,10,11,11,11,12,13][n]??0;
+ return KNOWN[k]?.[n]??0;
+}
+export function spellEntitlement(k,n,sub=""){
+ const s=classSlots(k,n,sub);
+ const max=s.pactLevel||s.slots.length;
+ return {cantrips:cantripCount(k,n,sub),known:knownCount(k,n,sub),max,prepared:PREP[k]??null,...s};
+}
+function deltaLabel(name,old,next){return old===next?null:name+": "+(old===0?"":old+" → ")+next;}
+export function rankSpellMilestones(k,n,sub=""){
+ const prev=spellEntitlement(k,n-1,sub),next=spellEntitlement(k,n,sub),out=[];
+ for(let i=0;i<9;i++){
+ const delta=(next.slots[i]??0)-(prev.slots[i]??0);
+ if(delta>0)out.push("+"+delta+" level "+(i+1)+" spell slot"+(delta===1?"":"s")+" (single-class progression)");
+ }
+ if(next.pact>prev.pact)out.push("+"+(next.pact-prev.pact)+" Pact Magic slot"+(next.pact-prev.pact===1?"":"s"));
+ if(next.pactLevel>prev.pactLevel)out.push("Pact Magic spell level "+next.pactLevel);
+ if(next.cantrips>prev.cantrips)out.push("Choose "+(next.cantrips-prev.cantrips)+" cantrip"+(next.cantrips-prev.cantrips===1?"":"s"));
+ if(next.known>prev.known){
+ const delta=next.known-prev.known;
+ out.push(k==="bard"&&[10,14,18].includes(n)?"Choose 2 Magical Secrets (any class)": "Choose "+delta+(k==="wizard"?" spellbook spell":" spell")+(delta===1?"":"s")+" (up to level "+next.max+")");
+ }
+ if(next.prepared&&next.max>prev.max&&k!=="wizard")out.push("Access level "+next.max+" "+k+" spells");
+ if(next.prepared&&next.max&&(k==="paladin"||k==="artificer"?Math.floor(n/2)>Math.floor((n-1)/2)||!prev.max:n!==0))out.push("Review prepared spells");
+ if(k==="warlock"&&[11,13,15,17].includes(n))out.push("Choose level "+(6+(n-11)/2)+" Mystic Arcanum");
+ return out;
+}
+export function rankResourceMilestones(k,n,sub=""){
+ const out=[],add=(label,old,next)=>{if(old!==next&&next!==0)out.push(deltaLabel(label,old,next));};
+ if(k==="sorcerer"&&n>=2)add("Sorcery Points",n===2?0:n-1,n);
+ if(k==="monk"){
+ if(n>=2)add("Ki points",n===2?0:n-1,n);
+ const die=l=>l===0?0:l<5?"d4":l<11?"d6":l<17?"d8":"d10";add("Martial Arts die",die(n-1),die(n));
+ }
+ if(k==="rogue")add("Sneak Attack dice",n===1?0:Math.ceil((n-1)/2)+"d6",Math.ceil(n/2)+"d6");
+ if(k==="barbarian"){
+ const rage=l=>l===0?0:l<3?2:l<6?3:l<12?4:l<17?5:l<20?6:"Unlimited";
+ const damage=l=>l===0?0:l<9?2:l<16?3:4;add("Rage uses",rage(n-1),rage(n));add("Rage damage",damage(n-1),damage(n));
+ }
+ if(k==="fighter"){
+ const surge=l=>l<2?0:l<17?1:2;add("Action Surge uses",surge(n-1),surge(n));
+ const indom=l=>l<9?0:l<13?1:l<17?2:3;add("Indomitable uses",indom(n-1),indom(n));
+ if(norm(specialization(sub??""))==="battlemaster"){
+ const dice=l=>l<3?0:l<7?4:l<15?5:6,die=l=>l<3?0:l<10?"d8":l<18?"d10":"d12";
+ add("Superiority dice",dice(n-1),dice(n));add("Superiority die size",die(n-1),die(n));
+ }
+ }
+ if(k==="paladin")add("Lay on Hands pool",(n-1)*5,n*5);
+ if(k==="bard"){const die=l=>l===0?0:l<5?"d6":l<10?"d8":l<15?"d10":"d12";add("Bardic Inspiration die",die(n-1),die(n));}
+ if(k==="cleric"){const uses=l=>l<2?0:l<6?1:l<18?2:3;add("Channel Divinity uses",uses(n-1),uses(n));}
+ if(k==="druid"){const cr=l=>l<2?0:l<4?"1/4":l<8?"1/2":1;if(norm(specialization(sub??""))!=="moon")add("Wild Shape maximum CR",cr(n-1),cr(n));}
+ if(k==="warlock"){const inv=l=>l<2?0:l<5?2:l<7?3:l<9?4:l<12?5:l<15?6:l<18?7:8;add("Eldritch Invocations known",inv(n-1),inv(n));}
+ if(k==="artificer"){
+ const known=l=>l<2?0:l<6?4:l<10?6:l<14?8:l<18?10:12;
+ const infused=l=>l<2?0:l<6?2:l<10?3:l<14?4:l<18?5:6;
+ add("Infusions known",known(n-1),known(n));add("Infused items",infused(n-1),infused(n));
+ }
+ return out.filter(Boolean);
+}
+
 // PHB 2014 starting spell entitlements, independent of compendium advancement coverage.
 // Prepared casters keep access to their list; wizard starts with a six-spell book.
 export const STARTING_MAGIC=Object.freeze({
@@ -648,12 +746,13 @@ async function startingPool(key,level){
  }
  return [...byName.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
-async function createClassSpells(actor,key,docs,{prepared=2,staged=false}={}){
+async function createClassSpells(actor,key,docs,{prepared=2,staged=false,earnedRank=1,listKey=key}={}){
  const data=docs.map(doc=>{
  const d=doc.toObject();delete d._id;delete d.folder;delete d.ownership;
  d.system.method=key==="warlock"?"pact":"spell";
+ const ability=({bard:"cha",sorcerer:"cha",warlock:"cha",cleric:"wis",druid:"wis",ranger:"wis",paladin:"cha",wizard:"int",artificer:"int",fighter:"int",rogue:"int"})[key];if(ability)d.system.ability=ability;
  d.system.prepared=Number(d.system.level)===0?2:prepared;
- d.flags??={};d.flags["the-system"]={...(d.flags["the-system"]??{}),progressionSource:classSpellSource(key),progressionRank:1};
+ d.flags??={};d.flags["the-system"]={...(d.flags["the-system"]??{}),progressionSource:classSpellSource(key),progressionRank:earnedRank};
  return d;
  });
  if(!data.length)return;
@@ -701,4 +800,65 @@ export async function prepareStartingMagic(actor,key,{staged=false}={}){
  const selected=new Set(await choose("Prepare 1st-Level Spells",spells.map(i=>documentOption(i,i.id)),n));
  if(staged){for(const i of spells)i.updateSource({"system.prepared":selected.has(i.id)?1:0});actor.reset();}
  else await actor.updateEmbeddedDocuments("Item",spells.map(i=>({_id:i.id,"system.prepared":selected.has(i.id)?1:0})));
+}
+
+// The native class advancement remains responsible for explicit spell choices.
+// Fill absent ordinary known-spell and cantrip milestones without using
+// multiclass slot levels as permission to learn higher-level class spells.
+function ordinarySpellNames(actor,k,cantrip){
+ return new Set(actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0)===cantrip&&i.getFlag("the-system","progressionSource")===classSpellSource(k)).map(spellNameKey));
+}
+async function rankedSpellPool(keys,levels){
+ const lists=await Promise.all(keys.flatMap(k=>levels.map(async n=>{try{return await startingPool(k,n);}catch(e){if(keys.length===1)throw e;return []}})));
+ const byName=new Map();for(const d of lists.flat())if(!byName.has(spellNameKey(d)))byName.set(spellNameKey(d),d);
+ return [...byName.values()].sort((a,b)=>Number(a.system.level)-Number(b.system.level)||a.name.localeCompare(b.name));
+}
+export async function completeRankMagic(actor,k,n,sub=""){
+ if(n<2)return;
+ const rule=spellEntitlement(k,n,sub),previous=spellEntitlement(k,n-1,sub);
+ if(!rule.max)return;
+ // Third-caster school restrictions, Magical Secrets, and Mystic Arcanum
+ // remain native choices; do not silently invent a permissive replacement.
+ const third=thirdCaster(k,sub),listKey=third?"wizard":k;
+ const cantrips=ordinarySpellNames(actor,k,true),cantripMissing=rule.cantrips-cantrips.size;
+ if(cantripMissing>0){
+ const pool=await rankedSpellPool([listKey],[0]);
+ const selected=await choose("Choose Cantrips",pool.map(d=>spellOption(actor,d)),cantripMissing);
+ await createClassSpells(actor,k,selected.map(uuid=>pool.find(d=>d.uuid===uuid)),{staged:true,earnedRank:n});
+ }
+ if(!third&&rule.known){
+ const existing=ordinarySpellNames(actor,k,false);
+ let missing=rule.known-existing.size;
+ if(missing>0){
+ const secrets=k==="bard"&&[10,14,18].includes(n);
+ const keys=secrets?["bard","cleric","druid","sorcerer","warlock","wizard","paladin","ranger","artificer"]:[listKey];
+ const pool=await rankedSpellPool(keys,Array.from({length:rule.max},(_,i)=>i+1));
+ const options=pool.map(d=>({...documentOption(d),known:existing.has(spellNameKey(d)),disabled:existing.has(spellNameKey(d)),group:"Level "+d.system.level}));
+ const selected=await choose(secrets?"Choose Magical Secrets":k==="wizard"?"Choose Spellbook Spells":"Choose Spells",options,missing);
+ await createClassSpells(actor,k,selected.map(uuid=>pool.find(d=>d.uuid===uuid)),{staged:true,earnedRank:n,prepared:k==="wizard"?0:2});
+ if(ordinarySpellNames(actor,k,false).size<rule.known)throw Error("Incomplete class spell choices.");
+ }
+ }
+ if(rule.prepared&&k!=="wizard"){
+ // Expand the full list at new spell levels, including first Paladin spells.
+ if(rule.max>previous.max){
+ for(let l=Math.max(1,previous.max+1);l<=rule.max;l++){
+ const pool=await startingPool(k,l);
+ const owned=new Set(actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===l&&(i.getFlag("the-system","progressionSource")===classSpellSource(k)||i.getFlag("the-system","progressionSource")==="ascension:"+k)).map(spellNameKey));
+ await createClassSpells(actor,k,pool.filter(d=>!owned.has(spellNameKey(d))),{staged:true,earnedRank:n,prepared:0});
+ }
+ }
+ }
+ // Prepared spells may be changed on the spellbook independently; prompt
+ // after advancing to make new spells usable without manual configuration.
+ if(rule.prepared){
+ const base=k==="paladin"||k==="artificer"?Math.floor(n/2):n;
+ const count=Math.max(1,Number(actor.system.abilities[rule.prepared]?.mod??0)+base);
+ const available=actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)>0&&Number(i.system.level)<=rule.max&&i.getFlag("the-system","progressionSource")===classSpellSource(k)&&Number(i.system.prepared)!==2);
+ const current=available.filter(i=>Number(i.system.prepared)===1);
+ if(available.length&&(rule.max>previous.max||current.length!==Math.min(count,available.length))){
+ const need=Math.min(count,available.length),selected=new Set(await choose("Prepare "+k[0].toUpperCase()+k.slice(1)+" Spells",available.map(i=>({...documentOption(i,i.id),group:"Level "+i.system.level})),need,{initialValues:current.map(i=>i.id)}));
+ for(const i of available)i.updateSource({"system.prepared":selected.has(i.id)?1:0});actor.reset();
+ }
+ }
 }

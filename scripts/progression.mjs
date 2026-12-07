@@ -1,5 +1,5 @@
 import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
-import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices} from "./advancement.mjs";
+import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices,HIT_DICE,rankSpellMilestones,rankResourceMilestones,completeRankMagic} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set(),windows=new Map();
 const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
@@ -178,6 +178,10 @@ async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclus
 
 function prettyKey(key){return String(key).split(/[.:]/).at(-1).replace(/[-_]/g," ").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,s=>s.toUpperCase());}
 function localName(v,fallback){const name=v?.label??v?.name??v;return typeof name==="string"?game.i18n.localize(name):prettyKey(fallback);}
+function scaleDisplay(value){
+ if(value==null)return null;if(typeof value!=="object")return value;
+ return value.display??value.formula??(value.faces?String(value.number??value.n??"")+"d"+value.faces:value.die?String(value.number??value.n??"")+value.die:value.value??null);
+}
 function rewardSnapshot(a){
  const s=a.system,at=s.attributes,stats={},traits={};
  const add=(label,value)=>{if(value!==null&&value!==undefined&&value!==""&&(typeof value==="number"&&Number.isFinite(value)||typeof value==="string"))stats[label]=value;};
@@ -187,16 +191,20 @@ function rewardSnapshot(a){
  }
  for(const [k,v] of Object.entries(s.skills??{}))add(localName(CONFIG.DND5E.skills?.[k],k)+" proficiency",Number(v.value??0));
  for(const [k,v] of Object.entries(s.tools??{}))add(localName(v.label??CONFIG.DND5E.toolProficiencies?.[k],k)+" proficiency",Number(v.value??0));
- for(const [k,v] of Object.entries(s.spells??{}))if(k==="pact"||/^spell[1-9]$/.test(k))add(k==="pact"?"Pact Magic slots":"Level "+k.slice(5)+" spell slots",Number(v.max??0));
+ for(const [k,v] of Object.entries(s.spells??{}))if(k==="pact"||/^spell[1-9]$/.test(k)){add(k==="pact"?"Pact Magic slots":"Level "+k.slice(5)+" spell slots",Number(v.max??0));if(k==="pact")add("Pact Magic spell level",Number(v.level??0));}
  for(const [k,v] of Object.entries(at.movement?.speeds??at.movement??{}))if(["walk","fly","swim","climb","burrow"].includes(k))add(prettyKey(k)+" speed",v);
  for(const [k,v] of Object.entries(at.senses??{}))if(["darkvision","blindsight","truesight","tremorsense"].includes(k))add(prettyKey(k),v);
  for(const [key,group] of [["armorProf","Armor proficiency"],["weaponProf","Weapon proficiency"],["languages","Language"],["dr","Damage resistance"],["di","Damage immunity"],["dv","Damage vulnerability"],["ci","Condition immunity"]]){
  traits[group]=Array.from(s.traits?.[key]?.value??[]).map(v=>String(v));
  }
  for(const [cls,values] of Object.entries(s.scale??{}))if(values&&typeof values==="object")for(const [key,value] of Object.entries(values)){
- const n=typeof value==="object"?value?.value:value;add(prettyKey(cls)+" · "+prettyKey(key),n);
+ const n=scaleDisplay(value);add(prettyKey(cls)+" · "+prettyKey(key),n);
  }
- for(const item of a.items)if(item.type==="class"){const die=item.system.hd?.denomination??item.system.hitDice?.denomination;if(die)add(item.name+" hit dice",String(item.system.levels)+" × "+die);}
+ for(const item of a.items)if(["class","subclass"].includes(item.type)){
+ const k=norm(item.type==="class"?item.system.identifier??item.name:item.system.classIdentifier),n=rank(a,k);
+ if(item.type==="class"){const die=item.system.hd?.denomination??item.system.hitDice?.denomination??(HIT_DICE[k]?"d"+HIT_DICE[k]:null);if(die)add(item.name+" hit dice",String(n)+" × "+die);}
+ for(const adv of Object.values(item.system.advancement??{})){if((adv.type??adv.toObject?.().type)!=="ScaleValue")continue;const display=scaleDisplay(adv.valueForLevel?.(n));if(display!=null)add(item.name+" · "+(adv.name??prettyKey(adv.configuration?.identifier??"Resource")),display);}
+ }
  const items=new Map(a.items.map(i=>[i.id,{name:i.name,type:i.type,img:i.img,level:Number(i.system?.level??0),maxUses:i.system?.uses?.max,prepared:i.system?.prepared,description:i.system?.description?.value??""}]));
  return {stats,traits,items};
 }
@@ -208,7 +216,9 @@ function rewardChanges(before,after){
  if(typeof value==="number"&&typeof old==="number"&&key.endsWith("proficiency")&&value>old){
  changes.push({name:key,detail:value>=2?"Expertise":value===1?"Proficient":"Increased",icon:"fas fa-check"});continue;
  }
- changes.push({name:key,detail:old===undefined?String(value):String(old)+" → "+value,icon:"fas fa-chart-line"});
+ const delta=typeof value==="number"?value-Number(old??0):null;
+ const slot=/spell slots|Pact Magic slots/i.test(key);
+ changes.push({name:key,detail:(slot&&delta>0?"+"+delta+" slot"+(delta===1?"":"s")+" · ":"")+(old===undefined?String(value):String(old)+" → "+value),icon:slot?"fas fa-wand-sparkles":"fas fa-chart-line"});
  }
  for(const [group,values] of Object.entries(after.traits))for(const value of values)if(!(before.traits[group]??[]).includes(value)){
  changes.push({name:prettyKey(value),detail:group,icon:"fas fa-check"});
@@ -223,7 +233,7 @@ function rewardChanges(before,after){
  changes.push({name:item.name,detail:"Maximum uses "+(previous.maxUses??0)+" → "+item.maxUses,img:item.img});
  }
  }
- return [...added,...changes];
+ return [...changes.filter(x=>/spell slots|Pact Magic|Maximum HP|hit dice/i.test(x.name)),...added,...changes.filter(x=>!/spell slots|Pact Magic|Maximum HP|hit dice/i.test(x.name))];
 }
 function plainDescription(html){
  if(!html)return "";
@@ -271,8 +281,9 @@ async function advance(a,k){return exclusive(a,async()=>{
  }
  if(old===0)await prepareStartingMagic(clone,k,{staged:true});
  await completeClassChoices(clone,k,old+1,s.lines[k].ascension??"",{managerClass:M()});
+ if(old>0)await completeRankMagic(clone,k,old+1,s.lines[k].ascension??"");
  removeSuppressed(clone,s);preserveBooks(clone,a,s);writeState(clone,s);
- },confirm:clone=>confirm("Invest Advancement Point","<p>"+esc(title(k))+" "+old+" → "+(old+1)+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+clone.system.attributes.hp.max+"</p><p>One AP will be spent.</p>")});
+ },confirm:clone=>confirm("Invest Advancement Point","<p>"+esc(title(k))+" "+old+" → "+(old+1)+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+clone.system.attributes.hp.max+"</p>"+rewardChanges(beforeReward,rewardSnapshot(clone)).filter(r=>/spell slots|Pact Magic/i.test(r.name)).map(r=>"<p>"+esc(r.name)+": "+esc(r.detail)+"</p>").join("")+"<p>One AP will be spent.</p>")});
  if(ok){
  if(rank(a,k)!==old+1)throw Error("Rank advancement was not saved.");
  if(k===initialKey(state(a))&&old===0)await rememberInitialFeatures(a);
@@ -512,7 +523,12 @@ async function milestoneNames(doc,n){
  for(const v of rawAdvancements(doc,n)){
  const data=v.toObject?.()??v,c=data.configuration??v.configuration??{};
  const type=data.type??v.type;
- if(type==="ScaleValue"||type==="HitPoints"||type==="Subclass")continue;
+ if(type==="HitPoints"||type==="Subclass")continue;
+ if(type==="ScaleValue"){
+ const next=scaleDisplay(v.valueForLevel?.(n)??c.scale?.[n]),previous=scaleDisplay(v.valueForLevel?.(n-1));
+ if(next!=null&&next!==previous)names.push(game.i18n.localize(v.name||data.title||prettyKey(c.identifier??"Class Resource"))+": "+(previous!=null?previous+" → ":"")+next);continue;
+ }
+ if(type==="ItemChoice"){const count=Number(c.choices?.[n]?.count??0);if(count){names.push("Choose "+count+" — "+game.i18n.localize(v.name||data.title||"Feature"));continue;}}
  if(type==="ItemGrant"){
  const grants=await Promise.all(Array.from(c.items??[]).map(async e=>{
  const uuid=e.uuid??e;try{return (await fromUuid(uuid))?.name;}catch{return null;}
@@ -549,14 +565,15 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const current=rank(a,k);
  return Array.from({length:20},(_,i)=>{
  const n=i+1,features=names?.[i]??[],star=!!ascension&&n===ASC_RANK[k],locked=n===1&&k===initialKey(state(a));
- const lines=features.slice();
+ const die=HIT_DICE[k];
+ const lines=[...(die?["+HP (1d"+die+" + CON modifier, or fixed increase)","+1d"+die+" Hit Die"]:["+HP","+1 Hit Die"]),...rankSpellMilestones(k,n,ascension??""),...rankResourceMilestones(k,n,ascension??""),...features];
  if(locked)lines.unshift("Permanent Tower attunement — first AP is locked for life.");
  if(star&&!lines.some(x=>x==="Activate "+skillLineName(k,ascension)))lines.unshift("Activate "+skillLineName(k,ascension));
- if(!names)lines.push("Loading milestone…");
- const detail=lines.length?lines.join("\n"):"No new listed features";
+ if(!names)lines.push("Loading additional feature details…");
+ const detail=[...new Set(lines)].join("\n");
  const label="Rank "+n+"\n"+detail;
  const symbol=locked?'<i class="ts-rank-lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/><path d="M12 14v3"/></svg></i>':star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
- return '<span tabindex="0" role="img" class="ts-track-node '+(n<=current?"earned ":"")+((features.length||star)?"milestone ":"")+(star&&!locked?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></span>';
+ return '<span tabindex="0" role="img" class="ts-track-node '+(n<=current?"earned ":"")+((features.length||star||rankSpellMilestones(k,n,ascension??"").length||rankResourceMilestones(k,n,ascension??"").length)?"milestone ":"")+(star&&!locked?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></span>';
  }).join("");
 }
 export function openProgression(a){
