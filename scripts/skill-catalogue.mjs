@@ -1,4 +1,5 @@
 // The System: reviewed 2014-era catalogue. Mechanical documents are resolved locally.
+import {fishingSubclassDoc} from "./fishing-ascensions.mjs";
 export const ID="the-system";
 export const CLASSES={
  barbarian:["Berserker","Totem Warrior"],bard:["Lore","Valor"],cleric:["Knowledge","Life","Light","Nature","Tempest","Trickery","War"],druid:["Land","Moon"],fighter:["Champion","Battle Master","Eldritch Knight"],monk:["Open Hand","Shadow","Four Elements"],paladin:["Devotion","Ancients","Vengeance"],ranger:["Hunter","Beast Master"],rogue:["Thief","Assassin","Arcane Trickster"],sorcerer:["Draconic Bloodline","Wild Magic"],warlock:["Archfey","Fiend","Great Old One"],wizard:["Abjuration","Conjuration","Divination","Enchantment","Evocation","Illusion","Necromancy","Transmutation"],artificer:["Alchemist","Armorer","Artillerist","Battle Smith"]
@@ -115,7 +116,7 @@ export async function subclasses(key){
  }}
  const docs=(await Promise.all([...selected.values()].map(v=>fromUuid(v.uuid)))).filter(Boolean);subclassCache.set(key,docs);return docs;
 }
-export async function subclassDoc(key,name){const n=norm(specialization(name));return (await subclasses(key)).find(d=>norm(specialization(d.name))===n||norm(d.name)===norm(name));}
+export async function subclassDoc(key,name){const custom=await fishingSubclassDoc(key,name);if(custom)return custom;const n=norm(specialization(name));return (await subclasses(key)).find(d=>norm(specialization(d.name))===n||norm(d.name)===norm(name));}
 export function cloneData(doc){const d=doc.toObject();delete d._id;delete d.folder;delete d.ownership;return d;}
 export function classData(doc){const d=cloneData(doc);d.system.levels=1;const a=d.system.advancement??{};const kept=Object.entries(a).filter(([,v])=>v.type!=="Subclass");d.system.advancement=Array.isArray(a)?kept.map(([,v])=>v):Object.fromEntries(kept);return d;}
 // [name, required class for scaling, required feature(s), replaced feature, rarity].

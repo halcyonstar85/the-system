@@ -1,0 +1,22 @@
+# Professions (0.1.35)
+Open a character's **Professions** button in the compact sheet footer. The profession window is separate from AP and survives class respecs. Learn up to two crafting professions and any gathering or secondary profession. Rank thresholds are 0, 30, 70, 120, 180, 250, 330, 420, 520, 630 PXP; ranks 2–10 each award a talent point.
+
+## GM setup
+Open the profession window on a character as GM. The footer contains Catalog (editable JSON; includes the full starter catalog), Scene Nodes, Harvest, Give Material, Award XP, Teach Recipe, Contract, Collect Ready, Build Crystals and Lunker Reward. Catalog edits are world-local and persist; new built-in IDs are merged with overrides. Custom harvest profiles can be set on an NPC via `await actor.setFlag("the-system","harvestProfile",{hide:2,venom:1})`. Harvest processes all defeated unharvested NPC tokens on the current scene and grants selected components to the open character. Use a different character for distribution or transfer material stacks normally. Reset a token's harvest flag only if you intend a fresh harvest.
+
+Scene Nodes uses a JSON array. Example:
+```json
+[
+ {"id":"river","name":"Riverbank","profession":"fishing","environment":"freshwater","dc":10,"uses":2,"rank":1,"bait":true,"treasure":true,"lunker":true},
+ {"id":"voidpool","name":"Void Pool","profession":"fishing","environment":"extraplanar","dc":16,"uses":1,"rank":8,"bait":true,"worldfish":true,"treasure":true},
+ {"id":"iron","name":"Iron Vein","profession":"mining","material":"iron","quantity":3,"rank":1,"uses":1},
+ {"id":"herbs","name":"Medicinal Plants","profession":"herbalism","material":"herb","quantity":3,"rank":1}
+]
+```
+Optional x/y are pixel coordinates and radius is in pixels. Characters must have a token in the scene. Attempts reset by in-game day. No dependency on World of Io. GM resolves lunker encounters; use Lunker Reward to grant a Harpooner crystal after a legendary lunker is defeated. Build Crystals creates two world compendiums with native subclasses, feature grants and consumables. The Worldfish reward requires an eligible extraplanar spot, rank 8 and Treasure Fishing's final talent.
+
+## Crafting
+Give Material creates flagged, stackable inventory items. Recipes consume these specific material IDs or tag matches. Native item recipes copy installed 2014 item data (activities/effects retained); custom items have rules descriptions and require GM adjudication unless explicitly implemented. Time advances through Foundry world time. Projects reserve ingredients and are collected from Projects when ready, or GM Collect Ready. Duplicate claims are prevented within the character state; do not run concurrent GM/client operations on the same actor. GM can teach discovered recipes. Profession talents that grant field actions are rules text unless explicitly implemented by the crafting, gathering or fishing engine. Recipes and materials are starter content; later-tier and custom recipe content can be added through Catalog.
+
+## Verification
+The module targets Foundry 14 / dnd5e 6.0.6. Runtime testing in a live world is required, particularly native subclass advancements, custom item templates and bulk updates. No premium content is copied.

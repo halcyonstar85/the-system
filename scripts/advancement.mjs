@@ -1,4 +1,5 @@
 import {PHB_FEATS,coreFeatOptions,permitted,normalProgressionOption,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
+import {WORLDFISH_SPELLS} from "./fishing-ascensions.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
@@ -769,7 +770,7 @@ async function createClassSpells(actor,key,docs,{prepared=2,staged=false,earnedR
  const created=await actor.createEmbeddedDocuments("Item",data);if(created.length!==data.length)throw Error("Incomplete starting spell creation for "+key);
  }
 }
-export async function completeStartingMagic(actor,key,{staged=false}={}){
+export async function completeStartingMagic(actor,key,{staged=false,sub=""}={}){
  const rule=STARTING_MAGIC[key];if(!rule)return;
  for(const [level,required] of [[0,rule.cantrips],[1,rule.known]]){
  if(!required)continue;
@@ -778,7 +779,7 @@ export async function completeStartingMagic(actor,key,{staged=false}={}){
  if(names.size>required)throw Error("Too many starting class spells for "+key+" at spell level "+level);
  const missing=required-names.size;if(!missing)continue;
  workflowStatus(workflowWindow(),"Starting Spells","Loading the "+key+" spell list.");
- const pool=(await startingPool(key,level)).filter(d=>level===0||!names.has(spellNameKey(d)));
+ const pool=(await withWorldfishSpells(await startingPool(key,level),key,[level],sub||actor.items.find(i=>i.type==="subclass"&&i.system.classIdentifier===key)?.name)).filter(d=>level===0||!names.has(spellNameKey(d)));
  const selected=await choose(level===0?"Choose Cantrips":rule.book?"Choose 1st-Level Spellbook Spells":"Choose 1st-Level Spells",pool.map(d=>spellOption(actor,d)),missing);
  const chosen=selected.map(uuid=>pool.find(d=>d.uuid===uuid));
  await createClassSpells(actor,key,chosen,{prepared:rule.book?0:2,staged});
@@ -816,6 +817,14 @@ async function rankedSpellPool(keys,levels){
  const byName=new Map();for(const d of lists.flat())if(!byName.has(spellNameKey(d)))byName.set(spellNameKey(d),d);
  return [...byName.values()].sort((a,b)=>Number(a.system.level)-Number(b.system.level)||a.name.localeCompare(b.name));
 }
+async function withWorldfishSpells(pool,k,levels,sub){
+ if(k!=="warlock"||norm(sub)!=="theworldfish")return pool;
+ const names=new Set(levels.flatMap(l=>WORLDFISH_SPELLS[l]??[]).map(norm));if(!names.size)return pool;
+ const existing=new Map(pool.map(d=>[spellNameKey(d),d]));
+ const extra=await rankedSpellPool(["cleric","druid","sorcerer","wizard","bard"],levels.filter(l=>l>0));
+ for(const doc of extra)if(names.has(spellNameKey(doc))&&!existing.has(spellNameKey(doc)))existing.set(spellNameKey(doc),doc);
+ return [...existing.values()].sort((a,b)=>Number(a.system.level)-Number(b.system.level)||a.name.localeCompare(b.name));
+}
 export async function completeRankMagic(actor,k,n,sub=""){
  if(n<2)return;
  const rule=spellEntitlement(k,n,sub),previous=spellEntitlement(k,n-1,sub);
@@ -835,7 +844,7 @@ export async function completeRankMagic(actor,k,n,sub=""){
  if(missing>0){
  const secrets=k==="bard"&&[10,14,18].includes(n);
  const keys=secrets?["bard","cleric","druid","sorcerer","warlock","wizard","paladin","ranger","artificer"]:[listKey];
- const pool=await rankedSpellPool(keys,Array.from({length:rule.max},(_,i)=>i+1));
+ const levels=Array.from({length:rule.max},(_,i)=>i+1);const pool=await withWorldfishSpells(await rankedSpellPool(keys,levels),k,levels,sub);
  const options=pool.map(d=>({...documentOption(d),known:existing.has(spellNameKey(d)),disabled:existing.has(spellNameKey(d)),group:"Level "+d.system.level}));
  const selected=await choose(secrets?"Choose Magical Secrets":k==="wizard"?"Choose Spellbook Spells":"Choose Spells",options,missing);
  await createClassSpells(actor,k,selected.map(uuid=>pool.find(d=>d.uuid===uuid)),{staged:true,earnedRank:n,prepared:k==="wizard"?0:2});
@@ -925,7 +934,7 @@ export async function planRankMagic(actor,k,from,to,sub=""){
  if(existing.size!==before[kind])continue;
  workflowStatus(workflowWindow(),"Loading Spells","Preparing cumulative spell selections.");
  const max=Math.max(...entries.map(e=>e.max));
- const pool=await rankedSpellPool([k],cantrip?[0]:Array.from({length:max},(_,i)=>i+1));
+ const levels=cantrip?[0]:Array.from({length:max},(_,i)=>i+1);const pool=await withWorldfishSpells(await rankedSpellPool([k],levels),k,levels,sub);
  const options=pool.map(d=>{const known=cantrip?knownCantrip(actor,d):existing.has(spellNameKey(d));return {...documentOption(d),level:Number(d.system.level),known,disabled:known,group:cantrip?"Cantrip":"Level "+d.system.level};});
  const candidates=selectableOptions(options).sort((x,y)=>x.level-y.level).slice(0,entries.length);
  if(candidates.length!==entries.length||!assignSpellRanks(candidates.map(o=>o.level),entries))throw Error("Not enough eligible spells for the selected ranks.");

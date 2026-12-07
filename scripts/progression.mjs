@@ -27,12 +27,12 @@ function skillLineHeader(a,k,ascension,s){
 const standaloneSubclassNames={
  artificer:["Alchemist","Armorer","Artillerist","Battle Smith"],
  barbarian:["Berserker","Totem Warrior","Ancestral Guardian","Storm Herald","Zealot","Battlerager"],
- fighter:["Battle Master","Eldritch Knight","Banneret","Purple Dragon Knight","Arcane Archer","Cavalier","Samurai","Echo Knight","Psi Warrior","Rune Knight"],
+ fighter:["Harpooner","Battle Master","Eldritch Knight","Banneret","Purple Dragon Knight","Arcane Archer","Cavalier","Samurai","Echo Knight","Psi Warrior","Rune Knight"],
  monk:["Drunken Master","Kensei","Sun Soul","Astral Self","Ascendant Dragon"],
  ranger:["Hunter","Beast Master","Gloom Stalker","Horizon Walker","Monster Slayer","Fey Wanderer","Swarmkeeper","Drakewarden"],
  rogue:["Thief","Assassin","Arcane Trickster","Inquisitive","Mastermind","Scout","Swashbuckler","Phantom","Soulknife"],
  sorcerer:["Divine Soul","Shadow Magic","Storm Sorcery","Aberrant Mind","Clockwork Soul","Lunar Sorcery"],
- warlock:["Hexblade"],
+ warlock:["Hexblade","The Worldfish"],
  wizard:["War Magic","Chronurgy Magic","Graviturgy Magic","Order of Scribes"]
 };
 const subclassTitleAliases={wizard:{bladesinging:"Bladesinger",bladesinger:"Bladesinger"}};
@@ -345,7 +345,7 @@ async function advance(a,k,target=rank(a,k)+1){return exclusive(a,async()=>{
  tagNew(clone,before,"class:"+k,n);
  if(rank(clone,k)!==n)throw Error("Class rank did not advance by exactly one AP.");
  await applyPlannedSpells(clone,k,n,spellPlan);
- if(n===1)await completeStartingMagic(clone,k,{staged:true});
+ if(n===1)await completeStartingMagic(clone,k,{staged:true,sub:s.lines[k].ascension??""});
  if(s.lines[k].ascension&&ascensionReady(k,n)&&!clone.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)){
  const sub=await subclassDoc(k,s.lines[k].ascension);if(!sub)throw Error("Missing subclass: "+s.lines[k].ascension);
  const nested=M().forNewItem(clone,cloneData(sub)),pre=new Set(clone.items.map(i=>i.id));
