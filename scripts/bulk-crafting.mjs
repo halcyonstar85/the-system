@@ -1,8 +1,8 @@
 // Bulk crafting is a talent-gated alternative to individual skill challenges.
 export function bulkRules(record,recipe,rank){
- if(recipe.profession!=="cooking"||!record?.talents?.["2-0"]||Number(rank)-Number(recipe.rank)<2)return null;
+ if(recipe.profession!=="cooking"||!record?.talents?.["2-2"]||Number(rank)-Number(recipe.rank)<2)return null;
  const t=record.talents;
- return {quality:5+(t["2-1"]?2:0)+(t["2-3"]?3:0),duplicate:t["2-3"]?10:t["2-2"]?5:0};
+ return {quality:5,duplicate:0};
 }
 export function bulkSeconds(rarity,outputCount=1){
  const tier=["common","uncommon","rare","veryRare","legendary","artifact"].indexOf(rarity);

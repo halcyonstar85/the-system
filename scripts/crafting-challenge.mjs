@@ -37,7 +37,7 @@ export function craftScore(success,total){
  return {success:s,total:t,chance:s*5};
 }
 export function qualityRoll(score,rarity,rng=Math.random,bonus=0){
- const s=craftScore(score?.success,score?.total);s.chance=Math.min(50,s.chance+(s.success?Math.max(0,Number(bonus)||0):0));const tier=rarityIndex(rarity),roll=s.chance>0&&tier<5?Math.floor(rng()*100)+1:null,upgraded=roll!==null&&roll<=s.chance;
+ const s=craftScore(score?.success,score?.total);s.chance=Math.min(50,s.chance+Math.max(0,Number(bonus)||0));const tier=rarityIndex(rarity),roll=s.chance>0&&tier<5?Math.floor(rng()*100)+1:null,upgraded=roll!==null&&roll<=s.chance;
  return {...s,roll,upgraded,from:NATIVE_TIERS[tier],to:NATIVE_TIERS[upgraded?tier+1:tier]};
 }
 export function runCraftChallenge(recipe,difficulty,rapid=false,onSession=null){
@@ -112,6 +112,7 @@ export function revealCraftResult(project,modal=null){
  panel.querySelector("img").src=project.output?.img||"icons/svg/item-bag.svg";panel.querySelector(".ts-craft-result-quantity").textContent="×"+project.outputQty;panel.querySelector("h2").textContent=project.name;
  panel.querySelector(".ts-craft-result-rarity").textContent=upgraded?rarityNames[rarityIndex(project.challenge.from)]+" → "+rarityNames[tier]:rarityNames[tier];
  panel.querySelector(".ts-craft-result-score").textContent=project.challenge?.bulk?project.outputs.map(x=>x.output.name+" ×"+x.quantity).join(" · ")+" · "+project.challenge.duplicates+" bonus items":project.challenge?.total?project.challenge.success+"/"+project.challenge.total+" successful checks · "+project.challenge.chance+"% quality chance":"";
+ if(project.xpAward){const a=project.xpAward,x=document.createElement("div");x.className="ts-craft-result-score";x.textContent="+"+a.total+" PXP"+(a.masterworkXP?" · Masterwork +"+a.masterworkXP:"")+(a.first?" · New discovery +"+a.discoveryXP:"")+(a.firstMaster?" · Masterwork discovery +"+a.masterworkDiscoveryXP:"");panel.insertBefore(x,panel.querySelector("button"));}
  const burst=panel.querySelector(".ts-craft-burst");for(let i=0;i<(upgraded?24:8);i++){const spark=document.createElement("i");spark.style.setProperty("--angle",(i*360/(upgraded?24:8))+"deg");spark.style.setProperty("--distance",(upgraded?105+i%3*22:48+i%3*12)+"px");spark.style.setProperty("--delay",(i%4*35)+"ms");burst.append(spark);}
  const close=()=>{if(modal.open)modal.close();modal.remove();};panel.querySelector("button").onclick=close;modal.addEventListener("close",()=>modal.remove(),{once:true});modal.addEventListener("cancel",e=>{e.preventDefault();close();});modal.replaceChildren(panel);if(!modal.open)modal.showModal();panel.querySelector("button").focus();
 }

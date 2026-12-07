@@ -33,3 +33,5 @@
 .ccs-cs.ts-prof-window :is(.ts-prof-resource,.ts-prof-recipes article,.ts-prof-node:not(.owned)){background:var(--ccs-tone-53,#10263899);border-color:var(--ccs-tone-54,#345976)}.ccs-cs.ts-prof-window .ts-prof-node.ready{border-color:#dab778}.ccs-cs.ts-prof-window .ts-prof-node button{background:transparent;border:0}
 .ccs-cs.ts-prof-window :is(h2,h3,h4){color:var(--ccs-tone-15,#d4f2ff)}.ccs-cs.ts-prof-window footer{border-color:var(--ccs-tone-6,#487f9c)}
 .ts-craft-game button.ts-craft-herb,.ts-craft-game button.ts-craft-herb:hover,.ts-craft-game button.ts-craft-herb:active{background:transparent!important;border:0!important;box-shadow:none!important}.ts-craft-game .ts-craft-herb:hover svg{filter:drop-shadow(0 0 5px #a6d99d)}
+
+.ts-cooking-tree .ts-prof-branches section{grid-template-rows:16px 28px repeat(3,minmax(110px,auto))}.ts-cooking-tree .ts-prof-node small{white-space:normal}.ts-cooking-tree .ts-prof-node p{font-size:11px}

@@ -1,9 +1,12 @@
-import {COOKING_BRANCHES,COOKING_CAPSTONE,mealDescription} from "./cooking-talents.mjs";
+import {COOKING_BRANCHES,COOKING_CAPSTONE,mealDescription,cookingPoints,cookingTalentReady} from "./cooking-talents.mjs";
 import {JEWELS,JEWEL_RECIPES,runeMaterials,runeRecipes} from "./runes.mjs";
 export const THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
 export const TITLES=["Novice","Beginner","Apprentice","Journeyman","Artisan","Expert","Specialist","Master","Grandmaster","Virtuoso"];
-export const rankOf=x=>Math.max(1,THRESHOLDS.filter(n=>Number(x)>=n).length);
-export const pointsOf=p=>Math.max(0,rankOf(p.xp)-1-Object.values(p.talents??{}).filter(Boolean).length);
+export const COOKING_THRESHOLDS=[0,20,45,75,110,150,195,245,300,360,425,495,570,650,735,825,920,1020,1125,1235];
+export const thresholdsFor=k=>k==="cooking"?COOKING_THRESHOLDS:THRESHOLDS;
+export const rankOf=(x,k)=>Math.max(1,thresholdsFor(k).filter(n=>Number(x)>=n).length);
+export const professionTitle=rank=>TITLES[rank-1]??"Culinary Virtuoso";
+export const pointsOf=(p,d)=>d?.name==="Cooking"?cookingPoints(p,rankOf(p.xp,"cooking")):Math.max(0,rankOf(p.xp)-1-Object.values(p.talents??{}).filter(Boolean).length);
 const b=(name,...nodes)=>({name,nodes:nodes.map(([name,description],i)=>({name,description,rank:[2,4,6,8][i]}))});
 const p=(name,category,icon,capstone,...branches)=>({name,category,icon,capstone,branches});
 export const PROFESSIONS={
@@ -47,7 +50,7 @@ export const PROFESSIONS={
  b("Restoration",["Fragments","Identify reconstructable artifacts."],["Relic Assembly","Unlock restoration recipes."],["Ancient Devices","Unlock lost mechanisms."],["Master Restorer","Unlock exceptional restoration."]))
 };
 export const talentId=(branch,index)=>branch+"-"+index;
-export const talentReady=(p,d,k)=>{if(p.talents?.[k]||pointsOf(p)<1)return false;if(k==="capstone")return rankOf(p.xp)>=10&&d.branches.some((b,i)=>b.nodes.every((n,j)=>p.talents?.[talentId(i,j)]));const [i,j]=k.split("-").map(Number),n=d.branches[i]?.nodes[j];return !!n&&rankOf(p.xp)>=n.rank&&(j===0||p.talents?.[talentId(i,j-1)]);};
+export const talentReady=(p,d,k)=>{if(d.name==="Cooking")return cookingTalentReady(p,k,rankOf(p.xp,"cooking"));if(p.talents?.[k]||pointsOf(p)<1)return false;if(k==="capstone")return rankOf(p.xp)>=10&&d.branches.some((b,i)=>b.nodes.every((n,j)=>p.talents?.[talentId(i,j)]));const [i,j]=k.split("-").map(Number),n=d.branches[i]?.nodes[j];return !!n&&rankOf(p.xp)>=n.rank&&(j===0||p.talents?.[talentId(i,j-1)]);};
 const m=(name,rarity,tags)=>({name,rarity,tags:tags.split(" "),img:tags.includes("metal")?"icons/commodities/metal/ingot-iron.webp":tags.includes("essence")?"icons/commodities/gems/gem-faceted-round-blue.webp":"icons/commodities/materials/feather-white.webp"});
 export const MATERIALS={...JEWELS,...runeMaterials(),
  iron:m("Iron Ore","common","metal ore"),silver:m("Silver Ore","uncommon","metal ore"),coal:m("Coal","common","fuel"),metal:m("Iron Ingot","common","metal"),alloy:m("Tempered Alloy","uncommon","metal"),herb:m("Medicinal Herb","common","herb reagent"),fungus:m("Cave Mushroom","common","herb reagent"),vial:m("Glass Vial","common","container"),solvent:m("Alchemical Solvent","common","reagent"),hide:m("Raw Hide","common","hide raw-hide organic"),leather:m("Cured Leather","common","hide organic"),bone:m("Bone","common","bone organic"),meat:m("Monster Meat","common","food meat organic"),tooth:m("Fang","common","bone organic"),chitin:m("Chitin","uncommon","hide chitin organic"),silk:m("Spider Silk","uncommon","fiber organic"),venom:m("Venom Sac","uncommon","venom reagent organic"),scale:m("Dragon Scale","rare","hide scale organic"),elemental:m("Elemental Essence","rare","essence reagent"),spectral:m("Spectral Essence","rare","essence reagent"),radiant:m("Radiant Essence","rare","essence reagent"),infernal:m("Infernal Ichor","rare","essence reagent"),psychic:m("Psychic Residue","rare","essence reagent"),fey:m("Glamour Dust","uncommon","essence reagent"),gel:m("Ooze Gel","uncommon","reagent organic"),sap:m("Enchanted Sap","uncommon","reagent herb"),spore:m("Magical Spore","uncommon","herb reagent"),cloth:m("Linen Cloth","common","fiber"),thread:m("Thread","common","fiber"),parchment:m("Parchment","common","paper"),ink:m("Magical Ink","uncommon","reagent"),scrap:m("Mechanical Scrap","common","metal salvage"),gear:m("Precision Gear","uncommon","salvage"),core:m("Power Core","rare","salvage essence"),gem:m("Uncut Gem","uncommon","gem"),crystal:m("Crystallized Magic","rare","gem essence"),relic:m("Relic Fragment","uncommon","relic"),driderchitin:m("Drider Chitin","rare","hide chitin organic"),silkgland:m("Silk Gland","rare","fiber organic"),dridervenom:m("Potent Venom Sac","rare","venom reagent organic"),umbral:m("Umbral Heart","epic","essence boss"),fish:m("River Trout","common","fish food"),cavefish:m("Cave Eel","uncommon","fish food"),icefish:m("Frostfin","uncommon","fish food"),feyfish:m("Glimmer Carp","rare","fish food"),planarfish:m("Voidfin","rare","fish food"),inferfish:m("Emberfin","rare","fish food"),bait:m("Fishing Bait","common","bait"),treasure:m("Waterlogged Treasure","uncommon","relic")
@@ -161,3 +164,6 @@ food("guild-feast","Guild Feast",6,{"tag:food:rare":3,herb:2,flour:2},"2-2","rar
 food("grand-banquet","Grand Banquet",8,{"tag:food:epic":3,herb:2,egg:2},"2-3","veryRare",meal(5,12,{feast:true,buff:"Each recipient has advantage on Wisdom saving throws against fear",minutes:60}),"drop");
 food("legendary-table","Legend of the Hearth",10,{"tag:food:legendary":3,herb:2,egg:2,sap:1},"capstone","legendary",meal(5,18,{feast:true,buff:"Each recipient has advantage on Constitution saving throws",minutes:60}),"drop");
 for(const r of Object.values(RECIPES))if(r.profession==="cooking"&&r.meal){r.output.system.description.value="<p>"+mealDescription(r.meal)+"</p>";r.output.img="icons/consumables/food/bowl-stew-brown.webp";}
+
+// Rank and known recipe are the cooking recipe gates; talents modify the craft itself.
+for(const r of Object.values(RECIPES))if(r.profession==="cooking"){delete r.talent;r.primaryIngredient=Object.keys(r.ingredients)[0];}

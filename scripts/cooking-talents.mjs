@@ -1,74 +1,81 @@
-export const COOKING_CAPSTONE="On a craft with at least one successful check, +10 percentage points to quality chance. Reduce one ingredient by 1 (minimum 1; shared savings cap). Allows signature recipes to be crafted once learned.";
+export const COOKING_CAPSTONE="Apply your unlocked Monster Cuisine and Presentation quality bonuses to bulk crafting. Bulk crafts still roll independently.";
 export const COOKING_BRANCHES=[
  {name:"Hearthcraft",icon:"fire",nodes:[
-  {name:"Camp Cook",rank:2,description:"Common or Uncommon meals: save 1 basic ingredient per recipe unit. Minimum 1."},
-  {name:"Hearty Meals",rank:4,description:"Meals that grant temporary HP grant +1; timed meal buffs last 25% longer."},
-  {name:"Fortifying Meals",rank:6,description:"+5 quality points after a successful check; one missed check counts as another +5 points."},
-  {name:"Master Nutrition",rank:8,description:"Common through Rare meals: save 1 ingredient. Masterwork meals grant another +2 temporary HP and +25% base timed-buff duration."}
+  {name:"Hearty Meals",rank:1,max:5,description:"+1 temporary HP per point; timed food effects last 5% longer per point (up to 25%)."},
+  {name:"Resourceful Cook",rank:2,max:5,description:"Chance to save one primary ingredient after crafting: 6/12/19/26/33%."},
+  {name:"Fortifying Meals",rank:3,max:1,description:"Optionally add one extra primary ingredient to double the meal's numeric effects and durations."}
  ]},
  {name:"Monster Cuisine",icon:"drumstick",nodes:[
-  {name:"Monster Chef",rank:2,description:"+5 quality points when a successful check accompanies harvested monster ingredients."},
-  {name:"Exotic Palate",rank:4,description:"Rare-or-better food recipes save 1 supporting ingredient. Perfect checks grant +5 quality points."},
-  {name:"Planar Cuisine",rank:6,description:"+10 quality points on meals using Rare-or-better food after a successful check. Upgraded exotic meals grant +2 temporary HP."},
-  {name:"Master Chef",rank:8,description:"Perfect checks grant +10 quality points. Epic-or-better food recipes save 1 supporting ingredient."}
+  {name:"Monster Chef",rank:1,max:5,description:"+2 percentage points to quality chance per point when using harvested monster ingredients (up to +10)."},
+  {name:"Exotic Palate",rank:2,max:5,description:"Chance to save one supporting ingredient after crafting: 6/12/19/26/33%."},
+  {name:"Master Chef",rank:3,max:1,description:"Individual recipes at least two ranks below you using harvested primary ingredients always become Masterwork."}
  ]},
- {name:"Feastmaking",icon:"utensils",nodes:[
-  {name:"Shared Meal",rank:2,description:"Group meals feed 1 additional creature. Unlock bulk crafting for recipes at least 2 ranks below your Cooking rank."},
-  {name:"Banquet Prep",rank:4,description:"Group meals save 1 basic ingredient. Bulk crafting gains +2 percentage points to quality chance."},
-  {name:"Feast",rank:6,description:"Group meals gain +5 quality points after a successful check, +25% timed-buff duration and +1 temporary HP. Bulk crafts have a 5% duplicate chance."},
-  {name:"Grand Banquet",rank:8,description:"Feasts and banquets feed 1 more creature and gain +10 quality points after a successful check. Masterwork feasts grant +2 temporary HP. Bulk quality chance gains another +3 points; duplicate chance becomes 10%."}
+ {name:"Presentation",icon:"utensils",nodes:[
+  {name:"Finishing Touch",rank:1,max:5,description:"Optionally use one extra supporting ingredient for +3 quality points per point (up to +15)."},
+  {name:"Appetizing Presentation",rank:2,max:5,description:"Meals grant advantage on the next Wisdom save within 10/20/30/40/60 minutes."},
+  {name:"Bulk Preparation",rank:3,max:1,description:"Unlock bulk crafting of recipes at least two ranks below your Cooking rank."}
  ]}
 ];
-const tiers=["common","uncommon","rare","epic","legendary","mythic"],native=["common","uncommon","rare","veryRare","legendary","artifact"];
-const tier=t=>Math.max(0,tiers.indexOf(t),native.indexOf(t));
-const owns=(s,k)=>!!s?.learned?.cooking?.talents?.[k];
-const foodKey=(key,mats)=>key.startsWith("tag:")?/^(food|fish|meat|dragon-meat)$/.test(key.split(":")[1]):(mats[key]?.tags??[]).includes("food");
-const keyTier=(key,mats)=>key.startsWith("tag:")?tier(key.split(":")[2]):tier(mats[key]?.rarity);
-export function cookingCosts(state,recipe,mats){
- const costs={...recipe.ingredients};if(recipe.profession!=="cooking")return costs;
- const quality=tier(recipe.output?.system?.rarity??mats[recipe.output?.material]?.rarity),foodTier=Math.max(0,...Object.keys(costs).filter(k=>foodKey(k,mats)).map(k=>keyTier(k,mats)));
- let savings=0;
- const save=predicate=>{if(savings>=2)return;const k=Object.keys(costs).filter(k=>Number(costs[k])>1&&predicate(k)).sort((a,b)=>keyTier(a,mats)-keyTier(b,mats)||costs[b]-costs[a]||a.localeCompare(b))[0];if(k){costs[k]--;savings++;}};
- const basic=k=>keyTier(k,mats)<=0, support=k=>!foodKey(k,mats)&&k!=="bone";
- if(recipe.meal){
-  if(owns(state,"0-0")&&quality<=1)save(basic);
-  if(owns(state,"0-3")&&quality<=2)save(()=>true);
-  if(owns(state,"1-1")&&foodTier>=2)save(support);
-  if(owns(state,"1-3")&&foodTier>=3)save(support);
-  if(owns(state,"2-1")&&recipe.meal.servings>1)save(basic);
- }
- if(owns(state,"capstone"))save(()=>true);
+export const cookingRank=(p,k)=>Math.max(0,Math.min(k==="capstone"||k.endsWith("-2")?1:5,Number(p?.talents?.[k])||0));
+export const cookingPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(p.talents??{}).filter(k=>k==="capstone"||/^[0-2]-[0-2]$/.test(k)).reduce((n,k)=>n+cookingRank(p,k),0));
+export const tierSpent=(p,t)=>[0,1,2].reduce((n,b)=>n+cookingRank(p,b+"-"+t),0);
+export function cookingTalentReady(p,k,rank){
+ if(!p||cookingPoints(p,rank)<1)return false;
+ if(k==="capstone")return rank>=13&&!cookingRank(p,k)&&tierSpent(p,2)>=1;
+ const [b,t]=k.split("-").map(Number),node=COOKING_BRANCHES[b]?.nodes[t];if(!node||cookingRank(p,k)>=node.max)return false;
+ return t===0||cookingRank(p,b+"-"+(t-1))>0&&tierSpent(p,t-1)>=5;
+}
+export function migrateCooking(state){
+ const p=state.learned?.cooking;if(!p)return state;
+ if(p.treeVersion!==3){p.previousCookingTalents={...(p.talents??{})};p.talents={};p.treeVersion=3;}
+ return state;
+}
+const owns=(s,k)=>cookingRank(s?.learned?.cooking,k);
+export const primaryKey=r=>r.primaryIngredient??Object.keys(r.ingredients??{})[0];
+export const supportingKeys=r=>Object.keys(r.ingredients??{}).filter(k=>k!==primaryKey(r));
+export function cookingOptions(state,r,options={},bulk=false){
+ if(r.profession!=="cooking")return {};
+ const supporting=options.supporting||"",fortify=!!options.fortify;
+ if(supporting&&(!owns(state,"2-0")||!supportingKeys(r).includes(supporting)||bulk&&!owns(state,"capstone")))throw Error("Finishing Touch is not available for this craft.");
+ if(fortify&&(!r.meal||!owns(state,"0-2")))throw Error("Fortifying Meals is not available for this craft.");
+ return {supporting,fortify};
+}
+export function cookingCosts(state,r,mats,options={}){
+ const costs={...r.ingredients};if(r.profession!=="cooking")return costs;
+ if(options.supporting)costs[options.supporting]+=1;
+ if(options.fortify)costs[primaryKey(r)]+=1;
  return costs;
 }
-export function cookingQuality(state,recipe,score,inputs,quantity){
- if(recipe.profession!=="cooking"||!score?.success)return 0;
- const perfect=score.success===score.total&&score.total>0,rare=(inputs??[]).some(m=>(m.tags??[]).includes("food")&&tier(m.rarity)>=2);
- const monster=(inputs??[]).some(m=>!!m.origin&&((m.tags??[]).includes("food")||(m.tags??[]).includes("bone")));
- let bonus=0;
- if(recipe.meal){
-  if(owns(state,"0-2"))bonus+=5+(score.success<score.total?5:0);
-  if(owns(state,"1-0")&&monster)bonus+=5;
-  if(owns(state,"1-1")&&perfect)bonus+=5;
-  if(owns(state,"1-2")&&rare)bonus+=10;
-  if(owns(state,"1-3")&&perfect)bonus+=10;
-  if(owns(state,"2-2")&&recipe.meal.servings>1)bonus+=5;
-  if(owns(state,"2-3")&&recipe.meal.feast)bonus+=10;
- }
- if(owns(state,"capstone"))bonus+=10;
- return bonus;
+const harvested=m=>!!m?.origin;
+export function cookingQuality(state,r,score,inputs,quantity,options={},bulk=false){
+ if(r.profession!=="cooking"||bulk&&!owns(state,"capstone"))return 0;
+ return (inputs??[]).some(harvested)?2*owns(state,"1-0")+(options.supporting?3*owns(state,"2-0"):0):(options.supporting?3*owns(state,"2-0"):0);
 }
-export function cookingMeal(state,recipe,inputs,upgraded){
- if(!recipe.meal)return null;const m={...recipe.meal};const group=m.servings>1,rare=(inputs??[]).some(x=>(x.tags??[]).includes("food")&&tier(x.rarity)>=2);
- if(owns(state,"0-1")){if(m.hp)m.hp+=1;if(m.minutes)m.minutes*=1.25;}
- if(group&&owns(state,"2-0"))m.servings++;
- if(group&&owns(state,"2-2")){if(m.hp)m.hp++;if(m.minutes)m.minutes+=recipe.meal.minutes*.25;}
- if(m.feast&&owns(state,"2-3"))m.servings++;
- if(upgraded){if(m.hp)m.hp+=2;if(owns(state,"0-3")){if(m.hp)m.hp+=2;if(m.minutes)m.minutes+=recipe.meal.minutes*.25;}if(owns(state,"1-2")&&rare&&m.hp)m.hp+=2;if(owns(state,"2-3")&&m.feast&&m.hp)m.hp+=2;}
+export function guaranteedCooking(state,r,records,rank,bulk=false){
+ return r.profession==="cooking"&&!bulk&&owns(state,"1-2")&&rank-r.rank>=2&&records.some(x=>x.key===primaryKey(r)&&harvested(x.material));
+}
+export function cookingRefunds(state,r,records,q,rng=Math.random){
+ const result=new Map();if(r.profession!=="cooking")return result;
+ const chances=[0,6,12,19,26,33];
+ for(let run=0;run<q;run++)for(const [talent,primary] of [["0-1",true],["1-1",false]]){
+  const chance=chances[owns(state,talent)]||0;if(!chance)continue;
+  const candidates=records.filter(x=>x.run===run&&(x.key===primaryKey(r))===primary&&!x.extra);
+  if(candidates.length&&rng()*100<chance){const row=candidates[0];result.set(row.id,(result.get(row.id)??0)+1);}
+ }
+ return result;
+}
+export function cookingMeal(state,recipe,inputs,upgraded,options={}){
+ if(!recipe.meal)return null;const m={...recipe.meal},hearth=owns(state,"0-0"),presentation=owns(state,"2-1");
+ if(m.hp)m.hp+=hearth+(upgraded?2:0);
+ if(m.minutes)m.minutes*=1+.05*hearth;
+ if(presentation)m.wisMinutes=[0,10,20,30,40,60][presentation];
+ if(options.fortify){if(m.hp)m.hp*=2;if(m.minutes)m.minutes*=2;if(m.wisMinutes)m.wisMinutes*=2;}
  if(m.minutes)m.minutes=Math.round(m.minutes*100)/100;return m;
 }
 export function mealDescription(m){
  const lines=[m.servings===1?"Consume during a short or long rest.":"Up to "+m.servings+" creatures share this meal during a short or long rest."];
  if(m.hp)lines.push("Each recipient gains "+m.hp+" temporary hit points until their next long rest.");
  if(m.buff)lines.push(m.buff+(m.minutes?" for "+m.minutes+" minutes.":"."));
+ if(m.wisMinutes)lines.push("Each recipient has advantage on their next Wisdom saving throw within "+m.wisMinutes+" minutes.");
  return lines.join(" ")+" Temporary hit points do not stack. Resolve food effects manually.";
 }
