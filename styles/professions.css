@@ -2,3 +2,12 @@
 .ts-prof-branches:has(>section:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr));}
 
 .ts-prof-uses{margin:0 0 8px 32px;padding:4px 8px;border-left:1px solid var(--color-border-light-tertiary,#47576a);font-size:11px}.ts-prof-uses summary{cursor:pointer;opacity:.85}.ts-prof-uses div{padding:3px 0}.ts-prof-uses small{opacity:.75}
+
+.ts-craft-game{width:min(520px,94vw);max-height:90vh;padding:0;border:1px solid #64859c;border-radius:9px;background:#142230;color:#e6eff6;box-shadow:0 12px 48px #0009;font:inherit}
+.ts-craft-game::backdrop{background:#050b12b0}.ts-craft-game-inner{padding:18px;display:flex;flex-direction:column;gap:12px}
+.ts-craft-game header{display:flex;align-items:center;justify-content:space-between;gap:10px}.ts-craft-game header strong{font-size:19px}.ts-craft-game header small{display:block;letter-spacing:2px;color:#a8b9c8;font-size:10px;margin-top:4px}
+.ts-craft-game button{background:#203748;color:#eef7ff;border:1px solid #52748d;border-radius:5px;padding:8px 14px;min-height:34px;cursor:pointer;touch-action:none}.ts-craft-game button:focus-visible{outline:2px solid #ffc975}.ts-craft-game button:disabled{opacity:.55}.ts-craft-game button.holding{background:#37624e}
+.ts-craft-timer{height:7px;background:#09131d;border-radius:8px;overflow:hidden}.ts-craft-timer i{display:block;height:100%;background:#dfb96c}.ts-craft-status{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:#b9c9d6}
+.ts-craft-step{display:flex;flex-direction:column;align-items:stretch;gap:12px;min-height:220px;justify-content:center;text-align:center}.ts-craft-step h3{margin:0;color:#f5f6f7;font-size:20px;border:0}.ts-craft-step small{color:#aabecd}.ts-craft-step p{margin:0;color:#d0dde6}
+.ts-craft-track{height:25px;position:relative;border:1px solid #52748d;background:#09121b;border-radius:6px;overflow:hidden;margin:8px 5px}.ts-craft-track .zone{position:absolute;height:100%;background:#397f57}.ts-craft-track .marker{position:absolute;top:0;height:100%;width:3px;background:#fff;transform:translateX(-50%)}
+.ts-craft-ring{width:112px;height:112px;display:grid;place-items:center;margin:0 auto;border-radius:50%;background:conic-gradient(#6bc5a0 var(--fill),#283e50 0);position:relative}.ts-craft-ring span{width:90px;height:90px;display:grid;place-items:center;background:#142230;border-radius:50%;font-size:23px;font-variant-numeric:tabular-nums}.ts-craft-message{min-height:20px;text-align:center}.ts-craft-message[data-result=success]{color:#7dd7ab}.ts-craft-message[data-result=miss]{color:#e8aa8d}
