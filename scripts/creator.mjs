@@ -30,12 +30,24 @@ function confirmCharacter(actor,selection){
 
 let loading=false;
 async function openCreator(){
- if(loading||document.getElementById("ts-creator"))return;
+ const existing=document.getElementById("ts-creator");
+ if(existing){existing.hidden=false;existing.style.display="flex";ui.notifications.warn("The System already has an open workflow. Cancel its current selection, or use Reload Foundry if it is stuck.");return;}
+ if(loading){ui.notifications.info("The System is already loading character creation content.");return;}
  if(!game.user.can("ACTOR_CREATE"))return ui.notifications.warn("You need permission to create Actors.");
  loading=true;
- let el;
+ let el,loadTimer,loadController;
  try{
- const [ancestries,skills]=await Promise.all([loadAncestries(),skillContent()]);
+ el=workflowWindow();
+ workflowStatus(el,"Loading character creator","Reading installed 2014 ancestry and class records.");
+ // Reading compendiums is non-mutating, so cancel and retry are safe.
+ const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancel loading";el.querySelector("main").append(cancel);
+ loadController=new AbortController();
+ const stop=new Promise((_,reject)=>{
+ cancel.addEventListener("click",()=>reject(Error("Catalogue loading canceled.")),{signal:loadController.signal});
+ loadTimer=setTimeout(()=>reject(Error("The ancestry/class catalogue did not load within 90 seconds. Check your compendiums or reload Foundry.")),90000);
+ });
+ const [ancestries,skills]=await Promise.race([Promise.all([loadAncestries(),skillContent(false,{classesOnly:true})]),stop]);
+ clearTimeout(loadTimer);loadController.abort();
  const catalog={class:skills.class.filter(d=>Object.hasOwn(CLASSES,classKey(d))).map(d=>({name:d.name,img:d.img,uuid:d.uuid,key:classKey(d)})).sort((a,b)=>a.name.localeCompare(b.name)),background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
  if(!catalog.class.length||!catalog.background.length)throw Error("Missing 2014 class or background compendium content.");
  const groups=[...ancestries.native,{name:"Extraplanar",img:"icons/svg/portal.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
@@ -168,7 +180,7 @@ async function openCreator(){
  render();
  }
  bind();
- }catch(e){el?.remove();console.error(ID,e);ui.notifications.error("The System: "+e.message);}finally{loading=false;}
+ }catch(e){el?.remove();if(e.message!=="Catalogue loading canceled."){console.error(ID,e);ui.notifications.error("The System: "+e.message);}}finally{clearTimeout(loadTimer);loadController?.abort();loading=false;}
 }
 Hooks.once("init",()=>{game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable for imported 2014 content.",scope:"world",config:true,type:Boolean,default:false});game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});});
 Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openCreator}));

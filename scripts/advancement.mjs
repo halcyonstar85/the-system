@@ -27,7 +27,11 @@ export function workflowStatus(el,heading,detail=""){
  if(!el?.isConnected)return;
  workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>INITIALIZING</h1></header><main><aside role="status" aria-live="polite"><h2>'+esc(heading)+'</h2><p>'+esc(detail)+'</p><p><i class="fas fa-spinner fa-spin"></i> Processing</p><p class="ts-workflow-slow" hidden>This operation is taking longer than expected. The current stage is shown above. Check the Foundry console for errors if it does not complete.</p></aside></main></div>');
  el.setAttribute("aria-busy","true");
- const slow=el.querySelector(".ts-workflow-slow");setTimeout(()=>{if(slow?.isConnected)slow.hidden=false;},15000);
+ const slow=el.querySelector(".ts-workflow-slow");
+ if(slow){
+ const reload=document.createElement("button");reload.type="button";reload.textContent="Reload Foundry";reload.title="Abandon the current client session and reload; an unfinished draft actor may remain.";reload.onclick=()=>{if(window.confirm("Reload Foundry? Any unfinished character may remain as a draft in the Actors directory."))window.location.reload();};
+ slow.after(reload);reload.hidden=true;setTimeout(()=>{if(slow.isConnected){slow.hidden=false;reload.hidden=false;}},15000);
+ }
 }
 export async function workflowConfirm(heading,html){
  const el=workflowWindow();

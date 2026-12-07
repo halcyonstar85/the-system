@@ -9,30 +9,32 @@ export const EARLY=["cleric","sorcerer","warlock"];
 export const PHB_FEATS="Alert|Athlete|Actor|Charger|Crossbow Expert|Defensive Duelist|Dual Wielder|Dungeon Delver|Durable|Elemental Adept|Grappler|Great Weapon Master|Healer|Heavily Armored|Heavy Armor Master|Inspiring Leader|Keen Mind|Lightly Armored|Linguist|Lucky|Mage Slayer|Magic Initiate|Martial Adept|Medium Armor Master|Mobile|Moderately Armored|Mounted Combatant|Observant|Polearm Master|Resilient|Ritual Caster|Savage Attacker|Sentinel|Sharpshooter|Shield Master|Skilled|Skulker|Spell Sniper|Tavern Brawler|Tough|War Caster|Weapon Master".split("|");
 export const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
 export const title=s=>s.charAt(0).toUpperCase()+s.slice(1);
-export function specialization(name){return String(name).replace(/^(the |path of the |path of |college of |circle of the |circle of |way of the |way of |oath of the |oath of |oath of |school of |school of the |the school of )/i,"").replace(/ (domain|patron|origin)$/i,"").trim();}
+export function specialization(name){return String(name).replace(/\s*\((?:PHB|SRD|2014|XGtE|TCoE|SCAG|MPMM|DMG|Legacy)\)\s*$/i,"").replace(/^(the |path of the |path of |college of |circle of the |circle of |way of the |way of |oath of the |oath of |oath of |school of |school of the |the school of )/i,"").replace(/ (domain|patron|origin)$/i,"").trim();}
 export function standard(key,name){const n=norm(specialization(name));return (CLASSES[key]??[]).some(v=>norm(v)===n);}
 export function permitted(doc){const rules=String(doc.system?.source?.rules??"");return rules==="2014"||(!rules&&(game.settings.get(ID,"untagged")||/^dnd5e\.(classes|subclasses|classfeatures|feats|races|spells)$/.test(doc.pack??"")));}
-let cache=null;
-export async function content(force=false){
- if(cache&&!force)return cache;
+const caches=new Map();
+export async function content(force=false,{classesOnly=false}={}){
+ const mode=classesOnly?"classes":"all";
+ if(caches.has(mode)&&!force)return caches.get(mode);
+ if(classesOnly&&caches.has("all")&&!force)return caches.get("all");
  const out={class:[],subclass:[],feat:[],spell:[]},seen=new Set();
  const packs=[...game.packs].filter(p=>p.documentName==="Item"&&!p.collection.startsWith("world.ts-")&&!p.collection.startsWith("the-system."));
  // Prefer imported complete class records, then SRD fallback.
  packs.sort((a,b)=>Number(a.collection.startsWith("dnd5e."))-Number(b.collection.startsWith("dnd5e.")));
  for(const p of packs){try{
  const index=await p.getIndex({fields:["type","system.source","system.classIdentifier","system.identifier"]});
- const rows=index.filter(i=>i.type==="class"||i.type==="subclass"||i.type==="feat"&&(PHB_FEATS.some(n=>norm(n)===norm(i.name))||BOOKS.some(b=>[norm(b.name),norm("Fighting Style: "+b.name),norm("Metamagic: "+b.name)].includes(norm(i.name)))));
+ const rows=index.filter(i=>i.type==="class"||i.type==="subclass"||!classesOnly&&i.type==="feat"&&(PHB_FEATS.some(n=>norm(n)===norm(i.name))||BOOKS.some(b=>[norm(b.name),norm("Fighting Style: "+b.name),norm("Metamagic: "+b.name)].includes(norm(i.name)))));
  for(const row of rows){
  const d=await p.getDocument(row._id);if(!d||!permitted(d))continue;
  const key=d.type+":"+norm(d.system.classIdentifier)+":"+norm(d.name);
  if(seen.has(key))continue;seen.add(key);out[d.type].push(d);
  }
  }catch(e){console.warn(ID,"Unable to read",p.collection,e);}}
- cache=out;return out;
+ caches.set(mode,out);if(!classesOnly)caches.set("classes",out);return out;
 }
 export function classKey(doc){return norm(doc.system?.identifier||doc.name);}
-export async function classDoc(key){return (await content()).class.find(d=>classKey(d)===key);}
-export async function subclasses(key){return (await content()).subclass.filter(d=>norm(d.system.classIdentifier)===key);}
+export async function classDoc(key){return (await content(false,{classesOnly:true})).class.find(d=>classKey(d)===key);}
+export async function subclasses(key){return (await content(false,{classesOnly:true})).subclass.filter(d=>norm(d.system.classIdentifier)===key);}
 export async function subclassDoc(key,name){const n=norm(specialization(name));return (await subclasses(key)).find(d=>norm(specialization(d.name))===n||norm(d.name)===norm(name));}
 export function cloneData(doc){const d=doc.toObject();delete d._id;delete d.folder;delete d.ownership;return d;}
 export function classData(doc){const d=cloneData(doc);d.system.levels=1;const a=d.system.advancement??{};const kept=Object.entries(a).filter(([,v])=>v.type!=="Subclass");d.system.advancement=Array.isArray(a)?kept.map(([,v])=>v):Object.fromEntries(kept);return d;}
