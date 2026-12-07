@@ -1,3 +1,4 @@
+import {PHB_FEATS,content,norm} from "./skill-catalogue.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
@@ -114,6 +115,13 @@ async function applyFlow(flow){
  await a.apply(l,{}, {initial:true});a.actor.reset();
  const points=Number(c.points??0);
  if(points>0){
+ if(a.allowFeat&&flow.item.type==="class"){
+ const [mode]=await choose("Ability Score Improvement",[option("asi","Increase ability scores"),option("feat","Choose a PHB feat")]);
+ if(mode==="feat"){
+ const choices=(await content()).feat.filter(d=>PHB_FEATS.some(n=>norm(n)===norm(d.name))&&!a.actor.items.some(i=>norm(i.name)===norm(d.name))&&(!d.system.assertPrerequisites||d.system.assertPrerequisites(a.actor,{level:l})===true)).map(d=>option(d.uuid,d.name,d.img));
+ const [uuid]=await choose("Select Feat",choices);await a.apply(l,{type:"feat",uuid});a.actor.reset();return;
+ }
+ }
  const assignments=await allocateAttributes(a,points);
  await a.apply(l,{type:"asi",assignments});a.actor.reset();
  }
@@ -199,6 +207,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  }
  if(options.prepare)await options.prepare(clone);
  if(options.confirm&&!await options.confirm(clone))return false;
+ if(options.stageOnly)return true;
  const updates=clone.toObject(),items=updates.items;delete updates.items;
  if(data.type==="race"||data.type==="species"){
  const ancestry=items.find(i=>i.type===data.type&&i.name===data.name);
