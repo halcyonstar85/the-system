@@ -308,7 +308,15 @@ async function featureChoicePool(group){
  })().catch(err=>{featureChoiceCache.delete(group);throw err;});
  featureChoiceCache.set(group,pending);return pending;
 }
-export async function completeClassChoices(actor,k,rank,subclass=""){
+export async function completeClassChoices(actor,k,rank,subclass="",{managerClass,staged=true}={}){
+ if(!staged){
+ const work=actor.clone({}, {keepId:true});
+ await completeClassChoices(work,k,rank,subclass,{managerClass,staged:true});
+ const d=work.toObject(),items=d.items;delete d.items;
+ const create=[],item=[];for(const i of items)(actor.items.has(i._id)?item:create).push(i);
+ const keep=new Set(items.map(i=>i._id));
+ await actor.performBulkUpdate({actor:d,create,item,delete:actor.items.filter(i=>!keep.has(i.id)).map(i=>i.id)},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});return;
+ }
  for(const rule of classChoiceRequirements(k,rank,subclass)){
  let learned=knownClassChoices(actor,k,rule);
  if(learned.size>rule.count)throw Error(CHOICE_GROUPS[rule.group].label+": too many class-granted choices for rank "+rank+". Check imported advancements.");
@@ -331,9 +339,18 @@ export async function completeClassChoices(actor,k,rank,subclass=""){
  // Record the original entitlement rank, including when repairing an older actor.
  const earned=rule.milestones[learned.size+index];
  payload.flags["the-system"]={...(payload.flags["the-system"]??{}),progressionSource:rule.source,progressionRank:earned,choiceGroup:rule.group};
- return payload;
+ return {payload,doc:d,earned};
  });
- actor.updateSource({items:data});actor.reset();
+ for(const {payload,doc,earned} of data){
+ if(!doc.hasAdvancement){actor.updateSource({items:[payload]});actor.reset();continue;}
+ const M=managerClass??game.dnd5e?.applications?.advancement?.AdvancementManager??globalThis.dnd5e?.applications?.advancement?.AdvancementManager;
+ if(!M?.forNewItem)throw Error("Native advancement manager unavailable for "+doc.name);
+ const before=new Set(actor.items.map(i=>i.id)),manager=M.forNewItem(actor,payload);
+ await runSystemAdvancement(M,manager,{}, {stageOnly:true,classContext:{key:k,rank,subclass:rule.source.startsWith("ascension:")},prepare:clone=>{
+ for(const item of clone.items)if(!before.has(item.id))item.updateSource({"flags.the-system.progressionSource":rule.source,"flags.the-system.progressionRank":earned});
+ }});
+ actor.updateSource(manager.clone.toObject());actor.reset();
+ }
  learned=knownClassChoices(actor,k,rule);
  if(learned.size!==rule.count)throw Error("Incomplete "+CHOICE_GROUPS[rule.group].label+" selection. No AP has been spent.");
  }
@@ -517,11 +534,13 @@ function classAdvanceContext(item,clone){
  const root=item?.system?.advancementRootItem;
  const source=["class","subclass"].includes(item?.type)?item:
  (root?.type==="subclass"||item?.system?.advancementClassLinked&&root?.type==="class")?root:null;
- if(!source)return null;
- const key=norm(source.type==="subclass"?source.system.classIdentifier:source.system.identifier??source.name);
+ const flag=item?.getFlag?.("the-system","progressionSource");
+ const tagged=String(flag??"").match(/^(class|ascension):([a-z]+)$/);
+ if(!source&&!tagged)return null;
+ const key=source?norm(source.type==="subclass"?source.system.classIdentifier:source.system.identifier??source.name):tagged[2];
  if(!key)return null;
  const cls=clone.items.find(i=>i.type==="class"&&norm(i.system.identifier??i.name)===key);
- return {key,rank:Number(cls?.system.levels??0),subclass:source.type==="subclass"};
+ return {key,rank:Number(cls?.system.levels??0),subclass:source?source.type==="subclass":tagged[1]==="ascension"};
 }
 export async function runSystemAdvancement(M,manager,data={},options={}){
  const actor=manager.actor;
@@ -553,7 +572,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  for(const step of manager.steps){
  if(step.type!=="forward")throw Error("Unexpected advancement step: "+step.type);
  if(step.class){step.class.item.updateSource({"system.levels":step.class.level});clone.reset();}
- if(step.flow)await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0));
+ if(step.flow)await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0),options.classContext??null);
  }
  // Some imported feature records have a source tag but no native advancement
  // root link. The native manager can omit their later class-rank choices.

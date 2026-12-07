@@ -270,7 +270,7 @@ async function advance(a,k){return exclusive(a,async()=>{
  clone.updateSource(nested.clone.toObject());clone.reset();
  }
  if(old===0)await prepareStartingMagic(clone,k,{staged:true});
- await completeClassChoices(clone,k,old+1,s.lines[k].ascension??"");
+ await completeClassChoices(clone,k,old+1,s.lines[k].ascension??"",{managerClass:M()});
  removeSuppressed(clone,s);preserveBooks(clone,a,s);writeState(clone,s);
  },confirm:clone=>confirm("Invest Advancement Point","<p>"+esc(title(k))+" "+old+" → "+(old+1)+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+clone.system.attributes.hp.max+"</p><p>One AP will be spent.</p>")});
  if(ok){
@@ -284,7 +284,7 @@ async function advance(a,k){return exclusive(a,async()=>{
 async function restoreClassChoices(a,k){return exclusive(a,async()=>{
  const s=state(a),n=rank(a,k);if(!s?.lines[k]||!missingClassChoices(a,k,n,s.lines[k].ascension??""))throw Error("No missing class choices to restore.");
  const before=rewardSnapshot(a),work=stage(a);
- try{await completeClassChoices(work,k,n,s.lines[k].ascension??"");}catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
+ try{await completeClassChoices(work,k,n,s.lines[k].ascension??"",{managerClass:M()});}catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
  if(!await confirm("Restore Class Choices","<p>Save the missing "+esc(title(k))+" milestone selections. No AP will be spent.</p>"))return;
  await commit(a,work);
  if(missingClassChoices(a,k,n,s.lines[k].ascension??""))throw Error("Class choices were not saved.");
@@ -304,7 +304,7 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  if(ascensionReady(k,n)){
  const before=new Set(work.items.map(i=>i.id)),manager=M().forNewItem(work,cloneData(sub));manager.actor=a;
  const ok=await runSystemAdvancement(M(),manager,{},{
- prepare:clone=>{tagNew(clone,before,"ascension:"+k,ASC_RANK[k]);preserveBooks(clone,a,s);removeSuppressed(clone,s);writeState(clone,s);consume(clone,item.id);},
+ prepare:async clone=>{tagNew(clone,before,"ascension:"+k,ASC_RANK[k]);await completeClassChoices(clone,k,n,sub.name,{managerClass:M()});preserveBooks(clone,a,s);removeSuppressed(clone,s);writeState(clone,s);consume(clone,item.id);},
  confirm:clone=>confirm("Confirm Ascension","<p>"+esc(old??title(k))+" → "+esc(sub.name)+"</p><p>Rank "+n+" retained. Existing subclass features are replaced; independently learned books are retained.</p>")});
  if(ok){if(k===initialKey(state(a))&&rank(a,k)===1)await rememberInitialFeatures(a);document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,beforeReward,{evolved:true,ascension:sub.name});}
  }else{
