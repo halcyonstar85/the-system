@@ -227,6 +227,134 @@ export function legalTraitOption(o,actor){
  const known=Array.from(actor.system.traits?.languages?.value??[]).map(v=>String(v).split(":").at(-1).toLowerCase());
  return !known.includes(leaf);
 }
+
+// Use installed 2014 mechanical feature documents, not text-only placeholders.
+// Seeking/Transmuted Spell are separate Tower Saga Skill Books.
+const METAMAGIC_NAMES=["Careful Spell","Distant Spell","Empowered Spell","Extended Spell","Heightened Spell","Quickened Spell","Subtle Spell","Twinned Spell"];
+const STYLE_NAMES=["Archery","Defense","Dueling","Great Weapon Fighting","Protection","Two-Weapon Fighting"];
+const MANEUVER_NAMES=["Commander's Strike","Disarming Attack","Distracting Strike","Evasive Footwork","Feinting Attack","Goading Attack","Lunging Attack","Maneuvering Attack","Menacing Attack","Parry","Precision Attack","Pushing Attack","Rally","Riposte","Sweeping Attack","Trip Attack"];
+const PACT_NAMES=["Pact of the Blade","Pact of the Chain","Pact of the Tome"];
+const CHOICE_GROUPS={
+ metamagic:{label:"Metamagic",names:METAMAGIC_NAMES,prefix:/^metamagic\s*[:–—-]\s*/i},
+ style:{label:"Fighting Style",names:STYLE_NAMES,prefix:/^fighting style\s*[:–—-]\s*/i},
+ maneuver:{label:"Combat Maneuvers",names:MANEUVER_NAMES,prefix:/^(?:combat |battle master )?maneuvers?\s*[:–—-]\s*/i},
+ pact:{label:"Pact Boon",names:PACT_NAMES,prefix:/^pact boon\s*[:–—-]\s*/i}
+};
+function featureChoiceKey(doc,group){
+ const spec=CHOICE_GROUPS[group];if(!spec||doc?.type!=="feat")return null;
+ const clean=specialization(doc.name).replace(spec.prefix,"").replace(/\s*\((?:metamagic|fighting style|maneuver|pact boon)\)$/i,"").trim();
+ const key=norm(clean);
+ return spec.names.find(name=>norm(name)===key)??null;
+}
+export function classChoiceRequirements(k,rank,subclass=""){
+ const out=[];
+ const add=(group,milestones,source,allowed)=>{
+ const count=milestones.filter(n=>n<=rank).length;if(count)out.push({group,count,source,milestones,allowed:allowed??CHOICE_GROUPS[group].names});
+ };
+ if(k==="sorcerer")add("metamagic",[3,3,10,17],"class:"+k);
+ if(k==="fighter"){
+ add("style",norm(specialization(subclass))==="champion"?[1,10]:[1],"class:"+k);
+ if(norm(specialization(subclass))==="battlemaster")add("maneuver",[3,3,3,7,7,10,10,15,15],"ascension:"+k);
+ }
+ if(k==="paladin")add("style",[2],"class:"+k,["Defense","Dueling","Great Weapon Fighting","Protection"]);
+ if(k==="ranger")add("style",[2],"class:"+k,["Archery","Defense","Dueling","Two-Weapon Fighting"]);
+ if(k==="warlock")add("pact",[3],"class:"+k);
+ return out;
+}
+function grantReferenceIds(root){
+ const ids=new Set();
+ for(const adv of Object.values(root?.toObject().system?.advancement??{}))for(const group of Object.values(adv.value?.added??{}))if(group&&typeof group==="object")for(const id of Object.keys(group))ids.add(id);
+ return ids;
+}
+function classGrantIds(actor,k){
+ const ids=new Set(),items=new Map(actor.items.map(i=>[i.id,i]));
+ const visit=i=>{for(const id of grantReferenceIds(i)){if(ids.has(id))continue;ids.add(id);if(items.has(id))visit(items.get(id));}};
+ for(const i of actor.items)if(i.type==="class"&&norm(i.system.identifier??i.name)===k||i.type==="subclass"&&norm(i.system.classIdentifier)===k)visit(i);
+ return ids;
+}
+function knownClassChoices(actor,k,rule){
+ const refs=classGrantIds(actor,k);
+ const owned=new Map();
+ for(const i of actor.items){
+ const choice=featureChoiceKey(i,rule.group);if(!choice)continue;
+ const source=i.getFlag("the-system","progressionSource");
+ if(source==="class:"+k||source==="ascension:"+k||refs.has(i.id))owned.set(choice,i);
+ }
+ return owned;
+}
+export function missingClassChoices(actor,k,rank,subclass=""){
+ return classChoiceRequirements(k,rank,subclass).some(rule=>knownClassChoices(actor,k,rule).size<rule.count);
+}
+const featureChoiceCache=new Map();
+async function featureChoicePool(group){
+ if(featureChoiceCache.has(group))return featureChoiceCache.get(group);
+ const pending=(async()=>{
+ const packs=[...game.packs].filter(p=>p.documentName==="Item"&&!p.collection.startsWith("world.ts-")&&!p.collection.startsWith("the-system."));
+ const results=await Promise.allSettled(packs.map(async p=>({p,index:await p.getIndex({fields:["type","system.source"]})})));
+ const candidates=new Map();
+ for(const result of results){
+ if(result.status!=="fulfilled")continue;const {p,index}=result.value;
+ for(const row of index){
+ const key=featureChoiceKey(row,group);if(!key)continue;
+ const rules=String(row.system?.source?.rules??"");
+ if(rules==="2024"||/\b2024\b/.test(row.name))continue;
+ if(!rules&&!p.collection.startsWith("dnd5e.")&&!game.settings.get("the-system","untagged"))continue;
+ const score=(rules==="2014"?10:0)+(p.collection.startsWith("dnd5e.")?0:2);
+ if(!candidates.has(key)||candidates.get(key).score<score)candidates.set(key,{p,id:row._id,score});
+ }
+ }
+ const docs=await Promise.all([...candidates.values()].map(async ({p,id})=>{try{return await p.getDocument(id);}catch{return null;}}));
+ return docs.filter(d=>d&&permitted(d));
+ })().catch(err=>{featureChoiceCache.delete(group);throw err;});
+ featureChoiceCache.set(group,pending);return pending;
+}
+export async function completeClassChoices(actor,k,rank,subclass=""){
+ for(const rule of classChoiceRequirements(k,rank,subclass)){
+ let learned=knownClassChoices(actor,k,rule);
+ if(learned.size>rule.count)throw Error(CHOICE_GROUPS[rule.group].label+": too many class-granted choices for rank "+rank+". Check imported advancements.");
+ const missing=rule.count-learned.size;if(!missing)continue;
+ workflowStatus(workflowWindow(),"Loading "+CHOICE_GROUPS[rule.group].label,"Checking required class choices.");
+ const docs=(await featureChoicePool(rule.group)).filter(d=>rule.allowed.includes(featureChoiceKey(d,rule.group)));
+ const existing=new Set(actor.items.map(i=>featureChoiceKey(i,rule.group)).filter(Boolean));
+ const options=docs.map(d=>{
+ const key=featureChoiceKey(d,rule.group),known=existing.has(key);
+ let eligible=true;
+ try{if(d.system.assertPrerequisites)eligible=d.system.assertPrerequisites(actor,{level:rank})===true;}catch{eligible=false;}
+ return {...documentOption(d),label:key,known,disabled:known||!eligible};
+ }).sort((x,y)=>x.label.localeCompare(y.label));
+ if(selectableOptions(options).length<missing)throw Error(CHOICE_GROUPS[rule.group].label+": "+missing+" additional choice(s) required, but not enough eligible 2014 feature documents are installed. Import the corresponding class features and retry. No AP has been spent.");
+ const selected=await choose("Choose "+CHOICE_GROUPS[rule.group].label,options,missing);
+ const data=selected.map((uuid,index)=>{
+ const d=docs.find(d=>d.uuid===uuid);if(!d)throw Error("Selected feature unavailable.");
+ const payload=d.toObject();delete payload._id;delete payload.folder;delete payload.ownership;
+ payload._id=foundry.utils.randomID();payload.flags??={};
+ // Record the original entitlement rank, including when repairing an older actor.
+ const earned=rule.milestones[learned.size+index];
+ payload.flags["the-system"]={...(payload.flags["the-system"]??{}),progressionSource:rule.source,progressionRank:earned,choiceGroup:rule.group};
+ return payload;
+ });
+ actor.updateSource({items:data});actor.reset();
+ learned=knownClassChoices(actor,k,rule);
+ if(learned.size!==rule.count)throw Error("Incomplete "+CHOICE_GROUPS[rule.group].label+" selection. No AP has been spent.");
+ }
+}
+// Imported ItemChoice advancements sometimes have no explicit pool; use the
+// configured feat restriction as the source of choices, still applying native
+// type and prerequisite checks. Never offer an unrestricted arbitrary feat.
+async function restrictedFeaturePool(restriction){
+ if(!restriction?.type||!restriction.subtype)return [];
+ const packs=[...game.packs].filter(p=>p.documentName==="Item"&&!p.collection.startsWith("world.ts-")&&!p.collection.startsWith("the-system."));
+ const results=await Promise.allSettled(packs.map(async p=>({p,index:await p.getIndex({fields:["type","system.source","system.type"]})})));
+ const docs=[];
+ for(const result of results){
+ if(result.status!=="fulfilled")continue;
+ const {p,index}=result.value;
+ const matches=index.filter(i=>i.type==="feat"&&i.system?.type?.value===restriction.type&&i.system?.type?.subtype===restriction.subtype&&String(i.system?.source?.rules??"")!=="2024");
+ for(const row of matches){try{const d=await p.getDocument(row._id);if(d&&permitted(d))docs.push(d);}catch{}}
+ }
+ return docs;
+}
+
 async function applyFlow(flow){
  const a=flow.advancement,l=flow.level,c=a.configuration;
  const type=a.toObject().type;
@@ -300,7 +428,9 @@ async function applyFlow(flow){
  await a.apply(l,{selected,ability});return;
  }
  if(type==="ItemChoice"){
- const count=Number(c.choices[l]?.count??0);if(!count)return;
+ const required=Number(c.choices[l]?.count??0);if(!required)return;
+ const completed=Object.keys(a.value.added?.[l]??{}).filter(id=>a.actor.items.get(id)).length;
+ const count=required-completed;if(count<=0)return;
  const choiceTitle=String(title),classKey=norm(flow.item.system?.identifier??flow.item.name);
  // Imported data must not expose Warlock invocation choices before the 2014 rank-2 milestone.
  if(flow.item.type==="class"&&classKey==="warlock"&&l<2&&(/eldritch.invocation/i.test(choiceTitle)||c.restriction?.subtype==="eldritchInvocation"))return;
@@ -333,6 +463,7 @@ async function applyFlow(flow){
  const explicit=await Promise.all(Array.from(c.pool??[]).map(async e=>{const uuid=e.uuid??e;try{return {uuid,d:await fromUuid(uuid)};}catch{return null;}}));
  for(const e of explicit)if(e)add(e.d,e.uuid);
  if(racialFeat){for(const d of await coreFeatOptions())add(d);}
+ if(c.type==="feat"&&!racialFeat&&selectableOptions([...opts.values()]).length<count){for(const d of await restrictedFeaturePool(c.restriction))add(d); }
  if(spell&&selectableOptions([...opts.values()]).length<count){
  const registry=globalThis.dnd5e?.registry??game.dnd5e?.registry;
  const listIds=Array.from(c.restriction?.list??[]);
@@ -370,7 +501,7 @@ async function applyFlow(flow){
  const abilities=Array.from(c.spell?.ability??[]);
  const [ability]=abilities.length>1?await choose("Spellcasting Attribute",abilities.map(k=>option(k,label(CONFIG.DND5E.abilities[k]?.label??k)))):[abilities[0]];
  await a.apply(l,{selected,ability});
- if(Object.keys(a.value.added?.[l]??{}).length<count)throw Error("Incomplete item selection: "+title);
+ if(Object.keys(a.value.added?.[l]??{}).filter(id=>a.actor.items.get(id)).length<required)throw Error("Incomplete item selection: "+title);
  return;
  }
  if(type==="Subclass"||type==="ScaleValue")return;
@@ -413,7 +544,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  await applyFlow(flow);clone.reset();
  for(const item of clone.items){
  if(prior.has(item.id)||!item.hasAdvancement)continue;
- const linked=classAdvanceContext(item,clone)??(context?.subclass?context:null);
+ const linked=classAdvanceContext(item,clone)??context;
  const limit=linked?Math.min(level,linked.rank):level;
  if(linked?.subclass&&!ascensionReady(linked.key,linked.rank))continue;
  for(let l=0;l<=limit;l++)for(const nested of M.flowsForLevel(item,l))await process(nested,limit,linked);
@@ -423,6 +554,23 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  if(step.type!=="forward")throw Error("Unexpected advancement step: "+step.type);
  if(step.class){step.class.item.updateSource({"system.levels":step.class.level});clone.reset();}
  if(step.flow)await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0));
+ }
+ // Some imported feature records have a source tag but no native advancement
+ // root link. The native manager can omit their later class-rank choices.
+ const changed=new Map();
+ for(const step of manager.steps)if(step.class?.item){const i=step.class.item;changed.set(norm(i.system.identifier??i.name),Number(step.class.level));}
+ for(const [k,n] of changed){
+ if(n<1)continue;
+ for(const item of [...clone.items]){
+ if(!item.hasAdvancement||["class","subclass","race","species","background"].includes(item.type))continue;
+ const source=item.getFlag("the-system","progressionSource");
+ const ctx=classAdvanceContext(item,clone)??(source==="class:"+k||source==="ascension:"+k?{key:k,rank:n,subclass:source==="ascension:"+k}:null);
+ if(ctx?.key!==k)continue;
+ for(const flow of M.flowsForLevel(item,n)){
+ // Only unresolved choice flows; never reapply automatic grants or traits.
+ if(flow.advancement.toObject().type==="ItemChoice")await process(flow,n,ctx);
+ }
+ }
  }
  if(options.prepare)await options.prepare(clone);
  if(options.confirm&&!await options.confirm(clone))return false;

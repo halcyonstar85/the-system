@@ -1,5 +1,5 @@
 import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
-import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic} from "./advancement.mjs";
+import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set(),windows=new Map();
 const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
@@ -270,6 +270,7 @@ async function advance(a,k){return exclusive(a,async()=>{
  clone.updateSource(nested.clone.toObject());clone.reset();
  }
  if(old===0)await prepareStartingMagic(clone,k,{staged:true});
+ await completeClassChoices(clone,k,old+1,s.lines[k].ascension??"");
  removeSuppressed(clone,s);preserveBooks(clone,a,s);writeState(clone,s);
  },confirm:clone=>confirm("Invest Advancement Point","<p>"+esc(title(k))+" "+old+" → "+(old+1)+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+clone.system.attributes.hp.max+"</p><p>One AP will be spent.</p>")});
  if(ok){
@@ -279,6 +280,15 @@ async function advance(a,k){return exclusive(a,async()=>{
  document.getElementById("ts-creator")?.remove();refresh(a);
  await showRankReward(a,k,old,beforeReward,{evolved,ascension:state(a)?.lines?.[k]?.ascension});
  }
+ });}
+async function restoreClassChoices(a,k){return exclusive(a,async()=>{
+ const s=state(a),n=rank(a,k);if(!s?.lines[k]||!missingClassChoices(a,k,n,s.lines[k].ascension??""))throw Error("No missing class choices to restore.");
+ const before=rewardSnapshot(a),work=stage(a);
+ try{await completeClassChoices(work,k,n,s.lines[k].ascension??"");}catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
+ if(!await confirm("Restore Class Choices","<p>Save the missing "+esc(title(k))+" milestone selections. No AP will be spent.</p>"))return;
+ await commit(a,work);
+ if(missingClassChoices(a,k,n,s.lines[k].ascension??""))throw Error("Class choices were not saved.");
+ document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,before,{ascension:s.lines[k].ascension});
  });}
 async function restoreStartingSpells(a,k){return exclusive(a,async()=>{const s=state(a);if(!s?.lines[k]||rank(a,k)!==1||!missingStartingMagic(a,k))throw Error("No missing rank-one spells to restore.");const work=stage(a);await completeStartingMagic(work,k,{staged:true});if(!await confirm("Restore Starting Spells","<p>Restore the missing rank-one "+esc(title(k))+" spell selections. No AP will be spent.</p>"))return;await commit(a,work);if(missingStartingMagic(a,k))throw Error("Starting spells were not saved.");ui.notifications.info("Starting spells restored.");});}
 async function ascend(a,item,p){return exclusive(a,async()=>{
@@ -527,6 +537,7 @@ function previewFor(k,ascension){
  for(const l of levels)names.push(...await milestoneNames(sub,l));
  }
  if(n===ASC_RANK[k])names.push(ascension?"Activate "+skillLineName(k,ascension):"Ascension milestone");
+ if(k==="sorcerer"&&[3,10,17].includes(n))names.push("Choose "+(n===3?2:1)+" Metamagic option"+(n===3?"s":""));
  return [...new Set(names)];
  }));
  })().catch(e=>{previewCache.delete(cacheKey);throw e;});
@@ -559,6 +570,7 @@ export function openProgression(a){
  case "close":root.remove();windows.delete(a.uuid);return;
  case "advance":await advance(a,b.dataset.key);break;
  case "restore":await restoreStartingSpells(a,b.dataset.key);break;
+ case "restorechoices":await restoreClassChoices(a,b.dataset.key);break;
  case "level":if(levelReady(a))await levelUpFighter(a);break;
  case "authorize":await approveLevel(a);break;
  case "unlock":await unlock(a);break;
@@ -577,7 +589,7 @@ export function openProgression(a){
  const revision=String(Number(root.dataset.revision??0)+1);root.dataset.revision=revision;
  const btn=(op,label,key="",disabled=false,tip=label)=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" title="'+esc(tip)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
- const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance",k===initialKey(s)&&rank(a,k)===0?"Restore Rank 1":"+ AP",k,(availableAP(a)<1&&!(k===initialKey(s)&&rank(a,k)===0))||rank(a,k)>=20,k===initialKey(s)&&rank(a,k)===0?"Restore permanently reserved first AP":"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance",k===initialKey(s)&&rank(a,k)===0?"Restore Rank 1":"+ AP",k,(availableAP(a)<1&&!(k===initialKey(s)&&rank(a,k)===0))||rank(a,k)>=20,k===initialKey(s)&&rank(a,k)===0?"Restore permanently reserved first AP":"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+controls+'</div>';
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
