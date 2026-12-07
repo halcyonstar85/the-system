@@ -39,17 +39,17 @@ export function qualityRoll(score,rarity,rng=Math.random){
  const s=craftScore(score?.success,score?.total),tier=rarityIndex(rarity),roll=s.chance>0&&tier<5?Math.floor(rng()*100)+1:null,upgraded=roll!==null&&roll<=s.chance;
  return {...s,roll,upgraded,from:NATIVE_TIERS[tier],to:NATIVE_TIERS[upgraded?tier+1:tier]};
 }
-export function runCraftChallenge(recipe,difficulty,mode="challenge",rapid=false){
+export function runCraftChallenge(recipe,difficulty,rapid=false){
  const plan=challengePlan(recipe,difficulty);
- return new Promise(resolve=>{
+ return new Promise((resolve,reject)=>{
   const modal=document.createElement("dialog");modal.className="ts-craft-game";
   const h=document.createElement("div");h.className="ts-craft-game-inner";modal.append(h);document.body.append(modal);
-  h.innerHTML='<header><div><strong class="ts-craft-title"></strong><small>CRAFTING CHALLENGE</small></div><button type="button" class="ts-craft-skip">Skip</button></header><div class="ts-craft-timer"><i></i></div><div class="ts-craft-status"><span class="ts-craft-count"></span><span class="ts-craft-clock"></span></div><div class="ts-craft-step"></div><div class="ts-craft-message" aria-live="polite"></div>';
+  h.innerHTML='<header><div><strong class="ts-craft-title"></strong><small>CRAFTING CHALLENGE</small></div></header><div class="ts-craft-timer"><i></i></div><div class="ts-craft-status"><span class="ts-craft-count"></span><span class="ts-craft-clock"></span></div><div class="ts-craft-step"></div><div class="ts-craft-message" aria-live="polite"></div>';
   h.querySelector(".ts-craft-title").textContent=recipe.name;
   const step=h.querySelector(".ts-craft-step"),msg=h.querySelector(".ts-craft-message"),clock=h.querySelector(".ts-craft-clock"),count=h.querySelector(".ts-craft-count"),bar=h.querySelector(".ts-craft-timer i");
-  let index=0,success=0,completed=0,deadline=0,stageDeadline=0,stageStart=0,holding=false,held=0,last=0,raf=0,done=false,advanceAt=0,animation=null,pressed=null,stage=null,standard=mode!=="challenge",timer=0,startedAt=0;
+  let index=0,success=0,completed=0,deadline=0,stageDeadline=0,stageStart=0,holding=false,held=0,last=0,raf=0,done=false,advanceAt=0,animation=null,pressed=null,stage=null,timer=0,startedAt=0;
   const release=()=>{holding=false;pressed?.classList.remove("holding");pressed=null;};
-  const finish=(skip=false)=>{if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",release);window.removeEventListener("blur",release);if(modal.open)modal.close();modal.remove();resolve(craftScore(skip||standard?0:success,skip||standard?0:plan.count));};
+  const finish=(error=null)=>{if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",release);window.removeEventListener("blur",release);if(modal.open)modal.close();modal.remove();if(error)reject(error);else resolve(craftScore(success,plan.count));};
   const pass=ok=>{if(done||advanceAt||!stage)return;if(performance.now()>=deadline){finish();return;}if(stage.kind!=="wait"&&performance.now()>=stageDeadline)ok=false;release();if(stage.kind!=="wait"){completed++;if(ok)success++;}msg.textContent=stage.kind==="wait"?"Ready":ok?"Success!":"Missed — continue";msg.dataset.result=ok?"success":"miss";if(index===plan.stages.length-1){finish();return;}advanceAt=performance.now()+Math.min(300,Math.max(0,deadline-performance.now()));for(const b of step.querySelectorAll("button"))b.disabled=true;};
   const button=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",fn);return b;};
   function draw(){
@@ -68,7 +68,7 @@ export function runCraftChallenge(recipe,difficulty,mode="challenge",rapid=false
     step.append(button("Time it!",()=>{const x=pos(performance.now());pass(Math.abs(x-center)<=width/2);}));
    }else{
     const ring=document.createElement("div");ring.className="ts-craft-ring";ring.style.setProperty("--fill","0%");ring.innerHTML='<span>0%</span>';step.append(ring);
-    const duration=stage.ms+(stage.kind==="hold"?plan.difficulty*110:0);animation=t=>{if(stage.kind==="hold"&&holding)held+=Math.min(100,t-last);last=t;const value=Math.min(1,(stage.kind==="wait"?t-stageStart:held)/duration);ring.style.setProperty("--fill",value*100+"%");ring.firstElementChild.textContent=Math.floor(value*100)+"%";if(value>=1)pass(true);};
+    const duration=(stage.ms+(stage.kind==="hold"?plan.difficulty*110:0))*(rapid&&stage.kind==="hold"?.5:1);animation=t=>{if(stage.kind==="hold"&&holding)held+=Math.min(100,t-last);last=t;const value=Math.min(1,(stage.kind==="wait"?t-stageStart:held)/duration);ring.style.setProperty("--fill",value*100+"%");ring.firstElementChild.textContent=Math.floor(value*100)+"%";if(value>=1)pass(true);};
     if(stage.kind==="hold"){
      const b=button("Hold to prepare",()=>{});const press=e=>{if(advanceAt||done||holding)return;if(e.type==="keydown"&&![" ","Enter"].includes(e.key))return;e.preventDefault();holding=true;pressed=b;b.classList.add("holding");if(e.type==="pointerdown")try{b.setPointerCapture(e.pointerId);}catch{};};
      b.addEventListener("pointerdown",press);b.addEventListener("keydown",press);for(const ev of ["pointerup","pointercancel","lostpointercapture","keyup","blur"])b.addEventListener(ev,release);step.append(b);
@@ -79,21 +79,14 @@ export function runCraftChallenge(recipe,difficulty,mode="challenge",rapid=false
    if(done)return;if(t>=deadline){finish();return;}
    const left=Math.max(0,deadline-t);bar.style.width=left/Math.max(1,deadline-startedAt)*100+"%";
    const fmt=ms=>Math.ceil(Math.max(0,ms)/1000)+"s";
-   clock.textContent=standard?fmt(left)+" remaining":(stage?.kind==="wait"?"Simmering":fmt(stageDeadline-t)+" this check")+" · "+fmt(left)+" total";
-   if(!standard){
-    if(advanceAt&&t>=advanceAt){index++;draw();}
-    else if(!advanceAt){if(stage?.kind!=="wait"&&t>=stageDeadline)pass(false);else animation?.(t);}
-   }
+   clock.textContent=(stage?.kind==="wait"?"Simmering":fmt(stageDeadline-t)+" this check")+" · "+fmt(left)+" total";
+   if(advanceAt&&t>=advanceAt){index++;draw();}
+   else if(!advanceAt){if(stage?.kind!=="wait"&&t>=stageDeadline)pass(false);else animation?.(t);}
    if(!done)raf=requestAnimationFrame(tick);
   }
-  function switchToStandard(){
-   if(done||standard)return;standard=true;success=0;if(rapid){deadline=Math.min(deadline,startedAt+plan.seconds*500);clearTimeout(timer);timer=setTimeout(()=>finish(),Math.max(0,deadline-performance.now()));}release();advanceAt=0;animation=null;step.replaceChildren();
-   const title=document.createElement("h3");title.textContent="Crafting "+recipe.name;const info=document.createElement("p");info.textContent="Standard crafting. Your item will be ready automatically when the remaining time expires.";step.append(title,info);count.textContent="Standard craft";msg.textContent="";h.querySelector(".ts-craft-skip").hidden=true;
-  }
-  startedAt=performance.now();deadline=startedAt+plan.seconds*1000;
-  if(standard){standard=false;switchToStandard();}else{h.querySelector(".ts-craft-skip").textContent="Use standard crafting";draw();}
-  h.querySelector(".ts-craft-skip").onclick=switchToStandard;modal.addEventListener("cancel",e=>{e.preventDefault();switchToStandard();});modal.addEventListener("close",()=>finish(true));document.addEventListener("visibilitychange",release);window.addEventListener("blur",release);
+  startedAt=performance.now();deadline=startedAt+plan.seconds*1000;draw();
+  modal.addEventListener("cancel",e=>e.preventDefault());modal.addEventListener("close",()=>{if(!done)finish(new Error("Crafting cancelled; materials retained."));});document.addEventListener("visibilitychange",release);window.addEventListener("blur",release);
   clearTimeout(timer);timer=setTimeout(()=>finish(),Math.max(0,deadline-performance.now()));raf=requestAnimationFrame(tick);
-  try{modal.showModal();}catch(e){clearTimeout(timer);cancelAnimationFrame(raf);standard=true;timer=setTimeout(()=>finish(true),Math.max(0,deadline-performance.now()));}
+  try{modal.showModal();}catch(e){finish(e);}
  });
 }

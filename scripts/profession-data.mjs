@@ -11,7 +11,7 @@ export const PROFESSIONS={
  b("Armorsmithing",["Reinforcement","During a rest, spend a metal component to absorb 3 damage from the next hit on a suit of armor."],["Field Repairs","Repair damaged gear without a workshop."],["Monster Armor","Unlock monster armor recipes."],["Master Armorer","Unlock advanced armor modifications."]),
  b("Metallurgy",["Efficient Smelting","Reduce ordinary metal ingredient costs by 20%, rounded up."],["Alloycraft","Unlock alloy recipes."],["Exotic Metals","Unlock extraplanar metal recipes."],["Master Metallurgist","Unlock exceptional alloys."])),
  alchemy:p("Alchemy","craft","flask","Philosopher's Art",
- b("Restoration",["First Aid","Unlock emergency antidotes."],["Potent Remedies","Unlock improved restorative recipes."],["Rapid Preparation","Halve standard restorative crafting time."],["Master Physician","Unlock advanced restorative elixirs."]),
+ b("Restoration",["First Aid","Unlock emergency antidotes."],["Potent Remedies","Unlock improved restorative recipes."],["Rapid Preparation","Halve hold-to-prepare time in restorative crafting challenges."],["Master Physician","Unlock advanced restorative elixirs."]),
  b("Toxicology",["Venom Handling","Unlock basic venom recipes."],["Coating Specialist","Unlock advanced weapon coatings."],["Antitoxin Expert","Unlock improved antidotes."],["Master Toxicologist","Unlock rare monster poisons."]),
  b("Transmutation",["Reagent Study","Identify unusual reagents."],["Catalysis","Unlock elemental reagent recipes."],["Conservation","Reduce common reagent costs by 20%, rounded up."],["Master Transmuter","Unlock advanced elemental elixirs."])),
  enchanting:p("Enchanting","craft","gem","Arcane Masterwork",
