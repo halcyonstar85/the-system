@@ -406,6 +406,118 @@ async function learn(a,item,b){return exclusive(a,async()=>{
  }
  });}
 export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);throw Error("Unknown progression item.");}
+
+// SIDE may reconfigure choices, but never replace the original class,
+// ancestry or background documents. Operate exclusively on the staged actor.
+function creationChoiceFlow(flow){
+ const a=flow.advancement,d=a.toObject(),c=d.configuration??{},type=d.type;
+ if(type==="Trait")return (c.choices??[]).some(x=>Number(x.count)>0)||(c.grants??[]).some(x=>String(x).includes("*"));
+ if(type==="ItemChoice")return Number(c.choices?.[flow.level]?.count??0)>0;
+ if(type==="AbilityScoreImprovement")return Number(c.points??0)>0||d.value?.type==="feat";
+ if(type==="Size")return Array.from(c.sizes??[]).length>1;
+ if(type==="ItemGrant")return !!c.optional||(c.items??[]).some(x=>x.optional)||Array.from(c.spell?.ability??[]).length>1;
+ return false;
+}
+function flowGrantIds(flow){
+ const d=flow.advancement.toObject(),v=d.value??{};
+ return [...Object.keys(v.added?.[flow.level]??{}),...(d.type==="AbilityScoreImprovement"?Object.keys(v.feat??{}):[])];
+}
+function allGrantIds(item){
+ const ids=new Set();
+ for(const d of Object.values(item.toObject().system?.advancement??{})){
+ for(const group of Object.values(d.value?.added??{}))if(group&&typeof group==="object")for(const id of Object.keys(group))ids.add(id);
+ for(const id of Object.keys(d.value?.feat??{}))ids.add(id);
+ }
+ return [...ids];
+}
+async function reselectCreationChoices(work,k,{keepSub=false,managerClass=M()}={}){
+ const roots=[
+ ...work.items.filter(i=>i.type==="class"&&norm(i.system.identifier??i.name)===k),
+ ...work.items.filter(i=>["race","species"].includes(i.type)),
+ ...work.items.filter(i=>i.type==="background"),
+ ...work.items.filter(i=>keepSub&&i.type==="subclass"&&norm(i.system.classIdentifier)===k)
+ ];
+ const rootIds=new Set(roots.map(i=>i.id)),nodes=new Map(),records=[],edges=new Map();
+ const flowsFor=id=>[0,1].flatMap(n=>managerClass.flowsForLevel(work.items.get(id),n));
+ const visit=(id,source)=>{
+ const item=work.items.get(id);if(!item||nodes.has(id))return;
+ nodes.set(id,source);
+ const list=flowsFor(id);
+ // Visit every child grant, including feats selected through racial ASIs.
+ // Keep the parent flows together in their native advancement order.
+ for(const flow of list){
+ const record={id,advId:flow.advancement.id,level:flow.level,choice:creationChoiceFlow(flow),source,children:flowGrantIds(flow),type:flow.advancement.toObject().type};
+ records.push(record);
+ }
+ for(const flow of list)for(const child of flowGrantIds(flow))visit(child,source);
+ };
+ for(const item of roots)visit(item.id,item.type==="class"?"class:"+k:item.type==="subclass"?"ascension:"+k:null);
+ // Starting spell / fighting style fallbacks have no native ItemChoice
+ // reference. Reopen those too, without touching independently acquired
+ // spells, equipment, or manually added features.
+ const referenced=new Set(work.items.flatMap(allGrantIds));
+ const fallbacks=work.items.filter(i=>i.getFlag(ID,"progressionSource")==="class:"+k&&!referenced.has(i.id)&&(i.type==="spell"||i.type==="feat"&&!!i.getFlag(ID,"choiceGroup")));
+ for(const item of fallbacks)visit(item.id,"class:"+k);
+ const candidates=new Set();
+ const mark=id=>{if(candidates.has(id)||rootIds.has(id))return;candidates.add(id);for(const child of allGrantIds(work.items.get(id)??{toObject:()=>({})}))mark(child);};
+ for(const r of records)if(r.choice)for(const child of r.children)mark(child);
+ for(const i of fallbacks)mark(i.id);
+ // A grant shared with a retained, non-reset advancement survives.
+ // Traverse only fixed edges, starting at documents outside the removal set.
+ const resetRecords=new Set(records.filter(r=>r.choice).map(r=>r.id+":"+r.advId+":"+r.level));
+ for(const item of work.items){
+ const own=records.filter(r=>r.id===item.id);
+ const resetIds=new Set(own.filter(r=>r.choice).flatMap(r=>r.children));
+ const fixed=new Set(own.filter(r=>!r.choice).flatMap(r=>r.children));
+ const remaining=allGrantIds(item).filter(id=>!resetIds.has(id)||fixed.has(id));
+ edges.set(item.id,remaining);
+ }
+ const reachable=new Set();
+ const retain=id=>{if(reachable.has(id))return;reachable.add(id);for(const child of edges.get(id)??[])retain(child);};
+ for(const item of work.items)if(!candidates.has(item.id))retain(item.id);
+ const dead=new Set([...candidates].filter(id=>!reachable.has(id)));
+ const flowFor=r=>flowsFor(r.id).find(f=>f.level===r.level&&f.advancement.id===r.advId);
+ const fixedTraits=[];
+ for(const item of work.items){
+ if(dead.has(item.id))continue;
+ for(const flow of flowsFor(item.id)){
+ const d=flow.advancement.toObject();
+ if(d.type!=="Trait"||resetRecords.has(item.id+":"+flow.advancement.id+":"+flow.level))continue;
+ const chosen=Array.from(d.value?.chosen??[]);
+ if(chosen.length)fixedTraits.push({id:item.id,advId:flow.advancement.id,level:flow.level,chosen,mode:d.configuration?.mode});
+ }
+ }
+ // Reverse descendant choices before removing their parent grant. Preserve
+ // shared item documents that native reversal would otherwise delete.
+ for(const r of [...records].reverse()){
+ if(!r.choice&&!dead.has(r.id)||["HitPoints","ScaleValue","Subclass"].includes(r.type))continue;
+ const flow=flowFor(r);if(!flow)continue;
+ const keep=r.children.filter(id=>!dead.has(id)).map(id=>work.items.get(id)?.toObject()).filter(Boolean);
+ await flow.advancement.reverse(r.level,r.type==="ItemChoice"?{skipEvaluation:true}:{});
+ for(const data of keep)if(!work.items.has(data._id))work.updateSource({items:[data]});
+ work.reset();
+ }
+ for(const id of dead)work.items.delete(id);
+ work.reset();
+ // Native trait reversal removes the actor-level value even when another
+ // grant provides it. Reassert recorded fixed traits before new choices.
+ const restoreTrait=async r=>{
+ const flow=flowFor(r);if(flow){await flow.advancement.apply(r.level,{chosen:r.chosen});work.reset();}
+ };
+ for(const r of fixedTraits.filter(r=>!["expertise","upgrade"].includes(r.mode)))await restoreTrait(r);
+ for(const r of records){
+ if(!r.choice||dead.has(r.id))continue;
+ const flow=flowFor(r);if(!flow)continue;
+ const before=new Set(work.items.map(i=>i.id));
+ await runSystemAdvancement(managerClass,{actor:work,clone:work,steps:[{type:"forward",flow,level:1}]},{},{stageOnly:true});
+ if(r.source)tagNew(work,before,r.source,1);
+ work.reset();
+ }
+ for(const r of fixedTraits.filter(r=>["expertise","upgrade"].includes(r.mode)))await restoreTrait(r);
+ await completeStartingMagic(work,k,{staged:true});
+ return work;
+}
+
 function respecWarning(a,s,plan,k,original,keepSub,existingSub,refund){
  const losses=[];
  const current=skillLineName(k,existingSub?.name??s.lines[k].ascension);
@@ -422,6 +534,7 @@ function respecWarning(a,s,plan,k,original,keepSub,existingSub,refund){
  (losses.length?'<p>The following acquired powers will be relinquished:</p><ul>'+losses.map(x=>"<li>"+esc(x)+"</li>").join("")+'</ul>':'<p>No acquired powers will be lost.</p>')+
  (plan.erased.length||books.length||Object.entries(s.lines).some(([key,line])=>line.ascension&&(key!==k||!keepSub))?'<p>Consumed Ascension Crystals and Skill Books will not be restored.</p>':"")+
  '<p>Permanent attunement: <strong>'+esc(original)+' — Rank 1</strong>.</p>'+
+ '<p>Your original attunement, ancestry and background will remain. You may reconfigure their initial choices.</p>'+
  '<div class="ts-respec-ap"><span>AP recovered <b>'+recovered+'</b></span><span>Available AP <b>'+refund+'</b></span></div>'+
  '<p>Proceed with respecialization?</p></div>';
 }
@@ -443,7 +556,7 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  const keepSub=early&&!!existingSub&&sameOrigin(existingSub.name,chosen?.name);
  const replacing=early&&!keepSub;
  const original=skillLineName(k,plan.retained[k].ascension);
- if(!await workflowConfirm("S.I.D.E OVERRIDE AUTHORIZED",respecWarning(a,s,plan,k,original,keepSub,existingSub,refund),{confirmLabel:replacing?"Proceed":"Respecialize",compact:true,override:true}))return;
+ if(!await workflowConfirm("S.I.D.E OVERRIDE AUTHORIZED",respecWarning(a,s,plan,k,original,keepSub,existingSub,refund),{confirmLabel:"Proceed",compact:true,override:true}))return;
  const work=stage(a),{low,high}=initialFeatureIds(a,k,{includeSubclass:keepSub});
  const oldSubGrants=replacing?subclassGrantIds(a,existingSub):new Set();
  const replacedGrant=i=>replacing&&!low.has(i.id)&&(oldSubGrants.has(i.id)||i.getFlag(ID,"progressionSource")==="ascension:"+k);
@@ -505,6 +618,8 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  s.lines=plan.retained;s.initial=k;s.books=[];s.approved=false;s.respecAuthorization=null;
  work.updateSource({"system.details.originalClass":cls.id});writeState(work,s);work.reset();
  let finished=work;
+ try{await reselectCreationChoices(work,k,{keepSub});}
+ catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
  if(replacing){
  const before=new Set(work.items.map(i=>i.id)),manager=M().forNewItem(work,cloneData(chosen));
  try{
@@ -519,7 +634,11 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  return early?list.length===1&&norm(list[0].system.classIdentifier)===k&&sameOrigin(list[0].name,chosen.name):list.length===0;
  };
  if(!correctSubclass(finished))throw Error("The selected rank-one specialization could not be applied; respecialization canceled without saving.");
- if(replacing){
+ try{
+ await prepareStartingMagic(finished,k,{staged:true});
+ await completeClassChoices(finished,k,1,plan.retained[k].ascension??"",{managerClass:M()});
+ }catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
+ {
  const {low:nowLow}=initialFeatureIds(finished,k);
  const allowedSources=new Set(["class:"+k,"ascension:"+k]);
  s.initialFeatures=finished.items.filter(i=>!["class","subclass"].includes(i.type)&&(nowLow.has(i.id)||allowedSources.has(i.getFlag(ID,"progressionSource")))).map(i=>i.toObject());
@@ -527,7 +646,7 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  }
  if(rank(finished,k)!==1||ranks(finished)!==1)throw Error("Staged respecialization did not preserve the permanent first rank.");
  if(missingStartingMagic(finished,k))throw Error("The permanent attunement is missing starting spells. Respecialization canceled without saving; repair starting spells first.");
- if(replacing&&!await workflowConfirm("S.I.D.E OVERRIDE AUTHORIZED","<div class='ts-respec-warning'><p>Attunement reconfiguration ready.</p><p><strong>"+esc(original)+" — Rank 1</strong></p><p>Available AP: "+refund+"</p><p>Proceed with respecialization?</p></div>",{confirmLabel:"Respecialize",compact:true,override:true}))return;
+ if(!await workflowConfirm("S.I.D.E OVERRIDE AUTHORIZED","<div class='ts-respec-warning'><p>Attunement reconfiguration ready.</p><p><strong>"+esc(original)+" — Rank 1</strong></p><p>Available AP: "+refund+"</p><p>Proceed with respecialization?</p></div>",{confirmLabel:"Respecialize",compact:true,override:true}))return;
  if(!respecReady(a)||state(a).respecAuthorization!==authorization)throw Error("SIDE authorization is no longer valid.");
  if(JSON.stringify(a.toObject())!==originalActor)throw Error("Character changed during respecialization. Reopen the System and retry.");
  await commit(a,finished);
