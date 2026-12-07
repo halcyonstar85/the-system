@@ -18,27 +18,28 @@ function cookingStages(recipe,d){
  const mix=ramen?H("Roll out the noodle dough","Rolling pin",1600):fish?H("Prepare the herb seasoning","Mixing bowl"):mushroom?H("Crush the herbs","Mortar and pestle"):bait?H("Mash the bait mixture","Mixing bowl"):H("Mix the seasoning","Mixing bowl");
  const stir=ramen?H("Stir the bone broth","Cooking pot",1900):fish?H("Stir the cooking sauce","Cooking pot",1700):bait?H("Bind the bait mixture","Mixing bowl",1400):H(stew?"Stir the stew":"Stir the broth","Cooking pot",1700);
  const combine=ramen?C("Add the prepared noodles to the broth","Cooking pot","Rolled noodles","Raw flour","Empty bowl"):fish?C("Combine the fish and seasoning","Cooking pot","Prepared fish","Raw scraps","Empty plate"):bait?C("Portion the prepared mixture","Mixing bowl","Prepared bait","Loose scraps","Empty bowl"):C("Combine the prepared components","Cooking pot","Prepared ingredients","Raw scraps","Empty bowl");
- const extras=[T("Adjust the heat","Stove"),H(ramen?"Prepare the egg":"Fold in the seasoning",ramen?"Small pot":"Mixing bowl"),T("Balance the flavor","Cooking pot"),T("Check the final texture","Cooking pot")].slice(0,Math.min(4,d));
- if(bait&&extras.length){extras[0]=T("Shape the bait","Workbench");if(extras.length>1)extras[1]=H("Pack the mixture","Mixing bowl");}
- const stages=[prep,mix,stir,combine,...extras];if(!bait)stages.push(W(ramen?"Let the noodles simmer":"Let the dish simmer","Cooking pot",1700+150*d));stages.push(T(ramen?"Add the poached egg":bait?"Pack the finished bait":"Add the finishing ingredient",bait?"Bait pouch":"Serving plate"));return stages;
+ const finish=T(ramen?"Add the poached egg":bait?"Pack the finished bait":"Add the finishing ingredient",bait?"Bait pouch":"Serving plate");
+ const count=Math.max(ramen?4:1,Math.min(5,d+1));
+ const steps=count===1?[stir]:count===2?[mix,finish]:count===3?[mix,stir,finish]:count===4?[mix,stir,combine,finish]:[prep,mix,stir,combine,finish];
+ if(!bait&&count>1)steps.splice(steps.length-1,0,W(ramen?"Let the noodles simmer":"Let the dish simmer","Cooking pot",1700+150*d));
+ return steps;
 }
+export const CHECK_SECONDS=60;
 export function challengePlan(recipe,difficulty){
- const d=Math.max(0,Math.min(5,Math.floor(Number(difficulty)||0))),stages=recipe.profession==="cooking"?cookingStages(recipe,d):(JOBS[recipe.profession]??JOBS.blacksmithing).slice(0,Math.min(8,4+d)).map(s=>({...s}));
- if(d===5&&recipe.profession!=="cooking")stages.push(T("Final quality check",stages.at(-1).tool));
- if(recipe.profession==="alchemy"&&d>=2)stages.splice(3,0,W("Let the mixture settle","Flask",1300));
- const count=stages.filter(s=>s.kind!=="wait").length;
- return {stages,count,difficulty:d,seconds:Math.ceil(count*(8.5-.35*d)+stages.filter(s=>s.kind==="wait").reduce((n,s)=>n+s.ms/1000,0)+3)};
+ const d=Math.max(0,Math.min(5,Math.floor(Number(difficulty)||0))),count=Math.min(5,d+1);
+ const stages=recipe.profession==="cooking"?cookingStages(recipe,d):(JOBS[recipe.profession]??JOBS.blacksmithing).slice(0,count).map(s=>({...s}));
+ const checks=stages.filter(s=>s.kind!=="wait").length;
+ return {stages,count:checks,difficulty:d,seconds:checks*CHECK_SECONDS};
 }
 export function craftScore(success,total){
- const t=Math.max(0,Math.min(9,Math.floor(Number(total)||0))),s=Math.max(0,Math.min(t,Math.floor(Number(success)||0)));
- return {success:s,total:t,chance:Math.min(40,s*5),discount:Math.min(50,s*6)};
+ const t=Math.max(0,Math.min(5,Math.floor(Number(total)||0))),s=Math.max(0,Math.min(t,Math.floor(Number(success)||0)));
+ return {success:s,total:t,chance:s*5};
 }
-export function reducedMinutes(minutes,score){return Math.max(0,Number(minutes)*(1-craftScore(score?.success,score?.total).discount/100));}
 export function qualityRoll(score,rarity,rng=Math.random){
  const s=craftScore(score?.success,score?.total),tier=rarityIndex(rarity),roll=s.chance>0&&tier<5?Math.floor(rng()*100)+1:null,upgraded=roll!==null&&roll<=s.chance;
  return {...s,roll,upgraded,from:NATIVE_TIERS[tier],to:NATIVE_TIERS[upgraded?tier+1:tier]};
 }
-export function runCraftChallenge(recipe,difficulty){
+export function runCraftChallenge(recipe,difficulty,mode="challenge",rapid=false){
  const plan=challengePlan(recipe,difficulty);
  return new Promise(resolve=>{
   const modal=document.createElement("dialog");modal.className="ts-craft-game";
@@ -46,13 +47,13 @@ export function runCraftChallenge(recipe,difficulty){
   h.innerHTML='<header><div><strong class="ts-craft-title"></strong><small>CRAFTING CHALLENGE</small></div><button type="button" class="ts-craft-skip">Skip</button></header><div class="ts-craft-timer"><i></i></div><div class="ts-craft-status"><span class="ts-craft-count"></span><span class="ts-craft-clock"></span></div><div class="ts-craft-step"></div><div class="ts-craft-message" aria-live="polite"></div>';
   h.querySelector(".ts-craft-title").textContent=recipe.name;
   const step=h.querySelector(".ts-craft-step"),msg=h.querySelector(".ts-craft-message"),clock=h.querySelector(".ts-craft-clock"),count=h.querySelector(".ts-craft-count"),bar=h.querySelector(".ts-craft-timer i");
-  let index=0,success=0,completed=0,deadline=0,stageStart=0,holding=false,held=0,last=0,raf=0,done=false,started=false,advanceAt=0,animation=null,pressed=null,stage=null;
+  let index=0,success=0,completed=0,deadline=0,stageDeadline=0,stageStart=0,holding=false,held=0,last=0,raf=0,done=false,advanceAt=0,animation=null,pressed=null,stage=null,standard=mode!=="challenge",timer=0,startedAt=0;
   const release=()=>{holding=false;pressed?.classList.remove("holding");pressed=null;};
-  const finish=(skip=false)=>{if(done)return;done=true;cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",release);window.removeEventListener("blur",release);if(modal.open)modal.close();modal.remove();resolve(craftScore(skip?0:success,skip?0:plan.count));};
-  const pass=ok=>{if(done||advanceAt||!stage)return;if(performance.now()>=deadline){finish();return;}release();if(stage.kind!=="wait"){completed++;if(ok)success++;}msg.textContent=stage.kind==="wait"?"Ready":ok?"Success!":"Missed — continue";msg.dataset.result=ok?"success":"miss";advanceAt=performance.now()+400;for(const b of step.querySelectorAll("button"))b.disabled=true;};
+  const finish=(skip=false)=>{if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",release);window.removeEventListener("blur",release);if(modal.open)modal.close();modal.remove();resolve(craftScore(skip||standard?0:success,skip||standard?0:plan.count));};
+  const pass=ok=>{if(done||advanceAt||!stage)return;if(performance.now()>=deadline){finish();return;}if(stage.kind!=="wait"&&performance.now()>=stageDeadline)ok=false;release();if(stage.kind!=="wait"){completed++;if(ok)success++;}msg.textContent=stage.kind==="wait"?"Ready":ok?"Success!":"Missed — continue";msg.dataset.result=ok?"success":"miss";if(index===plan.stages.length-1){finish();return;}advanceAt=performance.now()+Math.min(300,Math.max(0,deadline-performance.now()));for(const b of step.querySelectorAll("button"))b.disabled=true;};
   const button=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",fn);return b;};
   function draw(){
-   if(index>=plan.stages.length){finish();return;}stage=plan.stages[index];stageStart=performance.now();held=0;holding=false;last=stageStart;advanceAt=0;animation=null;msg.textContent="";step.replaceChildren();
+   if(index>=plan.stages.length){finish();return;}stage=plan.stages[index];stageStart=performance.now();stageDeadline=Math.min(deadline,stageStart+CHECK_SECONDS*1000);held=0;holding=false;last=stageStart;advanceAt=0;animation=null;msg.textContent="";step.replaceChildren();
    const tool=document.createElement("small");tool.textContent=stage.tool;const title=document.createElement("h3");title.textContent=stage.name;step.append(tool,title);
    count.textContent=success+" successful · "+completed+"/"+plan.count+" checks";
    if(stage.kind==="choose"){
@@ -76,13 +77,23 @@ export function runCraftChallenge(recipe,difficulty){
   }
   function tick(t){
    if(done)return;if(t>=deadline){finish();return;}
-   const left=Math.max(0,deadline-t);clock.textContent=(left/1000).toFixed(1)+" s";bar.style.width=left/(plan.seconds*1000)*100+"%";
-   if(advanceAt&&t>=advanceAt){index++;draw();}else if(!advanceAt)animation?.(t);
+   const left=Math.max(0,deadline-t);bar.style.width=left/Math.max(1,deadline-startedAt)*100+"%";
+   const fmt=ms=>Math.ceil(Math.max(0,ms)/1000)+"s";
+   clock.textContent=standard?fmt(left)+" remaining":(stage?.kind==="wait"?"Simmering":fmt(stageDeadline-t)+" this check")+" · "+fmt(left)+" total";
+   if(!standard){
+    if(advanceAt&&t>=advanceAt){index++;draw();}
+    else if(!advanceAt){if(stage?.kind!=="wait"&&t>=stageDeadline)pass(false);else animation?.(t);}
+   }
    if(!done)raf=requestAnimationFrame(tick);
   }
-  count.textContent=plan.count+" skill checks";clock.textContent=plan.seconds+" s";bar.style.width="100%";
-  const intro=document.createElement("p");intro.textContent="Complete the preparation steps before time runs out. Each success saves 6% crafting time and adds 5 percentage points to the quality-upgrade chance (maximum 50% time and 40% chance). Missing a check never ruins the item.";step.append(intro,button("Begin",()=>{if(started)return;started=true;deadline=performance.now()+plan.seconds*1000;draw();raf=requestAnimationFrame(tick);}));
-  h.querySelector(".ts-craft-skip").onclick=()=>finish(true);modal.addEventListener("cancel",e=>{e.preventDefault();finish(true);});modal.addEventListener("close",()=>finish(true));document.addEventListener("visibilitychange",release);window.addEventListener("blur",release);
-  try{modal.showModal();}catch(e){finish(true);}
+  function switchToStandard(){
+   if(done||standard)return;standard=true;success=0;if(rapid){deadline=Math.min(deadline,startedAt+plan.seconds*500);clearTimeout(timer);timer=setTimeout(()=>finish(),Math.max(0,deadline-performance.now()));}release();advanceAt=0;animation=null;step.replaceChildren();
+   const title=document.createElement("h3");title.textContent="Crafting "+recipe.name;const info=document.createElement("p");info.textContent="Standard crafting. Your item will be ready automatically when the remaining time expires.";step.append(title,info);count.textContent="Standard craft";msg.textContent="";h.querySelector(".ts-craft-skip").hidden=true;
+  }
+  startedAt=performance.now();deadline=startedAt+plan.seconds*1000;
+  if(standard){standard=false;switchToStandard();}else{h.querySelector(".ts-craft-skip").textContent="Use standard crafting";draw();}
+  h.querySelector(".ts-craft-skip").onclick=switchToStandard;modal.addEventListener("cancel",e=>{e.preventDefault();switchToStandard();});modal.addEventListener("close",()=>finish(true));document.addEventListener("visibilitychange",release);window.addEventListener("blur",release);
+  clearTimeout(timer);timer=setTimeout(()=>finish(),Math.max(0,deadline-performance.now()));raf=requestAnimationFrame(tick);
+  try{modal.showModal();}catch(e){clearTimeout(timer);cancelAnimationFrame(raf);standard=true;timer=setTimeout(()=>finish(true),Math.max(0,deadline-performance.now()));}
  });
 }
