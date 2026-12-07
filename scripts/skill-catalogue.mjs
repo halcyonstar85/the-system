@@ -45,7 +45,7 @@ const descriptions={
  paladin:"A devoted warrior whose convictions empower divine magic, protective auras, healing, and devastating smites. Strength and Charisma support your oath.",
  ranger:"A skilled hunter and explorer who combines martial expertise, tracking, survival, and nature magic to overcome threats in unfamiliar terrain.",
  rogue:"A resourceful specialist who exploits openings with precise attacks, stealth, cunning, and exceptional skill. Dexterity supports your evasive fighting style.",
- sorcerer:"An innate spellcaster whose magic comes from a bloodline or extraordinary event. Charisma fuels your spells, and Metamagic lets you reshape how they are cast.",
+ sorcerer:"A spellcaster whose attunement to the Tower awakens raw magic within them. You channel that power instinctively through force of will, shaping spells with Charisma and, as your mastery grows, bending them through Metamagic.",
  warlock:"A wielder of otherworldly magic granted through a pact with a powerful entity. Pact Magic and later Eldritch Invocations shape your unique powers.",
  wizard:"A scholar of arcane magic who learns spells through study and records them in a spellbook. Intelligence enables a broad and adaptable repertoire."
 };

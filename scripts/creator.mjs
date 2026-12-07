@@ -1,7 +1,7 @@
 import {classData,initialClassCatalog} from "./skill-catalogue.mjs";
 import {initialize,initialOrigin,applyInitialOrigin} from "./progression.mjs";
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
-import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus} from "./advancement.mjs";
+import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
@@ -136,11 +136,14 @@ async function openCreator(){
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
  const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data);
- if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key})));}
+ if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key})));
+ phase="Checking starting spells";await completeStartingMagic(draft,s.class.key);}
+
  }
  phase="Initializing skill line";workflowStatus(el,phase,s.class.name);
  await initialize(draft,s.class.key,origin);
  await applyInitialOrigin(draft,s.class.key,origin);
+ phase="Preparing starting spells";await prepareStartingMagic(draft,s.class.key);
  phase="Finishing character";workflowStatus(el,phase,"Setting background feature and maximum HP.");
  if(s.background.id&&!draft.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){const [feature]=await draft.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);if(!feature)throw Error("Background feature could not be created.");}
  await draft.update({"system.attributes.hp.value":draft.system.attributes.hp.max});

@@ -96,6 +96,15 @@ function allocateAttributes(a,points){
  });
 }
 const option=(value,name,img)=>({value,label:name,img});
+const knownOnlyTitle=s=>/signature spells|spell mastery|magical secrets|mystic arcanum/i.test(s);
+// Language group headings and the monster-only "all languages" trait are never PC picks.
+export function legalTraitOption(o,actor){
+ const key=String(o.value??"");if(!key.startsWith("languages:"))return true;
+ const leaf=key.split(":").at(-1).toLowerCase();
+ if(["all","alllanguages","any","*","standard","exotic","rare","secret"].includes(leaf)||/^all\s+languages$/i.test(String(label(o.label)).trim()))return false;
+ const known=Array.from(actor.system.traits?.languages?.value??[]).map(v=>String(v).split(":").at(-1).toLowerCase());
+ return !known.includes(leaf);
+}
 async function applyFlow(flow){
  const a=flow.advancement,l=flow.level,c=a.configuration;
  const type=a.toObject().type;
@@ -106,7 +115,7 @@ async function applyFlow(flow){
  for(let i=0;i<100;i++){
  const available=await a.availableChoices();
  if(!available)break;
- const opts=available.choices.asOptions().filter(o=>!o.disabled&&o.value);
+ const opts=available.choices.asOptions().filter(o=>!o.disabled&&o.value&&legalTraitOption(o,a.actor));
  if(!opts.length)break;
  const {available:slots}=await a.unfulfilledChoices();
  const keys=new Set(opts.map(o=>o.value));
@@ -178,6 +187,7 @@ async function applyFlow(flow){
  const eligible=d=>{
  if(!d)return false;
  if(spell&&!permitted(d))return false;
+ if(spell&&/^\d+$/.test(restriction)&&Number(d.system.level)!==Number(restriction))return false;
  if(racialFeat&&!PHB_FEATS.some(n=>norm(n)===norm(specialization(d.name))))return false;
  try{
  if(a._validateItemType(d,{strict:false})!==true)return false;
@@ -198,7 +208,14 @@ async function applyFlow(flow){
  if(racialFeat){for(const d of await coreFeatOptions())add(d);}
  if(spell&&opts.size<count){
  const registry=globalThis.dnd5e?.registry??game.dnd5e?.registry;
- const lists=Array.from(c.restriction?.list??[]).map(x=>registry?.spellLists?.forType(x)).filter(Boolean);
+ const listIds=Array.from(c.restriction?.list??[]);
+ const lists=listIds.map(x=>{
+ const parts=String(x).split(":");
+ return parts.length>1?registry?.spellLists?.forType(parts[0],parts.slice(1).join(":")):registry?.spellLists?.forType("class",x);
+ }).filter(Boolean);
+ if(!lists.length&&flow.item.type==="class"&&classKey&&/cantrip|spell/i.test(choiceTitle)&&!knownOnlyTitle(choiceTitle)){
+ const list=registry?.spellLists?.forType("class",classKey);if(list)lists.push(list);
+ }
  const knownOnly=/signature spells|spell mastery/i.test(choiceTitle);
  let pool;
  if(knownOnly)pool=actor.items.filter(i=>i.type==="spell");
@@ -276,4 +293,78 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  }
  Hooks.callAll("dnd5e.advancementManagerComplete",manager);
  return true;
+}
+
+// PHB 2014 starting spell entitlements, independent of compendium advancement coverage.
+// Prepared casters keep access to their list; wizard starts with a six-spell book.
+export const STARTING_MAGIC=Object.freeze({
+ barbarian:{cantrips:0,known:0},bard:{cantrips:2,known:4,ability:"cha"},
+ cleric:{cantrips:3,known:0,prepared:"wis"},druid:{cantrips:2,known:0,prepared:"wis"},
+ fighter:{cantrips:0,known:0},monk:{cantrips:0,known:0},paladin:{cantrips:0,known:0},
+ ranger:{cantrips:0,known:0},rogue:{cantrips:0,known:0},
+ sorcerer:{cantrips:4,known:2,ability:"cha"},warlock:{cantrips:2,known:2,ability:"cha"},
+ wizard:{cantrips:3,known:6,prepared:"int",book:true},artificer:{cantrips:2,known:0,prepared:"int",half:true}
+});
+const classSpellSource=k=>"class:"+k;
+function classSpells(actor,k,level){
+ return actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===level&&i.getFlag("the-system","progressionSource")===classSpellSource(k));
+}
+async function startingPool(key,level){
+ const registry=globalThis.dnd5e?.registry??game.dnd5e?.registry;
+ const list=registry?.spellLists?.forType("class",key);
+ if(!list)throw Error("No registered spell list for "+key+". Check your 2014 spell compendiums.");
+ const refs=Array.from(list.uuids??[]);
+ const docs=(await Promise.all(refs.map(async uuid=>{
+ try{const indexed=fromUuidSync(uuid);if(indexed?.system?.level!==undefined&&Number(indexed.system.level)!==level)return null;return await fromUuid(uuid);}catch{return null;}
+ }))).filter(d=>d?.type==="spell"&&Number(d.system.level)===level&&permitted(d));
+ const byName=new Map();
+ for(const d of docs){
+ const name=norm(specialization(d.name));const old=byName.get(name);
+ if(!old||(old.pack==="dnd5e.spells"&&d.pack!=="dnd5e.spells"))byName.set(name,d);
+ }
+ return [...byName.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
+async function createClassSpells(actor,key,docs,{prepared=2}={}){
+ const data=docs.map(doc=>{
+ const d=doc.toObject();delete d._id;delete d.folder;delete d.ownership;
+ d.system.method=key==="warlock"?"pact":"spell";
+ d.system.prepared=Number(d.system.level)===0?2:prepared;
+ d.flags??={};d.flags["the-system"]={...(d.flags["the-system"]??{}),progressionSource:classSpellSource(key)};
+ return d;
+ });
+ if(data.length){const created=await actor.createEmbeddedDocuments("Item",data);if(created.length!==data.length)throw Error("Incomplete starting spell creation for "+key);}
+}
+export async function completeStartingMagic(actor,key){
+ const rule=STARTING_MAGIC[key];if(!rule)return;
+ for(const [level,required] of [[0,rule.cantrips],[1,rule.known]]){
+ if(!required)continue;
+ const existing=classSpells(actor,key,level);
+ const names=new Set(existing.map(i=>norm(specialization(i.name))));
+ if(names.size>required)throw Error("Too many starting class spells for "+key+" at spell level "+level);
+ const missing=required-names.size;if(!missing)continue;
+ workflowStatus(workflowWindow(),"Starting Spells","Loading the "+key+" spell list.");
+ const pool=(await startingPool(key,level)).filter(d=>!names.has(norm(specialization(d.name))));
+ const selected=await choose(level===0?"Choose Cantrips":rule.book?"Choose 1st-Level Spellbook Spells":"Choose 1st-Level Spells",pool.map(d=>option(d.uuid,d.name,d.img)),missing);
+ const chosen=selected.map(uuid=>pool.find(d=>d.uuid===uuid));
+ await createClassSpells(actor,key,chosen,{prepared:rule.book?0:2});
+ if(new Set(classSpells(actor,key,level).map(i=>norm(specialization(i.name)))).size!==required)throw Error("Starting spell count not fulfilled for "+key);
+ }
+}
+export async function prepareStartingMagic(actor,key){
+ const rule=STARTING_MAGIC[key];if(!rule?.prepared)return;
+ const mod=Number(actor.system.abilities[rule.prepared]?.mod??0);
+ const count=Math.max(1,mod+(rule.half?0:1));
+ let spells=classSpells(actor,key,1);
+ if(!rule.book){
+ // Full-list casters know the list and choose which spells to prepare each day.
+ workflowStatus(workflowWindow(),"Preparing Spells","Loading the "+key+" spell list.");
+ const names=new Set(spells.map(i=>norm(specialization(i.name))));
+ // Do not duplicate always-prepared subclass spells or other granted spells.
+ const granted=new Set(actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===1&&i.system.prepared===2).map(i=>norm(specialization(i.name))));
+ const pool=(await startingPool(key,1)).filter(d=>!names.has(norm(specialization(d.name)))&&!granted.has(norm(specialization(d.name))));
+ await createClassSpells(actor,key,pool,{prepared:0});spells=classSpells(actor,key,1).filter(i=>!granted.has(norm(specialization(i.name))));
+ }
+ const n=Math.min(count,spells.length);if(!n)throw Error("No starting spells to prepare for "+key);
+ const selected=new Set(await choose("Prepare 1st-Level Spells",spells.map(i=>option(i.id,i.name,i.img)),n));
+ await actor.updateEmbeddedDocuments("Item",spells.map(i=>({_id:i.id,"system.prepared":selected.has(i.id)?1:0})));
 }
