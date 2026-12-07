@@ -65,6 +65,7 @@ async function basicAction(w,name,event){const a=w.actor;
  if(!choices.some(x=>/unarmed strike/i.test(x[1])))choices.push(["unarmed:"+ (name==="Opportunity Attack"?"reaction":"action"),"Unarmed Strike","icons/skills/melee/unarmed-punch-fist.webp"]);
  pickAction(w,name,choices,event);return;
  }
+ if(name==="Harvest")return game.modules.get(ID).api.harvestTarget(a);
  if(name==="Search"){pickAction(w,name,[["skill:prc","Perception",standardArtwork("Perception")],["skill:inv","Investigation",standardArtwork("Investigation")]],event);return;}
  if(name==="Hide"){await a.rollSkill({skill:"ste",event});return;}
  if(name==="Use an Object"){const choices=a.items.filter(i=>["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object",standardArtwork("Use an Object")]);pickAction(w,name,choices,event);return;}
@@ -496,7 +497,7 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  return currency+slots+'<div class="ccs-cs-items">'+items.map(i=>inventoryRow(i,page)).join("")+'</div>';
  }
  if(page==="profile")return '<div class="ccs-cs-traits"><div>'+esc(s.details?.background?.name??a.items.find(i=>i.type==="background")?.name??"")+'</div>'+btn("native","Edit character profile","Edit Profile")+'</div>';
- return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(standardArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(compactAbilityLabel(item,activity))+'</span>')).join("")+'</div>';
+ return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(standardArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+(page==="action"&&a.type==="character"&&!activities(a,"action").some(({item})=>item.getFlag(ID,"professionAbility")==="harvest")?btn("rule:Harvest","Harvest targeted defeated enemy",'<img src="icons/skills/trades/woodcutting-axe-log-brown.webp" alt=""><span>Harvest</span>'):"")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(compactAbilityLabel(item,activity))+'</span>')).join("")+'</div>';
 }
 
 const nativeSheets=new WeakMap();

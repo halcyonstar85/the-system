@@ -157,7 +157,6 @@ async function openCreator(){
  if(decision==="back")throw creatorBack(review.cursor);
  if(decision!=="create"){await draft.delete();draft=null;el.remove();return;}
  await rememberInitialFeatures(draft);
- await game.modules.get(ID).api.initializeProfessions(draft);
  await draft.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true});
  const actor=draft;draft=null;el.remove();
  try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}
