@@ -273,9 +273,9 @@ function paintLearnedSkills(w){
  const shown=records.filter(b=>b.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
  w.root.querySelector(".ccs-spell-count").textContent=records.length+" / "+bookCapacity(a)+" learned Skill Books";
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(b=>{
- const i=b.item,desc=b.inactive?"Inactive — requirements not met":i?"Learned":"Learned — feature unavailable";
+ const i=b.item,tier=b.tier??i?.getFlag(ID,"bookTier"),desc=(b.inactive?"Inactive — requirements not met":"Learned")+(tier?" · "+tier.charAt(0).toUpperCase()+tier.slice(1):"");
  const content='<img src="'+esc(i?.img??"icons/svg/book.svg")+'"><span>'+esc(b.name)+'</span>';
- return '<div class="ccs-bag-card ccs-learned-card '+(b.inactive?"inactive":"")+'">'+(i?btn("item:"+i.id,b.name,content):'<div class="ccs-learned-missing">'+content+'</div>')+'<small>'+esc(desc)+'</small><div class="ccs-bag-controls">'+(i?btn("item:"+i.id,"View Description",icon("book-open"))+(!b.inactive&&i.system.activities?.size?btn("useitem:"+i.id,"Use Skill",icon("dice-d20")):""):"")+'</div></div>';
+ return '<div class="ccs-bag-card ccs-learned-card '+(b.inactive?"inactive":"")+'">'+(i?btn("item:"+i.id,b.name,content):'<div class="ccs-learned-missing">'+content+'</div>')+'<small>'+esc(desc)+'</small><div class="ccs-bag-controls">'+(i?btn("item:"+i.id,"View Description",icon("book-open"))+(!b.inactive&&i.system.activities?.size?btn("useitem:"+i.id,"Use Skill",icon("dice-d20")):"")+(game.user.isGM?btn("deletebook:"+i.id,"Permanently Forget Skill",icon("trash")):""):"")+'</div></div>';
  }).join("")||'<div class="ccs-spell-empty">'+(records.length?"No matching skills.":"No Skill Books learned.")+'</div>';
 }
 function toggleLearnedSkills(a){
@@ -286,7 +286,7 @@ function toggleLearnedSkills(a){
  document.body.append(root);const w={actor:a,root,search:"",paint:()=>paintLearnedSkills(w)};learnedSkillWindows.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintLearnedSkills(w);
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintLearnedSkills(w);});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const item=a.items.get(k);try{
- if(op==="close")closeLearnedSkills(a);else if(op==="minimize")root.classList.toggle("collapsed");else if(op==="item")item?.sheet.render(true);else if(op==="useitem"&&learnedSkills(a).some(b=>b.item?.id===k&&!b.inactive))await useItemOptions(item,e,w);
+ if(op==="close")closeLearnedSkills(a);else if(op==="minimize")root.classList.toggle("collapsed");else if(op==="item")item?.sheet.render(true);else if(op==="deletebook"&&item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Forget "+item.name},content:"<p>Permanently remove this learned Skill Book and free its slot? The book will not be refunded.</p>"}))await item.delete();else if(op==="useitem"&&learnedSkills(a).some(b=>b.item?.id===k&&!b.inactive))await useItemOptions(item,e,w);
  }catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 

@@ -1,3 +1,4 @@
+import {bookTier,cleanBookFeature,stripUnlockText} from "./progression-rarity.mjs";
 import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
 import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices,HIT_DICE,spellEntitlement,rankSpellMilestones,rankResourceMilestones,completeRankMagic,planRankMagic,skipPlannedSpellFlow,applyPlannedSpells} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -150,11 +151,12 @@ function hasFeature(a,expression){
  return matching(a,n).length>0||a.items.some(i=>i.type==="feat"&&norm(i.name).includes(norm(n))&&norm(n).length>3);
  });
 }
-function bookReason(a,b){const s=state(a);if(!s)return "Initialize a System character first.";if(s.books.length>=bookCapacity(a))return "Skill Book capacity reached.";if(s.books.some(x=>x.key===b.key))return "Already learned.";if(b.cls&&!rank(a,b.cls))return "Requires "+title(b.cls)+" ranks.";for(const req of b.requires??[])if(!hasFeature(a,req))return "Requires "+req.replaceAll("|"," or ")+".";
+function liveBooks(a,s=state(a)){const keys=new Set(a.items.map(i=>i.getFlag(ID,"bookKey")).filter(Boolean));return (s?.books??[]).filter(b=>keys.has(b.key));}
+function bookReason(a,b){const s=state(a);if(!s)return "Initialize a System character first.";const books=liveBooks(a,s);if(books.length>=bookCapacity(a))return "Skill Book capacity reached.";if(books.some(x=>x.key===b.key))return "Already learned.";if(b.cls&&!rank(a,b.cls))return "Requires "+title(b.cls)+" ranks.";for(const req of b.requires??[])if(!hasFeature(a,req))return "Requires "+req.replaceAll("|"," or ")+".";
  if(b.replace&&!matching(a,b.replace).length)return "Replacement feature is missing.";
  return null;}
 function tagNew(clone,prior,source,earnedRank=null){for(const i of clone.items)if(!prior.has(i.id))i.updateSource({["flags."+ID+".progressionSource"]:source,...(earnedRank==null?{}:{["flags."+ID+".progressionRank"]:earnedRank})});}
-function removeSuppressed(clone,s){for(const book of s.books){if(!book.replace)continue;for(const i of matching(clone,book.replace))if(i.getFlag(ID,"bookKey")!==book.key)clone.items.delete(i.id);}clone.reset();}
+function removeSuppressed(clone,s){for(const book of s.books){if(!clone.items.some(i=>i.getFlag(ID,"bookKey")===book.key))continue;if(!book.replace)continue;for(const i of matching(clone,book.replace))if(i.getFlag(ID,"bookKey")!==book.key)clone.items.delete(i.id);}clone.reset();}
 function preserveBooks(clone,before,s){
  for(const b of s.books){if(clone.items.some(i=>i.getFlag(ID,"bookKey")===b.key))continue;const item=before.items.find(i=>i.getFlag(ID,"bookKey")===b.key);if(item)clone.updateSource({items:[item.toObject()]});}
  clone.reset();
@@ -424,18 +426,18 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  });}
 async function learn(a,item,b){return exclusive(a,async()=>{
  const reason=bookReason(a,b);if(reason)throw Error(reason);
- const s=state(a),old=b.replace?matching(a,b.replace):[];
+ const s=state(a),old=b.replace?matching(a,b.replace):[];s.books=liveBooks(a,s);
  const summary=old.map(i=>"<h4>"+esc(i.name)+" — removed</h4>"+(i.system.description?.value??"")).join("");
- const payload=foundry.utils.deepClone(b.feature);if(!payload?.name||payload.type!=="feat")throw Error("Skill Book feature is unavailable.");
- if(!await confirmConsumable(a,item,summary+"<h4>"+esc(payload.name)+" — acquired</h4>"+(payload.system.description?.value??"")+"<p>Capacity "+s.books.length+" / "+bookCapacity(a)+" → "+(s.books.length+1)+" / "+bookCapacity(a)+". This cannot be unlearned except by respecialization.</p>"))return;
+ const meta=bookTier(b.name,b.feature,b.sourceLevel);const payload=cleanBookFeature(b.feature,meta.sourceLevel);if(!payload?.name||payload.type!=="feat")throw Error("Skill Book feature is unavailable.");
+ if(!await confirmConsumable(a,item,summary+"<h4>"+esc(payload.name)+" — acquired</h4>"+(payload.system.description?.value??"")+"<p>Capacity "+s.books.length+" / "+bookCapacity(a)+" → "+(s.books.length+1)+" / "+bookCapacity(a)+". Deleting this skill or respecializing removes the learned book.</p>"))return;
  assertConsumableAvailable(a,item);
  const work=stage(a);
  if(!s.initialFeatures){const records=initialFeatureSnapshot(a,s);if(records)s.initialFeatures=records;}
  for(const i of old)work.items.delete(i.id);work.reset();
- const existing=matching(work,b.name)[0];s.books.push({key:b.key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace});
- if(existing){existing.updateSource({["flags."+ID+".bookKey"]:b.key});writeState(work,s);consume(work,item.id);await commit(a,work);}
+ const existing=matching(work,b.name)[0];s.books.push({key:b.key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace,sourceLevel:meta.sourceLevel,tier:meta.tier});
+ if(existing){existing.updateSource({["flags."+ID+".bookKey"]:b.key,["flags."+ID+".bookTier"]:meta.tier,"system.description.value":stripUnlockText(existing.system.description?.value??"",meta.sourceLevel)});writeState(work,s);consume(work,item.id);await commit(a,work);}
  else{
- const prior=new Set(work.items.map(i=>i.id));payload.flags??={};payload.flags[ID]={bookKey:b.key,progressionSource:"book:"+b.key};
+ const prior=new Set(work.items.map(i=>i.id));payload.flags??={};payload.flags[ID]={bookKey:b.key,bookTier:meta.tier,progressionSource:"book:"+b.key};
  const manager=M().forNewItem(work,payload);manager.actor=a;
  await runSystemAdvancement(M(),manager,{}, {prepare:clone=>{tagNew(clone,prior,"book:"+b.key);writeState(clone,s);consume(clone,item.id);removeSuppressed(clone,s);}});
  }
@@ -692,7 +694,7 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  });}
 
 export function learnedSkills(a){
- return (state(a)?.books??[]).map(b=>({...b,item:a.items.find(i=>i.getFlag(ID,"bookKey")===b.key),inactive:!!(b.cls&&!rank(a,b.cls)||b.requires?.some(r=>!hasFeature(a,r)))}));
+ return liveBooks(a).map(b=>({...b,item:a.items.find(i=>i.getFlag(ID,"bookKey")===b.key),inactive:!!(b.cls&&!rank(a,b.cls)||b.requires?.some(r=>!hasFeature(a,r)))}));
 }
 // Foundry merges object-valued flags by default. Replace the actual saved
 // progression object, including its lines map, rather than omitting a deleted key.
@@ -956,6 +958,10 @@ export function openProgression(a){
 export function toggleProgression(a){const w=windows.get(a.uuid);if(w?.isConnected){w.remove();windows.delete(a.uuid);}else openProgression(a);}
 function refresh(a){if(windows.get(a?.uuid)?.isConnected)openProgression(a);}
 Hooks.on("updateActor",refresh);for(const h of ["createItem","updateItem","deleteItem"])Hooks.on(h,i=>{if(i.actor)refresh(i.actor);});
+// A real user deletion is permanent. Internal staged advancement already writes its own book state.
+async function pruneDeletedBooks(a){const s=state(a);if(!s?.books?.length||!a.isOwner)return;const books=liveBooks(a,s);if(books.length!==s.books.length)await a.update({["flags."+ID+".progression.books"]:books});}
+Hooks.on("deleteItem",(item,options,userId)=>{const a=item.actor??item.parent;if(!a||a.documentName!=="Actor"||userId!==game.user.id||options?.isAdvancement||locks.has(a.uuid)||!item.getFlag(ID,"bookKey"))return;pruneDeletedBooks(a).catch(e=>{console.error(ID,e);ui.notifications.error("Unable to remove learned Skill Book record: "+e.message);});});
+Hooks.once("ready",async()=>{if(!game.user.isGM||game.users.activeGM?.id!==game.user.id&&game.users.activeGM)return;for(const a of game.actors.filter(a=>a.type==="character"&&a.getFlag(ID,"progression"))){try{await pruneDeletedBooks(a);}catch(e){console.error(ID,"Book record repair failed",a.name,e);}}});
 Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.remove();windows.delete(a.uuid);});
 Hooks.once("init",()=>{
  // Native class ranks remain intact; augment the real actor's derived character level and proficiency
