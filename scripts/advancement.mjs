@@ -19,7 +19,7 @@ export function workflowPage(el,html){
  const template=document.createElement("template");template.innerHTML=html;
  const next=template.content.firstElementChild;
  const existing=el.querySelector(":scope > .ts-window");
- if(existing&&next?.classList.contains("ts-window"))existing.replaceChildren(...next.childNodes);
+ if(existing&&next?.classList.contains("ts-window")){existing.className=next.className;existing.replaceChildren(...next.childNodes);}
  else el.replaceChildren(template.content);
 }
 // Display the actual active stage instead of leaving an old disabled page visible.
@@ -33,11 +33,11 @@ export function workflowStatus(el,heading,detail=""){
  slow.after(reload);reload.hidden=true;setTimeout(()=>{if(slow.isConnected){slow.hidden=false;reload.hidden=false;}},15000);
  }
 }
-export async function workflowConfirm(heading,html){
+export async function workflowConfirm(heading,html,{confirmLabel="Confirm",compact=false,override=false}={}){
  const el=workflowWindow();
  return new Promise(resolve=>{
  const controller=new AbortController();
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(heading)+'</h1></header><main><aside>'+html+'</aside></main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">Confirm</button></footer></div>');
+ workflowPage(el,'<div class="ts-window'+(compact?" ts-window-compact":"")+(override?" ts-side-override":"")+'"><header><small>'+(override?"// WARNING! REMOTE SYSTEM ACCESS DETECTED! //":"THE SYSTEM")+'</small><h1>'+esc(heading)+'</h1></header><main><aside>'+html+'</aside></main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">'+esc(confirmLabel)+'</button></footer></div>');
  el.addEventListener("click",e=>{const value=e.target.closest("button")?.dataset.confirm;if(!value)return;controller.abort();workflowPending(el);resolve(value==="yes");},{signal:controller.signal});
  });
 }

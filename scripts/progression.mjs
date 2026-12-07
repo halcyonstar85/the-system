@@ -21,6 +21,19 @@ function initialRankMissing(a,s=state(a)){const k=initialKey(s);return !!k&&rank
 export function availableAP(a){return Math.max(0,characterLevel(a)-ranks(a)-(initialRankMissing(a)?1:0));}
 export function bookCapacity(a){return characterLevel(a)+rank(a,"artificer");}
 export function levelReady(a){const s=state(a);return !!(a.isOwner&&s&&!a.getFlag(ID,"draft")&&s.level<20&&(s.approved||game.settings.get("dnd5e","levelingMode")!=="milestone"&&a.system.details.xp.value>=a.getLevelExp(s.level)));}
+export function respecReady(a){const s=state(a);return !!(a?.isOwner&&s&&!a.getFlag(ID,"draft")&&typeof s.respecAuthorization==="string"&&s.respecAuthorization.length);}
+export async function authorizeRespec(a,authorized=true){
+ if(!game.user.isGM)throw Error("GM only");
+ const s=state(a);if(!s||a.getFlag(ID,"draft"))throw Error("Character has no System progression.");
+ if(authorized){
+ const plan=respecPlan(s);
+ if(!plan.initial||rank(a,plan.initial)<1)throw Error("Restore the original Tower attunement before authorizing respecialization.");
+ const legacy=plan.legacy.length?"<p>Older secondary skill lines without recorded acquisition sources will be erased: "+plan.legacy.map(k=>esc(skillLineName(k,s.lines[k].ascension))).join(", ")+". Review these before authorizing.</p>":"";
+ if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Authorize SIDE Respecialization"},content:"<p>Authorize "+esc(a.name)+" to undergo respecialization at SIDE headquarters?</p>"+legacy}))return;
+ }
+ await a.update({["flags."+ID+".progression.respecAuthorization"]:authorized?foundry.utils.randomID():null});
+ refresh(a);
+}
 export async function approveLevel(a){if(!game.user.isGM)throw Error("GM only");const s=state(a);if(!s||s.level>=20)throw Error("No level available");s.approved=true;await a.setFlag(ID,"progression",s);}
 export async function levelUpFighter(a){if(!levelReady(a))throw Error("No level available");return exclusive(a,async()=>{const s=state(a);if(!levelReady(a))return;s.level++;s.approved=false;await a.setFlag(ID,"progression",s);openProgression(a);});}
 function exclusive(a,fn){if(!a?.isOwner)throw Error("Character ownership required");if(locks.has(a.uuid)||document.getElementById("ts-creator"))throw Error("A progression operation is already running");locks.add(a.uuid);return Promise.resolve().then(fn).finally(()=>{locks.delete(a.uuid);document.getElementById("ts-creator")?.remove();refresh(a);});}
@@ -369,15 +382,31 @@ async function learn(a,item,b){return exclusive(a,async()=>{
  }
  });}
 export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);throw Error("Unknown progression item.");}
-async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{
- const s=state(a);if(!s)throw Error("Character has no System progression.");
+function respecWarning(a,s,plan,k,original,keepSub,existingSub,refund){
+ const losses=[];
+ const current=skillLineName(k,existingSub?.name??s.lines[k].ascension);
+ const currentRank=rank(a,k);
+ if(currentRank>1)losses.push("Ranks "+(currentRank===2?"2":"2–"+currentRank)+" of "+current+" and their acquired abilities.");
+ if(s.lines[k].ascension&&!keepSub)losses.push(current+" specialization and its exclusive abilities.");
+ for(const key of plan.erased)losses.push(skillLineName(key,s.lines[key].ascension)+" — skill line erased.");
+ for(const key of Object.keys(plan.retained).filter(key=>key!==k))if(rank(a,key)>0||s.lines[key].ascension)losses.push(skillLineName(key,s.lines[key].ascension)+" — reset to rank 0.");
+ const books=(s.books??[]).map(b=>b.name??b.key).filter(Boolean);
+ if(books.length)losses.push("Learned Skill Books: "+books.join(", ")+".");
+ const recovered=Math.max(0,refund-availableAP(a));
+ return '<div class="ts-respec-warning">'+
+ '<p>Attunement reconfiguration requested.</p>'+
+ (losses.length?'<p>The following acquired powers will be relinquished:</p><ul>'+losses.map(x=>"<li>"+esc(x)+"</li>").join("")+'</ul>':'<p>No acquired powers will be lost.</p>')+
+ (plan.erased.length||books.length||Object.entries(s.lines).some(([key,line])=>line.ascension&&(key!==k||!keepSub))?'<p>Consumed Ascension Crystals and Skill Books will not be restored.</p>':"")+
+ '<p>Permanent attunement: <strong>'+esc(original)+' — Rank 1</strong>.</p>'+
+ '<div class="ts-respec-ap"><span>AP recovered <b>'+recovered+'</b></span><span>Available AP <b>'+refund+'</b></span></div>'+
+ '<p>Proceed with respecialization?</p></div>';
+}
+export async function respec(a){if(!respecReady(a))throw Error("SIDE respecialization has not been authorized.");return exclusive(a,async()=>{
+ const s=state(a);if(!respecReady(a))throw Error("SIDE respecialization has not been authorized.");
+ const authorization=s.respecAuthorization,originalActor=JSON.stringify(a.toObject());
  const plan=respecPlan(s),k=plan.initial;
  if(!k)throw Error("Original Tower attunement is missing from this older character. Restore the original skill line before respecializing.");
  if(rank(a,k)<1)throw Error("Restore the locked first rank of "+title(k)+" in Progression before respecializing. Its AP is already reserved.");
- const erased=plan.erased.map(key=>skillLineName(key,s.lines[key].ascension));
- const retained=Object.keys(plan.retained).filter(key=>key!==k).map(title);
- const list=names=>names.length?names.map(esc).join(", "):"None";
- const legacy=plan.legacy.length?"<p>Older saves do not identify how these secondary lines were acquired: "+list(plan.legacy.map(title))+". They will be erased rather than granting permanent free access.</p>":"";
  const refund=Math.max(0,s.level-1);
  const early=ASC_RANK[k]===1;
  let chosen=null;
@@ -390,8 +419,7 @@ async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclus
  const keepSub=early&&!!existingSub&&sameOrigin(existingSub.name,chosen?.name);
  const replacing=early&&!keepSub;
  const original=skillLineName(k,plan.retained[k].ascension);
- const originNotice=early?"<p><strong>Rank-one specialization:</strong> "+esc(skillLineName(k,existingSub?.name??s.lines[k].ascension))+" → "+esc(original)+". "+(keepSub?"Existing rank-one subclass choices are retained.":"The old subclass and its exclusive grants will be removed, then the selected character-creation subclass choices will be completed.")+"</p>":"";
- if(!await confirm("SIDE Respecialization","<p>Confirm that the character is physically present at SIDE headquarters and the in-character respecialization has been authorized.</p><p><strong>Permanent Tower attunement:</strong> "+esc(original)+" — Rank 1. The first AP and base class abilities are retained.</p>"+originNotice+"<p><strong>Erased permanently:</strong> "+list(erased)+". A new Ascension Crystal is required to reacquire these lines.</p><p><strong>Retained at rank 0:</strong> "+list(retained)+".</p><p>All other invested ranks, learned Skill Books and later ascensions will be reset. Consumed items will not be refunded. "+refund+" AP will be available.</p>"+legacy))return;
+ if(!await workflowConfirm("S.I.D.E OVERRIDE AUTHORIZED",respecWarning(a,s,plan,k,original,keepSub,existingSub,refund),{confirmLabel:replacing?"Proceed":"Respecialize",compact:true,override:true}))return;
  const work=stage(a),{low,high}=initialFeatureIds(a,k,{includeSubclass:keepSub});
  const oldSubGrants=replacing?subclassGrantIds(a,existingSub):new Set();
  const replacedGrant=i=>replacing&&!low.has(i.id)&&(oldSubGrants.has(i.id)||i.getFlag(ID,"progressionSource")==="ascension:"+k);
@@ -450,7 +478,7 @@ async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclus
  }
  for(const i of work.items.filter(removed))if(!shared.has(i.id))work.items.delete(i.id);
  work.reset();restoreSharedGrants(work,shared);
- s.lines=plan.retained;s.initial=k;s.books=[];s.approved=false;
+ s.lines=plan.retained;s.initial=k;s.books=[];s.approved=false;s.respecAuthorization=null;
  work.updateSource({"system.details.originalClass":cls.id});writeState(work,s);work.reset();
  let finished=work;
  if(replacing){
@@ -475,12 +503,14 @@ async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclus
  }
  if(rank(finished,k)!==1||ranks(finished)!==1)throw Error("Staged respecialization did not preserve the permanent first rank.");
  if(missingStartingMagic(finished,k))throw Error("The permanent attunement is missing starting spells. Respecialization canceled without saving; repair starting spells first.");
- if(replacing&&!await confirm("Complete SIDE Respecialization","<p>"+esc(original)+" — Rank 1.</p><p>All subclass selections are complete. Confirm to save the new specialization and make "+refund+" AP available.</p>"))return;
+ if(replacing&&!await workflowConfirm("S.I.D.E OVERRIDE AUTHORIZED","<div class='ts-respec-warning'><p>Attunement reconfiguration ready.</p><p><strong>"+esc(original)+" — Rank 1</strong></p><p>Available AP: "+refund+"</p><p>Proceed with respecialization?</p></div>",{confirmLabel:"Respecialize",compact:true,override:true}))return;
+ if(!respecReady(a)||state(a).respecAuthorization!==authorization)throw Error("SIDE authorization is no longer valid.");
+ if(JSON.stringify(a.toObject())!==originalActor)throw Error("Character changed during respecialization. Reopen the System and retry.");
  await commit(a,finished);
- const matches=record=>!!record&&Object.keys(record.lines??{}).sort().join("|")===Object.keys(s.lines).sort().join("|")&&Object.keys(s.lines).every(key=>record.lines[key].ascension===s.lines[key].ascension)&&!record.books?.length&&record.initial===k&&(!early||sameOrigin(record.lines[k].baseOrigin,chosen.name));
+ const matches=record=>!!record&&Object.keys(record.lines??{}).sort().join("|")===Object.keys(s.lines).sort().join("|")&&Object.keys(s.lines).every(key=>record.lines[key].ascension===s.lines[key].ascension)&&!record.books?.length&&record.initial===k&&record.respecAuthorization===null&&(!early||sameOrigin(record.lines[k].baseOrigin,chosen.name));
  if(!matches(state(a)))await a.update({["flags."+ID+".progression"]:_replace(s)});
  if(!matches(state(a))||rank(a,k)!==1||ranks(a)!==1||!correctSubclass(a)||availableAP(a)!==refund)throw Error("Respecialization could not be verified; check actor data.");
- ui.notifications.info("SIDE respecialization complete. "+esc(original)+" rank 1 retained; "+refund+" AP available.");
+ ui.notifications.info("Reconfiguration complete. "+original+" · Rank 1. "+refund+" AP available.");
  });}
 
 export function learnedSkills(a){
@@ -627,6 +657,8 @@ export function openProgression(a){
  case "authorize":await approveLevel(a);break;
  case "unlock":await unlock(a);break;
  case "grant":if(!game.user.isGM)throw Error("GM only");{const s=state(a);if(s.level<20){s.level++;s.approved=false;await a.setFlag(ID,"progression",s);}}break;
+ case "authorizerespec":await authorizeRespec(a,true);break;
+ case "revokerespec":await authorizeRespec(a,false);break;
  case "respec":await respec(a);break;
  }}catch(err){console.error(ID,err);ui.notifications.error(err.message);}refresh(a);
  });
@@ -645,7 +677,7 @@ export function openProgression(a){
  const pendingKey=root.dataset.pendingKey,pendingRank=Number(root.dataset.pendingRank),cost=rankTargetCost(a,pendingKey,pendingRank,s);
  if(!Number.isFinite(cost)||cost>availableAP(a)){delete root.dataset.pendingKey;delete root.dataset.pendingRank;}
  const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
- const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+btn("respec","SIDE Respecialization"):"")+'</div>';
+ const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
  if(!root.isConnected||root.dataset.revision!==revision)return;
@@ -666,6 +698,6 @@ Hooks.once("init",()=>{
  const proto=CONFIG.Actor.dataModels.character?.prototype;if(proto?.prepareBaseData){const original=proto.prepareBaseData;proto.prepareBaseData=function(...args){const result=original.apply(this,args),a=this.parent,s=a?.getFlag(ID,"progression");if(s&&game.actors?.get(a.id)===a){this.details.level=s.level;this.attributes.prof=2+Math.floor((s.level-1)/4);const xp=this.details.xp;xp.min=a.getLevelExp(Math.max(0,s.level-1));xp.max=s.level>=20?Infinity:a.getLevelExp(s.level);xp.pct=s.level>=20?100:Math.max(0,Math.min(100,100*(xp.value-xp.min)/Math.max(1,xp.max-xp.min)));}return result;};}
  game.keybindings.register(ID,"progression",{name:"Open progression",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)toggleProgression(a);return true;}});
 });
-Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openProgression,toggleProgression,openTalents:openProgression,toggleTalents:toggleProgression,levelUpFighter,approveLevel,useProgressionItem}));
+Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openProgression,toggleProgression,openTalents:openProgression,toggleTalents:toggleProgression,levelUpFighter,approveLevel,authorizeRespec,respecReady,respec,useProgressionItem}));
 Hooks.on("dnd5e.preUseActivity",activity=>{const i=activity?.item;const b=i?.getFlag(ID,"bookKey");if(b&&i.actor){const record=state(i.actor)?.books.find(x=>x.key===b);if(record&&(record.cls&&!rank(i.actor,record.cls)||record.requires?.some(r=>!hasFeature(i.actor,r)))){ui.notifications.warn("This Skill Book ability is inactive until its requirements are restored.");return false;}}if(!i?.getFlag(ID,"consumable"))return;useProgressionItem(i).catch(e=>ui.notifications.error(e.message));return false;});
 Hooks.on("renderApplicationV2",app=>{const item=app.document;if(item?.documentName!=="Item"||!item.actor||!item.isOwner||!item.getFlag(ID,"consumable"))return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ts-learn"))return;const b=document.createElement("button");b.className="ts-learn header-control";b.title="Use progression item";b.innerHTML='<i class="fas fa-book-open"></i>';b.onclick=()=>useProgressionItem(item).catch(e=>ui.notifications.error(e.message));h.append(b);});

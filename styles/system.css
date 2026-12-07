@@ -107,3 +107,22 @@
 #ts-creator .ts-choice-grid>button>small,#ts-creator .ts-choice-grid>button>strong{flex:none;line-height:1.25;white-space:normal}
 #ts-creator .ts-choice-description{height:auto;min-height:0;max-height:100%;overflow:auto;scrollbar-color:#527fa1 #0c1724}
 @media(max-width:660px){#ts-creator main.ts-choice-workspace{display:flex;flex-direction:column;overflow:auto}#ts-creator .ts-choice-workspace .ts-choice-grid{height:auto;overflow:visible;flex:none;width:100%}#ts-creator .ts-choice-description{height:auto;min-height:100px;max-height:none;overflow:visible;flex:none;width:100%}}
+
+/* SIDE's remote override has a compact, red System warning rather than a GM briefing. */
+#ts-creator .ts-window.ts-window-compact{width:min(660px,calc(100vw - 32px));height:auto;min-height:0;max-height:90vh;align-self:center;padding:22px}
+#ts-creator .ts-window-compact>main{min-height:0;flex:0 1 auto;max-height:65vh;overflow:auto;padding:14px 0}
+#ts-creator .ts-window-compact>main>aside{height:auto;min-height:0;max-height:none;padding:12px;margin:0}
+#ts-creator .ts-side-override{border-color:#b9474f;box-shadow:0 0 40px #b11c2c33;background:linear-gradient(145deg,#24171f,#0d121d)}
+#ts-creator .ts-side-override>header{border-color:#a6495055;padding:8px 0 14px}
+#ts-creator .ts-side-override>header>small{font-size:clamp(10px,2vw,13px);font-weight:700;color:#ff656b;letter-spacing:1px}
+#ts-creator .ts-side-override>header>h1{font-size:clamp(18px,3.5vw,26px);letter-spacing:2px;color:#ff555e;text-shadow:0 0 12px #ef384a44;margin:12px 0 0}
+#ts-creator .ts-side-override aside{background:#131a25;border-color:#6d4049}
+#ts-creator .ts-side-override footer{border-color:#a6495055}
+#ts-creator .ts-side-override footer button[data-confirm="yes"]{background:#4c222a;border-color:#b9474f;color:#ffe2e3}
+#ts-creator .ts-side-override footer button[data-confirm="yes"]:hover{background:#73303a;border-color:#ff656b}
+#ts-creator .ts-respec-warning{display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.45}
+#ts-creator .ts-respec-warning p{margin:0}
+#ts-creator .ts-respec-warning ul{margin:0;padding-left:20px;color:#f0bcc0}
+#ts-creator .ts-respec-ap{display:flex;gap:10px;padding:8px 0;border-top:1px solid #70434d66;border-bottom:1px solid #70434d66}
+#ts-creator .ts-respec-ap span{flex:1;font-size:11px;display:flex;flex-direction:column;gap:3px}
+#ts-creator .ts-respec-ap b{font-size:19px;color:#d5edff}
