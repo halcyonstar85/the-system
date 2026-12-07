@@ -114,12 +114,26 @@ async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclus
 export function learnedSkills(a){
  return (state(a)?.books??[]).map(b=>({...b,item:a.items.find(i=>i.getFlag(ID,"bookKey")===b.key),inactive:!!(b.cls&&!rank(a,b.cls)||b.requires?.some(r=>!hasFeature(a,r)))}));
 }
+// Foundry merges object-valued flags by default. Replace the actual saved
+// progression object, including its lines map, rather than omitting a deleted key.
+async function saveRemovedLine(a,s,k){
+ await a.update({["flags."+ID+".progression"]:_replace(s)});
+ const saved=state(a);
+ if(!saved||Object.hasOwn(saved.lines??{},k))throw Error("Skill line removal was not saved. Check the actor update permissions or console.");
+}
 async function removeLine(a,k){
  if(!game.user.isGM)throw Error("GM only");
  return exclusive(a,async()=>{
  const s=state(a);if(!s?.lines[k])return;
  const n=rank(a,k);
  if(!await confirm("Remove Skill Line","<p>Remove "+esc(s.lines[k].ascension??title(k))+" and its "+n+" ranks? Class and subclass features will be removed, "+n+" AP refunded, and learned Skill Books retained. Books that lose prerequisites will become inactive.</p>"))return;
+ delete s.lines[k];if(s.initial===k)s.initial=Object.keys(s.lines)[0]??null;
+ // Unranked lines have no native advancements to undo. Avoid the bulk item
+ // operation entirely, but still clean up any orphaned class/subclass items.
+ const hasItems=a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k||["class:"+k,"ascension:"+k].includes(i.getFlag(ID,"progressionSource"))&&!i.getFlag(ID,"bookKey"));
+ if(n===0&&!classItem(a,k)&&!hasItems){
+ await saveRemovedLine(a,s,k);ui.notifications.info(title(k)+" skill line removed.");return;
+ }
  const work=stage(a);
  const sub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  if(sub){await reverseTree(work,sub,n);work.items.delete(sub.id);work.reset();}
@@ -134,8 +148,13 @@ async function removeLine(a,k){
  if(previous){const restored=previous.toObject();restored.flags??={};restored.flags[ID]={...(restored.flags[ID]??{}),progressionSource:"book:"+b.key};work.updateSource({items:[...work.items.map(i=>i.toObject()),restored]});work.reset();}
  }
  if(cls&&work.system.details.originalClass===cls.id)work.updateSource({"system.details.originalClass":work.items.find(i=>i.type==="class")?.id??null});
- delete s.lines[k];if(s.initial===k)s.initial=Object.keys(s.lines)[0]??null;
- writeState(work,s);work.reset();await commit(a,work);
+ // Explicitly replace the staged flag too so bulk serialization cannot retain the old key.
+ work.updateSource({["flags."+ID+".progression"]:_replace(s)});work.reset();
+ await commit(a,work);
+ if(rank(a,k)!==0||classItem(a,k)||a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k))throw Error("Class advancement removal did not complete; skill line removal was not verified.");
+ await saveRemovedLine(a,s,k);
+ ui.notifications.info(title(k)+" skill line removed"+(n?"; "+n+" AP refunded.":"."));
+
  });
 }
 // Cache only immutable compendium preview data; current ranks are always read from the actor.
