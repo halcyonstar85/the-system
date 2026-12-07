@@ -42,22 +42,23 @@ export async function workflowConfirm(heading,html){
  });
 }
 
+const selectableOptions=options=>options.filter(o=>!o.disabled);
 export function choose(title,options,count=1,{optional=false}={}){
  if(count===0)return Promise.resolve([]);
- if(!options.length){if(optional)return Promise.resolve([]);throw Error("No eligible options for "+title);}
- if(!optional&&options.length<count)throw Error("Insufficient eligible options for "+title);
+ if(!selectableOptions(options).length){if(optional)return Promise.resolve([]);throw Error("No unlearned eligible options for "+title);}
+ if(!optional&&selectableOptions(options).length<count)throw Error("Insufficient unlearned eligible options for "+title);
  return new Promise((resolve,reject)=>{
  const el=workflowWindow();
  let selected=new Set();
  function render(){
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main><div class="ts-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected":"")+'">'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+esc(o.label)+(o.group?'<small>'+esc(o.group)+'</small>':"")+'</button>').join("")+'</div></main><footer><button data-act="cancel">Cancel</button><button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main><div class="ts-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+esc(o.label)+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div></main><footer><button data-act="cancel">Cancel</button><button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>');
  }
  const controller=new AbortController();
  el.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
- if(b.dataset.choice!==undefined){const i=Number(b.dataset.choice);if(selected.has(i))selected.delete(i);else if(count===1){selected.clear();selected.add(i);}else if(selected.size<count)selected.add(i);render();return;}
+ if(b.dataset.choice!==undefined){const i=Number(b.dataset.choice);if(!options[i]||options[i].disabled)return;if(selected.has(i))selected.delete(i);else if(count===1){selected.clear();selected.add(i);}else if(selected.size<count)selected.add(i);render();return;}
  if(b.dataset.act==="cancel"){controller.abort();workflowPending(el);reject(Error("Character initialization canceled."));}
- if(b.dataset.act==="fate"){selected.clear();const pool=options.map((_,i)=>i);while(selected.size<count&&pool.length){const i=random(pool);selected.add(i);pool.splice(pool.indexOf(i),1);}render();}
+ if(b.dataset.act==="fate"){selected.clear();const pool=options.flatMap((o,i)=>o.disabled?[]:[i]);while(selected.size<count&&pool.length){const i=random(pool);selected.add(i);pool.splice(pool.indexOf(i),1);}render();}
  if(b.dataset.act==="next"){controller.abort();workflowPending(el);resolve([...selected].map(i=>options[i].value));}
  },{signal:controller.signal});render();
  });
@@ -97,6 +98,14 @@ function allocateAttributes(a,points){
 }
 const option=(value,name,img)=>({value,label:name,img});
 const knownOnlyTitle=s=>/signature spells|spell mastery|magical secrets|mystic arcanum/i.test(s);
+const spellNameKey=d=>norm(specialization(d.name));
+export function knownCantrip(actor,doc){
+ return doc?.type==="spell"&&Number(doc.system.level)===0&&actor.items.some(i=>i.type==="spell"&&Number(i.system.level)===0&&spellNameKey(i)===spellNameKey(doc));
+}
+function spellOption(actor,d,uuid=d.uuid,{allowKnown=false}={}){
+ const known=!allowKnown&&knownCantrip(actor,d);
+ return {...option(uuid,d.name,d.img),known,disabled:known};
+}
 // Language group headings and the monster-only "all languages" trait are never PC picks.
 export function legalTraitOption(o,actor){
  const key=String(o.value??"");if(!key.startsWith("languages:"))return true;
@@ -184,6 +193,7 @@ async function applyFlow(flow){
  const spell=c.type==="spell",restriction=String(c.restriction?.level??"");
  const actor=a.actor,existing=new Set(Object.values(a.value.added??{}).flatMap(v=>Object.values(v??{})));
  const opts=new Map();
+ const knownSelection=/signature spells|spell mastery/i.test(choiceTitle);
  const eligible=d=>{
  if(!d)return false;
  if(spell&&!permitted(d))return false;
@@ -200,13 +210,15 @@ async function applyFlow(flow){
  return true;
  };
  function add(d,uuid=d?.uuid){
- if(!uuid||existing.has(uuid)||!eligible(d))return;
- const key=norm(specialization(d.name));if(!opts.has(key))opts.set(key,option(uuid,d.name,d.img));
+ if(!uuid||!eligible(d))return;
+ const entry=spell?spellOption(actor,d,uuid,{allowKnown:knownSelection}):option(uuid,d.name,d.img);
+ if(existing.has(uuid)&&!entry.known)return;
+ const key=norm(specialization(d.name));if(!opts.has(key))opts.set(key,entry);
  }
  const explicit=await Promise.all(Array.from(c.pool??[]).map(async e=>{const uuid=e.uuid??e;try{return {uuid,d:await fromUuid(uuid)};}catch{return null;}}));
  for(const e of explicit)if(e)add(e.d,e.uuid);
  if(racialFeat){for(const d of await coreFeatOptions())add(d);}
- if(spell&&opts.size<count){
+ if(spell&&selectableOptions([...opts.values()]).length<count){
  const registry=globalThis.dnd5e?.registry??game.dnd5e?.registry;
  const listIds=Array.from(c.restriction?.list??[]);
  const lists=listIds.map(x=>{
@@ -237,7 +249,8 @@ async function applyFlow(flow){
  }
  for(const d of pool)add(d,d.flags?.dnd5e?.sourceId??d.uuid);
  }
- if(opts.size<count)throw Error(choiceTitle+": "+opts.size+" eligible "+(spell?"spells":"options")+" found; "+count+" required. Check the 2014 source content and advancement restrictions.");
+ const selectable=selectableOptions([...opts.values()]).length;
+ if(selectable<count)throw Error(choiceTitle+": "+selectable+" unlearned eligible "+(spell?"spells":"options")+" found; "+count+" required. Check the 2014 source content and advancement restrictions.");
  const selected=await choose(title,[...opts.values()].sort((a,b)=>a.label.localeCompare(b.label)),count);
  const abilities=Array.from(c.spell?.ability??[]);
  const [ability]=abilities.length>1?await choose("Spellcasting Attribute",abilities.map(k=>option(k,label(CONFIG.DND5E.abilities[k]?.label??k)))):[abilities[0]];
@@ -381,8 +394,8 @@ export async function completeStartingMagic(actor,key,{staged=false}={}){
  if(names.size>required)throw Error("Too many starting class spells for "+key+" at spell level "+level);
  const missing=required-names.size;if(!missing)continue;
  workflowStatus(workflowWindow(),"Starting Spells","Loading the "+key+" spell list.");
- const pool=(await startingPool(key,level)).filter(d=>!names.has(norm(specialization(d.name))));
- const selected=await choose(level===0?"Choose Cantrips":rule.book?"Choose 1st-Level Spellbook Spells":"Choose 1st-Level Spells",pool.map(d=>option(d.uuid,d.name,d.img)),missing);
+ const pool=(await startingPool(key,level)).filter(d=>level===0||!names.has(spellNameKey(d)));
+ const selected=await choose(level===0?"Choose Cantrips":rule.book?"Choose 1st-Level Spellbook Spells":"Choose 1st-Level Spells",pool.map(d=>spellOption(actor,d)),missing);
  const chosen=selected.map(uuid=>pool.find(d=>d.uuid===uuid));
  await createClassSpells(actor,key,chosen,{prepared:rule.book?0:2,staged});
  if(new Set(classSpells(actor,key,level).map(i=>norm(specialization(i.name)))).size!==required)throw Error("Starting spell count not fulfilled for "+key);

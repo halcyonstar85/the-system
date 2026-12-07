@@ -49,8 +49,82 @@ export async function initialize(a,key,origin=null){const s={level:1,approved:fa
 export async function initialOrigin(key){if(!EARLY.includes(key))return null;const opts=(await subclasses(key)).filter(d=>standard(key,d.name));const v=await choose(key==="cleric"?"Divine Calling":key==="warlock"?"Otherworldly Patron":"Sorcerous Origin",opts.map(d=>({label:d.name,value:d.name})));if(!v)throw Error("Character initialization canceled.");return v;}
 export async function applyInitialOrigin(a,key,name){if(!name)return;if(!ascensionReady(key,rank(a,key)))throw Error("Subclass features require "+title(key)+" rank "+ASC_RANK[key]+".");const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
 async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null};s.initial??=k;await a.setFlag(ID,"progression",s);});}
+
+function prettyKey(key){return String(key).split(/[.:]/).at(-1).replace(/[-_]/g," ").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,s=>s.toUpperCase());}
+function localName(v,fallback){const name=v?.label??v?.name??v;return typeof name==="string"?game.i18n.localize(name):prettyKey(fallback);}
+function rewardSnapshot(a){
+ const s=a.system,at=s.attributes,stats={},traits={};
+ const add=(label,value)=>{if(value!==null&&value!==undefined&&value!==""&&(typeof value==="number"&&Number.isFinite(value)||typeof value==="string"))stats[label]=value;};
+ add("Maximum HP",at.hp?.max);add("Proficiency bonus",at.prof);add("Armor Class",at.ac?.value);
+ for(const [k,v] of Object.entries(s.abilities??{})){
+ const label=localName(CONFIG.DND5E.abilities?.[k],k);add(label,v.value);add(label+" saving throw proficiency",Number(v.proficient??v.save?.prof?.multiplier??0));
+ }
+ for(const [k,v] of Object.entries(s.skills??{}))add(localName(CONFIG.DND5E.skills?.[k],k)+" proficiency",Number(v.value??0));
+ for(const [k,v] of Object.entries(s.tools??{}))add(localName(v.label??CONFIG.DND5E.toolProficiencies?.[k],k)+" proficiency",Number(v.value??0));
+ for(const [k,v] of Object.entries(s.spells??{}))if(k==="pact"||/^spell[1-9]$/.test(k))add(k==="pact"?"Pact Magic slots":"Level "+k.slice(5)+" spell slots",Number(v.max??0));
+ for(const [k,v] of Object.entries(at.movement?.speeds??at.movement??{}))if(["walk","fly","swim","climb","burrow"].includes(k))add(prettyKey(k)+" speed",v);
+ for(const [k,v] of Object.entries(at.senses??{}))if(["darkvision","blindsight","truesight","tremorsense"].includes(k))add(prettyKey(k),v);
+ for(const [key,group] of [["armorProf","Armor proficiency"],["weaponProf","Weapon proficiency"],["languages","Language"],["dr","Damage resistance"],["di","Damage immunity"],["dv","Damage vulnerability"],["ci","Condition immunity"]]){
+ traits[group]=Array.from(s.traits?.[key]?.value??[]).map(v=>String(v));
+ }
+ for(const [cls,values] of Object.entries(s.scale??{}))if(values&&typeof values==="object")for(const [key,value] of Object.entries(values)){
+ const n=typeof value==="object"?value?.value:value;add(prettyKey(cls)+" · "+prettyKey(key),n);
+ }
+ for(const item of a.items)if(item.type==="class"){const die=item.system.hd?.denomination??item.system.hitDice?.denomination;if(die)add(item.name+" hit dice",String(item.system.levels)+" × "+die);}
+ const items=new Map(a.items.map(i=>[i.id,{name:i.name,type:i.type,img:i.img,level:Number(i.system?.level??0),maxUses:i.system?.uses?.max,prepared:i.system?.prepared,description:i.system?.description?.value??""}]));
+ return {stats,traits,items};
+}
+function rewardChanges(before,after){
+ const changes=[];
+ for(const [key,value] of Object.entries(after.stats)){
+ const old=before.stats[key];
+ if(old===value||old===undefined&&value===0)continue;
+ if(typeof value==="number"&&typeof old==="number"&&key.endsWith("proficiency")&&value>old){
+ changes.push({name:key,detail:value>=2?"Expertise":value===1?"Proficient":"Increased",icon:"fas fa-check"});continue;
+ }
+ changes.push({name:key,detail:old===undefined?String(value):String(old)+" → "+value,icon:"fas fa-chart-line"});
+ }
+ for(const [group,values] of Object.entries(after.traits))for(const value of values)if(!(before.traits[group]??[]).includes(value)){
+ changes.push({name:prettyKey(value),detail:group,icon:"fas fa-check"});
+ }
+ const added=[];
+ for(const [id,item] of after.items){
+ if(["class","subclass","race","species","background"].includes(item.type))continue;
+ const previous=before.items.get(id);
+ if(!previous){
+ added.push({...item,detail:item.type==="spell"?(item.level===0?"Cantrip":"Level "+item.level+" spell"):item.type==="feat"?"Feature":prettyKey(item.type)});
+ }else if(previous.maxUses!==item.maxUses&&Number.isFinite(Number(item.maxUses))&&item.maxUses!=null){
+ changes.push({name:item.name,detail:"Maximum uses "+(previous.maxUses??0)+" → "+item.maxUses,img:item.img});
+ }
+ }
+ return [...added,...changes];
+}
+function plainDescription(html){
+ if(!html)return "";
+ const doc=new DOMParser().parseFromString(String(html),"text/html");
+ doc.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());return doc.body.textContent.trim();
+}
+function showRankReward(a,k,old,before,{evolved=false,obtained=false,ascension=null}={}){
+ const current=rank(a,k),name=activeSkillLineName(a,k,ascension),rewards=rewardChanges(before,rewardSnapshot(a));
+ const special=evolved||obtained;
+ const root=document.createElement("section");root.className="ts-reward-overlay"+(special?" ts-reward-ascension":"");root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");root.setAttribute("aria-label","Advancement complete");
+ const badge=special?'<div class="ts-reward-sigil"><span></span><i class="fas fa-star"></i><span></span></div>':'<div class="ts-reward-sigil"><i class="fas fa-angle-double-up"></i></div>';
+ const heading=special?"SKILL LINE OBTAINED":"RANK ADVANCED";
+ const pending=obtained&&ascension&&!ascensionReady(k,current)?"<p class='ts-reward-pending'>"+esc(skillLineName(k,ascension))+" activates at rank "+ASC_RANK[k]+".</p>":"";
+ const rows=rewards.map(r=>'<article class="ts-reward-row">'+(r.img?'<img src="'+esc(r.img)+'" alt="">':'<i class="'+esc(r.icon??"fas fa-check")+'"></i>')+'<div><strong>'+esc(r.name)+'</strong><small>'+esc(r.detail)+'</small>'+(r.type==="feat"&&r.description?'<details><summary>Feature description</summary><p>'+esc(plainDescription(r.description))+'</p></details>':"")+'</div></article>').join("");
+ root.innerHTML='<div class="ts-reward-panel">'+badge+'<div class="ts-reward-kicker">THE SYSTEM</div><h1>'+heading+'</h1><h2>'+esc(name)+'</h2><p class="ts-reward-rank">'+(current!==old?"Rank "+old+" → "+current:"Rank "+current)+'</p>'+pending+'<div class="ts-reward-body"><h3>Congratulations!</h3>'+(rows?'<div class="ts-reward-list">'+rows+'</div>':'<p>'+(obtained&&current===0?"Skill line registered. Invest AP to begin learning its abilities.":"Advancement complete. No additional feature items or tracked stat changes were recorded.")+'</p>')+'</div><button type="button" class="ts-reward-continue">Continue</button></div>';
+ document.body.append(root);
+ return new Promise(resolve=>{
+ const controller=new AbortController(),close=()=>{controller.abort();root.remove();resolve();};
+ root.querySelector("button").addEventListener("click",close,{signal:controller.signal});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();close();}},{signal:controller.signal});
+ root.querySelector("button").focus();
+ });
+}
+
 async function advance(a,k){return exclusive(a,async()=>{
  const s=state(a);if(!s?.lines[k]||availableAP(a)<1)throw Error("No available AP for this skill line.");const old=rank(a,k);if(old>=20)throw Error("Maximum rank reached.");
+ const beforeReward=rewardSnapshot(a),hadSubclass=a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  const doc=await classDoc(k);if(!doc)throw Error("Missing 2014 class compendium item: "+title(k));
  if(old===0&&EARLY.includes(k)&&!s.lines[k].ascension)s.lines[k].ascension=await initialOrigin(k);
  const work=stage(a),before=new Set(work.items.map(i=>i.id));const item=classItem(work,k);
@@ -72,11 +146,16 @@ async function advance(a,k){return exclusive(a,async()=>{
  if(old===0)await prepareStartingMagic(clone,k,{staged:true});
  removeSuppressed(clone,s);preserveBooks(clone,a,s);writeState(clone,s);
  },confirm:clone=>confirm("Invest Advancement Point","<p>"+esc(title(k))+" "+old+" → "+(old+1)+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+clone.system.attributes.hp.max+"</p><p>One AP will be spent.</p>")});
- if(ok)ui.notifications.info(title(k)+" advanced.");
+ if(ok){
+ if(rank(a,k)!==old+1)throw Error("Rank advancement was not saved.");
+ const evolved=!hadSubclass&&a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)&&ascensionReady(k,rank(a,k));
+ document.getElementById("ts-creator")?.remove();refresh(a);
+ await showRankReward(a,k,old,beforeReward,{evolved,ascension:state(a)?.lines?.[k]?.ascension});
+ }
  });}
 async function restoreStartingSpells(a,k){return exclusive(a,async()=>{const s=state(a);if(!s?.lines[k]||rank(a,k)!==1||!missingStartingMagic(a,k))throw Error("No missing rank-one spells to restore.");const work=stage(a);await completeStartingMagic(work,k,{staged:true});if(!await confirm("Restore Starting Spells","<p>Restore the missing rank-one "+esc(title(k))+" spell selections. No AP will be spent.</p>"))return;await commit(a,work);if(missingStartingMagic(a,k))throw Error("Starting spells were not saved.");ui.notifications.info("Starting spells restored.");});}
 async function ascend(a,item,p){return exclusive(a,async()=>{
- const s=state(a),k=p.cls;if(!s||!CLASSES[k])throw Error("Invalid ascension.");const wasLocked=!s.lines[k],old=s.lines[k]?.ascension;
+ const s=state(a),k=p.cls;if(!s||!CLASSES[k])throw Error("Invalid ascension.");const wasLocked=!s.lines[k],old=s.lines[k]?.ascension,beforeReward=rewardSnapshot(a);
  if(old&&norm(specialization(old))===norm(specialization(p.name)))throw Error("Already ascended to "+p.name);
  const sub=await subclassDoc(k,p.name);if(!sub)throw Error("Missing 2014 subclass source: "+p.name);
  s.lines[k]={...(s.lines[k]??{}),ascension:sub.name};s.initial??=k;
@@ -85,9 +164,10 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  if(oldSub){await reverseTree(work,oldSub,n);work.items.delete(oldSub.id);work.reset();}
  if(ascensionReady(k,n)){
  const before=new Set(work.items.map(i=>i.id)),manager=M().forNewItem(work,cloneData(sub));manager.actor=a;
- await runSystemAdvancement(M(),manager,{},{
+ const ok=await runSystemAdvancement(M(),manager,{},{
  prepare:clone=>{tagNew(clone,before,"ascension:"+k);preserveBooks(clone,a,s);removeSuppressed(clone,s);writeState(clone,s);consume(clone,item.id);},
  confirm:clone=>confirm("Confirm Ascension","<p>"+esc(old??title(k))+" → "+esc(sub.name)+"</p><p>Rank "+n+" retained. Existing subclass features are replaced; independently learned books are retained.</p>")});
+ if(ok){document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,beforeReward,{evolved:true,ascension:sub.name});}
  }else{
  if(!await confirm("Confirm Ascension","<p>"+esc(skillLineName(k,sub.name))+(wasLocked?" will be unlocked at rank 0.":" will be reserved at rank "+n+".")+"</p><p>No subclass abilities are granted now. Base "+esc(title(k))+" features begin at rank 1. The subclass activates at rank "+ASC_RANK[k]+" after that many AP have been invested in this skill line.</p>"))return;
  // A crystal acquired through the adventure records the specialization only.
@@ -95,7 +175,8 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  if(n===0&&classItem(work,k))throw Error("Unexpected class item at rank 0.");
  writeState(work,s);consume(work,item.id);await commit(a,work);
  if(rank(a,k)!==n||a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k))throw Error("Pending ascension was not saved correctly.");
- ui.notifications.info(skillLineName(k,sub.name)+" reserved until rank "+ASC_RANK[k]+".");
+ if(wasLocked){refresh(a);await showRankReward(a,k,n,beforeReward,{obtained:true,ascension:sub.name});}
+ else ui.notifications.info(skillLineName(k,sub.name)+" reserved until rank "+ASC_RANK[k]+".");
  }
  });}
 async function learn(a,item,b){return exclusive(a,async()=>{
