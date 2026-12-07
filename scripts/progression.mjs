@@ -1,5 +1,5 @@
 import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
-import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices,HIT_DICE,rankSpellMilestones,rankResourceMilestones,completeRankMagic,planRankMagic,skipPlannedSpellFlow,applyPlannedSpells} from "./advancement.mjs";
+import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices,HIT_DICE,spellEntitlement,rankSpellMilestones,rankResourceMilestones,completeRankMagic,planRankMagic,skipPlannedSpellFlow,applyPlannedSpells} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set(),windows=new Map();
 const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
@@ -724,7 +724,7 @@ async function milestoneNames(doc,n){
  const next=scaleDisplay(v.valueForLevel?.(n)??c.scale?.[n]),previous=scaleDisplay(v.valueForLevel?.(n-1));
  if(next!=null&&next!==previous)names.push(game.i18n.localize(v.name||data.title||prettyKey(c.identifier??"Class Resource"))+": "+(previous!=null?previous+" → ":"")+next);continue;
  }
- if(type==="ItemChoice"){const count=Number(c.choices?.[n]?.count??0);if(count){names.push("Choose "+count+" — "+game.i18n.localize(v.name||data.title||"Feature"));continue;}}
+ if(type==="ItemChoice"){const count=Number(c.choices?.[n]?.count??0);if(count)names.push("Choose "+count+" — "+game.i18n.localize(v.name||data.title||"Feature"));continue;}
  if(type==="ItemGrant"){
  const grants=await Promise.all(Array.from(c.items??[]).map(async e=>{
  const uuid=e.uuid??e;try{return (await fromUuid(uuid))?.name;}catch{return null;}
@@ -757,6 +757,25 @@ function previewFor(k,ascension){
  }
  return previewCache.get(cacheKey);
 }
+// Use the same reward data as the tooltips. Routine spell learning, slot
+// increases and resource capacity increments are not major unlocks.
+function milestoneShape(k,n,ascension,features,spells,resources,loaded){
+ const prev=spellEntitlement(k,n-1,ascension??""),next=spellEntitlement(k,n,ascension??"");
+ const newTier=next.max>prev.max;
+ const significantResource=resources.some(x=>/die size|(?:Martial Arts|Bardic Inspiration) die|Rage damage|Wild Shape maximum CR|Unlimited/i.test(x)||!x.includes(" → "));
+ const significantSpell=spells.some(x=>/Magical Secrets|Mystic Arcanum/i.test(x));
+ const significantFeature=features.some(x=>{
+ if(/\b(?:Ability Score Improvement|Extra Attack|Metamagic|Fighting Style|Combat Maneuvers|Ascension milestone)\b/i.test(x))return true;
+ if(x.includes(" → "))return false;
+ if(/^(?:Choose \d+\s*(?:—|-|:)?\s*)?(?:Spellcasting|Pact Magic|Cantrips?|Spells Known|Spells Prepared|Spellbook|Spells? \(|Spell Slots|Choose Spells|Learn Spells|Prepare Spells|Review prepared spells)(?:\b|$)/i.test(x))return false;
+ if(/^(?:Hit Points|\+HP|Hit Dice|Hit Die)$/i.test(x))return false;
+ return true;
+ });
+ if(newTier||significantResource||significantSpell||significantFeature)return "major";
+ // Never claim that an uninspected rank only grants HP.
+ if(!loaded||features.length||spells.length||resources.length)return "regular";
+ return "hp-only";
+}
 function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const current=rank(a,k);
  return Array.from({length:20},(_,i)=>{
@@ -770,8 +789,9 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const detail=[...new Set(lines)].join("\n");
  const label="Rank "+n+"\n"+detail;
  const symbol=locked?'<i class="ts-rank-lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/><path d="M12 14v3"/></svg></i>':star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
+ const shape=milestoneShape(k,n,ascension,features,spells,resources,!!names);
  const cost=rankTargetCost(a,k,n),reachable=cost<=availableAP(a),pending=windows.get(a.uuid)?.dataset.pendingKey===k&&n>current&&n<=Number(windows.get(a.uuid)?.dataset.pendingRank??0);
- return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((features.length||star||rankSpellMilestones(k,n,ascension??"").length||rankResourceMilestones(k,n,ascension??"").length)?"milestone ":"")+(star&&!locked?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
+ return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((star||locked||shape!=="hp-only")?"milestone ":"")+(!star&&!locked?"ts-rank-"+shape+" ":"")+(star&&!locked?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
  }).join("");
 }
 export function openProgression(a){
