@@ -1,3 +1,4 @@
+import {COOKING_BRANCHES,COOKING_CAPSTONE,mealDescription} from "./cooking-talents.mjs";
 import {JEWELS,JEWEL_RECIPES,runeMaterials,runeRecipes} from "./runes.mjs";
 export const THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
 export const TITLES=["Novice","Beginner","Apprentice","Journeyman","Artisan","Expert","Specialist","Master","Grandmaster","Virtuoso"];
@@ -39,10 +40,7 @@ export const PROFESSIONS={
  b("Angling",["Steady Cast","+2 to fishing checks."],["Efficient Bait","Bait is retained on a failed cast."],["Double Catch","25% chance of another ordinary fish."],["Perfect Cast","Reroll a failed cast once per day."]),
  b("Lunker Hunting",["Big Game","Unlock lunker sightings at eligible spots."],["Strong Line","+2 on lunker checks."],["Monster Angler","Unlock legendary lunker sightings."],["Living Legend","Unlock exceptional lunker rewards."]),
  b("Treasure Fishing",["Lucky Hook","5% chance of ordinary treasure at eligible spots."],["Deep Waters","Access deep fishing spots."],["Relic Hunter","Improve treasure chance by 5%."],["Fortune Seeker","Unlock exceptional treasure rewards."])),
- cooking:p("Cooking","secondary","utensils","Legendary Feast",
- b("Nutrition",["Camp Cook","Unlock basic meals."],["Hearty Meals","Unlock hearty meals."],["Fortifying Meals","Unlock defensive food."],["Master Nutritionist","Unlock advanced meals."]),
- b("Exotic Cuisine",["Monster Chef","Unlock monster meat recipes."],["Aquatic Cuisine","Unlock unusual fish recipes."],["Planar Cuisine","Unlock planar cuisine."],["Master Chef","Unlock exceptional ingredients."]),
- b("Banquets",["Shared Meal","Unlock group meals."],["Feast","Unlock feast recipes."],["Grand Banquet","Unlock advanced group meals."],["Master Host","Unlock extraordinary feasts."])),
+ cooking:{...p("Cooking","secondary","utensils","Culinary Legend",...COOKING_BRANCHES),capstoneDescription:COOKING_CAPSTONE},
  archaeology:p("Archaeology","secondary","landmark","Keeper of Ages",
  b("Appraisal",["Relic Eye","Gather one extra unit from relic sites."],["Ancient Appraisal","Access uncommon relics."],["Planar Appraisal","Access rare relics."],["Master Appraiser","Gather another relic unit."]),
  b("Excavation",["Brushwork","Identify delicate relics."],["Careful Dig","Access buried artifacts."],["Deep Excavation","Access rare artifacts."],["Master Excavator","Unlock exceptional sites."]),
@@ -140,3 +138,26 @@ MATERIALS.egg=m("Fresh Egg","common","food egg");
 RECIPES["bone-ramen"]=r("cooking","Bone Broth Ramen",4,{bone:1,flour:1,egg:1,herb:1},30,result("Bone Broth Ramen","Consume during a rest to gain 6 temporary hit points until your next long rest.","consumable",{rarity:"uncommon"}),{talent:"1-0"});
 
 RECIPES["weave-cloth"]=r("tailoring","Weave Linen Cloth",1,{thread:2},10,mat("cloth"));
+
+ // Cooking v2: known recipes remain independent of talent/rank gates.
+const meal=(servings,hp,extra={})=>({servings,hp,...extra});
+const food=(key,name,rank,ingredients,talent,quality,mealData,source="trainer")=>{
+ RECIPES[key]=r("cooking",name,rank,ingredients,1,result(name,mealDescription(mealData),"consumable",{rarity:quality}),{talent,source,meal:mealData});
+};
+for(const [id,m] of Object.entries({
+ meal:meal(1,2), "mushroom-broth":meal(1,2), fishmeal:meal(4,5,{feast:true}),dragonfeast:meal(4,12,{feast:true,buff:"Each recipient has advantage on their next saving throw against being frightened before their next long rest"}),"hearty-monster-stew":meal(1,8),"planar-banquet":meal(4,15,{feast:true}),"bone-ramen":meal(1,6)
+})){RECIPES[id].meal=m;}
+RECIPES.fishmeal.talent="1-1";
+RECIPES["bone-ramen"].talent="1-0";
+food("hearth-bread","Hearth Bread",2,{flour:2,egg:1},"0-0","common",meal(1,4));
+food("hearty-broth","Hearty Herb Broth",4,{bone:1,herb:2,fungus:1},"0-1","uncommon",meal(1,6));
+food("fortifying-stew","Fortifying Stew",6,{"tag:food":2,herb:2,sap:1},"0-2","rare",meal(1,8,{buff:"Each recipient has advantage on Constitution saving throws against poison",minutes:60}));
+food("master-nourishment","Master's Nourishing Stew",8,{"tag:food:rare":2,herb:2,egg:1},"0-3","rare",meal(1,12,{buff:"Each recipient has advantage on Constitution saving throws against exhaustion",minutes:60}),"drop");
+food("monster-skewer","Monster Skewers",2,{meat:2,herb:1},"1-0","uncommon",meal(1,5));
+food("planar-hotpot","Planar Hotpot",6,{"tag:fish:rare":2,herb:2,sap:1},"1-2","rare",meal(2,9,{buff:"Each recipient gains resistance to cold damage",minutes:10}),"drop");
+food("shared-stew","Shared Camp Stew",2,{"tag:food":3,herb:2},"2-0","common",meal(3,3));
+food("banquet-platter","Banquet Platter",4,{"tag:food":3,egg:2,herb:1},"2-1","uncommon",meal(4,5,{feast:true}));
+food("guild-feast","Guild Feast",6,{"tag:food:rare":3,herb:2,flour:2},"2-2","rare",meal(4,8,{feast:true,buff:"Each recipient has advantage on Wisdom saving throws against fear",minutes:30}),"drop");
+food("grand-banquet","Grand Banquet",8,{"tag:food:epic":3,herb:2,egg:2},"2-3","veryRare",meal(5,12,{feast:true,buff:"Each recipient has advantage on Wisdom saving throws against fear",minutes:60}),"drop");
+food("legendary-table","Legend of the Hearth",10,{"tag:food:legendary":3,herb:2,egg:2,sap:1},"capstone","legendary",meal(5,18,{feast:true,buff:"Each recipient has advantage on Constitution saving throws",minutes:60}),"drop");
+for(const r of Object.values(RECIPES))if(r.profession==="cooking"&&r.meal){r.output.system.description.value="<p>"+mealDescription(r.meal)+"</p>";r.output.img="icons/consumables/food/bowl-stew-brown.webp";}
