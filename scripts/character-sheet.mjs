@@ -1,4 +1,4 @@
-import { levelReady, approveLevel, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity } from "./progression.mjs";
+import { levelReady, approveLevel, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity, skillLineName } from "./progression.mjs";
 const ID="the-system";
 const windows=new Map();
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -328,8 +328,90 @@ Hooks.on("hotbarDrop",(bar,data,slot)=>{
  })().catch(e=>{console.error(ID,e);ui.notifications.error(e.message);});
  return false;
 });
+
+let itemContext=null;
+function closeItemContext(){if(!itemContext)return;itemContext.controller.abort();itemContext.menu.remove();itemContext=null;}
+function favoriteId(a,i){return foundry.utils.buildRelativeUuid(i,a);}
+function isFavorite(a,i){return !!a.system.hasFavorite?.(favoriteId(a,i));}
+async function toggleFavorite(a,i){const id=favoriteId(a,i);if(a.system.hasFavorite(id))return a.system.removeFavorite(id);return a.system.addFavorite({type:"item",id});}
+function favoriteStrip(a){
+ const items=a.items.filter(i=>isFavorite(a,i)).sort((x,y)=>x.name.localeCompare(y.name));
+ if(!items.length)return "";
+ return '<div class="ccs-favorites-strip"><small>Favorites</small><div>'+items.map(i=>btn(i.type==="spell"||i.system.activities?.size?"useitem:"+i.id:"item:"+i.id,i.name,'<img src="'+esc(i.img)+'"><span>'+esc(i.name)+'</span>')).join("")+'</div></div>';
+}
+function itemContextTarget(a,target){
+ const button=target.closest("button[data-do]")??target.closest(".ccs-bag-card,.ccs-cs-inventory-row,.ccs-gear-slot")?.querySelector("button[data-do]");
+ if(!button)return null;
+ const [op,id]=button.dataset.do.split(":");
+ if(!["item","useitem","gearitem","activity","basicattack","equip","attune","prepare","deleteitem","spellchat"].includes(op))return null;
+ const item=a.items.get(id);if(!item)return null;return {item,button};
+}
+function openItemSheet(a,item,edit=false){
+ const native=getNativeSheet(a),mode=item.sheet.constructor.MODES?.[edit?"EDIT":"PLAY"]??(edit?1:0);
+ return typeof native._openDocumentSheet==="function"?native._openDocumentSheet(item,{mode}):item.sheet.render({force:true});
+}
+function toggleInlineItem(w,item,button){
+ const host=button.closest(".ccs-bag-card,.ccs-cs-inventory-row,.ccs-gear-slot")??button.parentElement;
+ const previous=host.querySelector(':scope > .ccs-inline-description[data-item-id="'+CSS.escape(item.id)+'"]');
+ if(previous){previous.remove();return;}
+ const description=(game.user.isGM||item.system.identified!==false)?item.system.description?.value:item.system.unidentified?.description;
+ const el=document.createElement("div");el.className="ccs-inline-description";el.dataset.itemId=item.id;
+ const parsed=new DOMParser().parseFromString(String(description??""),"text/html");
+ parsed.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());
+ el.textContent=parsed.body.textContent.trim()||"No description.";host.append(el);
+}
+function installItemContext(w){
+ const {root,actor:a}=w;
+ root.addEventListener("contextmenu",event=>{
+ if(event.defaultPrevented||event.target.closest(".ccs-gear-portrait"))return;
+ const target=itemContextTarget(a,event.target);if(!target)return;
+ const {item,button}=target;
+ event.preventDefault();event.stopPropagation();closeItemContext();
+ const t=item.system,owned=a.isOwner&&item.isOwner,identified=game.user.isGM||t.identified!==false;
+ const options=[];
+ const add=(label,iconName,onClick,visible=true,group="standard")=>options.push({label,icon:"fa-solid fa-"+iconName,onClick,visible:()=>visible,group});
+ add("View Item","eye",()=>openItemSheet(a,item));
+ add("Edit","edit",()=>openItemSheet(a,item,true),owned);
+ add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&item.canDuplicate!==false);
+ add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&item.canDelete!==false);
+ add("Display in Chat","message",()=>item.displayCard());
+ if(item.type==="spell"&&!item.getFlag("dnd5e","cachedFor"))add("Create Scroll","scroll",async()=>{const data=await Item.implementation.createScrollFromSpell(item);if(data)await Item.implementation.create(data,{parent:a});},owned,"action");
+ if(t.quantity>1&&typeof t.split==="function")add("Split Stack","arrows-split-up-and-left",async()=>{
+ if(t.quantity===2)return t.split();
+ const n=await foundry.applications.api.DialogV2.prompt({window:{title:"Split Stack"},content:'<label>Quantity <input name="quantity" type="number" min="1" max="'+(t.quantity-1)+'" value="1"></label>',ok:{callback:(e,b)=>Number(b.form.elements.quantity.value)}});
+ if(Number.isInteger(n)&&n>0&&n<t.quantity)await t.split(n);
+ },owned,"action");
+ if(a.concentration?.items?.has(item))add("Break Concentration","bolt",()=>a.endConcentration(item),owned,"state");
+ if("equipped" in t)add(t.equipped?"Unequip":"Equip","shield-halved",()=>toggleEquip(a,item),owned,"state");
+ if(identified&&t.attunement)add(t.attuned?"Unattune":"Attune","sun",()=>toggleAttune(a,item),owned,"state");
+ if(item.hasRecharge)add(item.isOnCooldown?"Charge":"Expend Charge","bolt",()=>item.update({"system.uses.spent":1-t.uses.spent}),owned,"state");
+ if(item.type==="spell"&&t.level>0&&t.canPrepare&&t.prepared!==2&&!item.getFlag("dnd5e","cachedFor"))add(t.prepared?"Unprepare":"Prepare","sun",()=>item.update({"system.prepared":Number(!t.prepared)}),owned,"state");
+ if("identified" in t&&!t.identified)add("Identify","magnifying-glass",()=>item.update({"system.identified":true}),owned,"state");
+ if(typeof a.system.addFavorite==="function")add(isFavorite(a,item)?"Remove Favorite":"Favorite","bookmark",()=>toggleFavorite(a,item),owned,"state");
+ if(item.type!=="spell")add("Expand / Collapse","expand",()=>toggleInlineItem(w,item,button),true,"collapsible");
+ // The stock dnd5e context hook allows installed modules to append actions
+ // (including spellwrought tattoo creation when supplied by an add-on).
+ Hooks.callAll("dnd5e.getItemContextOptions",item,options);
+ const menu=document.createElement("div");menu.className="ccs-item-context";menu.setAttribute("role","menu");menu.style.zIndex="10000";
+ button.dataset.itemId=item.id;const controller=new AbortController();itemContext={menu,controller};
+ let previousGroup=null;
+ for(const o of options){
+ try{if(o.visible===false||typeof o.visible==="function"&&!o.visible())continue;}catch(err){console.warn(ID,"Context option visibility",err);continue;}
+ if(typeof o.onClick!=="function"&&typeof o.callback!=="function")continue;
+ if(previousGroup!==null&&o.group&&o.group!==previousGroup){const hr=document.createElement("hr");menu.append(hr);}previousGroup=o.group??"standard";
+ const b=document.createElement("button");b.type="button";b.setAttribute("role","menuitem");
+ const symbol=document.createElement("i");symbol.className=/^[\w -]+$/.test(String(o.icon??""))?String(o.icon):"fa-solid fa-circle";b.append(symbol,document.createTextNode(game.i18n.localize(o.label??o.name??"Action")));
+ b.addEventListener("click",async e=>{e.stopPropagation();closeItemContext();try{if(o.onClick)await o.onClick(e,button);else await o.callback(button);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});menu.append(b);
+ }
+ document.body.append(menu);const rect=menu.getBoundingClientRect();menu.style.left=Math.max(4,Math.min(innerWidth-rect.width-4,event.clientX))+"px";menu.style.top=Math.max(4,Math.min(innerHeight-rect.height-4,event.clientY))+"px";
+ document.addEventListener("pointerdown",e=>{if(!menu.contains(e.target))closeItemContext();},{signal:controller.signal,capture:true});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")closeItemContext();},{signal:controller.signal});
+ window.addEventListener("resize",closeItemContext,{signal:controller.signal});
+ });
+}
+
 function installDragDrop(w){
- const {root,actor:a}=w;installItemTips(w);
+ const {root,actor:a}=w;installItemTips(w);installItemContext(w);
  root.addEventListener("dragstart",e=>{
  const b=e.target.closest("button[data-do]");if(!b||!draggableAction(b.dataset.do))return;
  const [op,k,i]=b.dataset.do.split(":");const item=a.items.get(k),activity=item?.system.activities?.get(i);let data;
@@ -501,7 +583,7 @@ async function editCharacter(a){
  return sheet;
 }
 
-function renderCharacter(w){const levelControl=w.root.querySelector(".ccs-system-level");if(levelControl)levelControl.innerHTML=systemLevelButton(w.actor);const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details.xp??{},level=characterLevel(a),ancestry=a.items.find(i=>i.type==="race")?.name??"",cls=Object.values(a.classes??{}).map(i=>i.name).join(" / "),v=sense(a),ex=Number(at.exhaustion??0),death=at.death??{},speed=at.movement?.speeds?.walk??at.movement?.speed??at.movement?.walk??0;
+function renderCharacter(w){const levelControl=w.root.querySelector(".ccs-system-level");if(levelControl)levelControl.innerHTML=systemLevelButton(w.actor);const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details.xp??{},level=characterLevel(a),ancestry=a.items.find(i=>i.type==="race")?.name??"",cls=Object.values(a.classes??{}).map(i=>{const k=String(i.system.identifier??i.name).toLowerCase().replace(/[^a-z0-9]/g,"");const line=state(a)?.lines?.[k];return line?skillLineName(k,line.ascension):i.name;}).join(" / "),v=sense(a),ex=Number(at.exhaustion??0),death=at.death??{},speed=at.movement?.speeds?.walk??at.movement?.speed??at.movement?.walk??0;
  const showXP=game.settings.get(ID,"showXP");
  const progress=(value,max,min=0)=>Math.max(0,Math.min(100,100*(value-min)/Math.max(1,max-min)));
  const bar=(name,value,max,kind,min=0)=>{
@@ -520,7 +602,7 @@ function renderCharacter(w){const levelControl=w.root.querySelector(".ccs-system
  const stats=abilities.map(([k,name,glyph])=>{const t=s.abilities[k]??{};const check=sign(t.check?.value??t.mod),save=sign(t.save?.value??t.mod);return '<div class="ccs-cs-stat"><div class="ccs-stat-value" title="'+esc(name)+'"><span class="ccs-stat-glyph" aria-label="'+esc(name)+'">'+icon(glyph)+'</span><strong>'+esc(t.value)+'</strong><small>'+sign(t.mod)+'</small></div><aside>'+btn("check:"+k,name+" check ("+check+")",icon("dice-d20"))+btn("save:"+k,name+" saving throw ("+save+")",icon("shield-halved"),(t.save?.prof?.multiplier??t.proficient)>=1?'class="trained"':"")+'</aside></div>';}).join("");
  const dots=(k)=>[1,2,3].map(i=>btn("death:"+k+":"+i,k+" "+i,"",'class="ccs-cs-dot '+k+((death[k]??0)>=i?" filled":"")+'"')).join("");
  w.root.classList.toggle("ccs-hide-xp",!showXP);
- w.root.querySelector(".ccs-cs-main").innerHTML='<div class="ccs-cs-top">'+btn("art","Edit avatar and token",'<img src="'+esc(a.img)+'" alt="">','class="ccs-cs-portrait ccs-portrait-edit"')+'<div class="ccs-cs-head"><div class="ccs-cs-identity"><div><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small><small class="ccs-cs-background">'+esc(a.items.find(i=>i.type==="background")?.name??"")+'</small></div>'+defenseGlyphs(a)+btn("inspiration",at.inspiration?"Spend Inspiration":"Grant Inspiration",icon("star"),'class="ccs-inspiration '+(at.inspiration?"selected":"")+'" aria-pressed="'+Boolean(at.inspiration)+'"')+'</div>'+bar("HP",h.value,h.max,"hp")+(showXP?bar("XP",x.value??0,x.max??0,"xp",x.min??0):"")+'<div class="ccs-cs-summary"><div class="ccs-cs-stats">'+stats+'</div><div class="ccs-cs-trackers"><small>Death Saves</small><div class="ccs-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><div class="ccs-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div>'+walletSummary(a)+'</div><div class="ccs-fatigue-column" title="Exhaustion '+ex+' / 6"><small>'+icon("battery-quarter")+'</small><div class="ccs-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,"Exhaustion "+i+" · "+exhaustionEffects().slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'" aria-pressed="'+(ex>=i)+'"')).join("")+'</div><small>'+ex+'/6</small></div><div class="ccs-cs-defense"><div class="ccs-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div>'+hitDicePanel(a)+'<div class="ccs-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ccs-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ccs-cs-content"><div class="ccs-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section><nav class="ccs-cs-footer">'+[["equipment","shirt","Equipment"],["bag","bag-shopping","Bag"],["spells","book-open","Spells"],["learnedskills","book-bookmark","Skills"],["talents","sitemap","Progression"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="bag"?"bag":k==="spells"?"spellbook":k==="learnedskills"?"learnedskills":k==="talents"?"talents":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
+ w.root.querySelector(".ccs-cs-main").innerHTML='<div class="ccs-cs-top">'+btn("art","Edit avatar and token",'<img src="'+esc(a.img)+'" alt="">','class="ccs-cs-portrait ccs-portrait-edit"')+'<div class="ccs-cs-head"><div class="ccs-cs-identity"><div><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small><small class="ccs-cs-background">'+esc(a.items.find(i=>i.type==="background")?.name??"")+'</small></div>'+defenseGlyphs(a)+btn("inspiration",at.inspiration?"Spend Inspiration":"Grant Inspiration",icon("star"),'class="ccs-inspiration '+(at.inspiration?"selected":"")+'" aria-pressed="'+Boolean(at.inspiration)+'"')+'</div>'+bar("HP",h.value,h.max,"hp")+(showXP?bar("XP",x.value??0,x.max??0,"xp",x.min??0):"")+'<div class="ccs-cs-summary"><div class="ccs-cs-stats">'+stats+'</div><div class="ccs-cs-trackers"><small>Death Saves</small><div class="ccs-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><div class="ccs-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div>'+walletSummary(a)+'</div><div class="ccs-fatigue-column" title="Exhaustion '+ex+' / 6"><small>'+icon("battery-quarter")+'</small><div class="ccs-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,"Exhaustion "+i+" · "+exhaustionEffects().slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'" aria-pressed="'+(ex>=i)+'"')).join("")+'</div><small>'+ex+'/6</small></div><div class="ccs-cs-defense"><div class="ccs-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div>'+hitDicePanel(a)+'<div class="ccs-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ccs-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ccs-cs-content"><div class="ccs-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section>'+favoriteStrip(a)+'<nav class="ccs-cs-footer">'+[["equipment","shirt","Equipment"],["bag","bag-shopping","Bag"],["spells","book-open","Spells"],["learnedskills","book-bookmark","Skills"],["talents","sitemap","Progression"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="bag"?"bag":k==="spells"?"spellbook":k==="learnedskills"?"learnedskills":k==="talents"?"talents":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
 }
 function paint(w){
  try{return renderCharacter(w);}catch(err){

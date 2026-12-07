@@ -561,3 +561,16 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-learned-missing{display:flex;align-items:center;flex-direction:column;gap:4px}
 .ccs-learned-missing img{width:42px;height:42px;object-fit:contain}
 .ccs-cs-footer button{min-width:0}
+
+/* Shared item context menus and actor-native favorites. */
+.ccs-item-context{position:fixed;display:flex;flex-direction:column;min-width:170px;max-width:260px;max-height:80vh;overflow:auto;padding:4px;border:1px solid #45657b;border-radius:4px;background:#142536;color:#d5edff;box-shadow:0 5px 20px #0009;font:12px system-ui}
+.ccs-item-context button{display:flex;align-items:center;gap:8px;text-align:left;padding:6px 9px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;min-height:25px}
+.ccs-item-context button:hover,.ccs-item-context button:focus-visible{background:#2a4b63}
+.ccs-item-context button i{width:15px;text-align:center}
+.ccs-item-context hr{width:100%;margin:3px 0;border:0;border-top:1px solid #45657b}
+.ccs-inline-description{font-size:11px;line-height:1.35;white-space:normal;padding:6px;grid-column:1/-1;text-align:left;max-height:160px;overflow:auto}
+.ccs-favorites-strip{display:grid;gap:3px;min-width:0;border-top:1px solid var(--ccs-tone-8,#365a73);padding-top:3px}
+.ccs-favorites-strip>div{display:flex;gap:3px;overflow:auto;max-height:65px}
+.ccs-favorites-strip button{display:flex;align-items:center;flex:none;max-width:125px;gap:4px;font-size:10px;text-align:left}
+.ccs-favorites-strip button img{width:24px;height:24px;object-fit:cover;flex:none;border:0}
+.ccs-favorites-strip button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

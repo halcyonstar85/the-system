@@ -306,6 +306,10 @@ export const STARTING_MAGIC=Object.freeze({
  wizard:{cantrips:3,known:6,prepared:"int",book:true},artificer:{cantrips:2,known:0,prepared:"int",half:true}
 });
 const classSpellSource=k=>"class:"+k;
+export function missingStartingMagic(actor,key){
+ const rule=STARTING_MAGIC[key];if(!rule)return false;
+ return [[0,rule.cantrips],[1,rule.known]].some(([level,n])=>n>new Set(classSpells(actor,key,level).map(i=>norm(specialization(i.name)))).size);
+}
 function classSpells(actor,k,level){
  return actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===level&&i.getFlag("the-system","progressionSource")===classSpellSource(k));
 }
@@ -324,7 +328,7 @@ async function startingPool(key,level){
  }
  return [...byName.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
-async function createClassSpells(actor,key,docs,{prepared=2}={}){
+async function createClassSpells(actor,key,docs,{prepared=2,staged=false}={}){
  const data=docs.map(doc=>{
  const d=doc.toObject();delete d._id;delete d.folder;delete d.ownership;
  d.system.method=key==="warlock"?"pact":"spell";
@@ -332,9 +336,18 @@ async function createClassSpells(actor,key,docs,{prepared=2}={}){
  d.flags??={};d.flags["the-system"]={...(d.flags["the-system"]??{}),progressionSource:classSpellSource(key)};
  return d;
  });
- if(data.length){const created=await actor.createEmbeddedDocuments("Item",data);if(created.length!==data.length)throw Error("Incomplete starting spell creation for "+key);}
+ if(!data.length)return;
+ if(staged){
+ // The advancement manager clone shares the live actor ID. Do not call database
+ // document methods on it: selections must remain local until confirmation.
+ for(const d of data)d._id=foundry.utils.randomID();
+ actor.updateSource({items:[...actor.items.map(i=>i.toObject()),...data]});actor.reset();
+ if(data.some(d=>!actor.items.has(d._id)))throw Error("Incomplete staged starting spells for "+key);
+ }else{
+ const created=await actor.createEmbeddedDocuments("Item",data);if(created.length!==data.length)throw Error("Incomplete starting spell creation for "+key);
+ }
 }
-export async function completeStartingMagic(actor,key){
+export async function completeStartingMagic(actor,key,{staged=false}={}){
  const rule=STARTING_MAGIC[key];if(!rule)return;
  for(const [level,required] of [[0,rule.cantrips],[1,rule.known]]){
  if(!required)continue;
@@ -346,11 +359,11 @@ export async function completeStartingMagic(actor,key){
  const pool=(await startingPool(key,level)).filter(d=>!names.has(norm(specialization(d.name))));
  const selected=await choose(level===0?"Choose Cantrips":rule.book?"Choose 1st-Level Spellbook Spells":"Choose 1st-Level Spells",pool.map(d=>option(d.uuid,d.name,d.img)),missing);
  const chosen=selected.map(uuid=>pool.find(d=>d.uuid===uuid));
- await createClassSpells(actor,key,chosen,{prepared:rule.book?0:2});
+ await createClassSpells(actor,key,chosen,{prepared:rule.book?0:2,staged});
  if(new Set(classSpells(actor,key,level).map(i=>norm(specialization(i.name)))).size!==required)throw Error("Starting spell count not fulfilled for "+key);
  }
 }
-export async function prepareStartingMagic(actor,key){
+export async function prepareStartingMagic(actor,key,{staged=false}={}){
  const rule=STARTING_MAGIC[key];if(!rule?.prepared)return;
  const mod=Number(actor.system.abilities[rule.prepared]?.mod??0);
  const count=Math.max(1,mod+(rule.half?0:1));
@@ -362,9 +375,10 @@ export async function prepareStartingMagic(actor,key){
  // Do not duplicate always-prepared subclass spells or other granted spells.
  const granted=new Set(actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===1&&i.system.prepared===2).map(i=>norm(specialization(i.name))));
  const pool=(await startingPool(key,1)).filter(d=>!names.has(norm(specialization(d.name)))&&!granted.has(norm(specialization(d.name))));
- await createClassSpells(actor,key,pool,{prepared:0});spells=classSpells(actor,key,1).filter(i=>!granted.has(norm(specialization(i.name))));
+ await createClassSpells(actor,key,pool,{prepared:0,staged});spells=classSpells(actor,key,1).filter(i=>!granted.has(norm(specialization(i.name))));
  }
  const n=Math.min(count,spells.length);if(!n)throw Error("No starting spells to prepare for "+key);
  const selected=new Set(await choose("Prepare 1st-Level Spells",spells.map(i=>option(i.id,i.name,i.img)),n));
- await actor.updateEmbeddedDocuments("Item",spells.map(i=>({_id:i.id,"system.prepared":selected.has(i.id)?1:0})));
+ if(staged){for(const i of spells)i.updateSource({"system.prepared":selected.has(i.id)?1:0});actor.reset();}
+ else await actor.updateEmbeddedDocuments("Item",spells.map(i=>({_id:i.id,"system.prepared":selected.has(i.id)?1:0})));
 }
