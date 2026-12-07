@@ -1,4 +1,4 @@
-export const STATION_TYPES={blacksmithing:"Forge & Anvil",alchemy:"Alchemy Table",enchanting:"Enchanting Table",leatherworking:"Leatherworking Bench",tailoring:"Tailoring Table",jewelcrafting:"Jewelcrafting Bench",engineering:"Engineering Workbench",inscription:"Inscription Desk",cooking:"Kitchen",archaeology:"Restoration Table",campfire:"Campfire"};
+export const STATION_TYPES={blacksmithing:"Forge & Anvil",alchemy:"Alchemy Table",enchanting:"Enchanting Table",leatherworking:"Leatherworking Bench",tailoring:"Tailoring Table",cooking:"Kitchen",archaeology:"Restoration Table",campfire:"Campfire"};
 export const KIT_TYPES=Object.keys(STATION_TYPES).filter(k=>k!=="campfire");
 export const fieldRecipe=(id,r)=>["healing","antidote","bandage"].includes(id)&&["alchemy","tailoring"].includes(r.profession)&&r.rank<=2;
 export function distanceBetween(a,b,scale){return Math.hypot(Math.max(0,a.x-b.x-b.width,b.x-a.x-a.width),Math.max(0,a.y-b.y-b.height,b.y-a.y-a.height))*scale;}
