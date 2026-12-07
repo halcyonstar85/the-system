@@ -203,8 +203,10 @@ function rewardSnapshot(a){
  for(const item of a.items)if(["class","subclass"].includes(item.type)){
  const k=norm(item.type==="class"?item.system.identifier??item.name:item.system.classIdentifier),n=rank(a,k);
  if(item.type==="class"){const die=item.system.hd?.denomination??item.system.hitDice?.denomination??(HIT_DICE[k]?"d"+HIT_DICE[k]:null);if(die)add(item.name+" hit dice",String(n)+" × "+die);}
- for(const adv of Object.values(item.system.advancement??{})){if((adv.type??adv.toObject?.().type)!=="ScaleValue")continue;const display=scaleDisplay(adv.valueForLevel?.(n));if(display!=null)add(item.name+" · "+(adv.name??prettyKey(adv.configuration?.identifier??"Resource")),display);}
+ const scales=new Map();for(let l=0;l<=n;l++)for(const adv of rawAdvancements(item,l)){const d=adv.toObject?.()??adv;if((d.type??adv.type)!=="ScaleValue")continue;const c=d.configuration??adv.configuration??{},key=c.identifier??adv.id??d._id??adv.name??d.title;const display=scaleDisplay(adv.valueForLevel?.(n)??Object.entries(c.scale??{}).filter(([level])=>Number(level)<=n).sort((x,y)=>Number(y[0])-Number(x[0]))[0]?.[1]);if(display!=null)scales.set(key,{label:game.i18n.localize(adv.name??d.title??prettyKey(key??"Resource")),display});}
+ for(const {label,display} of scales.values())add(item.name+" · "+label,display);
  }
+ for(const [k,r] of Object.entries(s.resources??{}))if(r&&Number(r.max)>0)add(r.label||prettyKey(k)+" resource",Number(r.max));
  const items=new Map(a.items.map(i=>[i.id,{name:i.name,type:i.type,img:i.img,level:Number(i.system?.level??0),maxUses:i.system?.uses?.max,prepared:i.system?.prepared,description:i.system?.description?.value??""}]));
  return {stats,traits,items};
 }
@@ -566,7 +568,8 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  return Array.from({length:20},(_,i)=>{
  const n=i+1,features=names?.[i]??[],star=!!ascension&&n===ASC_RANK[k],locked=n===1&&k===initialKey(state(a));
  const die=HIT_DICE[k];
- const lines=[...(die?["+HP (1d"+die+" + CON modifier, or fixed increase)","+1d"+die+" Hit Die"]:["+HP","+1 Hit Die"]),...rankSpellMilestones(k,n,ascension??""),...rankResourceMilestones(k,n,ascension??""),...features];
+ const first=n===1&&k===initialKey(state(a));
+ const lines=[...(die?[first?"+HP ("+die+" + CON modifier)":"+HP (1d"+die+" + CON modifier, or fixed increase)","+1d"+die+" Hit Die"]:["+HP","+1 Hit Die"]),...rankSpellMilestones(k,n,ascension??""),...rankResourceMilestones(k,n,ascension??""),...features];
  if(locked)lines.unshift("Permanent Tower attunement — first AP is locked for life.");
  if(star&&!lines.some(x=>x==="Activate "+skillLineName(k,ascension)))lines.unshift("Activate "+skillLineName(k,ascension));
  if(!names)lines.push("Loading additional feature details…");

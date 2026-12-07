@@ -22,8 +22,14 @@ export function ancestryName(raw){
  if(/^variant\s+aasimar$/i.test(n)||/^aasimar\s*\(variant\)$/i.test(n)||/^aasimar\s*-\s*variant$/i.test(n))n="Aasimar";
  const m=n.match(/^(Dwarf|Gnome|Halfling|Elf|Genasi|Dragonborn|Tiefling|Aasimar)\s*\(([^()]+)\)$/i);
  if(m&&/^(hill|mountain|rock|forest|lightfoot|stout|high|wood|dark|aquatic|sea|air|earth|fire|water|chromatic|metallic|gem|protector|scourge|fallen)$/i.test(m[2]))n=m[2]+" "+m[1];
+ // Duergar and Gray/Grey Dwarf are alternate names for the same ancestry.
+ if(/^(?:duergar(?: dwarf)?|gr[ae]y dwarf|dwarf\s*\((?:duergar|gr[ae]y(?: dwarf)?)\)|duergar\s*\(gr[ae]y dwarf\)|(?:gr[ae]y dwarf)\s*\(duergar\))$/i.test(n))n="Duergar";
  return n;
 }
+const markFamilies={
+ detection:"Half-Elf",finding:"Human",handling:"Human",healing:"Halfling",hospitality:"Halfling",
+ making:"Human",passage:"Human",scribing:"Gnome",sentinel:"Human",shadow:"Elf",storm:"Half-Elf",warding:"Dwarf"
+};
 export function ancestryGroup(name){
  const n=ancestryName(name),s=n.toLowerCase();
  if(/\bhalf[- ]?(elf|orc|human|dwarf|gnome|halfling)\b/.test(s)){
@@ -42,28 +48,36 @@ export function ancestryGroup(name){
  if(/\bgenasi\b/.test(s))return "Genasi";
  if(/\bgith(?:yanki|zerai)?\b/.test(s))return "Gith";
  if(/\bshifter\b/.test(s)||shifterVariants.has(norm(n)))return "Shifter";
+ const mark=s.match(/^(?:dragonmark\s*[: -]\s*)?mark of (\w+)$/);if(mark&&markFamilies[mark[1]])return markFamilies[mark[1]];
  return n;
 }
 export const NATIVE=["Human","Dwarf","Gnome","Halfling"];
+export function isNativeAncestry(name){
+ const n=ancestryName(name),group=ancestryGroup(n);
+ return NATIVE.includes(group)&&!/\bmark of\b|\bdragonmark(?:ed)?\b/i.test(n)&&norm(n)!=="duergar";
+}
 export function raceOptions(records){
  const best=new Map(),art=new Map();
  for(const row of records){
  const name=ancestryName(row.name),key=norm(name);if(!key||key==="customlineage")continue;
  if(!art.has(key))art.set(key,[]);art.get(key).push(row);
  const score=row.score??0;
- if(!best.has(key)||best.get(key).score<score)best.set(key,{...row,name,score});
+ if(!best.has(key)||best.get(key).score<score||best.get(key).score===score&&key==="duergar"&&/\bduergar\b/i.test(row.name)&&!/\bduergar\b/i.test(best.get(key).originalName??""))best.set(key,{...row,name,score,originalName:row.name});
  }
- const groups=new Map();
+ const nativeGroups=new Map(),extraGroups=new Map();
  for(const row of best.values()){
- const group=ancestryGroup(row.name);if(!groups.has(group))groups.set(group,[]);groups.get(group).push({...row,img:bestArt(art.get(norm(row.name))??[])});
+ const group=ancestryGroup(row.name),groups=isNativeAncestry(row.name)?nativeGroups:extraGroups;
+ if(!groups.has(group))groups.set(group,[]);
+ groups.get(group).push({...row,img:bestArt(art.get(norm(row.name))??[])});
  }
- for(const [group,list] of groups){
- // 2014 dwarf, gnome and halfling must have a subrace. Prefer explicit complete subrace documents over a redundant parent.
+ // Split BEFORE removing redundant parent races: an extraplanar variant
+ // must never cause the native base race to disappear.
+ for(const groups of [nativeGroups,extraGroups])for(const [group,list] of groups){
  if(["Dwarf","Gnome","Halfling"].includes(group)&&list.some(r=>norm(r.name)!==norm(group)))groups.set(group,list.filter(r=>norm(r.name)!==norm(group)));
  groups.get(group).sort((a,b)=>Number(norm(b.name)===norm(group))-Number(norm(a.name)===norm(group))||a.name.localeCompare(b.name));
  }
- const native=NATIVE.map(name=>({name,variants:groups.get(name)??[],img:bestArt(groups.get(name)??[])}));
- const extra=[...groups].filter(([name])=>!NATIVE.includes(name)).map(([name,variants])=>({name,variants,img:bestArt(variants)})).sort((a,b)=>a.name.localeCompare(b.name));
+ const native=NATIVE.map(name=>({name,variants:nativeGroups.get(name)??[],img:bestArt(nativeGroups.get(name)??[])}));
+ const extra=[...extraGroups].map(([name,variants])=>({name,variants,img:bestArt(variants)})).sort((a,b)=>a.name.localeCompare(b.name));
  return {native,extra};
 }
 let ancestryCache=null;

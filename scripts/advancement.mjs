@@ -648,7 +648,7 @@ export function classSlots(k,n,sub=""){
 function cantripCount(k,n,sub){
  if(!n)return 0;
  const start=({sorcerer:4,cleric:3,wizard:3,bard:2,druid:2,warlock:2,artificer:2})[k]??0;
- if(start)return start+(n>=4?1:0)+(n>=10?1:0);
+ if(start)return start+(n>=(k==="artificer"?10:4)?1:0)+(n>=(k==="artificer"?14:10)?1:0);
  if(thirdCaster(k,sub)&&n>=3)return (k==="rogue"?3:2)+(n>=10?1:0);
  return 0;
 }
@@ -805,8 +805,8 @@ export async function prepareStartingMagic(actor,key,{staged=false}={}){
 // The native class advancement remains responsible for explicit spell choices.
 // Fill absent ordinary known-spell and cantrip milestones without using
 // multiclass slot levels as permission to learn higher-level class spells.
-function ordinarySpellNames(actor,k,cantrip){
- return new Set(actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0)===cantrip&&i.getFlag("the-system","progressionSource")===classSpellSource(k)).map(spellNameKey));
+function ordinarySpellNames(actor,k,cantrip,max=9){
+ return new Set(actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0)===cantrip&&Number(i.system.level)<=max&&i.getFlag("the-system","progressionSource")===classSpellSource(k)).map(spellNameKey));
 }
 async function rankedSpellPool(keys,levels){
  const lists=await Promise.all(keys.flatMap(k=>levels.map(async n=>{try{return await startingPool(k,n);}catch(e){if(keys.length===1)throw e;return []}})));
@@ -827,7 +827,7 @@ export async function completeRankMagic(actor,k,n,sub=""){
  await createClassSpells(actor,k,selected.map(uuid=>pool.find(d=>d.uuid===uuid)),{staged:true,earnedRank:n});
  }
  if(!third&&rule.known){
- const existing=ordinarySpellNames(actor,k,false);
+ const existing=ordinarySpellNames(actor,k,false,rule.max);
  let missing=rule.known-existing.size;
  if(missing>0){
  const secrets=k==="bard"&&[10,14,18].includes(n);
@@ -836,7 +836,7 @@ export async function completeRankMagic(actor,k,n,sub=""){
  const options=pool.map(d=>({...documentOption(d),known:existing.has(spellNameKey(d)),disabled:existing.has(spellNameKey(d)),group:"Level "+d.system.level}));
  const selected=await choose(secrets?"Choose Magical Secrets":k==="wizard"?"Choose Spellbook Spells":"Choose Spells",options,missing);
  await createClassSpells(actor,k,selected.map(uuid=>pool.find(d=>d.uuid===uuid)),{staged:true,earnedRank:n,prepared:k==="wizard"?0:2});
- if(ordinarySpellNames(actor,k,false).size<rule.known)throw Error("Incomplete class spell choices.");
+ if(ordinarySpellNames(actor,k,false,rule.max).size<rule.known)throw Error("Incomplete class spell choices.");
  }
  }
  if(rule.prepared&&k!=="wizard"){
