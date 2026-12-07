@@ -2,7 +2,7 @@
   "id": "the-system",
   "title": "The System",
   "description": "Tower Saga character creator, skill-line progression, consumable ascensions and Skill Books, holographic HUD.",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

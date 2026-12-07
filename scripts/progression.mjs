@@ -819,9 +819,24 @@ function milestoneShape(k,n,ascension,features,spells,resources,loaded){
  // While previews load, don't claim there are no other rewards.
  return loaded?"hp-only":"unloaded";
 }
+// The 20-column grid places rank n at (n - 0.5) * 5 percent.
+function trackGlowSegments(current,target=current){
+ const clamp=n=>Math.max(0,Math.min(20,Math.trunc(Number(n)||0)));
+ const earned=clamp(current),pending=Math.max(earned,clamp(target));
+ const segments=[];
+ const add=(kind,from,to)=>{if(to>from)segments.push({kind,left:(from-.5)*5,width:(to-from)*5});};
+ add("earned",1,earned);
+ add("pending",Math.max(1,earned),pending);
+ return segments;
+}
+function trackGlowMarkup(current,target){
+ return trackGlowSegments(current,target).map(({kind,left,width})=>'<span aria-hidden="true" class="ts-track-glow ts-glow-'+kind+'" style="left:'+left+'%;width:'+width+'%"></span>').join("");
+}
 function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
- const current=rank(a,k);
- return Array.from({length:20},(_,i)=>{
+ const current=rank(a,k),selection=windows.get(a.uuid)?.dataset;
+ const target=selection?.pendingKey===k?Number(selection.pendingRank):current;
+ const validTarget=rankTargetCost(a,k,target)<=availableAP(a)?target:current;
+ return trackGlowMarkup(current,validTarget)+Array.from({length:20},(_,i)=>{
  const n=i+1,features=names?.[i]??[],star=n>1&&!!ascension&&n===ASC_RANK[k],locked=n===1&&k===initialKey(state(a));
  const spells=rankSpellMilestones(k,n,ascension??"").map(x=>x.replace(" (single-class progression)",""));
  const resources=rankResourceMilestones(k,n,ascension??"");
@@ -833,7 +848,7 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const label="Rank "+n+"\n"+detail;
  const shape=milestoneShape(k,n,ascension,features,spells,resources,!!names);
  const symbol=n===1?classRankGlyph(k):star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
- const cost=rankTargetCost(a,k,n),reachable=cost<=availableAP(a),pending=windows.get(a.uuid)?.dataset.pendingKey===k&&n>current&&n<=Number(windows.get(a.uuid)?.dataset.pendingRank??0);
+ const cost=rankTargetCost(a,k,n),reachable=cost<=availableAP(a),pending=n>current&&n<=validTarget;
  return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((shape!=="hp-only"&&shape!=="unloaded")?"milestone ":"")+"ts-rank-"+shape+" "+(star?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
  }).join("");
 }
@@ -879,9 +894,9 @@ export function openProgression(a){
  const revision=String(Number(root.dataset.revision??0)+1);root.dataset.revision=revision;
  const btn=(op,label,key="",disabled=false,tip=label)=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" title="'+esc(tip)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
- const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
  const pendingKey=root.dataset.pendingKey,pendingRank=Number(root.dataset.pendingRank),cost=rankTargetCost(a,pendingKey,pendingRank,s);
  if(!Number.isFinite(cost)||cost>availableAP(a)){delete root.dataset.pendingKey;delete root.dataset.pendingRank;}
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
  const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
