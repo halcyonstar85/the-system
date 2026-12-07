@@ -455,7 +455,7 @@ async function reselectCreationChoices(work,k,{keepSub=false,managerClass=M()}={
  // Starting spell / fighting style fallbacks have no native ItemChoice
  // reference. Reopen those too, without touching independently acquired
  // spells, equipment, or manually added features.
- const referenced=new Set(work.items.flatMap(allGrantIds));
+ const referenced=new Set([...work.items].flatMap(allGrantIds));
  const fallbacks=work.items.filter(i=>i.getFlag(ID,"progressionSource")==="class:"+k&&!referenced.has(i.id)&&(i.type==="spell"||i.type==="feat"&&!!i.getFlag(ID,"choiceGroup")));
  for(const item of fallbacks)visit(item.id,"class:"+k);
  const candidates=new Set();
