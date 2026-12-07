@@ -1,5 +1,5 @@
 import {ID,CLASSES,ASC_RANK,EARLY,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
-import {runSystemAdvancement,applySystemAdvancement} from "./advancement.mjs";
+import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set(),windows=new Map();
 const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
@@ -36,8 +36,8 @@ function preserveBooks(clone,before,s){
 }
 function consume(clone,id){const i=clone.items.get(id);if(!i||Number(i.system.quantity??0)<1)throw Error("Consumable unavailable.");const q=Number(i.system.quantity);if(q===1)clone.items.delete(id);else i.updateSource({"system.quantity":q-1});clone.reset();}
 async function commit(a,clone){const d=clone.toObject(),items=d.items;delete d.items;const create=[],item=[];for(const i of items)(a.items.has(i._id)?item:create).push(i);const keep=new Set(items.map(i=>i._id));await a.performBulkUpdate({actor:d,create,item,delete:a.items.filter(i=>!keep.has(i.id)).map(i=>i.id)},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});}
-const confirm=(title,content)=>foundry.applications.api.DialogV2.confirm({window:{title},content});
-async function choose(title,options){if(!options.length)throw Error("No eligible choices in installed content.");return foundry.applications.api.DialogV2.wait({window:{title},content:"",buttons:options.map((o,i)=>({action:"choice"+i,label:o.label,callback:()=>o.value})),close:()=>null});}
+const confirm=(title,content)=>document.getElementById("ts-creator")?workflowConfirm(title,content):foundry.applications.api.DialogV2.confirm({window:{title},content});
+async function choose(title,options){if(!options.length)throw Error("No eligible choices in installed content.");if(document.getElementById("ts-creator"))return (await workflowChoose(title,options))[0]??null;return foundry.applications.api.DialogV2.wait({window:{title},content:"",buttons:options.map((o,i)=>({action:"choice"+i,label:o.label,callback:()=>o.value})),close:()=>null});}
 async function reverseTree(clone,item,level){const manager=M();for(let l=level;l>=0;l--){for(const f of manager.flowsForLevel(item,l).reverse()){await f.advancement.reverse(l);clone.reset();}}}
 export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
 export async function initialOrigin(key){if(!EARLY.includes(key))return null;const opts=(await subclasses(key)).filter(d=>standard(key,d.name));const v=await choose(key==="cleric"?"Divine Calling":key==="warlock"?"Otherworldly Patron":"Sorcerous Origin",opts.map(d=>({label:d.name,value:d.name})));if(!v)throw Error("Character initialization canceled.");return v;}

@@ -37,3 +37,5 @@
 #ts-creator .ts-talent-details #ts-description{flex:1;line-height:1.5;overflow-wrap:anywhere}
 #ts-creator .ts-talent-details button[data-act="buy"]{width:100%;flex:none}
 @media(max-width:760px){#ts-creator .ts-talent-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(190px,1fr) minmax(145px,.65fr)}#ts-creator.ts-talent-overlay .ts-window{padding:12px}}
+
+#ts-creator .ts-ancestry-groups{grid-template-columns:repeat(5,minmax(0,1fr))}#ts-creator .ts-ancestry-groups button{min-height:112px}#ts-creator .ts-workflow-slow{color:#e5c990}#ts-creator [role="alert"]{border-color:#a76565}#ts-creator [role="alert"] h2{color:#e8b4b4}@media(max-width:700px){#ts-creator .ts-ancestry-groups{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}

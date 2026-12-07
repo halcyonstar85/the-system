@@ -1,14 +1,13 @@
-import {CLASSES,classKey,classData,content as skillContent,title} from "./skill-catalogue.mjs";
-import {initialize,initialOrigin,applyInitialOrigin,openProgression} from "./progression.mjs";
-import { towerBackgrounds, backgroundData, backgroundFeature } from "./backgrounds.mjs";
-import { applySystemAdvancement, workflowWindow, workflowPage, workflowPending } from "./advancement.mjs";
+import {CLASSES,classKey,classData,content as skillContent} from "./skill-catalogue.mjs";
+import {initialize,initialOrigin,applyInitialOrigin} from "./progression.mjs";
+import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
+import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus} from "./advancement.mjs";
+import {loadAncestries,NATIVE} from "./ancestries.mjs";
 const ID="the-system";
-const keys=["str","dex","con","int","wis","cha"];
-const costs=[0,1,2,3,4,5,7,9];
-const sources={race:["ddb-species","dnd5e.races"],class:["ddb-classes","dnd5e.classes"],background:["ddb-backgrounds","dnd5e.backgrounds"]};
+const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-const native=n=>/\b(human|dwarf|gnome|halfling)\b/i.test(n)&&!/half[- ](elf|orc)/i.test(n);
+const stamp='<div class="ts-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<strong>APPROVED</strong>EXTRAPLANAR REGISTRY • LAVSTEAD</div>';
 function standardizeBackground(data){
  const original=data.system.advancement??{};
  // Preserve only reviewed occupational features, not original mechanical grants.
@@ -28,117 +27,148 @@ function confirmCharacter(actor,selection){
  });
 }
 
+
 let loading=false;
 async function openCreator(){
  if(loading||document.getElementById("ts-creator"))return;
  if(!game.user.can("ACTOR_CREATE"))return ui.notifications.warn("You need permission to create Actors.");
  loading=true;
+ let el;
  try{
- const catalog={};
- for(const [type,[suffix,fallback]] of Object.entries(sources)){
- if(type==="class"){catalog.class=(await skillContent()).class.filter(d=>Object.hasOwn(CLASSES,classKey(d))).map(d=>({name:d.name,img:d.img,uuid:d.uuid,key:classKey(d)})).sort((a,b)=>a.name.localeCompare(b.name));continue;}
- if(type==="background"){catalog.background=towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name));continue;}
- const packs=[...game.packs.filter(p=>p.documentName==="Item"&&p.collection.endsWith(suffix)),game.packs.get(fallback)].filter(Boolean);
- const seen=new Map();
- const diagnostics=[];
- for(const p of packs){
- try{const idx=await p.getDocuments();
- for(const e of idx){
- if(!(type==="race"?["race","species"].includes(e.type):e.type===type))continue;
- const source=e.system?.source;
- const rules=String(source && typeof source==="object" ? source.rules??"" : "");
- const accepted=rules==="2014" || (rules!=="2024" && (p.collection===fallback || (!rules && game.settings.get(ID,"untagged"))));
- diagnostics.push({pack:p.collection,name:e.name,type:e.type,rules:rules||"(untagged)",accepted});
- if(!accepted)continue;
- const k=e.name.toLowerCase().trim();if(seen.has(k))continue;
- seen.set(k,{name:e.name,img:e.img,uuid:e.uuid??"Compendium."+p.collection+".Item."+e._id});
- }}catch(e){console.warn(ID,p.collection,e);}
- }
- console.groupCollapsed("The System | "+type+" catalog");console.table(diagnostics);console.groupEnd();
- catalog[type]=[...seen.values()].sort((a,b)=>a.name.localeCompare(b.name));
- }
- if(Object.values(catalog).some(a=>!a.length))throw Error("Missing 2014 ancestry, class or background compendium content.");
- const s={step:0,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8],talent:null};
- 
- const stages=["Ancestry","Class","Attributes","Background","Identity"];
+ const [ancestries,skills]=await Promise.all([loadAncestries(),skillContent()]);
+ const catalog={class:skills.class.filter(d=>Object.hasOwn(CLASSES,classKey(d))).map(d=>({name:d.name,img:d.img,uuid:d.uuid,key:classKey(d)})).sort((a,b)=>a.name.localeCompare(b.name)),background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
+ if(!catalog.class.length||!catalog.background.length)throw Error("Missing 2014 class or background compendium content.");
+ const groups=[...ancestries.native,{name:"Extraplanar",img:"icons/svg/portal.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
+ const s={step:"ancestry",group:null,extraGroup:null,extraVisited:false,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
  const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
- const el=document.createElement("section");el.id="ts-creator";document.body.append(el);
- let busy=false;
- const controller=new AbortController();
- const render=()=>{
- const type=["race","class",null,"background"][s.step];
- let body="";
- if(type){
- body='<div class="ts-grid">'+catalog[type].map((e,i)=>'<button type="button" data-choice="'+i+'" class="'+(s[type]?.uuid===e.uuid?"selected":"")+'"><img src="'+esc(e.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(e.name)+(type==="race"?'<small>'+(native(e.name)?"Native":"Extraplanar")+'</small>':"")+'</button>').join("")+'</div>';
- if(s[type]){body+='<aside><h3>'+esc(s[type].name)+'</h3>';
- if(type==="race")body+=native(s.race.name)?"Native ancestry of Orenthis.":'<div class="ts-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<strong>APPROVED</strong>EXTRAPLANAR REGISTRY • LAVSTEAD</div>';
- if(type==="background")body+='<p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p>';
- if(type==="class")body+='<p>Initial skill line. Class abilities unlock automatically as ranks increase. Specializations are established through ascension or an initial calling.</p>';
+ el=workflowWindow();let busy=false,controller;
+ const baseStages=["ancestry","class","attributes","background","identity"];
+ const stages=()=>s.extraVisited?["ancestry","extraplanar",...baseStages.slice(1)]:baseStages;
+ const label={ancestry:"Ancestry",extraplanar:"Extraplanar Ancestry",class:"Class",attributes:"Attributes",background:"Background",identity:"Identity"};
+ const card=(e,attr,selected,disabled=false,sub="")=>'<button type="button" '+attr+' class="'+(selected?"selected":"")+'" '+(disabled?"disabled":"")+'><img src="'+esc(e.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(e.name)+(sub?'<small>'+esc(sub)+'</small>':"")+'</button>';
+ function selectGroup(g){s.group=g.name;s.extraGroup=null;s.extraVisited=false;s.race=g.name==="Extraplanar"?null:g.variants.length===1?g.variants[0]:null;}
+ function selectExtra(g){s.extraGroup=g.name;s.race=g.variants.length===1?g.variants[0]:null;}
+ function variantGrid(g){if(!g||g.variants.length<=1)return "";return '<aside><h3>'+esc(g.name)+' Variants</h3><div class="ts-grid">'+g.variants.map((v,i)=>card(v,'data-variant="'+i+'"',s.race?.uuid===v.uuid)).join("")+'</div></aside>';}
+ function valid(){
+ if(s.step==="ancestry")return s.group==="Extraplanar"?groups[4].variants.length>0:!!s.race;
+ if(s.step==="extraplanar")return !!s.race;
+ if(s.step==="class")return !!s.class;
+ if(s.step==="background")return !!s.background;
+ if(s.step==="attributes")return spent()===27;
+ return !!s.name.trim();
+ }
+ function render(){
+ const step=s.step;let body="";
+ if(step==="ancestry"){
+ body='<div class="ts-grid ts-ancestry-groups">'+groups.map((g,i)=>card(g,'data-group="'+i+'"',s.group===g.name,!g.variants.length,g.name==="Extraplanar"?"Extraplanar":"Native")).join("")+'</div>';
+ const g=groups.find(x=>x.name===s.group);
+ if(g?.name==="Extraplanar"){body+=s.race?'<aside><h3>'+esc(s.race.name)+'</h3>'+stamp+'</aside>':"";}
+ else if(g){body+=variantGrid(g);}
+ }else if(step==="extraplanar"){
+ body='<div class="ts-grid">'+ancestries.extra.map((g,i)=>card(g,'data-extra="'+i+'"',s.extraGroup===g.name)).join("")+'</div>';
+ body+=variantGrid(ancestries.extra.find(g=>g.name===s.extraGroup));
+ if(s.race)body+='<aside><h3>'+esc(s.race.name)+'</h3>'+stamp+'</aside>';
+ }else if(step==="class"||step==="background"){
+ body='<div class="ts-grid">'+catalog[step].map((e,i)=>card(e,'data-choice="'+i+'"',s[step]?.uuid===e.uuid)).join("")+'</div>';
+ if(s[step]){body+='<aside><h3>'+esc(s[step].name)+'</h3>';
+ if(step==="background")body+='<p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p>';
+ else body+='<p>Initial skill line. Class abilities unlock automatically as ranks increase.</p>';
  body+='</aside>';}
- }else if(s.step===2){
- body='<h3>'+ (27-spent())+' / 27 points available</h3>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial modifiers are applied after allocation.</p><button data-action="reset">Reset</button>';
-  }else if(s.step===4){body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';}
- else{body='<aside><h3>'+esc(s.name)+'</h3><p>'+esc(s.race.name)+' · '+esc(s.class.name)+' · '+esc(s.background.name)+'</p><p>'+keys.map((k,i)=>k.toUpperCase()+" "+s.scores[i]).join(" / ")+'</p>'+'</aside>';}
- const valid=[!!s.race,!!s.class,spent()===27,!!s.background,!!s.name.trim()][s.step];
- workflowPage(el,'<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(s.step+1)+' OF 5'+'</small></header><main><h2>'+stages[s.step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(!s.step?"disabled":"")+'>Back</button>'+(s.step<4?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid?"disabled":"")+'>'+"Continue"+'</button></footer></div>');
- el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!s.name.trim();});
- };
- el.addEventListener("click",async e=>{
- const b=e.target.closest("button");if(!b||b.disabled||busy)return;
- const type=["race","class",null,"background"][s.step];
- if(b.dataset.choice!==undefined){s[type]=catalog[type][Number(b.dataset.choice)];if(type==="class"){}}
- if(b.dataset.stat!==undefined){const i=Number(b.dataset.stat),v=s.scores[i]+Number(b.dataset.delta);if(v>=8&&v<=15&&spent()-costs[s.scores[i]-8]+costs[v-8]<=27)s.scores[i]=v;}
- switch(b.dataset.action){
- case "close":el.remove();return;
- case "back":s.step--;break;
- case "reset":s.scores=keys.map(()=>8);break;
- case "fate":if(type){s[type]=pick(catalog[type]);if(type==="class"){}}else if(s.step===2){do{s.scores=keys.map(()=>8);while(spent()<27){const a=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!a.length)break;s.scores[pick(a)]++;}}while(spent()!==27);}break;
- case "next":if(s.step<4){s.step++;break;}
- busy=true;workflowPending(el);
- let draftActor=null;
+ }else if(step==="attributes"){
+ body='<h3>'+(27-spent())+' / 27 points available</h3>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial modifiers are applied after allocation.</p><button data-action="reset">Reset</button>';
+ }else body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';
+ const list=stages();
+ workflowPage(el,'<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(list.indexOf(step)+1)+' OF '+list.length+'</small></header><main><h2>'+label[step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+(step!=="identity"?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
+ el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
+ }
+ function fate(){
+ if(s.step==="ancestry"){
+ const g=pick(groups.filter(g=>g.variants.length));if(!g)return;
+ selectGroup(g);s.race=pick(g.variants);
+ // Fate resolves the entire extraplanar choice at once, not just the gateway.
+ if(g.name==="Extraplanar"){s.extraGroup=ancestries.extra.find(x=>x.variants.some(v=>v.uuid===s.race.uuid))?.name??null;s.step="class";}
+ }else if(s.step==="extraplanar"){
+ const g=pick(ancestries.extra);if(!g)return;selectExtra(g);s.race=pick(g.variants);s.step="class";
+ }else if(s.step==="class"||s.step==="background")s[s.step]=pick(catalog[s.step]);
+ else if(s.step==="attributes"){
+ do{s.scores=keys.map(()=>8);while(spent()<27){const options=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!options.length)break;s.scores[pick(options)]++;}}while(spent()!==27);
+ }
+ }
+ function bind(){controller?.abort();controller=new AbortController();el.addEventListener("click",onClick,{signal:controller.signal});render();}
+ function errorPage(err,cleanupError){
+ busy=false;const error=String(err?.message??err),cleanup=cleanupError?'<p>Draft cleanup failed. Check the Actors directory before retrying: '+esc(cleanupError)+'</p>':"";
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>INITIALIZATION FAILED</h1></header><main><aside role="alert"><h2>Character not completed</h2><p>'+esc(error)+'</p>'+cleanup+'<p>Your selections are retained. Return to Identity to retry, or close the creator.</p></aside></main><footer><button data-error="close">Close</button><button data-error="back">Return to Identity</button></footer></div>');
+ const failController=new AbortController();
+ el.addEventListener("click",e=>{const action=e.target.closest("button")?.dataset.error;if(!action)return;failController.abort();if(action==="close"){el.remove();return;}s.step="identity";bind();},{signal:failController.signal});
+ }
+ async function finish(){
+ if(busy||!valid())return;busy=true;controller.abort();let draft=null,phase="Preparing character";
  try{
- const M=game.dnd5e?.applications?.advancement?.AdvancementManager;
+ workflowStatus(el,phase,"Resolving initial class specialization.");
+ const M=game.dnd5e?.applications?.advancement?.AdvancementManager??globalThis.dnd5e?.applications?.advancement?.AdvancementManager;
  if(!M?.forNewItem)throw Error("Native advancement manager unavailable.");
  const origin=await initialOrigin(s.class.key);
- const items=await Promise.all([s.race,s.background,s.class].map(async entry=>{
- const custom=entry.uuid.startsWith("tower-background:");
- const doc=custom?null:await fromUuid(entry.uuid);
+ phase="Loading selected character content";workflowStatus(el,phase,"Ancestry, class and background.");
+ // Retain the established class-first advancement order so level-one ancestry grants are available.
+ const items=await Promise.all([s.class,s.race,s.background].map(async entry=>{
+ const custom=entry.uuid.startsWith("tower-background:"),doc=custom?null:await fromUuid(entry.uuid);
  if(!custom&&!doc)throw Error("Missing compendium item: "+entry.name);
  const data=custom?backgroundData(entry):doc.toObject();delete data._id;delete data.folder;delete data.ownership;
  if(data.type==="background")standardizeBackground(data);
  if(data.type==="class")return classData(doc);
+ if(["race","species"].includes(data.type))data.name=entry.name;
  return data;
  }));
- const a=await Actor.create({name:s.name.trim(),type:"character",ownership:{default:0,[game.user.id]:3},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:native(s.race.name)?"native":"extraplanar"}}});
- if(!a)throw Error("Actor creation canceled.");
- draftActor=a;
- controller.abort();workflowPending(el);
- const advance=async index=>{
- if(index===items.length){
- await initialize(a,s.class.key,origin);
- await applyInitialOrigin(a,s.class.key,origin);
- if(s.background.id&&!a.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){
- const [feature]=await a.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);
- if(!feature)throw Error("Background feature could not be created.");
+ phase="Creating draft actor";workflowStatus(el,phase,s.name.trim());
+ draft=await Actor.create({name:s.name.trim(),type:"character",ownership:{default:0,[game.user.id]:3},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar"}}});
+ if(!draft)throw Error("Actor creation canceled.");
+ for(const data of items){
+ phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
+ const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data);
+ if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key})));}
  }
- await a.update({"system.attributes.hp.value":a.system.attributes.hp.max});
- if(!await confirmCharacter(a,s)){await a.delete();draftActor=null;el.remove();return;}
- await a.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true});
- el.remove();a.sheet.render(true);
+ phase="Initializing skill line";workflowStatus(el,phase,s.class.name);
+ await initialize(draft,s.class.key,origin);
+ await applyInitialOrigin(draft,s.class.key,origin);
+ phase="Finishing character";workflowStatus(el,phase,"Setting background feature and maximum HP.");
+ if(s.background.id&&!draft.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){const [feature]=await draft.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);if(!feature)throw Error("Background feature could not be created.");}
+ await draft.update({"system.attributes.hp.value":draft.system.attributes.hp.max});
+ if(!await confirmCharacter(draft,s)){await draft.delete();draft=null;el.remove();return;}
+ await draft.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true});
+ const actor=draft;draft=null;el.remove();
+ try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}
  ui.notifications.info("Character created.");
- return;
+ }catch(err){
+ console.error(ID,"Character initialization failed during "+phase,err);
+ let cleanupError=null;if(draft){try{await draft.delete();}catch(e){cleanupError=e.message;console.error(ID,"Draft cleanup failed",e);}}
+ if(!el.isConnected)document.body.append(el);
+ if(err.message==="Character initialization canceled."&&!cleanupError){busy=false;s.step="identity";bind();return;}
+ errorPage(new Error(phase+": "+(err.message??err)),cleanupError);
  }
- const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M,a,items[index]);
- if(items[index].type==="class"){const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key})));}
- return advance(index+1);
- };
- await advance(0);
- return;
- }catch(err){console.error(ID,err);if(draftActor){try{await draftActor.delete();}catch(cleanup){console.error(ID,cleanup);ui.notifications.warn("Could not remove draft character.");}el.remove();if(err.message!=="Character initialization canceled.")ui.notifications.error(err.message);return;}ui.notifications.error(err.message);busy=false;}break;
- }render();
- },{signal:controller.signal});
+ }
+ async function onClick(e){
+ const b=e.target.closest("button");if(!b||b.disabled||busy)return;
+ if(b.dataset.group!==undefined)selectGroup(groups[Number(b.dataset.group)]);
+ if(b.dataset.extra!==undefined)selectExtra(ancestries.extra[Number(b.dataset.extra)]);
+ if(b.dataset.variant!==undefined){const g=s.step==="extraplanar"?ancestries.extra.find(g=>g.name===s.extraGroup):groups.find(g=>g.name===s.group);s.race=g?.variants[Number(b.dataset.variant)]??null;}
+ if(b.dataset.choice!==undefined&&(s.step==="class"||s.step==="background"))s[s.step]=catalog[s.step][Number(b.dataset.choice)];
+ if(b.dataset.stat!==undefined){const i=Number(b.dataset.stat),v=s.scores[i]+Number(b.dataset.delta);if(v>=8&&v<=15&&spent()-costs[s.scores[i]-8]+costs[v-8]<=27)s.scores[i]=v;}
+ switch(b.dataset.action){
+ case "close":controller.abort();el.remove();return;
+ case "back":{const list=stages();s.step=list[Math.max(0,list.indexOf(s.step)-1)];break;}
+ case "reset":s.scores=keys.map(()=>8);break;
+ case "fate":fate();break;
+ case "next":
+ if(!valid())return;
+ if(s.step==="identity"){await finish();return;}
+ if(s.step==="ancestry"&&s.group==="Extraplanar"){s.extraVisited=true;s.step="extraplanar";}
+ else{s.step=stages()[stages().indexOf(s.step)+1];}
+ break;
+ }
  render();
- }catch(e){console.error(ID,e);ui.notifications.error("The System: "+e.message);}finally{loading=false;}
+ }
+ bind();
+ }catch(e){el?.remove();console.error(ID,e);ui.notifications.error("The System: "+e.message);}finally{loading=false;}
 }
 Hooks.once("init",()=>{game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable for imported 2014 content.",scope:"world",config:true,type:Boolean,default:false});game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});});
 Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openCreator}));

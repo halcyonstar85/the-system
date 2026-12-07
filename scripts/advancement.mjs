@@ -22,7 +22,23 @@ export function workflowPage(el,html){
  if(existing&&next?.classList.contains("ts-window"))existing.replaceChildren(...next.childNodes);
  else el.replaceChildren(template.content);
 }
-function choose(title,options,count=1,{optional=false}={}){
+// Display the actual active stage instead of leaving an old disabled page visible.
+export function workflowStatus(el,heading,detail=""){
+ if(!el?.isConnected)return;
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>INITIALIZING</h1></header><main><aside role="status" aria-live="polite"><h2>'+esc(heading)+'</h2><p>'+esc(detail)+'</p><p><i class="fas fa-spinner fa-spin"></i> Processing</p><p class="ts-workflow-slow" hidden>This operation is taking longer than expected. The current stage is shown above. Check the Foundry console for errors if it does not complete.</p></aside></main></div>');
+ el.setAttribute("aria-busy","true");
+ const slow=el.querySelector(".ts-workflow-slow");setTimeout(()=>{if(slow?.isConnected)slow.hidden=false;},15000);
+}
+export async function workflowConfirm(heading,html){
+ const el=workflowWindow();
+ return new Promise(resolve=>{
+ const controller=new AbortController();
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(heading)+'</h1></header><main><aside>'+html+'</aside></main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">Confirm</button></footer></div>');
+ el.addEventListener("click",e=>{const value=e.target.closest("button")?.dataset.confirm;if(!value)return;controller.abort();workflowPending(el);resolve(value==="yes");},{signal:controller.signal});
+ });
+}
+
+export function choose(title,options,count=1,{optional=false}={}){
  if(count===0)return Promise.resolve([]);
  if(!options.length){if(optional)return Promise.resolve([]);throw Error("No eligible options for "+title);}
  if(!optional&&options.length<count)throw Error("Insufficient eligible options for "+title);
@@ -194,6 +210,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  const key=flow.item.id+":"+flow.advancement.id+":"+flow.level;
  if(seen.has(key))return;seen.add(key);
  const prior=new Set(clone.items.map(i=>i.id));
+ const overlay=document.getElementById("ts-creator");if(overlay)workflowStatus(overlay,"Applying "+flow.item.name,label(flow.advancement.name)||flow.advancement.toObject().type);
  await applyFlow(flow);clone.reset();
  for(const item of clone.items){
  if(prior.has(item.id)||!item.hasAdvancement)continue;
@@ -218,6 +235,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  for(const d of items)(actor.items.has(d._id)?item:create).push(d);
  const keep=new Set(items.map(i=>i._id)),remove=actor.items.filter(i=>!keep.has(i.id)).map(i=>i.id);
  if(Hooks.call("dnd5e.preAdvancementManagerComplete",manager,updates,create,item,remove)===false)throw Error("Advancement prevented.");
+ const overlay=document.getElementById("ts-creator");if(overlay)workflowStatus(overlay,"Saving "+actor.name,"Applying completed advancement selections.");
  await actor.performBulkUpdate({actor:updates,create,item,delete:remove},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});
  if(data.type==="race"||data.type==="species"){
  const ancestry=actor.items.find(i=>i.type===data.type&&i.name===data.name);
