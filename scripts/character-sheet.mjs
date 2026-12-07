@@ -13,7 +13,7 @@ const label=(x)=>game.i18n.localize(x?.label??x??"");
 function trait(t,config={}){if(!t)return "—";const values=Array.from(t.value??[]).map(k=>label(config[k]??k));return [...values,t.custom].filter(Boolean).join(", ")||"—";}
 function languages(a){const t=a.system.traits?.languages;return t?.labels?.languages?.join(", ")||trait(t,CONFIG.DND5E.languages);}
 function sense(a){const s=a.system.attributes.senses??{};const types=[["truesight","eye-low-vision","Truesight"],["blindsight","satellite-dish","Blindsight"],["tremorsense","wave-square","Tremorsense"],["darkvision","moon","Darkvision"]];const active=types.filter(([k])=>Number(s[k])>0);return {icon:active[0]?.[1]??"eye",title:active.map(([k,,n])=>n+" "+s[k]+" "+(s.units??"ft")).concat(s.special||[]).join(", ")||"Normal vision"};}
-function activities(a,type){const out=[];for(const item of a.items){if(["class","race","background","subclass"].includes(item.type))continue;if(type==="passive"){if(item.type==="feat"&&!item.system.activities?.size)out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
+function activities(a,type){const out=[];for(const item of a.items){if(["class","race","background","subclass"].includes(item.type))continue;if(type==="passive"){if(item.type==="feat")out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
 const universal={action:["Attack","Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object"],reaction:["Opportunity Attack"],bonus:[]};
 
 const actionText={
@@ -375,6 +375,7 @@ function installItemContext(w){
  add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&item.canDuplicate!==false);
  add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&item.canDelete!==false);
  add("Display in Chat","message",()=>item.displayCard());
+ if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
  if(item.type==="spell"&&!item.getFlag("dnd5e","cachedFor"))add("Create Scroll","scroll",async()=>{const data=await Item.implementation.createScrollFromSpell(item);if(data)await Item.implementation.create(data,{parent:a});},owned,"action");
  if(t.quantity>1&&typeof t.split==="function")add("Split Stack","arrows-split-up-and-left",async()=>{
  if(t.quantity===2)return t.split();
@@ -435,7 +436,30 @@ function effectsPanel(a){
  const effects=[...a.allApplicableEffects()];
  return '<div class="ccs-effects">'+effects.map(e=>'<div class="ccs-effect-row"><img src="'+esc(e.img||"icons/svg/aura.svg")+'"><span>'+esc(e.name)+'</span>'+btn("effecttoggle:"+encodeURIComponent(e.uuid),e.disabled?"Enable effect":"Disable effect",icon(e.disabled?"toggle-off":"toggle-on"),e.disabled?'':'class="selected"')+'</div>').join("")+'</div>';
 }
+
+const featureGroups=["Metamagic","Feats","Class & Subclass Features","Ancestry & Background Features","Other Abilities"];
+function passiveFeatureGroup(item){
+ const type=item.system.type?.value,subtype=item.system.type?.subtype,group=item.getFlag(ID,"choiceGroup");
+ const name=String(item.name??"").trim();
+ if(subtype==="metamagic"||group==="metamagic"||/^metamagic\s*[:–—-]/i.test(name))return "Metamagic";
+ if(type==="feat")return "Feats";
+ if(type==="race"||type==="background")return "Ancestry & Background Features";
+ const source=String(item.getFlag(ID,"progressionSource")??"");
+ if(type==="class"||/^(class|ascension):/.test(source))return "Class & Subclass Features";
+ if(!type)return "Feats";
+ return "Other Abilities";
+}
+function passiveFeaturePanel(a){
+ const groups=new Map(featureGroups.map(n=>[n,[]]));
+ for(const {item} of activities(a,"passive"))groups.get(passiveFeatureGroup(item)).push(item);
+ return [...groups].filter(([,items])=>items.length).map(([name,items])=>{
+ const cards=items.sort((a,b)=>a.name.localeCompare(b.name)).map(item=>btn("item:"+item.id,item.name,'<img src="'+esc(item.img)+'"><span>'+esc(item.name)+'</span>')).join("");
+ return '<section class="ccs-feature-group"><h3>'+esc(name)+'</h3><div class="ccs-cs-activities">'+cards+'</div></section>';
+ }).join("")||'<div class="ccs-feature-empty">No learned features or feats.</div>';
+}
+
 function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
+ if(page==="passive")return passiveFeaturePanel(a);
  if(page==="skills"){return '<div class="ccs-cs-skills">'+Object.entries(s.skills??{}).sort((a,b)=>label(c.skills[a[0]]).localeCompare(label(c.skills[b[0]]))).map(([k,v])=>btn("skill:"+k,label(c.skills[k]),'<span class="'+(v.value?"trained":"")+'">'+(v.value?"●":"○")+' '+esc(label(c.skills[k]))+'</span><b>'+sign(v.total??v.mod)+'</b>')).join("")+'</div><div class="ccs-cs-traits">'+[["Armor",trait(s.traits?.armorProf,c.armorProficiencies)],["Weapons",trait(s.traits?.weaponProf,c.weaponProficiencies)],["Tools",Object.entries(s.tools??{}).filter(([,v])=>v.value).map(([k,v])=>label(v.label??c.toolProficiencies?.[k]??k)).join(", ")||"—"]].map(([k,v])=>'<div><small>'+k+'</small> '+esc(v)+'</div>').join("")+'</div>';}
  if(page==="conditions"){return effectsPanel(a)+'<div class="ccs-cs-traits">'+Array.from(a.statuses??[]).map(x=>'<div>'+esc(label(CONFIG.statusEffects.find(e=>e.id===x)?.name??x))+'</div>').join("")+exhaustionEffects().slice(0,attr.exhaustion??0).map(x=>'<div>'+esc(x)+'</div>').join("")+[["Resistances","dr"],["Immunities","di"],["Vulnerabilities","dv"]].map(([n,k])=>'<div><small>'+n+'</small> '+esc(trait(s.traits?.[k],c.damageTypes))+'</div>').join("")+'</div>';}
  if(page==="equipment"||page==="inventory")return paperDoll(a);
