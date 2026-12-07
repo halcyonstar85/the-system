@@ -110,18 +110,122 @@ async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclus
  for(const k of Object.keys(s.lines))s.lines[k]={ascension:null};s.books=[];s.approved=false;
  work.updateSource({"system.details.originalClass":null});writeState(work,s);work.reset();await commit(a,work);
  });}
-function previewRows(a,k,source,sub){const c=classItem(a,k)??source;return Array.from({length:20},(_,i)=>{const n=i+1;const names=[...(c?.advancement?.byLevel?.[n]??[]),...(sub?.advancement?.byLevel?.[n]??[])].map(v=>v.name||v.typeName);if(n===ASC_RANK[k])names.push("Ascension milestone");return '<div class="ts-rank-row"><b>'+n+'</b><span>'+esc(names.join(" · ")||"Class progression")+'</span><span>'+ (n<=rank(a,k)?"✓":"")+'</span></div>';}).join("");}
-export function openProgression(a){if(!a?.isOwner)return;const s=state(a);if(!s)return ui.notifications.warn("This character has no System progression. Create a new character.");
- let root=windows.get(a.uuid);if(!root?.isConnected){root=document.createElement("section");root.className="ccs-cs ts-progression";root.dataset.actor=a.uuid;document.body.append(root);windows.set(a.uuid,root);root.addEventListener("click",async e=>{const b=e.target.closest("button[data-op]");if(!b||b.disabled)return;try{switch(b.dataset.op){case "close":root.remove();windows.delete(a.uuid);return;case "line":root.dataset.line=b.dataset.key;break;case "back":delete root.dataset.line;break;case "books":root.dataset.line="books";break;case "advance":await advance(a,b.dataset.key);break;case "level":if(levelReady(a))await levelUpFighter(a);else await approveLevel(a);break;case "unlock":await unlock(a);break;case "grant":if(game.user.isGM){const s=state(a);if(s.level<20){s.level++;s.approved=false;await a.setFlag(ID,"progression",s);}}break;case "respec":await respec(a);break;}}catch(e){console.error(ID,e);ui.notifications.error(e.message);}refresh(a);});root.addEventListener("pointerdown",()=>root.style.zIndex=String(game.modules.get(ID).api?.nextWindowZ?.()??80));}
- root.style.zIndex=String(game.modules.get(ID).api?.nextWindowZ?.()??80);const key=root.dataset.line;
+
+export function learnedSkills(a){
+ return (state(a)?.books??[]).map(b=>({...b,item:a.items.find(i=>i.getFlag(ID,"bookKey")===b.key),inactive:!!(b.cls&&!rank(a,b.cls)||b.requires?.some(r=>!hasFeature(a,r)))}));
+}
+async function removeLine(a,k){
+ if(!game.user.isGM)throw Error("GM only");
+ return exclusive(a,async()=>{
+ const s=state(a);if(!s?.lines[k])return;
+ const n=rank(a,k);
+ if(!await confirm("Remove Skill Line","<p>Remove "+esc(s.lines[k].ascension??title(k))+" and its "+n+" ranks? Class and subclass features will be removed, "+n+" AP refunded, and learned Skill Books retained. Books that lose prerequisites will become inactive.</p>"))return;
+ const work=stage(a);
+ const sub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
+ if(sub){await reverseTree(work,sub,n);work.items.delete(sub.id);work.reset();}
+ const cls=classItem(work,k);
+ if(cls){await reverseTree(work,cls,n);work.items.delete(cls.id);work.reset();}
+ for(const item of work.items.filter(i=>["class:"+k,"ascension:"+k].includes(i.getFlag(ID,"progressionSource"))&&!i.getFlag(ID,"bookKey")))work.items.delete(item.id);
+ work.reset();
+ // Preserve a learned book even when it originally shared a class-granted feature.
+ for(const b of s.books){
+ if(work.items.some(i=>i.getFlag(ID,"bookKey")===b.key))continue;
+ const previous=a.items.find(i=>i.getFlag(ID,"bookKey")===b.key);
+ if(previous){const restored=previous.toObject();restored.flags??={};restored.flags[ID]={...(restored.flags[ID]??{}),progressionSource:"book:"+b.key};work.updateSource({items:[...work.items.map(i=>i.toObject()),restored]});work.reset();}
+ }
+ if(cls&&work.system.details.originalClass===cls.id)work.updateSource({"system.details.originalClass":work.items.find(i=>i.type==="class")?.id??null});
+ delete s.lines[k];if(s.initial===k)s.initial=Object.keys(s.lines)[0]??null;
+ writeState(work,s);work.reset();await commit(a,work);
+ });
+}
+// Cache only immutable compendium preview data; current ranks are always read from the actor.
+const previewCache=new Map();
+function rawAdvancements(doc,n){
+ if(!doc)return [];
+ const byLevel=doc.advancement?.byLevel?.[n];
+ if(byLevel)return Array.from(byLevel);
+ const raw=Object.values(doc.system?.advancement??{});
+ return raw.filter(v=>Number(v.level)===n||Number(v.configuration?.choices?.[n]?.count??0)>0);
+}
+async function milestoneNames(doc,n){
+ const names=[];
+ for(const v of rawAdvancements(doc,n)){
+ const data=v.toObject?.()??v,c=data.configuration??v.configuration??{};
+ const type=data.type??v.type;
+ if(type==="ScaleValue"||type==="HitPoints"||type==="Subclass")continue;
+ if(type==="ItemGrant"){
+ const grants=await Promise.all(Array.from(c.items??[]).map(async e=>{
+ const uuid=e.uuid??e;try{return (await fromUuid(uuid))?.name;}catch{return null;}
+ }));
+ if(grants.some(Boolean)){names.push(...grants.filter(Boolean));continue;}
+ }
+ const name=v.name||data.title||data.name||v.typeName||type;
+ if(name)names.push(game.i18n.localize(name));
+ }
+ return names;
+}
+function previewFor(k,ascension){
+ const cacheKey=k+":"+String(ascension??"");
+ if(!previewCache.has(cacheKey)){
+ const pending=(async()=>{
+ const [source,sub]=await Promise.all([classDoc(k),ascension?subclassDoc(k,ascension):null]);
+ if(!source)throw Error("Class preview unavailable: "+title(k));
+ return Promise.all(Array.from({length:20},async(_,i)=>{
+ const n=i+1,names=[...await milestoneNames(source,n),...await milestoneNames(sub,n)];
+ if(n===ASC_RANK[k]&&!ascension)names.push("Ascension milestone");
+ return [...new Set(names)];
+ }));
+ })().catch(e=>{previewCache.delete(cacheKey);throw e;});
+ previewCache.set(cacheKey,pending);
+ }
+ return previewCache.get(cacheKey);
+}
+function trackMarkup(a,k,names=null){
+ const current=rank(a,k);
+ return Array.from({length:20},(_,i)=>{
+ const n=i+1,features=names?.[i]??[],detail=features.length?features.join("\n"):names?"No new listed features":"Loading milestone…";
+ const label="Rank "+n+"\n"+detail;
+ return '<span tabindex="0" role="img" class="ts-track-node '+(n<=current?"earned ":"")+(features.length?"milestone ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'"><i></i><small>'+n+'</small></span>';
+ }).join("");
+}
+export function openProgression(a){
+ if(!a?.isOwner)return;const s=state(a);if(!s)return ui.notifications.warn("This character has no System progression. Create a new character.");
+ let root=windows.get(a.uuid);
+ if(!root?.isConnected){
+ root=document.createElement("section");root.className="ccs-cs ts-progression";root.dataset.actor=a.uuid;document.body.append(root);windows.set(a.uuid,root);
+ root.addEventListener("click",async e=>{
+ const b=e.target.closest("button[data-op]");if(!b||b.disabled)return;
+ try{switch(b.dataset.op){
+ case "close":root.remove();windows.delete(a.uuid);return;
+ case "advance":await advance(a,b.dataset.key);break;
+ case "level":if(levelReady(a))await levelUpFighter(a);break;
+ case "authorize":await approveLevel(a);break;
+ case "unlock":await unlock(a);break;
+ case "grant":if(!game.user.isGM)throw Error("GM only");{const s=state(a);if(s.level<20){s.level++;s.approved=false;await a.setFlag(ID,"progression",s);}}break;
+ case "respec":await respec(a);break;
+ }}catch(err){console.error(ID,err);ui.notifications.error(err.message);}refresh(a);
+ });
+ root.addEventListener("contextmenu",async e=>{
+ const line=e.target.closest("[data-skill-line]");if(!line||!game.user.isGM)return;
+ e.preventDefault();e.stopPropagation();
+ try{await removeLine(a,line.dataset.skillLine);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}refresh(a);
+ });
+ root.addEventListener("pointerdown",()=>root.style.zIndex=String(game.modules.get(ID).api?.nextWindowZ?.()??80));
+ }
+ root.style.zIndex=String(game.modules.get(ID).api?.nextWindowZ?.()??80);
+ const revision=String(Number(root.dataset.revision??0)+1);root.dataset.revision=revision;
+ const btn=(op,label,key="",disabled=false,tip=label)=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" title="'+esc(tip)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
- const btn=(op,label,key="",disabled=false)=>'<button data-op="'+op+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
- let body;
- if(key==="books"){body=btn("back","Back")+'<h3>Learned Skill Books</h3>'+s.books.map(b=>'<div class="ts-rank-row">'+esc(b.name)+(b.requires?.some(r=>!hasFeature(a,r))||b.cls&&!rank(a,b.cls)?" · Inactive":"")+'</div>').join("");}
- else if(key&&s.lines[key]){body=btn("back","Back")+'<h3>'+esc(s.lines[key].ascension??title(key))+' · Rank '+rank(a,key)+'</h3>'+btn("advance","Invest 1 AP",key,availableAP(a)<1||rank(a,key)>=20)+'<div class="ts-rank-list">'+previewRows(a,key)+'</div>';}
- else body=Object.entries(s.lines).map(([k,v])=>btn("line",(v.ascension??title(k))+" · Rank "+rank(a,k),k)).join("")+btn("books","Learned Skill Books")+(levelReady(a)||game.user.isGM&&s.level<20?btn("level",levelReady(a)?"Level Up":"Authorize Level Up"):"")+(game.user.isGM?btn("unlock","Unlock Skill Line")+btn("grant","Grant Level / AP","",s.level>=20)+btn("respec","SIDE Respecialization"):"");
- root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+body+'</div>';
- if(key&&key!=="books"&&s.lines[key])Promise.all([classDoc(key),s.lines[key].ascension?subclassDoc(key,s.lines[key].ascension):null]).then(([source,sub])=>{if(root.isConnected&&root.dataset.line===key){const el=root.querySelector(".ts-rank-list");if(el)el.innerHTML=previewRows(a,key,source,sub);}}).catch(console.warn);
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(v.ascension??title(k))+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance","+ AP",k,availableAP(a)<1||rank(a,k)>=20,"Invest 1 AP")+'</div><div class="ts-line-track">'+trackMarkup(a,k)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
+ const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Unlock Skill Line")+btn("grant","Grant Level / AP","",s.level>=20)+btn("respec","SIDE Respecialization"):"")+'</div>';
+ root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+controls+'</div>';
+ for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
+ if(!root.isConnected||root.dataset.revision!==revision)return;
+ const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el)el.innerHTML=trackMarkup(a,k,names);
+ }).catch(err=>{
+ console.warn(ID,err);if(!root.isConnected||root.dataset.revision!==revision)return;
+ const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el)el.title="Class milestone preview unavailable. Check installed class content.";
+ });
  const h=root.querySelector("header");h.addEventListener("pointerdown",e=>{if(e.target.closest("button")||e.button!==0)return;const b=root.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;h.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,e.clientX-x)+"px";root.style.top=Math.max(0,e.clientY-y)+"px";};h.addEventListener("pointermove",move);h.addEventListener("lostpointercapture",()=>h.removeEventListener("pointermove",move),{once:true});});
 }
 export function toggleProgression(a){const w=windows.get(a.uuid);if(w?.isConnected){w.remove();windows.delete(a.uuid);}else openProgression(a);}

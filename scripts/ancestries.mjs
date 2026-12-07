@@ -2,10 +2,21 @@
 const ID="the-system";
 const sourceTags=new Set(["ee","elementalevil","vgm","mordenkainenspresentsmonstersofthemultiverse","motm","phb","srd","basicrules","playershandbook","playershandbook2014","2014","legacy","xgte","xge","xanatharsguidetoeverything","tcoe","tce","tashascauldronofeverything","vgtm","volosguidetomonsters","mtof","mordenkainens tome of foes","mpmm","motm","monstersofthemultiverse","scag","swordcoastadventurersguide","erlw","eberronrisingfromthelastwar","egtw","explorersguidetowildemount","ggr","ggtr","guildmastersguidetoravnica","mtof","mtf","vg tm","vgtm","scag","ee pc","phb14","srd51","dndbeyond","moot","mythicodysseysoftheros","ftod","fizbanstreasuryofdragons","scc","strixhavencurriculumofchaos","vrgr","vanrichtensguidetoravenloft","sja","spelljammeradventuresinspace","sat","astraladventurersguide","aag","bgg","bigbypresentsgloryofthegiants","dsotdq","dragonlanceshadowofthedragonqueen","locathahrising","onegrungabove","ai","acquisitionsincorporated","eepc","elementalevilplayerscompanion","dmg","dungeonmastersguide","oota","outoftheabyss"].map(s=>s.replace(/[^a-z0-9]/g,"")));
 const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
+export function publicationTag(value){
+ const s=String(value??"").trim();
+ return sourceTags.has(norm(s))||/^[A-Z][A-Za-z0-9]{1,13}$/.test(s)&&((s.match(/[A-Z]/g)??[]).length>=2);
+}
+export function portraitImage(path){
+ const p=String(path??"").toLowerCase();
+ return !!p&&!/^(?:icons\/|systems\/[^/]+\/icons\/|modules\/[^/]+\/icons\/)/.test(p)&&!/(?:mystery-man|mystery-man-black|\.svg(?:$|\?)|crystal|gemstone|default[-_]|placeholder|token-unknown)/.test(p);
+}
+const bestArt=rows=>rows.filter(r=>portraitImage(r.img)).sort((a,b)=>(b.score??0)-(a.score??0))[0]?.img;
+const shifterVariants=new Set(["beasthide","longtooth","swiftstride","wildhunt"]);
+
 export function ancestryName(raw){
  let n=String(raw??"").trim().replace(/[–—]/g,"-").replace(/\s+/g," ");
- for(let i=0;i<4;i++){const m=n.match(/\s*\(([^()]*)\)\s*$/);if(!m||!sourceTags.has(norm(m[1])))break;n=n.slice(0,m.index).trim();}
- const suffix=n.match(/^(.+?)\s*[-–—]\s*(.+)$/);if(suffix&&sourceTags.has(norm(suffix[2])))n=suffix[1].trim();
+ for(let i=0;i<4;i++){const m=n.match(/\s*\(([^()]*)\)\s*$/);if(!m||!publicationTag(m[1]))break;n=n.slice(0,m.index).trim();}
+ const suffix=n.match(/^(.+?)\s*[-–—]\s*(.+)$/);if(suffix&&publicationTag(suffix[2]))n=suffix[1].trim();
  if(/^human\s*\((?:variant|variant human)\)$/i.test(n)||/^human\s*[- ]\s*variant$/i.test(n))n="Variant Human";
  if(/^human\s*\(standard\)$/i.test(n))n="Human";
  if(/^variant\s+aasimar$/i.test(n)||/^aasimar\s*\(variant\)$/i.test(n)||/^aasimar\s*-\s*variant$/i.test(n))n="Aasimar";
@@ -30,28 +41,29 @@ export function ancestryGroup(name){
  if(/\baasimar\b/.test(s))return "Aasimar";
  if(/\bgenasi\b/.test(s))return "Genasi";
  if(/\bgith(?:yanki|zerai)?\b/.test(s))return "Gith";
- if(/\bshifter\b/.test(s))return "Shifter";
+ if(/\bshifter\b/.test(s)||shifterVariants.has(norm(n)))return "Shifter";
  return n;
 }
 export const NATIVE=["Human","Dwarf","Gnome","Halfling"];
 export function raceOptions(records){
- const best=new Map();
+ const best=new Map(),art=new Map();
  for(const row of records){
- const name=ancestryName(row.name),key=norm(name);if(!key)continue;
+ const name=ancestryName(row.name),key=norm(name);if(!key||key==="customlineage")continue;
+ if(!art.has(key))art.set(key,[]);art.get(key).push(row);
  const score=row.score??0;
  if(!best.has(key)||best.get(key).score<score)best.set(key,{...row,name,score});
  }
  const groups=new Map();
  for(const row of best.values()){
- const group=ancestryGroup(row.name);if(!groups.has(group))groups.set(group,[]);groups.get(group).push(row);
+ const group=ancestryGroup(row.name);if(!groups.has(group))groups.set(group,[]);groups.get(group).push({...row,img:bestArt(art.get(norm(row.name))??[])});
  }
  for(const [group,list] of groups){
  // 2014 dwarf, gnome and halfling must have a subrace. Prefer explicit complete subrace documents over a redundant parent.
  if(["Dwarf","Gnome","Halfling"].includes(group)&&list.some(r=>norm(r.name)!==norm(group)))groups.set(group,list.filter(r=>norm(r.name)!==norm(group)));
  groups.get(group).sort((a,b)=>Number(norm(b.name)===norm(group))-Number(norm(a.name)===norm(group))||a.name.localeCompare(b.name));
  }
- const native=NATIVE.map(name=>({name,variants:groups.get(name)??[],img:groups.get(name)?.[0]?.img}));
- const extra=[...groups].filter(([name])=>!NATIVE.includes(name)).map(([name,variants])=>({name,variants,img:variants[0]?.img})).sort((a,b)=>a.name.localeCompare(b.name));
+ const native=NATIVE.map(name=>({name,variants:groups.get(name)??[],img:bestArt(groups.get(name)??[])}));
+ const extra=[...groups].filter(([name])=>!NATIVE.includes(name)).map(([name,variants])=>({name,variants,img:bestArt(variants)})).sort((a,b)=>a.name.localeCompare(b.name));
  return {native,extra};
 }
 let ancestryCache=null;
@@ -76,5 +88,24 @@ export async function loadAncestries(){
  const records=results.flatMap(x=>x.status==="fulfilled"?x.value:[]);
  for(const result of results)if(result.status==="rejected")console.warn(ID,"Ancestry index",result.reason);
  if(!records.length)throw Error("No eligible 2014 ancestry records found.");
- ancestryCache=raceOptions(records);return ancestryCache;
+ const catalog=raceOptions(records);
+ // Art and rules are selected independently. A newer rules record may have a generic item icon.
+ const all=[...catalog.native,...catalog.extra];
+ const missing=all.filter(g=>!g.img||g.variants.some(v=>!v.img));
+ if(missing.length){
+ const wanted=new Set(missing.flatMap(g=>[norm(g.name),...g.variants.filter(v=>!v.img).map(v=>norm(v.name))]));
+ const actorPacks=[...game.packs].filter(p=>p.documentName==="Actor"&&/monster|npc|bestiary|creature/i.test(p.collection));
+ const results=await Promise.allSettled(actorPacks.map(p=>p.getIndex()));
+ const art=new Map();
+ for(const result of results)if(result.status==="fulfilled")for(const row of result.value){
+ const k=norm(ancestryName(row.name));if(wanted.has(k)&&portraitImage(row.img)&&!art.has(k))art.set(k,row.img);
+ }
+ // Match exact species names before using a representative portrait from the same family.
+ for(const g of missing){
+ for(const v of g.variants)if(!v.img)v.img=art.get(norm(v.name))??art.get(norm(g.name));
+ g.img??=art.get(norm(g.name))??bestArt(g.variants);
+ for(const v of g.variants)v.img??=g.img;
+ }
+ }
+ ancestryCache=catalog;return ancestryCache;
 }

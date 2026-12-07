@@ -532,3 +532,32 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-talent-float .ts-window{background:transparent}.ccs-talent-float .ts-talent-header>div{display:flex;align-items:center}.ccs-talent-float .ts-talent-main{display:flex;flex-direction:column}.ccs-talent-float .ts-talent-workspace{display:grid;flex:1;min-height:0}.ccs-talent-float .ts-icon-graph{position:relative}.ccs-talent-float .ts-graph-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.ccs-talent-float .ts-tree-link{stroke:#425a70;stroke-width:2;fill:none}.ccs-talent-float .ts-tree-link.fulfilled{stroke:#8aadc6}.ccs-system-level{display:flex;align-items:center}.ccs-system-level:empty{display:none}.ccs-talent-float .ts-talent-details{background:#102638a6}.ccs-talent-float .ts-talent-main .ts-tree-tabs{display:flex;flex-wrap:wrap}.ccs-talent-float.collapsed>.ts-window>main,.ccs-talent-float.collapsed>.ts-window>footer{display:none}
 
 .ts-progression{width:450px;max-height:85vh;overflow:hidden;display:flex;flex-direction:column}.ts-progression>.ccs-cs-main{overflow:auto;max-height:74vh;display:flex;flex-direction:column;gap:7px}.ts-progress-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.ts-progress-stats span{border:1px solid #487f9c;padding:7px;display:grid;gap:3px;text-align:center;color:#a3cbe2}.ts-progress-stats b{color:#d5efff;font-size:20px}.ts-progression .ccs-cs-main>button{padding:9px;text-align:left}.ts-rank-row{display:flex;gap:8px;align-items:center;padding:6px;border-bottom:1px solid #487f9c66}.ts-rank-row>b{width:22px;color:#9ad6ff}.ts-rank-row>span:first-of-type{flex:1}.ts-progression h3{margin:4px 0;color:#bde8ff;font-size:16px}
+
+/* Compact progression: one connected horizontal track per class, not a stack of navigation buttons. */
+.ts-progression{width:min(610px,calc(100vw - 20px));max-height:85vh}
+.ts-progression .ccs-cs-main{gap:9px}
+.ts-progression .ts-progress-stats span{padding:4px;gap:2px;font-size:11px}
+.ts-progression .ts-progress-stats b{font-size:17px}
+.ts-skill-lines{display:grid;gap:8px}
+.ts-skill-line{border:1px solid var(--ccs-tone-8,#365a73);padding:6px 8px 5px;border-radius:3px;background:var(--ccs-tone-14,#132c3c99)}
+.ts-line-head{display:flex;align-items:center;gap:7px;margin-bottom:4px}
+.ts-line-head strong{font-size:13px;flex:1}
+.ts-line-head small{white-space:nowrap}
+.ts-progression .ts-line-head button{padding:2px 7px;font-size:11px;min-height:19px}
+.ts-line-track{position:relative;display:grid;grid-template-columns:repeat(20,minmax(0,1fr));align-items:start;gap:0;min-height:30px}
+.ts-line-track:before{content:"";position:absolute;left:2.5%;right:2.5%;top:7px;height:1px;background:var(--ccs-tone-6,#487f9c)}
+.ts-track-node{position:relative;display:flex;align-items:center;flex-direction:column;gap:3px;outline:none;cursor:help;min-width:0;padding-top:2px}
+.ts-track-node i{width:7px;height:7px;box-sizing:border-box;border:1px solid var(--ccs-tone-6,#487f9c);border-radius:50%;background:var(--ccs-tone-35,#102638);margin:2px 0}
+.ts-track-node.milestone i{width:11px;height:11px;margin:0;border-color:var(--ccs-tone-7,#99dcf5)}
+.ts-track-node.earned i{background:var(--ccs-tone-19,#65b9e7);border-color:var(--ccs-tone-7,#99dcf5);box-shadow:0 0 5px #65b9e766}
+.ts-track-node.next i{outline:1px solid var(--ccs-tone-7,#99dcf5);outline-offset:2px}
+.ts-track-node:hover i,.ts-track-node:focus-visible i{box-shadow:0 0 8px #9ad6ff;transform:scale(1.18)}
+.ts-track-node small{font-size:9px;line-height:1.1;opacity:.7}
+.ts-track-node.milestone small,.ts-track-node.earned small{opacity:1}
+.ts-progress-controls{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.ts-progression .ts-progress-controls button{font-size:11px;padding:4px 7px;min-height:22px}
+.ccs-learned-card.inactive{opacity:.6}
+.ccs-learned-card>small{display:block;text-align:center;font-size:10px}
+.ccs-learned-missing{display:flex;align-items:center;flex-direction:column;gap:4px}
+.ccs-learned-missing img{width:42px;height:42px;object-fit:contain}
+.ccs-cs-footer button{min-width:0}
