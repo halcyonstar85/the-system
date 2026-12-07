@@ -20,7 +20,66 @@ export async function approveLevel(a){if(!game.user.isGM)throw Error("GM only");
 export async function levelUpFighter(a){if(!levelReady(a))throw Error("No level available");return exclusive(a,async()=>{const s=state(a);if(!levelReady(a))return;s.level++;s.approved=false;await a.setFlag(ID,"progression",s);openProgression(a);});}
 function exclusive(a,fn){if(!a?.isOwner)throw Error("Character ownership required");if(locks.has(a.uuid)||document.getElementById("ts-creator"))throw Error("A progression operation is already running");locks.add(a.uuid);return Promise.resolve().then(fn).finally(()=>{locks.delete(a.uuid);document.getElementById("ts-creator")?.remove();refresh(a);});}
 function stage(a){return a.clone({}, {keepId:true});}
-function writeState(clone,s){clone.updateSource({["flags."+ID+".progression"]:s});}
+function writeState(clone,s){clone.updateSource({["flags."+ID+".progression"]:_replace(s)});}
+function acquisitionSource(s,k){
+ const line=s.lines?.[k];
+ if(!line)return null;
+ if(["initial","side","crystal"].includes(line.acquiredVia))return line.acquiredVia;
+ // Older saves did not distinguish SIDE grants from crystals. Preserve the
+ // original line; treat unidentified secondary lines as crystal-acquired so
+ // an older respec cannot turn a rare crystal into permanent free access.
+ return k===s.initial?"initial":"crystal";
+}
+function respecPlan(s){
+ const retained={},erased=[],legacy=[];
+ for(const [k,line] of Object.entries(s.lines??{})){
+ const source=acquisitionSource(s,k);
+ if(source==="crystal"){erased.push(k);if(!line.acquiredVia)legacy.push(k);}
+ else retained[k]={acquiredVia:source,ascension:null};
+ }
+ return {retained,erased,legacy};
+}
+// Preserve item documents that a surviving advancement explicitly references.
+// ItemGrant/ItemChoice store embedded IDs as keys of value.added[level].
+// Independent race/background/manual grants remain valid even on full respec.
+function sharedGrantRecords(actor,isRemoved){
+ const items=new Map(actor.items.map(i=>[i.id,i]));
+ const saved=new Map(),visited=new Set();
+ function visit(item,source){
+ if(visited.has(item.id+"|"+String(source)))return;visited.add(item.id+"|"+String(source));
+ const raw=item.toObject().system?.advancement??{};
+ for(const adv of Object.values(raw)){
+ for(const group of Object.values(adv.value?.added??{})){
+ if(!group||typeof group!=="object")continue;
+ for(const id of Object.keys(group)){
+ const child=items.get(id);if(!child)continue;
+ if(isRemoved(child)&&!saved.has(id)){
+ const data=child.toObject();data.flags??={};data.flags[ID]??={};
+ if(source)data.flags[ID].progressionSource=source;else delete data.flags[ID].progressionSource;
+ // A removed Skill Book must not survive as a learned book through a shared grant.
+ if(!source?.startsWith("book:"))delete data.flags[ID].bookKey;
+ saved.set(id,data);
+ }
+ visit(child,source);
+ }
+ }
+ }
+ }
+ for(const item of actor.items){
+ if(isRemoved(item))continue;
+ const source=item.type==="class"?"class:"+norm(item.system.identifier??item.name):item.type==="subclass"?"ascension:"+norm(item.system.classIdentifier):item.getFlag(ID,"progressionSource");
+ visit(item,source);
+ }
+ return saved;
+}
+function restoreSharedGrants(work,saved){
+ for(const [id,data] of saved){
+ const existing=work.items.get(id);
+ if(existing)existing.updateSource({["flags."+ID]:_replace(data.flags[ID])});
+ else work.updateSource({items:[data]});
+ work.reset();
+ }
+}
 function classItem(a,k){return Object.values(a.classes??{}).find(i=>norm(i.system.identifier??i.name)===k);}
 const featureMatches=(name,key)=>norm(name)===norm(key)||norm(name).startsWith(norm(key)+"");
 function matching(a,expression){return a.items.filter(i=>i.type==="feat"&&String(expression).split("|").some(n=>norm(i.name)===norm(n)||norm(i.name).startsWith(norm(n)+"feature")||norm(i.name).startsWith(norm(n)+"channeldivinity")));}
@@ -45,10 +104,10 @@ async function commit(a,clone){const d=clone.toObject(),items=d.items;delete d.i
 const confirm=(title,content)=>document.getElementById("ts-creator")?workflowConfirm(title,content):foundry.applications.api.DialogV2.confirm({window:{title},content});
 async function choose(title,options){if(!options.length)throw Error("No eligible choices in installed content.");if(document.getElementById("ts-creator"))return (await workflowChoose(title,options))[0]??null;return foundry.applications.api.DialogV2.wait({window:{title},content:"",buttons:options.map((o,i)=>({action:"choice"+i,label:o.label,callback:()=>o.value})),close:()=>null});}
 async function reverseTree(clone,item,level){const manager=M();for(let l=level;l>=0;l--){for(const f of manager.flowsForLevel(item,l).reverse()){await f.advancement.reverse(l);clone.reset();}}}
-export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
+export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin,acquiredVia:"initial"}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
 export async function initialOrigin(key){if(!EARLY.includes(key))return null;const opts=(await subclasses(key)).filter(d=>standard(key,d.name));const v=await choose(key==="cleric"?"Divine Calling":key==="warlock"?"Otherworldly Patron":"Sorcerous Origin",opts.map(d=>({label:d.name,value:d.name})));if(!v)throw Error("Character initialization canceled.");return v;}
 export async function applyInitialOrigin(a,key,name){if(!name)return;if(!ascensionReady(key,rank(a,key)))throw Error("Subclass features require "+title(key)+" rank "+ASC_RANK[key]+".");const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
-async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null};s.initial??=k;await a.setFlag(ID,"progression",s);});}
+async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;await a.setFlag(ID,"progression",s);});}
 
 function prettyKey(key){return String(key).split(/[.:]/).at(-1).replace(/[-_]/g," ").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,s=>s.toUpperCase());}
 function localName(v,fallback){const name=v?.label??v?.name??v;return typeof name==="string"?game.i18n.localize(name):prettyKey(fallback);}
@@ -158,7 +217,7 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  const s=state(a),k=p.cls;if(!s||!CLASSES[k])throw Error("Invalid ascension.");const wasLocked=!s.lines[k],old=s.lines[k]?.ascension,beforeReward=rewardSnapshot(a);
  if(old&&norm(specialization(old))===norm(specialization(p.name)))throw Error("Already ascended to "+p.name);
  const sub=await subclassDoc(k,p.name);if(!sub)throw Error("Missing 2014 subclass source: "+p.name);
- s.lines[k]={...(s.lines[k]??{}),ascension:sub.name};s.initial??=k;
+ s.lines[k]={...(s.lines[k]??{}),ascension:sub.name,acquiredVia:wasLocked?"crystal":acquisitionSource(s,k)};
  const work=stage(a),n=rank(a,k);
  const oldSub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  if(oldSub){await reverseTree(work,oldSub,n);work.items.delete(oldSub.id);work.reset();}
@@ -196,15 +255,33 @@ async function learn(a,item,b){return exclusive(a,async()=>{
  });}
 export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);throw Error("Unknown progression item.");}
 async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{
- const s=state(a);if(!await confirm("SIDE Respecialization","<p>Confirm that the character is physically present at SIDE headquarters and the in-character respecialization has been authorized.</p><p>All class ranks, learned Skill Books and ascensions will be removed. Consumed items will not be refunded. All "+s.level+" AP will be available.</p>"))return;
+ const s=state(a);if(!s)throw Error("Character has no System progression.");
+ const plan=respecPlan(s);
+ const erased=plan.erased.map(k=>skillLineName(k,s.lines[k].ascension));
+ const retained=Object.keys(plan.retained).map(title);
+ const list=names=>names.length?names.map(esc).join(", "):"None";
+ const legacy=plan.legacy.length?"<p>Older saves do not identify how these secondary lines were acquired: "+list(plan.legacy.map(title))+". They will be erased rather than granting permanent free access. Cancel if you need to review the list; legitimate SIDE attunements can be granted again by the GM.</p>":"";
+ if(!await confirm("SIDE Respecialization","<p>Confirm that the character is physically present at SIDE headquarters and the in-character respecialization has been authorized.</p><p><strong>Erased permanently:</strong> "+list(erased)+". A new Ascension Crystal is required to reacquire these lines.</p><p><strong>Retained at rank 0:</strong> "+list(retained)+".</p><p>All invested ranks, learned Skill Books and ascensions will be reset. Consumed items will not be refunded. All "+s.level+" AP will be available.</p>"+legacy))return;
+ const removed=i=>["class","subclass"].includes(i.type)||!!i.getFlag(ID,"bookKey")||/^(class:|ascension:|book:)/.test(String(i.getFlag(ID,"progressionSource")??""));
+ const shared=sharedGrantRecords(a,removed);
  const work=stage(a);
- // Reverse native class/subclass advancements so ASIs, proficiencies and granted items are undone.
+ // Reverse all invested ranks, including the original line; retained lines
+ // are placeholders until AP is reinvested. Native reversal handles traits.
  for(const sub of work.items.filter(i=>i.type==="subclass")){await reverseTree(work,sub,rank(work,norm(sub.system.classIdentifier)));work.items.delete(sub.id);work.reset();}
  for(const cls of work.items.filter(i=>i.type==="class").reverse()){await reverseTree(work,cls,Number(cls.system.levels));work.items.delete(cls.id);work.reset();}
  for(const i of work.items.filter(i=>i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:"))){if(i.hasAdvancement)await reverseTree(work,i,ranks(a));work.items.delete(i.id);work.reset();}
- for(const i of work.items.filter(i=>i.getFlag(ID,"progressionSource")))work.items.delete(i.id);
- for(const k of Object.keys(s.lines))s.lines[k]={ascension:null};s.books=[];s.approved=false;
+ for(const i of work.items.filter(removed))if(!shared.has(i.id))work.items.delete(i.id);
+ work.reset();restoreSharedGrants(work,shared);
+ s.lines=plan.retained;s.initial=Object.hasOwn(s.lines,s.initial)?s.initial:Object.keys(s.lines).find(k=>s.lines[k].acquiredVia==="initial")??Object.keys(s.lines)[0]??null;s.books=[];s.approved=false;
  work.updateSource({"system.details.originalClass":null});writeState(work,s);work.reset();await commit(a,work);
+ // Verify the live actor: an omitted nested key must not survive Foundry's merge.
+ const saved=state(a);
+ if(!saved||Object.keys(saved.lines??{}).sort().join("|")!==Object.keys(s.lines).sort().join("|")||Object.values(saved.lines??{}).some(v=>v.ascension!=null)||saved.books?.length){
+ await a.update({["flags."+ID+".progression"]:_replace(s)});
+ }
+ const final=state(a);
+ if(!final||Object.keys(final.lines??{}).sort().join("|")!==Object.keys(s.lines).sort().join("|")||Object.values(final.lines??{}).some(v=>v.ascension!=null)||final.books?.length||ranks(a)!==0||a.items.some(i=>i.type==="subclass"))throw Error("Respecialization could not be verified; check actor data.");
+ ui.notifications.info("SIDE respecialization complete. "+plan.erased.length+" crystal-acquired skill line(s) erased; "+s.level+" AP available.");
  });}
 
 export function learnedSkills(a){
@@ -230,13 +307,15 @@ async function removeLine(a,k){
  if(n===0&&!classItem(a,k)&&!hasItems){
  await saveRemovedLine(a,s,k);ui.notifications.info(title(k)+" skill line removed.");return;
  }
+ const removed=i=>i.type==="class"&&norm(i.system.identifier??i.name)===k||i.type==="subclass"&&norm(i.system.classIdentifier)===k||["class:"+k,"ascension:"+k].includes(i.getFlag(ID,"progressionSource"))&&!i.getFlag(ID,"bookKey");
+ const shared=sharedGrantRecords(a,removed);
  const work=stage(a);
  const sub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  if(sub){await reverseTree(work,sub,n);work.items.delete(sub.id);work.reset();}
  const cls=classItem(work,k);
  if(cls){await reverseTree(work,cls,n);work.items.delete(cls.id);work.reset();}
- for(const item of work.items.filter(i=>["class:"+k,"ascension:"+k].includes(i.getFlag(ID,"progressionSource"))&&!i.getFlag(ID,"bookKey")))work.items.delete(item.id);
- work.reset();
+ for(const item of work.items.filter(removed))if(!shared.has(item.id))work.items.delete(item.id);
+ work.reset();restoreSharedGrants(work,shared);
  // Preserve a learned book even when it originally shared a class-granted feature.
  for(const b of s.books){
  if(work.items.some(i=>i.getFlag(ID,"bookKey")===b.key))continue;
