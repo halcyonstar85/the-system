@@ -21,7 +21,7 @@ export async function content(force=false){
  packs.sort((a,b)=>Number(a.collection.startsWith("dnd5e."))-Number(b.collection.startsWith("dnd5e.")));
  for(const p of packs){try{
  const index=await p.getIndex({fields:["type","system.source","system.classIdentifier","system.identifier"]});
- const rows=index.filter(i=>i.type in out);
+ const rows=index.filter(i=>i.type==="class"||i.type==="subclass"||i.type==="feat"&&(PHB_FEATS.some(n=>norm(n)===norm(i.name))||BOOKS.some(b=>[norm(b.name),norm("Fighting Style: "+b.name),norm("Metamagic: "+b.name)].includes(norm(i.name)))));
  for(const row of rows){
  const d=await p.getDocument(row._id);if(!d||!permitted(d))continue;
  const key=d.type+":"+norm(d.system.classIdentifier)+":"+norm(d.name);

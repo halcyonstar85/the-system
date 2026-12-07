@@ -1,8 +1,8 @@
 {
   "id": "the-system",
   "title": "The System",
-  "description": "Tower Saga character creation, custom progression, talents and holographic HUD.",
-  "version": "0.0.30",
+  "description": "Tower Saga character creator, skill-line progression, consumable ascensions and Skill Books, holographic HUD.",
+  "version": "0.1.0",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -25,6 +25,8 @@
     ]
   },
   "esmodules": [
+    "scripts/progression.mjs",
+    "scripts/progression-packs.mjs",
     "scripts/creator.mjs",
     "scripts/character-sheet.mjs",
     "scripts/floating-chat.mjs",
