@@ -485,7 +485,7 @@ async function createClassSpells(actor,key,docs,{prepared=2,staged=false}={}){
  const d=doc.toObject();delete d._id;delete d.folder;delete d.ownership;
  d.system.method=key==="warlock"?"pact":"spell";
  d.system.prepared=Number(d.system.level)===0?2:prepared;
- d.flags??={};d.flags["the-system"]={...(d.flags["the-system"]??{}),progressionSource:classSpellSource(key)};
+ d.flags??={};d.flags["the-system"]={...(d.flags["the-system"]??{}),progressionSource:classSpellSource(key),progressionRank:1};
  return d;
  });
  if(!data.length)return;

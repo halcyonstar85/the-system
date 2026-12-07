@@ -1,5 +1,5 @@
 import {classData,initialClassCatalog} from "./skill-catalogue.mjs";
-import {initialize,initialOrigin,applyInitialOrigin} from "./progression.mjs";
+import {initialize,initialOrigin,applyInitialOrigin,rememberInitialFeatures} from "./progression.mjs";
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
@@ -141,7 +141,7 @@ async function openCreator(){
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
  const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data);
- if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key})));
+ if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key,"flags.the-system.progressionRank":1})));
  phase="Checking starting spells";await completeStartingMagic(draft,s.class.key);}
 
  }
@@ -155,6 +155,7 @@ async function openCreator(){
  const decision=await confirmCharacter(draft,s,review);
  if(decision==="back")throw creatorBack(review.cursor);
  if(decision!=="create"){await draft.delete();draft=null;el.remove();return;}
+ await rememberInitialFeatures(draft);
  await draft.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true});
  const actor=draft;draft=null;el.remove();
  try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}

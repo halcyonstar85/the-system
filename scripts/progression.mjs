@@ -13,7 +13,12 @@ export function activeSkillLineName(a,k,ascension){
 }
 export function skillLineName(k,ascension){const base=title(k),name=ascension?specialization(ascension):"";return name?(norm(name).endsWith(norm(base))?name:name+" "+base):base;}
 export function characterLevel(a){return state(a)?.level??ranks(a);}
-export function availableAP(a){return Math.max(0,characterLevel(a)-ranks(a));}
+function initialKey(s){
+ return Object.keys(s?.lines??{}).find(k=>s.lines[k].acquiredVia==="initial")??
+ (s?.initial&&s.lines?.[s.initial]&&!["side","crystal"].includes(s.lines[s.initial].acquiredVia)?s.initial:null);
+}
+function initialRankMissing(a,s=state(a)){const k=initialKey(s);return !!k&&rank(a,k)===0;}
+export function availableAP(a){return Math.max(0,characterLevel(a)-ranks(a)-(initialRankMissing(a)?1:0));}
 export function bookCapacity(a){return characterLevel(a)+rank(a,"artificer");}
 export function levelReady(a){const s=state(a);return !!(a.isOwner&&s&&!a.getFlag(ID,"draft")&&s.level<20&&(s.approved||game.settings.get("dnd5e","levelingMode")!=="milestone"&&a.system.details.xp.value>=a.getLevelExp(s.level)));}
 export async function approveLevel(a){if(!game.user.isGM)throw Error("GM only");const s=state(a);if(!s||s.level>=20)throw Error("No level available");s.approved=true;await a.setFlag(ID,"progression",s);}
@@ -31,26 +36,26 @@ function acquisitionSource(s,k){
  return k===s.initial?"initial":"crystal";
 }
 function respecPlan(s){
- const retained={},erased=[],legacy=[];
+ const initial=initialKey(s),retained={},erased=[],legacy=[];
  for(const [k,line] of Object.entries(s.lines??{})){
  const source=acquisitionSource(s,k);
  if(source==="crystal"){erased.push(k);if(!line.acquiredVia)legacy.push(k);}
- else retained[k]={acquiredVia:source,ascension:null};
+ else retained[k]={...line,acquiredVia:source,ascension:k===initial&&ASC_RANK[k]===1?line.ascension:null};
  }
- return {retained,erased,legacy};
+ return {initial,retained,erased,legacy};
 }
 // Preserve item documents that a surviving advancement explicitly references.
 // ItemGrant/ItemChoice store embedded IDs as keys of value.added[level].
 // Independent race/background/manual grants remain valid even on full respec.
-function sharedGrantRecords(actor,isRemoved){
+function sharedGrantRecords(actor,isRemoved,maxRank=()=>Infinity){
  const items=new Map(actor.items.map(i=>[i.id,i]));
  const saved=new Map(),visited=new Set();
- function visit(item,source){
- if(visited.has(item.id+"|"+String(source)))return;visited.add(item.id+"|"+String(source));
+ function visit(item,source,limit){
+ const key=item.id+"|"+String(source)+"|"+limit;if(visited.has(key))return;visited.add(key);
  const raw=item.toObject().system?.advancement??{};
  for(const adv of Object.values(raw)){
- for(const group of Object.values(adv.value?.added??{})){
- if(!group||typeof group!=="object")continue;
+ for(const [level,group] of Object.entries(adv.value?.added??{})){
+ if(Number(level)>limit||!group||typeof group!=="object")continue;
  for(const id of Object.keys(group)){
  const child=items.get(id);if(!child)continue;
  if(isRemoved(child)&&!saved.has(id)){
@@ -60,7 +65,7 @@ function sharedGrantRecords(actor,isRemoved){
  if(!source?.startsWith("book:"))delete data.flags[ID].bookKey;
  saved.set(id,data);
  }
- visit(child,source);
+ visit(child,source,limit);
  }
  }
  }
@@ -68,7 +73,7 @@ function sharedGrantRecords(actor,isRemoved){
  for(const item of actor.items){
  if(isRemoved(item))continue;
  const source=item.type==="class"?"class:"+norm(item.system.identifier??item.name):item.type==="subclass"?"ascension:"+norm(item.system.classIdentifier):item.getFlag(ID,"progressionSource");
- visit(item,source);
+ visit(item,source,maxRank(item));
  }
  return saved;
 }
@@ -93,7 +98,7 @@ function hasFeature(a,expression){
 function bookReason(a,b){const s=state(a);if(!s)return "Initialize a System character first.";if(s.books.length>=bookCapacity(a))return "Skill Book capacity reached.";if(s.books.some(x=>x.key===b.key))return "Already learned.";if(b.cls&&!rank(a,b.cls))return "Requires "+title(b.cls)+" ranks.";for(const req of b.requires??[])if(!hasFeature(a,req))return "Requires "+req.replaceAll("|"," or ")+".";
  if(b.replace&&!matching(a,b.replace).length)return "Replacement feature is missing.";
  return null;}
-function tagNew(clone,prior,source){for(const i of clone.items)if(!prior.has(i.id))i.updateSource({["flags."+ID+".progressionSource"]:source});}
+function tagNew(clone,prior,source,earnedRank=null){for(const i of clone.items)if(!prior.has(i.id))i.updateSource({["flags."+ID+".progressionSource"]:source,...(earnedRank==null?{}:{["flags."+ID+".progressionRank"]:earnedRank})});}
 function removeSuppressed(clone,s){for(const book of s.books){if(!book.replace)continue;for(const i of matching(clone,book.replace))if(i.getFlag(ID,"bookKey")!==book.key)clone.items.delete(i.id);}clone.reset();}
 function preserveBooks(clone,before,s){
  for(const b of s.books){if(clone.items.some(i=>i.getFlag(ID,"bookKey")===b.key))continue;const item=before.items.find(i=>i.getFlag(ID,"bookKey")===b.key);if(item)clone.updateSource({items:[item.toObject()]});}
@@ -103,7 +108,38 @@ function consume(clone,id){const i=clone.items.get(id);if(!i||Number(i.system.qu
 async function commit(a,clone){const d=clone.toObject(),items=d.items;delete d.items;const create=[],item=[];for(const i of items)(a.items.has(i._id)?item:create).push(i);const keep=new Set(items.map(i=>i._id));await a.performBulkUpdate({actor:d,create,item,delete:a.items.filter(i=>!keep.has(i.id)).map(i=>i.id)},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});}
 const confirm=(title,content)=>document.getElementById("ts-creator")?workflowConfirm(title,content):foundry.applications.api.DialogV2.confirm({window:{title},content});
 async function choose(title,options){if(!options.length)throw Error("No eligible choices in installed content.");if(document.getElementById("ts-creator"))return (await workflowChoose(title,options))[0]??null;return foundry.applications.api.DialogV2.wait({window:{title},content:"",buttons:options.map((o,i)=>({action:"choice"+i,label:o.label,callback:()=>o.value})),close:()=>null});}
-async function reverseTree(clone,item,level){const manager=M();for(let l=level;l>=0;l--){for(const f of manager.flowsForLevel(item,l).reverse()){await f.advancement.reverse(l);clone.reset();}}}
+async function reverseTree(clone,item,level,min=0){const manager=M();for(let l=level;l>=min;l--){for(const f of manager.flowsForLevel(item,l).reverse()){await f.advancement.reverse(l);clone.reset();}}}
+function grantIdsAt(item,minimum,maximum){
+ const ids=new Set();
+ for(const adv of Object.values(item?.toObject().system?.advancement??{})){
+ for(const [level,group] of Object.entries(adv.value?.added??{})){
+ if(Number(level)<minimum||Number(level)>maximum||!group||typeof group!=="object")continue;
+ for(const id of Object.keys(group))ids.add(id);
+ }
+ }
+ return ids;
+}
+function initialFeatureIds(actor,k){
+ const low=new Set(),high=new Set(),items=new Map(actor.items.map(i=>[i.id,i]));
+ const roots=actor.items.filter(i=>i.type==="class"&&norm(i.system.identifier??i.name)===k||i.type==="subclass"&&norm(i.system.classIdentifier)===k&&ASC_RANK[k]===1);
+ function collect(item,min,max,into){
+ for(const id of grantIdsAt(item,min,max)){
+ if(into.has(id))continue;into.add(id);
+ const child=items.get(id);if(child)collect(child,min,max,into);
+ }
+ }
+ for(const root of roots){collect(root,0,1,low);collect(root,2,Infinity,high);}
+ return {low,high};
+}
+export async function rememberInitialFeatures(a){
+ const s=state(a),k=initialKey(s);if(!k||rank(a,k)!==1)return;
+ const {low}=initialFeatureIds(a,k);
+ const sources=new Set(["class:"+k,...(ASC_RANK[k]===1?["ascension:"+k]:[])]);
+ const records=a.items.filter(i=>!["class","subclass"].includes(i.type)&&(low.has(i.id)||sources.has(i.getFlag(ID,"progressionSource")))).map(i=>i.toObject());
+ // Store only original rank-one feature/spell documents, never the actor or inventory.
+ s.initialFeatures=records;await a.setFlag(ID,"progression",s);
+}
+
 export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin,acquiredVia:"initial"}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
 export async function initialOrigin(key){if(!EARLY.includes(key))return null;const opts=(await subclasses(key)).filter(d=>standard(key,d.name));const v=await choose(key==="cleric"?"Divine Calling":key==="warlock"?"Otherworldly Patron":"Sorcerous Origin",opts.map(d=>documentOption(d,d.name)));if(!v)throw Error("Character initialization canceled.");return v;}
 export async function applyInitialOrigin(a,key,name){if(!name)return;if(!ascensionReady(key,rank(a,key)))throw Error("Subclass features require "+title(key)+" rank "+ASC_RANK[key]+".");const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
@@ -182,7 +218,7 @@ function showRankReward(a,k,old,before,{evolved=false,obtained=false,ascension=n
 }
 
 async function advance(a,k){return exclusive(a,async()=>{
- const s=state(a);if(!s?.lines[k]||availableAP(a)<1)throw Error("No available AP for this skill line.");const old=rank(a,k);if(old>=20)throw Error("Maximum rank reached.");
+ const s=state(a);if(!s?.lines[k]||availableAP(a)<1&&!(k===initialKey(s)&&initialRankMissing(a,s)))throw Error("No available AP for this skill line.");const old=rank(a,k);if(old>=20)throw Error("Maximum rank reached.");
  const beforeReward=rewardSnapshot(a),hadSubclass=a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  const doc=await classDoc(k);if(!doc)throw Error("Missing 2014 class compendium item: "+title(k));
  if(old===0&&EARLY.includes(k)&&!s.lines[k].ascension)s.lines[k].ascension=await initialOrigin(k);
@@ -191,7 +227,7 @@ async function advance(a,k){return exclusive(a,async()=>{
  manager.actor=a;
  const ok=await runSystemAdvancement(M(),manager,{},{
  prepare:async clone=>{
- tagNew(clone,before,"class:"+k);
+ tagNew(clone,before,"class:"+k,old+1);
  if(old===0)await completeStartingMagic(clone,k,{staged:true});
  // A preselected subclass is applied as soon as its official first milestone is reached.
  if(rank(clone,k)!==old+1)throw Error("Class rank did not advance by exactly one AP.");
@@ -199,7 +235,7 @@ async function advance(a,k){return exclusive(a,async()=>{
  const sub=await subclassDoc(k,s.lines[k].ascension);if(!sub)throw Error("Missing subclass: "+s.lines[k].ascension);
  const nested=M().forNewItem(clone,cloneData(sub));
  const pre=new Set(clone.items.map(i=>i.id));
- await runSystemAdvancement(M(),nested,{}, {stageOnly:true,prepare:c=>tagNew(c,pre,"ascension:"+k)});
+ await runSystemAdvancement(M(),nested,{}, {stageOnly:true,prepare:c=>tagNew(c,pre,"ascension:"+k,old+1)});
  clone.updateSource(nested.clone.toObject());clone.reset();
  }
  if(old===0)await prepareStartingMagic(clone,k,{staged:true});
@@ -207,6 +243,7 @@ async function advance(a,k){return exclusive(a,async()=>{
  },confirm:clone=>confirm("Invest Advancement Point","<p>"+esc(title(k))+" "+old+" → "+(old+1)+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+clone.system.attributes.hp.max+"</p><p>One AP will be spent.</p>")});
  if(ok){
  if(rank(a,k)!==old+1)throw Error("Rank advancement was not saved.");
+ if(k===initialKey(state(a))&&old===0)await rememberInitialFeatures(a);
  const evolved=!hadSubclass&&a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)&&ascensionReady(k,rank(a,k));
  document.getElementById("ts-creator")?.remove();refresh(a);
  await showRankReward(a,k,old,beforeReward,{evolved,ascension:state(a)?.lines?.[k]?.ascension});
@@ -224,9 +261,9 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  if(ascensionReady(k,n)){
  const before=new Set(work.items.map(i=>i.id)),manager=M().forNewItem(work,cloneData(sub));manager.actor=a;
  const ok=await runSystemAdvancement(M(),manager,{},{
- prepare:clone=>{tagNew(clone,before,"ascension:"+k);preserveBooks(clone,a,s);removeSuppressed(clone,s);writeState(clone,s);consume(clone,item.id);},
+ prepare:clone=>{tagNew(clone,before,"ascension:"+k,ASC_RANK[k]);preserveBooks(clone,a,s);removeSuppressed(clone,s);writeState(clone,s);consume(clone,item.id);},
  confirm:clone=>confirm("Confirm Ascension","<p>"+esc(old??title(k))+" → "+esc(sub.name)+"</p><p>Rank "+n+" retained. Existing subclass features are replaced; independently learned books are retained.</p>")});
- if(ok){document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,beforeReward,{evolved:true,ascension:sub.name});}
+ if(ok){if(k===initialKey(state(a))&&rank(a,k)===1)await rememberInitialFeatures(a);document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,beforeReward,{evolved:true,ascension:sub.name});}
  }else{
  if(!await confirm("Confirm Ascension","<p>"+esc(skillLineName(k,sub.name))+(wasLocked?" will be unlocked at rank 0.":" will be reserved at rank "+n+".")+"</p><p>No subclass abilities are granted now. Base "+esc(title(k))+" features begin at rank 1. The subclass activates at rank "+ASC_RANK[k]+" after that many AP have been invested in this skill line.</p>"))return;
  // A crystal acquired through the adventure records the specialization only.
@@ -240,6 +277,7 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  });}
 async function learn(a,item,b){return exclusive(a,async()=>{
  const reason=bookReason(a,b);if(reason)throw Error(reason);
+ if(rank(a,initialKey(state(a)))===1&&!state(a)?.initialFeatures)await rememberInitialFeatures(a);
  const s=state(a),work=stage(a),old=b.replace?matching(work,b.replace):[];
  const summary=old.map(i=>"<h4>"+esc(i.name)+" — removed</h4>"+(i.system.description?.value??"")).join("");
  const payload=foundry.utils.deepClone(b.feature);if(!payload?.name||payload.type!=="feat")throw Error("Skill Book feature is unavailable.");
@@ -256,32 +294,74 @@ async function learn(a,item,b){return exclusive(a,async()=>{
 export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);throw Error("Unknown progression item.");}
 async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{
  const s=state(a);if(!s)throw Error("Character has no System progression.");
- const plan=respecPlan(s);
- const erased=plan.erased.map(k=>skillLineName(k,s.lines[k].ascension));
- const retained=Object.keys(plan.retained).map(title);
+ const plan=respecPlan(s),k=plan.initial;
+ if(!k)throw Error("Original Tower attunement is missing from this older character. Restore the original skill line before respecializing.");
+ if(rank(a,k)<1)throw Error("Restore the locked first rank of "+title(k)+" in Progression before respecializing. Its AP is already reserved.");
+ const erased=plan.erased.map(key=>skillLineName(key,s.lines[key].ascension));
+ const retained=Object.keys(plan.retained).filter(key=>key!==k).map(title);
  const list=names=>names.length?names.map(esc).join(", "):"None";
- const legacy=plan.legacy.length?"<p>Older saves do not identify how these secondary lines were acquired: "+list(plan.legacy.map(title))+". They will be erased rather than granting permanent free access. Cancel if you need to review the list; legitimate SIDE attunements can be granted again by the GM.</p>":"";
- if(!await confirm("SIDE Respecialization","<p>Confirm that the character is physically present at SIDE headquarters and the in-character respecialization has been authorized.</p><p><strong>Erased permanently:</strong> "+list(erased)+". A new Ascension Crystal is required to reacquire these lines.</p><p><strong>Retained at rank 0:</strong> "+list(retained)+".</p><p>All invested ranks, learned Skill Books and ascensions will be reset. Consumed items will not be refunded. All "+s.level+" AP will be available.</p>"+legacy))return;
- const removed=i=>["class","subclass"].includes(i.type)||!!i.getFlag(ID,"bookKey")||/^(class:|ascension:|book:)/.test(String(i.getFlag(ID,"progressionSource")??""));
- const shared=sharedGrantRecords(a,removed);
- const work=stage(a);
- // Reverse all invested ranks, including the original line; retained lines
- // are placeholders until AP is reinvested. Native reversal handles traits.
- for(const sub of work.items.filter(i=>i.type==="subclass")){await reverseTree(work,sub,rank(work,norm(sub.system.classIdentifier)));work.items.delete(sub.id);work.reset();}
- for(const cls of work.items.filter(i=>i.type==="class").reverse()){await reverseTree(work,cls,Number(cls.system.levels));work.items.delete(cls.id);work.reset();}
- for(const i of work.items.filter(i=>i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:"))){if(i.hasAdvancement)await reverseTree(work,i,ranks(a));work.items.delete(i.id);work.reset();}
+ const legacy=plan.legacy.length?"<p>Older saves do not identify how these secondary lines were acquired: "+list(plan.legacy.map(title))+". They will be erased rather than granting permanent free access.</p>":"";
+ const refund=Math.max(0,s.level-1),original=skillLineName(k,plan.retained[k].ascension);
+ if(!await confirm("SIDE Respecialization","<p>Confirm that the character is physically present at SIDE headquarters and the in-character respecialization has been authorized.</p><p><strong>Permanent Tower attunement:</strong> "+esc(original)+" — Rank 1. The first AP and its abilities are retained.</p><p><strong>Erased permanently:</strong> "+list(erased)+". A new Ascension Crystal is required to reacquire these lines.</p><p><strong>Retained at rank 0:</strong> "+list(retained)+".</p><p>All other invested ranks, learned Skill Books and later ascensions will be reset. Consumed items will not be refunded. "+refund+" AP will be available.</p>"+legacy))return;
+ const work=stage(a),{low,high}=initialFeatureIds(a,k);
+ const keepSub=ASC_RANK[k]===1;
+ const initialSource=i=>i.getFlag(ID,"progressionSource")==="class:"+k||keepSub&&i.getFlag(ID,"progressionSource")==="ascension:"+k;
+ const root=i=>i.type==="class"&&norm(i.system.identifier??i.name)===k||keepSub&&i.type==="subclass"&&norm(i.system.classIdentifier)===k;
+ const protectedFeature=i=>low.has(i.id)||initialSource(i)&&Number(i.getFlag(ID,"progressionRank"))===1&&!high.has(i.id);
+ const removed=i=>{
+ if(root(i)||protectedFeature(i))return false;
+ if(["class","subclass"].includes(i.type))return true;
+ if(initialSource(i)){
+ // Legacy grants without a rank tag are removed by native advancement
+ // reversal when they belong to a higher rank; keep surviving starting
+ // spells that were added by the independent spell entitlement checker.
+ return high.has(i.id)||Number(i.getFlag(ID,"progressionRank"))>1||!!i.getFlag(ID,"bookKey");
+ }
+ return !!i.getFlag(ID,"bookKey")||/^(class:|ascension:|book:)/.test(String(i.getFlag(ID,"progressionSource")??""));
+ };
+ const shared=sharedGrantRecords(a,removed,i=>root(i)||initialSource(i)?1:Infinity);
+ // Preserve actual low-rank items through reversal of another line/book.
+ for(const i of a.items.filter(protectedFeature)){
+ const data=i.toObject();data.flags??={};data.flags[ID]??={};
+ delete data.flags[ID].bookKey;shared.set(i.id,data);
+ }
+ // A skill book may have replaced a rank-one item. Restore that original
+ // document only when its ID is still granted or it was a starting spell.
+ for(const data of s.initialFeatures??[]){
+ const id=data._id,source=data.flags?.[ID]?.progressionSource;
+ if(!id||a.items.has(id)||!(low.has(id)||data.type==="spell"&&source==="class:"+k))continue;
+ const restored=foundry.utils.deepClone(data);delete restored.flags?.[ID]?.bookKey;shared.set(id,restored);
+ }
+ // Remove non-permanent subclasses before reversing their classes.
+ for(const sub of work.items.filter(i=>i.type==="subclass"&&!root(i))){
+ await reverseTree(work,sub,rank(work,norm(sub.system.classIdentifier)));work.items.delete(sub.id);work.reset();
+ }
+ for(const cls of work.items.filter(i=>i.type==="class"&&!root(i)).reverse()){
+ await reverseTree(work,cls,Number(cls.system.levels));work.items.delete(cls.id);work.reset();
+ }
+ // Reverse the original class and any rank-one subclass only above rank 1.
+ const cls=classItem(work,k),sub=work.items.find(i=>i.type==="subclass"&&root(i));
+ const top=Number(cls.system.levels);
+ for(let n=top;n>=2;n--){
+ if(sub)await reverseTree(work,sub,n,n);
+ await reverseTree(work,cls,n,n);
+ cls.updateSource({"system.levels":n-1});work.reset();
+ }
+ for(const i of work.items.filter(i=>i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:"))){
+ if(root(i)||protectedFeature(i)||shared.has(i.id)){const flags=foundry.utils.deepClone(i.flags?.[ID]??{});delete flags.bookKey;i.updateSource({["flags."+ID]:_replace(flags)});continue;}
+ if(i.hasAdvancement)await reverseTree(work,i,ranks(a));work.items.delete(i.id);work.reset();
+ }
  for(const i of work.items.filter(removed))if(!shared.has(i.id))work.items.delete(i.id);
  work.reset();restoreSharedGrants(work,shared);
- s.lines=plan.retained;s.initial=Object.hasOwn(s.lines,s.initial)?s.initial:Object.keys(s.lines).find(k=>s.lines[k].acquiredVia==="initial")??Object.keys(s.lines)[0]??null;s.books=[];s.approved=false;
- work.updateSource({"system.details.originalClass":null});writeState(work,s);work.reset();await commit(a,work);
- // Verify the live actor: an omitted nested key must not survive Foundry's merge.
- const saved=state(a);
- if(!saved||Object.keys(saved.lines??{}).sort().join("|")!==Object.keys(s.lines).sort().join("|")||Object.values(saved.lines??{}).some(v=>v.ascension!=null)||saved.books?.length){
- await a.update({["flags."+ID+".progression"]:_replace(s)});
- }
- const final=state(a);
- if(!final||Object.keys(final.lines??{}).sort().join("|")!==Object.keys(s.lines).sort().join("|")||Object.values(final.lines??{}).some(v=>v.ascension!=null)||final.books?.length||ranks(a)!==0||a.items.some(i=>i.type==="subclass"))throw Error("Respecialization could not be verified; check actor data.");
- ui.notifications.info("SIDE respecialization complete. "+plan.erased.length+" crystal-acquired skill line(s) erased; "+s.level+" AP available.");
+ s.lines=plan.retained;s.initial=k;s.books=[];s.approved=false;
+ work.updateSource({"system.details.originalClass":cls.id});writeState(work,s);work.reset();
+ if(rank(work,k)!==1||ranks(work)!==1)throw Error("Staged respecialization did not preserve the permanent first rank.");
+ if(missingStartingMagic(work,k))throw Error("The permanent attunement is missing starting spells. Respecialization canceled without saving; repair starting spells first.");
+ await commit(a,work);
+ const matches=record=>!!record&&Object.keys(record.lines??{}).sort().join("|")===Object.keys(s.lines).sort().join("|")&&Object.keys(s.lines).every(key=>record.lines[key].ascension===s.lines[key].ascension)&&!record.books?.length&&record.initial===k;
+ if(!matches(state(a)))await a.update({["flags."+ID+".progression"]:_replace(s)});
+ if(!matches(state(a))||rank(a,k)!==1||ranks(a)!==1||a.items.some(i=>i.type==="subclass"&&!root(i))||availableAP(a)!==refund)throw Error("Respecialization could not be verified; check actor data.");
+ ui.notifications.info("SIDE respecialization complete. "+esc(original)+" rank 1 retained; "+refund+" AP available.");
  });}
 
 export function learnedSkills(a){
@@ -298,6 +378,7 @@ async function removeLine(a,k){
  if(!game.user.isGM)throw Error("GM only");
  return exclusive(a,async()=>{
  const s=state(a);if(!s?.lines[k])return;
+ if(k===initialKey(s))throw Error("The original Tower attunement is permanent. SIDE Respecialization can reset it to rank 1, but it cannot be removed.");
  const n=rank(a,k);
  if(!await confirm("Remove Skill Line","<p>Remove "+esc(skillLineName(k,s.lines[k].ascension))+" and its "+n+" ranks? Class and subclass features will be removed, "+n+" AP refunded, and learned Skill Books retained. Books that lose prerequisites will become inactive.</p>"))return;
  delete s.lines[k];if(s.initial===k)s.initial=Object.keys(s.lines)[0]??null;
@@ -381,14 +462,15 @@ function previewFor(k,ascension){
 function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const current=rank(a,k);
  return Array.from({length:20},(_,i)=>{
- const n=i+1,features=names?.[i]??[],star=!!ascension&&n===ASC_RANK[k];
+ const n=i+1,features=names?.[i]??[],star=!!ascension&&n===ASC_RANK[k],locked=n===1&&k===initialKey(state(a));
  const lines=features.slice();
+ if(locked)lines.unshift("Permanent Tower attunement — first AP is locked for life.");
  if(star&&!lines.some(x=>x==="Activate "+skillLineName(k,ascension)))lines.unshift("Activate "+skillLineName(k,ascension));
  if(!names)lines.push("Loading milestone…");
  const detail=lines.length?lines.join("\n"):"No new listed features";
  const label="Rank "+n+"\n"+detail;
- const symbol=star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
- return '<span tabindex="0" role="img" class="ts-track-node '+(n<=current?"earned ":"")+((features.length||star)?"milestone ":"")+(star?"ascension-star ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></span>';
+ const symbol=locked?'<i class="ts-rank-lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/><path d="M12 14v3"/></svg></i>':star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
+ return '<span tabindex="0" role="img" class="ts-track-node '+(n<=current?"earned ":"")+((features.length||star)?"milestone ":"")+(star&&!locked?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></span>';
  }).join("");
 }
 export function openProgression(a){
@@ -420,7 +502,7 @@ export function openProgression(a){
  const revision=String(Number(root.dataset.revision??0)+1);root.dataset.revision=revision;
  const btn=(op,label,key="",disabled=false,tip=label)=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" title="'+esc(tip)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
- const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance","+ AP",k,availableAP(a)<1||rank(a,k)>=20,"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance",k===initialKey(s)&&rank(a,k)===0?"Restore Rank 1":"+ AP",k,(availableAP(a)<1&&!(k===initialKey(s)&&rank(a,k)===0))||rank(a,k)>=20,k===initialKey(s)&&rank(a,k)===0?"Restore permanently reserved first AP":"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+controls+'</div>';
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{

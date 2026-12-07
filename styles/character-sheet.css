@@ -583,3 +583,9 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-track-node.ascension-star.earned i{background:#e6c77e;box-shadow:0 0 5px #e6c77e88}
 .ts-track-node.ascension-star.next i{outline:none}
 .ts-track-node.ascension-star:hover i,.ts-track-node.ascension-star:focus-visible i{box-shadow:0 0 7px #e6c77e;transform:none}
+
+.ts-attunement-lock{font-size:11px;color:#e6c77e;margin-left:4px}
+.ts-track-node.attunement-locked i.ts-rank-lock{position:relative;width:13px;height:13px;margin:-1px 0;border:0;background:transparent;box-shadow:none;overflow:visible}
+.ts-rank-lock svg{position:absolute;inset:0;width:100%;height:100%;fill:#142536;stroke:#e6c77e;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ts-track-node.attunement-locked.earned .ts-rank-lock svg{fill:#b9974d;stroke:#ffedbe}
+.ts-track-node.attunement-locked small{color:#e6c77e}
