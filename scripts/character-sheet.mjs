@@ -83,10 +83,11 @@ async function unarmed(a,event){
 
 
 const bags=new Map();
-const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","Back","shirt"],["body","Armor","shield-halved"],["wrists","Wrists","hands"],["hands","Hands","hand"],["waist","Waist","grip-lines"],["feet","Feet","shoe-prints"],["ring1","Ring","ring"],["ring2","Ring","ring"],["main","Main Hand","sword"],["off","Off Hand","shield"],["focus","Focus","wand-sparkles"],["other","Accessory","gem"]];
+const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","Back","shirt"],["body","Armor","shield-halved"],["wrists","Wrists","hands"],["hands","Hands","hand"],["waist","Waist","grip-lines"],["feet","Feet","shoe-prints"],["ring1","Ring","ring"],["ring2","Ring","ring"],["main","Main Hand","sword"],["off","Off Hand","shield"],["focus","Focus","wand-sparkles"],["other","Accessory","gem"],["artisan","Artisan’s Kit","toolbox"]];
 const bagTypes=["weapon","equipment","consumable","loot","container","tool","backpack"];
 function isBagItem(i){return bagTypes.includes(i.type)&&i.system.identifier!=="unarmed-strike";}
 function possibleSlots(i){
+ if(i.getFlag(ID,"artisanKit"))return ["artisan"];
  if(i.type==="weapon")return ["main","off"];
  const t=i.system.type?.value,n=i.name.toLowerCase();
  if(t==="shield")return ["off"];
@@ -107,7 +108,7 @@ function equippedSlots(a){
  const placed=new Map(),overflow=[];
  const items=a.items.filter(i=>isBagItem(i)&&i.system.equipped);
  // Explicit assignments take priority; older equipped items are placed by their type or name.
- for(const i of items){const slot=i.getFlag(ID,"gearSlot");if(gearSlots.some(s=>s[0]===slot)&&!placed.has(slot))placed.set(slot,i);}
+ for(const i of items){const slot=i.getFlag(ID,"gearSlot");if(gearSlots.some(s=>s[0]===slot)&&!placed.has(slot)&&(slot!=="artisan"||i.getFlag(ID,"artisanKit"))&&(!i.getFlag(ID,"artisanKit")||slot==="artisan"))placed.set(slot,i);}
  for(const i of items){if([...placed.values()].includes(i))continue;const slot=possibleSlots(i).find(s=>!placed.has(s));if(slot)placed.set(slot,i);else overflow.push(i);}
  return {placed,overflow};
 }
@@ -115,7 +116,7 @@ function paperDoll(a){
  const {placed,overflow}=equippedSlots(a),att=a.system.attributes.attunement??{},attuned=a.items.filter(i=>i.system.attuned),max=Number(att.max??3);
  const slot=([key,name,ico])=>{const i=placed.get(key),title=i?name+" — "+i.name:name;
  return '<div class="ccs-gear-slot" data-gear-slot="'+key+'" title="'+esc(title)+'">'+btn(i?"gearitem:"+i.id:"slot:"+key,title,i?'<img src="'+esc(i.img)+'">':icon(ico))+'<small>'+esc(name)+'</small>'+(i?'<div class="ccs-gear-controls">'+btn("equip:"+i.id,"Unequip "+i.name,icon("xmark"))+(i.system.attunement?btn("attune:"+i.id,i.system.attuned?"Unattune":"Attune",icon("link"),i.system.attuned?'class="selected"':""):"")+'</div>':"")+'</div>';};
- return '<div class="ccs-paper-doll"><div class="ccs-gear-side">'+gearSlots.slice(0,7).map(slot).join("")+'</div><div class="ccs-gear-center">'+btn("bag","Open Inventory · Right-click to edit artwork",'<img src="'+esc(equipmentArt(a).path??a.img)+'">','class="ccs-gear-portrait"')+'<div class="ccs-gear-attunement"><small>Attunement · '+esc(att.value??attuned.length)+' / '+esc(max)+'</small><div>'+Array.from({length:Math.min(max,30)},(_,j)=>{const i=attuned[j];return i?btn("attune:"+i.id,"Unattune "+i.name,'<img src="'+esc(i.img)+'">','class="selected"'):'<span title="Available attunement slot">'+icon("link")+'</span>';}).join("")+'</div></div></div><div class="ccs-gear-side">'+gearSlots.slice(7).map(slot).join("")+'</div></div>'+(overflow.length?'<div class="ccs-cs-caption">Other equipped items</div><div class="ccs-cs-items">'+overflow.map(i=>inventoryRow(i,"equipment")).join("")+'</div>':"");
+ return '<div class="ccs-paper-doll"><div class="ccs-gear-side">'+gearSlots.slice(0,7).map(slot).join("")+'</div><div class="ccs-gear-center">'+btn("bag","Open Inventory · Right-click to edit artwork",'<img src="'+esc(equipmentArt(a).path??a.img)+'">','class="ccs-gear-portrait"')+'<div class="ccs-gear-attunement"><small>Attunement · '+esc(att.value??attuned.length)+' / '+esc(max)+'</small><div>'+Array.from({length:Math.min(max,30)},(_,j)=>{const i=attuned[j];return i?btn("attune:"+i.id,"Unattune "+i.name,'<img src="'+esc(i.img)+'">','class="selected"'):'<span title="Available attunement slot">'+icon("link")+'</span>';}).join("")+'</div></div>'+slot(gearSlots[14])+'</div><div class="ccs-gear-side">'+gearSlots.slice(7,14).map(slot).join("")+'</div></div>'+(overflow.length?'<div class="ccs-cs-caption">Other equipped items</div><div class="ccs-cs-items">'+overflow.map(i=>inventoryRow(i,"equipment")).join("")+'</div>':"");
 }
 function bagCategory(i){if(i.type==="weapon")return "weapons";if(i.type==="equipment")return "gear";if(i.type==="consumable")return "consumables";if(["container","backpack"].includes(i.type))return "containers";if(i.type==="tool")return "tools";return "materials";}
 const bagFilters=[["all","All","border-all"],["weapons","Weapons","swords"],["gear","Gear","shirt"],["consumables","Consumables","flask"],["tools","Tools","hammer"],["materials","Materials & Loot","gem"],["containers","Containers","bag-shopping"]];
@@ -128,12 +129,12 @@ function paintBag(w){
 }
 async function equipToSlot(a,item,key){
  if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
- if(!possibleSlots(item).includes(key)&&key!=="other"){ui.notifications.warn("This item does not fit that slot.");return;}
+ if(!possibleSlots(item).includes(key)&&(key!=="other"||item.getFlag(ID,"artisanKit"))){ui.notifications.warn("This item does not fit that slot.");return;}
  const {placed}=equippedSlots(a),existing=placed.get(key);
  if(existing&&existing.id!==item.id)await existing.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});
  await item.update({"system.equipped":true,"flags.the-system.gearSlot":key});
 }
-async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(item.system.equipped)return item.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true});}
+async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(item.system.equipped)return item.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true});}
 function installWindowLock(root){
  if(root.classList.contains("ccs-action-popup")||root.querySelector(".ccs-lock"))return;
  const controls=root.querySelector("header>div");if(!controls)return;
