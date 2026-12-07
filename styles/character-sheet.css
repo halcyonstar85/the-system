@@ -576,3 +576,10 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-favorites-strip button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .ts-line-head .ts-pending-ascension{display:inline-block;font-size:9px;font-weight:400;color:var(--ccs-tone-16,#9ec2d7);margin-left:4px;white-space:normal}
+
+/* The outlined star surrounds the milestone dot; the dot itself shows earned rank. */
+.ts-track-node.ascension-star i{position:relative;width:7px;height:7px;margin:2px 0;overflow:visible;border-color:#e6c77e}
+.ts-track-node.ascension-star i svg{position:absolute;pointer-events:none;width:21px;height:21px;max-width:none;left:50%;top:50%;transform:translate(-50%,-50%);overflow:visible;fill:none;stroke:#e6c77e;stroke-width:1.25;stroke-linejoin:round;filter:drop-shadow(0 0 2px #000)}
+.ts-track-node.ascension-star.earned i{background:#e6c77e;box-shadow:0 0 5px #e6c77e88}
+.ts-track-node.ascension-star.next i{outline:none}
+.ts-track-node.ascension-star:hover i,.ts-track-node.ascension-star:focus-visible i{box-shadow:0 0 7px #e6c77e;transform:none}

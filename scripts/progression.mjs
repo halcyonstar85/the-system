@@ -6,7 +6,11 @@ const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.app
 const rank=(a,k)=>Number(Object.values(a.classes??{}).find(c=>norm(c.system.identifier??c.name)===k)?.system.levels??0);
 const ranks=a=>Object.values(a.classes??{}).reduce((n,c)=>n+Number(c.system.levels),0);
 export function state(a){return foundry.utils.deepClone(a.getFlag(ID,"progression")??null);}
-export function activeSkillLineName(a,k,ascension){return skillLineName(k,ascensionReady(k,rank(a,k))?ascension:null);}
+export function activeSkillLineName(a,k,ascension){
+ // Rank-one subclasses retain their chosen name even while reserved at rank zero.
+ // Naming is presentation only; ascensionReady still controls mechanical grants.
+ return skillLineName(k,ASC_RANK[k]===1||ascensionReady(k,rank(a,k))?ascension:null);
+}
 export function skillLineName(k,ascension){const base=title(k),name=ascension?specialization(ascension):"";return name?(norm(name).endsWith(norm(base))?name:name+" "+base):base;}
 export function characterLevel(a){return state(a)?.level??ranks(a);}
 export function availableAP(a){return Math.max(0,characterLevel(a)-ranks(a));}
@@ -214,12 +218,17 @@ function previewFor(k,ascension){
  }
  return previewCache.get(cacheKey);
 }
-function trackMarkup(a,k,names=null){
+function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const current=rank(a,k);
  return Array.from({length:20},(_,i)=>{
- const n=i+1,features=names?.[i]??[],detail=features.length?features.join("\n"):names?"No new listed features":"Loading milestone…";
+ const n=i+1,features=names?.[i]??[],star=!!ascension&&n===ASC_RANK[k];
+ const lines=features.slice();
+ if(star&&!lines.some(x=>x==="Activate "+skillLineName(k,ascension)))lines.unshift("Activate "+skillLineName(k,ascension));
+ if(!names)lines.push("Loading milestone…");
+ const detail=lines.length?lines.join("\n"):"No new listed features";
  const label="Rank "+n+"\n"+detail;
- return '<span tabindex="0" role="img" class="ts-track-node '+(n<=current?"earned ":"")+(features.length?"milestone ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'"><i></i><small>'+n+'</small></span>';
+ const symbol=star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
+ return '<span tabindex="0" role="img" class="ts-track-node '+(n<=current?"earned ":"")+((features.length||star)?"milestone ":"")+(star?"ascension-star ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></span>';
  }).join("");
 }
 export function openProgression(a){
@@ -251,12 +260,12 @@ export function openProgression(a){
  const revision=String(Number(root.dataset.revision??0)+1);root.dataset.revision=revision;
  const btn=(op,label,key="",disabled=false,tip=label)=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" title="'+esc(tip)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
- const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(skillLineName(k,v.ascension))+(v.ascension&&!ascensionReady(k,rank(a,k))?' <small class="ts-pending-ascension" title="Subclass features are inactive until the required skill-line rank">Unlocks at rank '+ASC_RANK[k]+'</small>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance","+ AP",k,availableAP(a)<1||rank(a,k)>=20,"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance","+ AP",k,availableAP(a)<1||rank(a,k)>=20,"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+controls+'</div>';
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
  if(!root.isConnected||root.dataset.revision!==revision)return;
- const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el)el.innerHTML=trackMarkup(a,k,names);
+ const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el)el.innerHTML=trackMarkup(a,k,names,v.ascension);
  }).catch(err=>{
  console.warn(ID,err);if(!root.isConnected||root.dataset.revision!==revision)return;
  const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el)el.title="Class milestone preview unavailable. Check installed class content.";
