@@ -87,3 +87,11 @@
 @keyframes ts-ascension-ring{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}60%{opacity:1}100%{opacity:.75;transform:translate(-50%,-50%) scale(1)}}
 @keyframes ts-ascension-title{from{opacity:0;letter-spacing:10px}to{opacity:1;letter-spacing:4px}}
 @media(prefers-reduced-motion:reduce){.ts-reward-overlay,.ts-reward-ascension .ts-reward-panel,.ts-reward-ascension .ts-reward-sigil:before,.ts-reward-ascension h1{animation:none}}
+
+/* Full compendium descriptions alongside the selection grid. */
+#ts-creator main.ts-choice-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,36%);align-items:start;gap:16px;overflow:hidden;min-height:0}
+#ts-creator .ts-choice-workspace .ts-choice-grid{overflow:auto;align-content:start;height:100%;padding:3px}
+#ts-creator .ts-choice-description{margin:0;height:100%;overflow:auto;padding:14px;line-height:1.45;min-width:0}
+#ts-creator .ts-choice-description h3{font-size:18px;margin:0 0 12px;letter-spacing:.5px}
+#ts-creator .ts-choice-description>div{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+@media(max-width:660px){#ts-creator main.ts-choice-workspace{display:flex;flex-direction:column;overflow:auto}#ts-creator .ts-choice-workspace .ts-choice-grid{height:auto;overflow:visible;width:100%}#ts-creator .ts-choice-description{height:auto;min-height:100px;width:100%}}

@@ -1,7 +1,7 @@
 import {classData,initialClassCatalog} from "./skill-catalogue.mjs";
 import {initialize,initialOrigin,applyInitialOrigin} from "./progression.mjs";
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
-import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic} from "./advancement.mjs";
+import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
@@ -17,13 +17,16 @@ function standardizeBackground(data){
  const advancements=[trait("Skill Proficiencies",["skills:*"]),trait("Tools and Languages",["tool:*","languages:*"]),...retained];
  data.system.advancement=Array.isArray(original)?advancements:Object.fromEntries(advancements.map(a=>[a._id,a]));
 }
-function confirmCharacter(actor,selection){
+function confirmCharacter(actor,selection,review){
  return new Promise(resolve=>{
  const el=workflowWindow(),controller=new AbortController();
  const skills=Object.entries(actor.system.skills??{}).filter(([,v])=>v.value>=1).map(([k])=>game.i18n.localize(CONFIG.DND5E.skills[k]?.label??k));
  const scores=keys.map(k=>k.toUpperCase()+" "+actor.system.abilities[k].value).join(" / ");
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(actor.name)+'</h1></header><main><aside><h3>'+esc(selection.race.name)+' · '+esc(selection.class.name)+' · '+esc(selection.background.name)+'</h3><p>'+esc(scores)+'</p><p>HP '+esc(actor.system.attributes.hp.max)+'</p><h3>Skill Proficiencies</h3><p>'+esc(skills.join(", "))+'</p></aside></main><footer><button data-final="discard">Discard Character</button><button data-final="create">Create Character</button></footer></div>');
- el.addEventListener("click",e=>{const action=e.target.closest("button")?.dataset.final;if(!action)return;controller.abort();workflowPending(el);resolve(action==="create");},{signal:controller.signal});
+ const names=type=>actor.items.filter(i=>i.type===type).map(i=>esc(i.name)).sort().join(", ")||"None";
+ const spells=actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0||i.system.prepared>0||!i.system.canPrepare)).map(i=>esc(i.name)).sort().join(", ")||"None";
+ const details='<h3>Specialization</h3><p>'+names("subclass")+'</p><h3>Features & Feats</h3><p>'+names("feat")+'</p><h3>Cantrips & Available Spells</h3><p>'+spells+'</p>';
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(actor.name)+'</h1></header><main><aside><h3>'+esc(selection.race.name)+' · '+esc(selection.class.name)+' · '+esc(selection.background.name)+'</h3><p>'+esc(scores)+'</p><p>HP '+esc(actor.system.attributes.hp.max)+'</p><h3>Skill Proficiencies</h3><p>'+esc(skills.join(", "))+'</p>'+details+'</aside></main><footer><button data-final="discard">Discard Character</button><button data-final="back">Back</button><button data-final="create">Create Character</button></footer></div>');
+ el.addEventListener("click",e=>{const action=e.target.closest("button")?.dataset.final;if(!action)return;controller.abort();workflowPending(el);resolve(action);},{signal:controller.signal});
  });
 }
 
@@ -113,7 +116,9 @@ async function openCreator(){
  el.addEventListener("click",e=>{const action=e.target.closest("button")?.dataset.error;if(!action)return;failController.abort();if(action==="close"){el.remove();return;}s.step="identity";bind();},{signal:failController.signal});
  }
  async function finish(){
- if(busy||!valid())return;busy=true;controller.abort();let draft=null,phase="Preparing character";
+ if(busy||!valid())return;busy=true;controller.abort();const journal=[];let target=0;
+ while(true){
+ let draft=null,phase="Preparing character";const review=beginCreatorReview(journal,target);
  try{
  workflowStatus(el,phase,"Resolving initial class specialization.");
  const M=game.dnd5e?.applications?.advancement?.AdvancementManager??globalThis.dnd5e?.applications?.advancement?.AdvancementManager;
@@ -147,17 +152,24 @@ async function openCreator(){
  phase="Finishing character";workflowStatus(el,phase,"Setting background feature and maximum HP.");
  if(s.background.id&&!draft.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){const [feature]=await draft.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);if(!feature)throw Error("Background feature could not be created.");}
  await draft.update({"system.attributes.hp.value":draft.system.attributes.hp.max});
- if(!await confirmCharacter(draft,s)){await draft.delete();draft=null;el.remove();return;}
+ const decision=await confirmCharacter(draft,s,review);
+ if(decision==="back")throw creatorBack(review.cursor);
+ if(decision!=="create"){await draft.delete();draft=null;el.remove();return;}
  await draft.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true});
  const actor=draft;draft=null;el.remove();
  try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}
- ui.notifications.info("Character created.");
+ ui.notifications.info("Character created.");return;
  }catch(err){
- console.error(ID,"Character initialization failed during "+phase,err);
+ if(err.code!=="TS_CREATOR_BACK"&&err.message!=="Character initialization canceled.")console.error(ID,"Character initialization failed during "+phase,err);
  let cleanupError=null;if(draft){try{await draft.delete();}catch(e){cleanupError=e.message;console.error(ID,"Draft cleanup failed",e);}}
  if(!el.isConnected)document.body.append(el);
+ if(err.code==="TS_CREATOR_BACK"&&!cleanupError){
+ if(err.target<0){busy=false;s.step="identity";bind();return;}
+ target=err.target;continue;
+ }
  if(err.message==="Character initialization canceled."&&!cleanupError){busy=false;s.step="identity";bind();return;}
- errorPage(new Error(phase+": "+(err.message??err)),cleanupError);
+ errorPage(new Error(phase+": "+(err.message??err)),cleanupError);return;
+ }finally{endCreatorReview();}
  }
  }
  async function onClick(e){

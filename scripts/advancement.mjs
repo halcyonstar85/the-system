@@ -42,24 +42,83 @@ export async function workflowConfirm(heading,html){
  });
 }
 
+
+ // Creator-only decision journal. Rebuild a fresh draft when going back;
+ // never apply a second choice on top of an already-committed advancement.
+ let creatorReview=null;
+ export function beginCreatorReview(journal=[],target=0){creatorReview={journal,target,cursor:0};return creatorReview;}
+ export function endCreatorReview(){creatorReview=null;}
+ export function creatorBack(index=creatorReview?.cursor??0){
+ const err=new Error("Return to previous character creation choice.");err.code="TS_CREATOR_BACK";err.target=index-1;return err;
+ }
+ function reviewStep(kind,title){
+ if(!creatorReview)return null;
+ const session=creatorReview,index=session.cursor++,old=session.journal[index];
+ if(old&&(old.kind!==kind||old.title!==title)){session.journal.length=index;session.target=index;return {session,index,old:null,replay:false};}
+ return {session,index,old,replay:index<session.target&&!!old};
+ }
+ function resolveRecordedOptions(record,options,count,optional){
+ if(!record||!Array.isArray(record.answer))return null;
+ const result=[];
+ for(const answer of record.answer){
+ const exact=options.findIndex((o,i)=>!o.disabled&&!result.includes(i)&&o.value===answer.value&&o.label===answer.label);
+ const matches=options.flatMap((o,i)=>!o.disabled&&!result.includes(i)&&o.label===answer.label?[i]:[]);
+ const index=exact>=0?exact:matches.length===1?matches[0]:-1;
+ if(index<0)return null;result.push(index);
+ }
+ if(result.length>count||!optional&&result.length!==count)return null;
+ return result;
+ }
+ function recordReview(step,answer){
+ if(!step)return;
+ const {session,index}=step;
+ const previous=session.journal[index];
+ // Changes invalidate all later decisions, including dependent choices.
+ const same=previous&&previous.kind===answer.kind&&previous.title===answer.title&&JSON.stringify(previous.answer)===JSON.stringify(answer.answer);
+ if(!same)session.journal.length=index;
+ session.journal[index]=same?{...previous,...answer}:answer;
+ }
+ export function itemDescription(doc){
+ const raw=doc?.system?.description?.value??"";
+ if(!raw)return "";
+ const parsed=new DOMParser().parseFromString(String(raw),"text/html");
+ parsed.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());
+ // Preserve list and paragraph separation without injecting compendium HTML.
+ for(const node of parsed.querySelectorAll("p,li,div,h1,h2,h3,h4,br,tr"))node.append("\n");
+ return parsed.body.textContent.replace(/\n[ \t]+/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+ }
+ export function documentOption(doc,value=doc.uuid){
+ return {...option(value,doc.name,doc.img),description:itemDescription(doc)};
+ }
+
 const selectableOptions=options=>options.filter(o=>!o.disabled);
 export function choose(title,options,count=1,{optional=false}={}){
  if(count===0)return Promise.resolve([]);
  if(!selectableOptions(options).length){if(optional)return Promise.resolve([]);throw Error("No unlearned eligible options for "+title);}
  if(!optional&&selectableOptions(options).length<count)throw Error("Insufficient unlearned eligible options for "+title);
+ const step=reviewStep("choice",title),prior=resolveRecordedOptions(step?.old,options,count,optional);
+ if(step?.replay&&prior!==null)return Promise.resolve(prior.map(i=>options[i].value));
+ if(step?.replay){step.session.target=step.index;step.session.journal.length=step.index;}
  return new Promise((resolve,reject)=>{
  const el=workflowWindow();
- let selected=new Set();
+ let selected=new Set(prior??[]),preview=prior?.[0]??options.findIndex(o=>!!o.description);
+ const hasDescriptions=options.some(o=>!!o.description);
+ function detail(){
+ const o=options[preview];
+ if(!hasDescriptions)return "";
+ return '<aside class="ts-choice-description" aria-live="polite"><h3>'+esc(o?.label??"Details")+'</h3><div>'+esc(o?.description||"No description available in the installed compendium.")+'</div></aside>';
+ }
  function render(){
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main><div class="ts-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+esc(o.label)+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div></main><footer><button data-act="cancel">Cancel</button><button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main class="'+(hasDescriptions?"ts-choice-workspace":"")+'"><div class="ts-grid ts-choice-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+esc(o.label)+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div>'+detail()+'</main><footer><button data-act="cancel">Cancel</button>'+(step?'<button data-act="back">Back</button>':"")+'<button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>');
  }
  const controller=new AbortController();
  el.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
- if(b.dataset.choice!==undefined){const i=Number(b.dataset.choice);if(!options[i]||options[i].disabled)return;if(selected.has(i))selected.delete(i);else if(count===1){selected.clear();selected.add(i);}else if(selected.size<count)selected.add(i);render();return;}
- if(b.dataset.act==="cancel"){controller.abort();workflowPending(el);reject(Error("Character initialization canceled."));}
- if(b.dataset.act==="fate"){selected.clear();const pool=options.flatMap((o,i)=>o.disabled?[]:[i]);while(selected.size<count&&pool.length){const i=random(pool);selected.add(i);pool.splice(pool.indexOf(i),1);}render();}
- if(b.dataset.act==="next"){controller.abort();workflowPending(el);resolve([...selected].map(i=>options[i].value));}
+ if(b.dataset.choice!==undefined){const i=Number(b.dataset.choice);if(!options[i]||options[i].disabled)return;preview=i;if(selected.has(i))selected.delete(i);else if(count===1){selected.clear();selected.add(i);}else if(selected.size<count)selected.add(i);render();return;}
+ if(b.dataset.act==="back"&&step){controller.abort();workflowPending(el);reject(creatorBack(step.index));return;}
+ if(b.dataset.act==="cancel"){controller.abort();workflowPending(el);reject(Error("Character initialization canceled."));return;}
+ if(b.dataset.act==="fate"){selected.clear();const pool=options.flatMap((o,i)=>o.disabled?[]:[i]);while(selected.size<count&&pool.length){const i=random(pool);selected.add(i);pool.splice(pool.indexOf(i),1);}preview=[...selected][0]??preview;render();}
+ if(b.dataset.act==="next"){if(!optional&&selected.size!==count)return;recordReview(step,{kind:"choice",title,answer:[...selected].map(i=>({value:options[i].value,label:options[i].label}))});controller.abort();workflowPending(el);resolve([...selected].map(i=>options[i].value));}
  },{signal:controller.signal});render();
  });
 }
@@ -74,25 +133,31 @@ function allocateAttributes(a,points){
  return [k,c.locked.has(k)?0:Math.max(0,Math.min((c.cap??Infinity)-assigned,max-values[k]))];
  }));
  if(Object.values(limits).reduce((x,y)=>x+y,0)<points)throw Error("Insufficient eligible attribute increases.");
+ const step=reviewStep("attributes","Attribute Improvement");
+ const prior=step?.old?.answer;
+ const validPrior=prior&&Object.entries(prior).every(([k,v])=>Object.hasOwn(limits,k)&&Number.isInteger(v)&&v>=0&&v<=limits[k])&&Object.values(prior).reduce((sum,v)=>sum+v,0)===points;
+ if(step?.replay&&validPrior)return Promise.resolve({...prior});
+ if(step?.replay){step.session.target=step.index;step.session.journal.length=step.index;}
  return new Promise((resolve,reject)=>{
  const el=workflowWindow(),controller=new AbortController();
- const allocations=Object.fromEntries(entries.map(([k])=>[k,0]));
+ const allocations=Object.fromEntries(entries.map(([k])=>[k,validPrior?(prior[k]??0):0]));
  const spent=()=>Object.values(allocations).reduce((x,y)=>x+y,0);
  const render=()=>{
  const remaining=points-spent();
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>Attribute Improvement</h1><small>'+remaining+' / '+points+' POINTS AVAILABLE</small></header><main><div class="ts-attribute-allocation">'+entries.map(([k,v])=>'<div class="ts-stat"><span>'+esc(label(v.label))+'</span><span class="ts-score-before">'+values[k]+'</span><span class="ts-score-arrow">→</span><button data-attribute="'+k+'" data-delta="-1" '+(!allocations[k]?"disabled":"")+'>−</button><b>'+ (values[k]+allocations[k])+'</b><button data-attribute="'+k+'" data-delta="1" '+(!remaining||allocations[k]>=limits[k]?"disabled":"")+'>+</button><span class="ts-score-delta">'+(allocations[k]?"+"+allocations[k]:"—")+'</span></div>').join("")+'</div></main><footer><button data-alloc="cancel">Cancel</button><button data-alloc="reset">Reset</button><button data-alloc="fate">Let the Fates Decide</button><button data-alloc="next" '+(remaining?"disabled":"")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>Attribute Improvement</h1><small>'+remaining+' / '+points+' POINTS AVAILABLE</small></header><main><div class="ts-attribute-allocation">'+entries.map(([k,v])=>'<div class="ts-stat"><span>'+esc(label(v.label))+'</span><span class="ts-score-before">'+values[k]+'</span><span class="ts-score-arrow">→</span><button data-attribute="'+k+'" data-delta="-1" '+(!allocations[k]?"disabled":"")+'>−</button><b>'+ (values[k]+allocations[k])+'</b><button data-attribute="'+k+'" data-delta="1" '+(!remaining||allocations[k]>=limits[k]?"disabled":"")+'>+</button><span class="ts-score-delta">'+(allocations[k]?"+"+allocations[k]:"—")+'</span></div>').join("")+'</div></main><footer><button data-alloc="cancel">Cancel</button>'+(step?'<button data-alloc="back">Back</button>':"")+'<button data-alloc="reset">Reset</button><button data-alloc="fate">Let the Fates Decide</button><button data-alloc="next" '+(remaining?"disabled":"")+'>Continue</button></footer></div>');
  };
  el.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
  if(b.dataset.attribute){const k=b.dataset.attribute,d=Number(b.dataset.delta);if(d===-1&&allocations[k]>0||d===1&&spent()<points&&allocations[k]<limits[k])allocations[k]+=d;render();return;}
  const action=b.dataset.alloc;
+ if(action==="back"&&step){controller.abort();workflowPending(el);reject(creatorBack(step.index));return;}
  if(action==="cancel"){controller.abort();workflowPending(el);reject(Error("Character initialization canceled."));return;}
  if(action==="reset"||action==="fate"){
  for(const k of Object.keys(allocations))allocations[k]=0;
  if(action==="fate")while(spent()<points){const eligible=Object.keys(allocations).filter(k=>allocations[k]<limits[k]);if(!eligible.length)break;allocations[random(eligible)]++;}
  render();return;
  }
- if(action==="next"&&spent()===points){controller.abort();workflowPending(el);resolve(Object.fromEntries(Object.entries(allocations).filter(([,v])=>v>0)));}
+ if(action==="next"&&spent()===points){const answer=Object.fromEntries(Object.entries(allocations).filter(([,v])=>v>0));recordReview(step,{kind:"attributes",title:"Attribute Improvement",answer});controller.abort();workflowPending(el);resolve(answer);}
  },{signal:controller.signal});render();
  });
 }
@@ -104,7 +169,7 @@ export function knownCantrip(actor,doc){
 }
 function spellOption(actor,d,uuid=d.uuid,{allowKnown=false}={}){
  const known=!allowKnown&&knownCantrip(actor,d);
- return {...option(uuid,d.name,d.img),known,disabled:known};
+ return {...documentOption(d,uuid),known,disabled:known};
 }
 // Language group headings and the monster-only "all languages" trait are never PC picks.
 export function legalTraitOption(o,actor){
@@ -156,7 +221,7 @@ async function applyFlow(flow){
  if(a.allowFeat&&flow.item.type==="class"){
  const [mode]=await choose("Ability Score Improvement",[option("asi","Increase ability scores"),option("feat","Choose a PHB feat")]);
  if(mode==="feat"){
- const choices=(await coreFeatOptions()).filter(d=>PHB_FEATS.some(n=>norm(n)===norm(specialization(d.name)))&&!a.actor.items.some(i=>norm(i.name)===norm(d.name))&&(!d.system.assertPrerequisites||d.system.assertPrerequisites(a.actor,{level:l})===true)).map(d=>option(d.uuid,d.name,d.img));
+ const choices=(await coreFeatOptions()).filter(d=>PHB_FEATS.some(n=>norm(n)===norm(specialization(d.name)))&&!a.actor.items.some(i=>norm(i.name)===norm(d.name))&&(!d.system.assertPrerequisites||d.system.assertPrerequisites(a.actor,{level:l})===true)).map(d=>documentOption(d));
  const [uuid]=await choose("Select Feat",choices);await a.apply(l,{type:"feat",uuid});a.actor.reset();return;
  }
  }
@@ -173,14 +238,16 @@ async function applyFlow(flow){
  const data=await a.automaticApplicationValue(l);
  if(data!==false){await a.apply(l,data);return;}
  const [v]=await choose("Health Increase",[option("avg","Fixed increase"),option("roll","Roll hit die")]);
- const hp=v==="avg"?"avg":(await new Roll("1d"+a.hitDieValue).evaluate()).total;
+ const record=creatorReview?.journal[creatorReview.cursor-1];
+ const hp=v==="avg"?"avg":record?.roll?.die===a.hitDieValue?record.roll.value:(await new Roll("1d"+a.hitDieValue).evaluate()).total;
+ if(v==="roll"&&record)record.roll={die:a.hitDieValue,value:hp};
  await a.apply(l,{[l]:hp});return;
  }
  if(type==="ItemGrant"){
  const abilities=Array.from(c.spell?.ability??[]);
  const [ability]=abilities.length>1?await choose("Spellcasting Attribute",abilities.map(k=>option(k,label(CONFIG.DND5E.abilities[k]?.label??k)))):[abilities[0]];
  const fixed=[],optional=[];
- for(const e of c.items){const d=await fromUuid(e.uuid);if(!d)throw Error("Missing granted item: "+e.uuid);if(c.optional||e.optional)optional.push(option(e.uuid,d.name,d.img));else fixed.push(e.uuid);}
+ for(const e of c.items){const d=await fromUuid(e.uuid);if(!d)throw Error("Missing granted item: "+e.uuid);if(c.optional||e.optional)optional.push(documentOption(d,e.uuid));else fixed.push(e.uuid);}
  const selected=[...fixed,...(optional.length?await choose(title,optional,optional.length,{optional:true}):[])];
  await a.apply(l,{selected,ability});return;
  }
@@ -211,7 +278,7 @@ async function applyFlow(flow){
  };
  function add(d,uuid=d?.uuid){
  if(!uuid||!eligible(d))return;
- const entry=spell?spellOption(actor,d,uuid,{allowKnown:knownSelection}):option(uuid,d.name,d.img);
+ const entry=spell?spellOption(actor,d,uuid,{allowKnown:knownSelection}):documentOption(d,uuid);
  if(existing.has(uuid)&&!entry.known)return;
  const key=norm(specialization(d.name));if(!opts.has(key))opts.set(key,entry);
  }
@@ -416,7 +483,7 @@ export async function prepareStartingMagic(actor,key,{staged=false}={}){
  await createClassSpells(actor,key,pool,{prepared:0,staged});spells=classSpells(actor,key,1).filter(i=>!granted.has(norm(specialization(i.name))));
  }
  const n=Math.min(count,spells.length);if(!n)throw Error("No starting spells to prepare for "+key);
- const selected=new Set(await choose("Prepare 1st-Level Spells",spells.map(i=>option(i.id,i.name,i.img)),n));
+ const selected=new Set(await choose("Prepare 1st-Level Spells",spells.map(i=>documentOption(i,i.id)),n));
  if(staged){for(const i of spells)i.updateSource({"system.prepared":selected.has(i.id)?1:0});actor.reset();}
  else await actor.updateEmbeddedDocuments("Item",spells.map(i=>({_id:i.id,"system.prepared":selected.has(i.id)?1:0})));
 }
