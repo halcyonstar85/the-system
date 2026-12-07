@@ -2,17 +2,47 @@
 export const MATERIAL_TIERS=["common","uncommon","rare","epic","legendary","mythic"];
 export const tierIndex=t=>Math.max(0,MATERIAL_TIERS.indexOf(t));
 const slug=s=>String(s??"").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-export function numericCR(value){if(value&&typeof value==="object")value=value.value;const text=String(value??0).trim();const match=text.match(/^(\d+)\s*\/\s*(\d+)$/);const n=match?Number(match[1])/Number(match[2]):Number(text);return Number.isFinite(n)&&n>=0?n:0;}
+export function readCR(value){
+ if(value&&typeof value==="object")value=value.value??value.rating??value.cr;
+ if(value===undefined||value===null||String(value).trim()==="")return null;
+ const text=String(value).trim().replace(/^(?:CR|Challenge(?: Rating)?)\s*:?\s*/i,"").replace("¼","1/4").replace("½","1/2").replace("⅛","1/8");
+ const match=text.match(/^(\d+)\s*\/\s*(\d+)$/),n=match?Number(match[1])/Number(match[2]):Number(text);
+ return Number.isFinite(n)&&n>=0?n:null;
+}
+export function numericCR(value){return readCR(value)??0;}
+const types=["aberration","beast","celestial","construct","dragon","elemental","fey","fiend","giant","humanoid","monstrosity","ooze","plant","undead"];
+function parseType(t){for(const v of [typeof t==="string"?t:null,t?.value,t?.custom,t?.type,t?.name]){if(typeof v!=="string")continue;const normalized=v.trim().toLowerCase();const type=types.find(k=>normalized===k||normalized.startsWith(k+" ")||normalized.startsWith(k+"("));if(type)return type;}return "";}
+function cleanName(value){return String(value??"").trim().replace(/\s*\((?:legacy|2014|2024|MM|MM 2024)\)\s*$/i,"").trim();}
+export function dragonAge(name){
+ const n=cleanName(name).toLowerCase();
+ if(/\b(?:greatwyrm|great wyrm)\b/.test(n))return "greatwyrm";
+ if(/\b(?:ancient|adult|young)\b.*\bdragon\b/.test(n))return n.match(/\b(ancient|adult|young)\b/)[1];
+ if(/\bdragon\b.*\bwyrmling\b|\bwyrmling\b.*\bdragon\b/.test(n))return "wyrmling";
+ return "";
+}
+export function readCreature(doc){
+ // Token actors may be synthetic. Prefer their live data, with base/source
+ // actor data as a fallback when imported tokens omit the relevant fields.
+ const actor=doc?.actor??doc,base=doc?.baseActor??actor?.baseActor,live=actor?.system?.details??{},raw=actor?._source?.system?.details??{},original=base?.system?.details??{};
+ const names=[actor?.name,actor?._source?.name,base?.name,doc?.name].map(cleanName).filter(Boolean),name=names[0]??"";
+ const namedDragon=names.find(n=>dragonAge(n)),age=dragonAge(namedDragon??name);
+ const type=age?"dragon":parseType(live.type)||parseType(raw.type)||parseType(original.type);
+ const candidates=[live.cr,raw.cr,original.cr,live.challengeRating,raw.challengeRating,original.challengeRating].map(readCR).filter(x=>x!==null);
+ const cr=candidates.find(n=>n>0)??candidates[0]??null;
+ return {name:name||namedDragon||"",type,cr,dragonAge:age};
+}
 export function tierForCR(cr){const n=numericCR(cr);return n>=24?"mythic":n>=16?"legendary":n>=10?"epic":n>=6?"rare":n>=3?"uncommon":"common";}
 const labels={meat:"Meat",hide:"Hide",bone:"Bone",tooth:"Fang",scale:"Scales",chitin:"Chitin",silk:"Silk",venom:"Venom Sac",elemental:"Elemental Essence",spectral:"Spectral Essence",radiant:"Radiant Essence",infernal:"Ichor",psychic:"Psychic Residue",fey:"Glamour Dust",gel:"Gel",sap:"Sap",spore:"Spores",scrap:"Scrap",gear:"Gear",core:"Power Core"};
 const exact=new Set(["driderchitin","silkgland","dridervenom","umbral"]);
 export function sourceMaterial(baseId,base,creature,rule={}){
- const source=String(creature.name??"").trim(),type=String(creature.type??"").toLowerCase(),cr=numericCR(creature.cr);
+ const source=cleanName(creature.name),type=String(creature.type??"").trim().toLowerCase(),cr=readCR(creature.cr);
  const tags=new Set(base.tags??[]);if(baseId==="meat")tags.add("meat");if(baseId==="hide")tags.add("raw-hide");if(baseId==="scale")tags.add("scale");
  if(type==="dragon"){tags.add("dragon");tags.add("dragon-"+baseId);}
  // Custom named components retain their fixed identity by default; ordinary drops are source-specific.
- if(rule.origin===false||exact.has(baseId)&&rule.origin!==true||!source||!labels[baseId]&&rule.origin!==true)return {id:baseId,material:{...base,tags:[...tags]}};
- const floor=type==="dragon"&&["meat","hide","scale","bone","tooth"].includes(baseId)?2:0;
+ if(exact.has(baseId)&&rule.origin!==true||!labels[baseId]&&rule.origin===false)return {id:baseId,material:{...base,tags:[...tags]}};
+ if(!source)throw Error("Creature name is missing; cannot assign harvested material provenance.");
+ const age=creature.dragonAge||dragonAge(source);
+ const floor=type==="dragon"?({greatwyrm:5,ancient:4,adult:3,young:2,wyrmling:2}[age]??2):0;
  const tier=MATERIAL_TIERS[Math.max(tierIndex(base.rarity),tierIndex(tierForCR(cr)),floor)];
  const id="harvest~"+slug(source)+"~"+slug(type)+"~"+tier+"~"+baseId;
  const name=source+" "+(labels[baseId]??base.name);
