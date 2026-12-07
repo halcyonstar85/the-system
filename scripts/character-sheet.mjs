@@ -1,3 +1,6 @@
+import { abilityArtwork, standardArtwork } from "./ability-artwork.mjs";
+import { conditionRule } from "./condition-rules.mjs";
+import { readableRulesText } from "./advancement.mjs";
 import { levelReady, approveLevel, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity, activeSkillLineName } from "./progression.mjs";
 const ID="the-system";
 const windows=new Map();
@@ -52,18 +55,18 @@ async function useItemOptions(item,event,w){
  if(!item?.isOwner)return;
  const choices=item.system.activities?.filter(a=>a.canUse)??[];
  if(choices.length<=1||event?.shiftKey)return item.use({event});
- return pickAction(w??{actor:item.actor},item.name,choices.map(a=>["activity:"+item.id+":"+a.id,a.name||item.name,a.img||item.img]),event);
+ return pickAction(w??{actor:item.actor},item.name,choices.map(a=>["activity:"+item.id+":"+a.id,a.name||item.name,abilityArtwork(item,a)]),event);
 }
 async function basicAction(w,name,event){const a=w.actor;
  if(name==="Attack"||name==="Opportunity Attack"){
  const choices=[];
- for(const item of a.items){if(item.type==="spell"||item.type==="weapon"&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.type!=="attack"||!activity.canUse)continue;if(name==="Opportunity Attack"&&(activity.attack?.type?.value!=="melee"||item.type!=="weapon"&&!/unarmed strike/i.test(item.name)))continue;choices.push(["basicattack:"+item.id+":"+activity.id,item.name+(activity.name&&activity.name!==item.name?" — "+activity.name:""),item.img]);}}
+ for(const item of a.items){if(item.type==="spell"||item.type==="weapon"&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.type!=="attack"||!activity.canUse)continue;if(name==="Opportunity Attack"&&(activity.attack?.type?.value!=="melee"||item.type!=="weapon"&&!/unarmed strike/i.test(item.name)))continue;choices.push(["basicattack:"+item.id+":"+activity.id,item.name+(activity.name&&activity.name!==item.name?" — "+activity.name:""),abilityArtwork(item,activity)]);}}
  if(!choices.some(x=>/unarmed strike/i.test(x[1])))choices.push(["unarmed:"+ (name==="Opportunity Attack"?"reaction":"action"),"Unarmed Strike","icons/skills/melee/unarmed-punch-fist.webp"]);
  pickAction(w,name,choices,event);return;
  }
- if(name==="Search"){pickAction(w,name,[["skill:prc","Perception"],["skill:inv","Investigation"]],event);return;}
+ if(name==="Search"){pickAction(w,name,[["skill:prc","Perception",standardArtwork("Perception")],["skill:inv","Investigation",standardArtwork("Investigation")]],event);return;}
  if(name==="Hide"){await a.rollSkill({skill:"ste",event});return;}
- if(name==="Use an Object"){const choices=a.items.filter(i=>["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object"]);pickAction(w,name,choices,event);return;}
+ if(name==="Use an Object"){const choices=a.items.filter(i=>["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object",standardArtwork("Use an Object")]);pickAction(w,name,choices,event);return;}
  if(name==="Dodge"&&CONFIG.statusEffects.some(e=>e.id==="dodging")&&!a.statuses.has("dodging")){
  await a.toggleStatusEffect("dodging",{active:true});
  }
@@ -181,28 +184,37 @@ function installItemTips(w){
  let timer,hover,serial=0;
  function hide(){clearTimeout(timer);serial++;hover=null;if(activeTooltip?.owner===root){activeTooltip.el.remove();activeTooltip=null;}}
  function show(b){
- const [op,k,i]=b.dataset.do.split(":");
+ const [op,k,i]=(b.dataset.do??"").split(":");
+ const condition=b.dataset.condition, effectId=b.dataset.conditionEffect, exhaustion=b.dataset.exhaustionLevel;
+ const effect=effectId?[...a.allApplicableEffects()].find(e=>e.uuid===effectId):null;
+ const status=condition?CONFIG.statusEffects.find(e=>e.id===condition):null;
+ const effectRules=effect?[...effect.statuses??[]].map(conditionRule).filter(Boolean):[];
+ const conditionDescription=condition?(conditionRule(condition)||status?.description||"No condition description available."):null;
+ const effectDescription=effect?([effect.description??effect.system?.description,...effectRules].filter(Boolean).join("\n\n")||conditionRule(effect.name)||"No effect description available."):null;
+ const exhaustionDescription=exhaustion?exhaustionEffects().slice(0,Number(exhaustion)).join("\n"):null;
  const item=["item","gearitem","useitem","activity","basicattack"].includes(op)?a.items.get(k):null;
  const rule=op==="rule"?actionText[k]:null;
- if(!item&&!rule)return;
+ if(!item&&!rule&&!conditionDescription&&!effectDescription&&!exhaustionDescription)return;
  const visible=item&&(game.user.isGM||item.system.identified!==false);
- const title=item?(visible?item.name:item.system.unidentified?.name||"Unidentified item"):k;
+ const title=item?(visible?item.name:item.system.unidentified?.name||"Unidentified item"):effect?effect.name:condition?label(status?.name??condition):exhaustion?"Exhaustion — Level "+exhaustion:k;
  const activity=visible&&i?item.system.activities?.get(i):null;
- const desc=item?(visible?item.system.description?.value:item.system.unidentified?.description):rule;
+ const desc=item?(visible?item.system.description?.value:item.system.unidentified?.description):conditionDescription??effectDescription??exhaustionDescription??rule;
  const el=document.createElement("aside");el.className="ccs-item-tooltip";
  const h=document.createElement("strong");h.textContent=title+(activity?.name&&activity.name!==title?" — "+activity.name:"");el.append(h);
- const meta=document.createElement("small");meta.textContent=[item?.type,visible?item?.system.rarity:null,activity?.activation?.type].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
+ const meta=document.createElement("small");meta.textContent=[item?.type,visible?item?.system.rarity:null,activity?.activation?.type,effect?(effect.disabled?"Disabled effect":"Active effect"):condition||exhaustion?"Condition · 2014":null].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
  const d=document.createElement("div");d.className="ccs-tip-description";
  // Render the permitted description as text; strip embedded markup and secrets.
- if(desc){const parsed=new DOMParser().parseFromString(String(desc),"text/html");parsed.querySelectorAll("section.secret, .secret, script, style").forEach(n=>n.remove());d.textContent=parsed.body.textContent.trim();}
+ if(desc){const parsed=new DOMParser().parseFromString(String(desc),"text/html");parsed.querySelectorAll("section.secret, .secret, script, style").forEach(n=>n.remove());d.textContent=readableRulesText(parsed.body.textContent).trim();}
  if(d.textContent)el.append(d);
  if(activeTooltip)activeTooltip.el.remove();document.body.append(el);activeTooltip={el,owner:root};
  const r=b.getBoundingClientRect(),t=el.getBoundingClientRect();el.style.left=Math.max(6,Math.min(innerWidth-t.width-6,r.right+8))+"px";el.style.top=Math.max(6,Math.min(innerHeight-t.height-6,r.top))+"px";
  if(r.right+t.width+8>innerWidth&&r.left>t.width+8)el.style.left=(r.left-t.width-8)+"px";
  }
- root.addEventListener("pointerover",e=>{const b=e.target.closest("button[data-do]");if(!b||b===hover)return;hide();hover=b;const s=serial;timer=setTimeout(()=>{if(serial===s&&b.isConnected)show(b);},350);});
+ const tipSelector="[data-condition],[data-condition-effect],[data-exhaustion-level],button[data-do]";
+ root.addEventListener("pointerover",e=>{const b=e.target.closest("[data-condition-effect]")??e.target.closest(tipSelector);if(!b||b===hover)return;hide();hover=b;const s=serial;timer=setTimeout(()=>{if(serial===s&&b.isConnected)show(b);},350);});
  root.addEventListener("pointerout",e=>{if(hover&&!hover.contains(e.relatedTarget))hide();});
- root.addEventListener("pointerdown",hide);root.addEventListener("dragstart",hide);root.addEventListener("scroll",hide,true);
+ root.addEventListener("focusin",e=>{const b=e.target.closest(tipSelector);if(b){hide();hover=b;show(b);}});
+ root.addEventListener("focusout",hide);root.addEventListener("pointerdown",hide);root.addEventListener("dragstart",hide);root.addEventListener("scroll",hide,true);
 }
 
 
@@ -219,7 +231,7 @@ function paintSpellbook(w){
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{
  const t=i.system,canPrepare=t.canPrepare&&t.level>0&&t.prepared!==2;
  const school=label(CONFIG.DND5E.spellSchools?.[t.school]??t.school),tags=[t.level===0?"Cantrip":"Level "+t.level,school,t.properties?.has("ritual")?"Ritual":null,t.properties?.has("concentration")?"Concentration":null].filter(Boolean);
- return '<div class="ccs-bag-card ccs-spell-card '+(t.prepared>0?"equipped":"")+'">'+btn("useitem:"+i.id,i.name,'<img src="'+esc(i.img)+'"><span>'+esc(i.name)+'</span>')+'<small class="ccs-spell-tags">'+esc(tags.join(" · "))+'</small><div class="ccs-bag-controls">'+(canPrepare?btn("prepare:"+i.id,t.prepared?"Unprepare":"Prepare",icon("check"),t.prepared?'class="selected"':""):t.prepared===2?'<span title="Always prepared">'+icon("lock")+'</span>':"")+btn("item:"+i.id,"Spell Description",icon("book-open"))+btn("spellchat:"+i.id,"Display in Chat",icon("comment"))+btn("deleteitem:"+i.id,"Remove Spell",icon("trash"))+'</div></div>';
+ return '<div class="ccs-bag-card ccs-spell-card '+(t.prepared>0?"equipped":"")+'">'+btn("useitem:"+i.id,i.name,'<img src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')+'<small class="ccs-spell-tags">'+esc(tags.join(" · "))+'</small><div class="ccs-bag-controls">'+(canPrepare?btn("prepare:"+i.id,t.prepared?"Unprepare":"Prepare",icon("check"),t.prepared?'class="selected"':""):t.prepared===2?'<span title="Always prepared">'+icon("lock")+'</span>':"")+btn("item:"+i.id,"Spell Description",icon("book-open"))+btn("spellchat:"+i.id,"Display in Chat",icon("comment"))+btn("deleteitem:"+i.id,"Remove Spell",icon("trash"))+'</div></div>';
  }).join("")||'<div class="ccs-spell-empty">No spells found.</div>';
 }
 function openSpellbook(a){
@@ -337,7 +349,7 @@ async function toggleFavorite(a,i){const id=favoriteId(a,i);if(a.system.hasFavor
 function favoriteStrip(a){
  const items=a.items.filter(i=>isFavorite(a,i)).sort((x,y)=>x.name.localeCompare(y.name));
  if(!items.length)return "";
- return '<div class="ccs-favorites-strip"><small>Favorites</small><div>'+items.map(i=>btn(i.type==="spell"||i.system.activities?.size?"useitem:"+i.id:"item:"+i.id,i.name,'<img src="'+esc(i.img)+'"><span>'+esc(i.name)+'</span>')).join("")+'</div></div>';
+ return '<div class="ccs-favorites-strip"><small>Favorites</small><div>'+items.map(i=>btn(i.type==="spell"||i.system.activities?.size?"useitem:"+i.id:"item:"+i.id,i.name,'<img src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')).join("")+'</div></div>';
 }
 function itemContextTarget(a,target){
  const button=target.closest("button[data-do]")??target.closest(".ccs-bag-card,.ccs-cs-inventory-row,.ccs-gear-slot")?.querySelector("button[data-do]");
@@ -434,7 +446,7 @@ function installDragDrop(w){
 
 function effectsPanel(a){
  const effects=[...a.allApplicableEffects()];
- return '<div class="ccs-effects">'+effects.map(e=>'<div class="ccs-effect-row"><img src="'+esc(e.img||"icons/svg/aura.svg")+'"><span>'+esc(e.name)+'</span>'+btn("effecttoggle:"+encodeURIComponent(e.uuid),e.disabled?"Enable effect":"Disable effect",icon(e.disabled?"toggle-off":"toggle-on"),e.disabled?'':'class="selected"')+'</div>').join("")+'</div>';
+ return '<div class="ccs-effects">'+effects.map(e=>'<div class="ccs-effect-row" tabindex="0" data-condition-effect="'+esc(e.uuid)+'"><img src="'+esc(e.img||"icons/svg/aura.svg")+'"><span>'+esc(e.name)+'</span>'+btn("effecttoggle:"+encodeURIComponent(e.uuid),e.disabled?"Enable effect":"Disable effect",icon(e.disabled?"toggle-off":"toggle-on"),e.disabled?'':'class="selected"')+'</div>').join("")+'</div>';
 }
 
 const featureGroups=["Metamagic","Feats","Class & Subclass Features","Ancestry & Background Features","Other Abilities"];
@@ -453,7 +465,7 @@ function passiveFeaturePanel(a){
  const groups=new Map(featureGroups.map(n=>[n,[]]));
  for(const {item} of activities(a,"passive"))groups.get(passiveFeatureGroup(item)).push(item);
  return [...groups].filter(([,items])=>items.length).map(([name,items])=>{
- const cards=items.sort((a,b)=>a.name.localeCompare(b.name)).map(item=>btn("item:"+item.id,item.name,'<img src="'+esc(item.img)+'"><span>'+esc(item.name)+'</span>')).join("");
+ const cards=items.sort((a,b)=>a.name.localeCompare(b.name)).map(item=>btn("item:"+item.id,item.name,'<img src="'+esc(abilityArtwork(item))+'"><span>'+esc(item.name)+'</span>')).join("");
  return '<section class="ccs-feature-group"><h3>'+esc(name)+'</h3><div class="ccs-cs-activities">'+cards+'</div></section>';
  }).join("")||'<div class="ccs-feature-empty">No learned features or feats.</div>';
 }
@@ -461,7 +473,7 @@ function passiveFeaturePanel(a){
 function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  if(page==="passive")return passiveFeaturePanel(a);
  if(page==="skills"){return '<div class="ccs-cs-skills">'+Object.entries(s.skills??{}).sort((a,b)=>label(c.skills[a[0]]).localeCompare(label(c.skills[b[0]]))).map(([k,v])=>btn("skill:"+k,label(c.skills[k]),'<span class="'+(v.value?"trained":"")+'">'+(v.value?"●":"○")+' '+esc(label(c.skills[k]))+'</span><b>'+sign(v.total??v.mod)+'</b>')).join("")+'</div><div class="ccs-cs-traits">'+[["Armor",trait(s.traits?.armorProf,c.armorProficiencies)],["Weapons",trait(s.traits?.weaponProf,c.weaponProficiencies)],["Tools",Object.entries(s.tools??{}).filter(([,v])=>v.value).map(([k,v])=>label(v.label??c.toolProficiencies?.[k]??k)).join(", ")||"—"]].map(([k,v])=>'<div><small>'+k+'</small> '+esc(v)+'</div>').join("")+'</div>';}
- if(page==="conditions"){return effectsPanel(a)+'<div class="ccs-cs-traits">'+Array.from(a.statuses??[]).map(x=>'<div>'+esc(label(CONFIG.statusEffects.find(e=>e.id===x)?.name??x))+'</div>').join("")+exhaustionEffects().slice(0,attr.exhaustion??0).map(x=>'<div>'+esc(x)+'</div>').join("")+[["Resistances","dr"],["Immunities","di"],["Vulnerabilities","dv"]].map(([n,k])=>'<div><small>'+n+'</small> '+esc(trait(s.traits?.[k],c.damageTypes))+'</div>').join("")+'</div>';}
+ if(page==="conditions"){return effectsPanel(a)+'<div class="ccs-cs-traits">'+Array.from(a.statuses??[]).map(x=>'<div tabindex="0" data-condition="'+esc(x)+'">'+esc(label(CONFIG.statusEffects.find(e=>e.id===x)?.name??x))+'</div>').join("")+exhaustionEffects().slice(0,attr.exhaustion??0).map((x,i)=>'<div tabindex="0" data-exhaustion-level="'+(i+1)+'">'+esc(x)+'</div>').join("")+[["Resistances","dr"],["Immunities","di"],["Vulnerabilities","dv"]].map(([n,k])=>'<div><small>'+n+'</small> '+esc(trait(s.traits?.[k],c.damageTypes))+'</div>').join("")+'</div>';}
  if(page==="equipment"||page==="inventory")return paperDoll(a);
  if(page==="spells"){
  const items=a.items.filter(i=>page==="spells"?i.type==="spell":page==="equipment"?["weapon","equipment"].includes(i.type):["weapon","equipment","consumable","loot","container","tool","backpack"].includes(i.type));
@@ -471,7 +483,7 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  return currency+slots+'<div class="ccs-cs-items">'+items.map(i=>inventoryRow(i,page)).join("")+'</div>';
  }
  if(page==="profile")return '<div class="ccs-cs-traits"><div>'+esc(s.details?.background?.name??a.items.find(i=>i.type==="background")?.name??"")+'</div>'+btn("native","Edit character profile","Edit Profile")+'</div>';
- return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,icon(page==="reaction"?"shield":"dice-d20")+'<span>'+esc(n)+'</span>')).join("")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name??item.name,'<img src="'+esc(activity?.img||item.img)+'"><span>'+esc(activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name)+'</span>')).join("")+'</div>';
+ return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(standardArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name??item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name)+'</span>')).join("")+'</div>';
 }
 
 const nativeSheets=new WeakMap();
