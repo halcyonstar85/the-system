@@ -738,6 +738,7 @@ async function milestoneNames(doc,n){
  const data=v.toObject?.()??v,c=data.configuration??v.configuration??{};
  const type=data.type??v.type;
  if(type==="HitPoints"||type==="Subclass")continue;
+ if(type==="AbilityScoreImprovement"){names.push("Ability Score Improvement");continue;}
  if(type==="ScaleValue"){
  const next=scaleDisplay(v.valueForLevel?.(n)??c.scale?.[n]),previous=scaleDisplay(v.valueForLevel?.(n-1));
  if(next!=null&&next!==previous)names.push(game.i18n.localize(v.name||data.title||prettyKey(c.identifier??"Class Resource"))+": "+(previous!=null?previous+" → ":"")+next);continue;
@@ -775,29 +776,53 @@ function previewFor(k,ascension){
  }
  return previewCache.get(cacheKey);
 }
-// Use the same reward data as the tooltips. Routine spell learning, slot
-// increases and resource capacity increments are not major unlocks.
+// All rank-one markers identify the base class, including crystal
+// specializations and classes whose subclass activates at rank one.
+const classRankGlyphs={
+ artificer:'<path d="M14 5a5 5 0 0 0-6 6L3 16a2.8 2.8 0 0 0 4 4l5-5a5 5 0 0 0 6-6l-3 3-3-3 2-4Z"/><path d="m16 4 4-2m-1 6 3 1"/>',
+ barbarian:'<path d="M12 3v18M12 4C8 4 5 2 3 3v9c4 1 7-1 9-4m0-4c4 0 7-2 9-1v9c-4 1-7-1-9-4"/>',
+ bard:'<path d="M9 18V5l11-3v13M9 9l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/>',
+ cleric:'<circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M20 4l-3 3M7 17l-3 3"/>',
+ druid:'<path d="M4 20c0-9 6-16 16-17 0 11-6 17-16 17ZM4 20l12-12M10 14v-5m0 5h5"/>',
+ fighter:'<path d="m4 3 5 2 11 13-2 2L5 9 4 3Zm16 0-5 2L4 18l2 2L19 9l1-6ZM3 14l7 7m4 0 7-7"/>',
+ monk:'<path d="M5 13V8a2 2 0 0 1 4 0v2-5a2 2 0 0 1 4 0v5-4a2 2 0 0 1 4 0v5-2a2 2 0 0 1 4 0v7l-4 5H9l-5-6a2 2 0 0 1 1-2Z"/>',
+ paladin:'<path d="m12 2 9 4v6c0 5-5 8-9 10-4-2-9-5-9-10V6l9-4Z"/><path d="M12 7v10M7 12h10"/>',
+ ranger:'<path d="M5 3c12 1 12 17 0 18L5 3Zm0 9h16m-4-4 4 4-4 4"/>',
+ rogue:'<path d="m5 21 3-6m-4-2 7 5M8 15l8-11 5-2-1 6-9 10M16 4l4 4"/>',
+ sorcerer:'<path d="M12 2c1 5 7 6 7 12a7 7 0 0 1-14 0c0-3 2-5 4-7 0 3 1 4 2 4 2-3 2-5 1-9Z"/><path d="M12 15c-3 3-2 5 0 5s3-2 0-5Z"/>',
+ warlock:'<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2"/>',
+ wizard:'<path d="M12 5C8 2 4 3 2 4v15c4-2 7-1 10 1 3-2 6-3 10-1V4c-4-1-7-2-10 1Zm0 0v15M5 8l4 1m-4 4 4 1m6-5 4-1m-4 6 4-1"/>'
+};
+function classRankGlyph(k){
+ return '<i class="ts-rank-class-glyph"><svg viewBox="0 0 24 24" aria-hidden="true">'+(classRankGlyphs[k]??'<circle cx="12" cy="12" r="7"/>')+'</svg></i>';
+}
 function milestoneShape(k,n,ascension,features,spells,resources,loaded){
+ if(n===1)return "class";
+ if(ascension&&n===ASC_RANK[k])return "ascension";
  const prev=spellEntitlement(k,n-1,ascension??""),next=spellEntitlement(k,n,ascension??"");
- const newTier=next.max>prev.max;
- const significantResource=resources.some(x=>/die size|(?:Martial Arts|Bardic Inspiration) die|Rage damage|Wild Shape maximum CR|Unlimited/i.test(x)||!x.includes(" → "));
- const significantSpell=spells.some(x=>/Magical Secrets|Mystic Arcanum/i.test(x));
- const significantFeature=features.some(x=>{
- if(/\b(?:Ability Score Improvement|Extra Attack|Metamagic|Fighting Style|Combat Maneuvers|Ascension milestone)\b/i.test(x))return true;
- if(x.includes(" → "))return false;
- if(/^(?:Choose \d+\s*(?:—|-|:)?\s*)?(?:Spellcasting|Pact Magic|Cantrips?|Spells Known|Spells Prepared|Spellbook|Spells? \(|Spell Slots|Choose Spells|Learn Spells|Prepare Spells|Review prepared spells)(?:\b|$)/i.test(x))return false;
- if(/^(?:Hit Points|\+HP|Hit Dice|Hit Die)$/i.test(x))return false;
- return true;
+ const asi=features.some(x=>/\b(?:ability score improvement|ability score increase|ASI)\b/i.test(x));
+ const isAsi=x=>/\b(?:ability score improvement|ability score increase|ASI)\b/i.test(x);
+ const isHP=x=>/^(?:hit points?|\+HP|hit dice|hit die)$/i.test(x);
+ const routineSpell=x=>/^(?:Choose \d+\s*(?:—|-|:)?\s*)?(?:Spellcasting|Pact Magic|Cantrips?|Spells Known|Spells Prepared|Spellbook|Spells? \(|Spell Slots|Choose Spells|Learn Spells|Prepare Spells|Review prepared spells)(?:\b|$)/i.test(x);
+ const resourceScale=x=>x.includes(" → ")||/^[^:]+:\s*(?:\d+|d\d+|unlimited)(?:\s|$)/i.test(x);
+ const major=next.max>prev.max||spells.some(x=>/Magical Secrets|Mystic Arcanum/i.test(x))||features.some(x=>{
+ if(isAsi(x)||isHP(x)||/^Ascension milestone$/i.test(x))return false;
+ if(/\b(?:Extra Attack|Metamagic|Fighting Style|Combat Maneuvers)\b/i.test(x))return true;
+ return !resourceScale(x)&&!routineSpell(x);
  });
- if(newTier||significantResource||significantSpell||significantFeature)return "major";
- // Never claim that an uninspected rank only grants HP.
- if(!loaded||features.length||spells.length||resources.length)return "regular";
- return "hp-only";
+ if(major)return "major";
+ // ASIs have their own strong circle marker even when a routine resource
+ // increase accompanies the ASI. A genuinely new major feature wins.
+ if(asi)return "asi";
+ const resource=resources.length>0||spells.length>0||features.some(x=>!isHP(x)&&!/^Ascension milestone$/i.test(x)&&(resourceScale(x)||routineSpell(x)));
+ if(resource)return "resource";
+ // While previews load, don't claim there are no other rewards.
+ return loaded?"hp-only":"unloaded";
 }
 function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const current=rank(a,k);
  return Array.from({length:20},(_,i)=>{
- const n=i+1,features=names?.[i]??[],star=!!ascension&&n===ASC_RANK[k],locked=n===1&&k===initialKey(state(a));
+ const n=i+1,features=names?.[i]??[],star=n>1&&!!ascension&&n===ASC_RANK[k],locked=n===1&&k===initialKey(state(a));
  const spells=rankSpellMilestones(k,n,ascension??"").map(x=>x.replace(" (single-class progression)",""));
  const resources=rankResourceMilestones(k,n,ascension??"");
  const lines=["+HP",...spells,...resources,...features.filter(x=>!(spells.some(v=>/^Choose .*cantrip/i.test(v))&&/^Cantrips?:\s*\d/i.test(x))&&!(spells.some(v=>/^Choose .*spell/i.test(v))&&/^Spells Known:\s*\d/i.test(x)))];
@@ -806,10 +831,10 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  if(!names)lines.push("Loading additional feature details…");
  const detail=[...new Set(lines)].join("\n");
  const label="Rank "+n+"\n"+detail;
- const symbol=locked?'<i class="ts-rank-lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/><path d="M12 14v3"/></svg></i>':star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
  const shape=milestoneShape(k,n,ascension,features,spells,resources,!!names);
+ const symbol=n===1?classRankGlyph(k):star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
  const cost=rankTargetCost(a,k,n),reachable=cost<=availableAP(a),pending=windows.get(a.uuid)?.dataset.pendingKey===k&&n>current&&n<=Number(windows.get(a.uuid)?.dataset.pendingRank??0);
- return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((star||locked||shape!=="hp-only")?"milestone ":"")+(!star&&!locked?"ts-rank-"+shape+" ":"")+(star&&!locked?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
+ return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((shape!=="hp-only"&&shape!=="unloaded")?"milestone ":"")+"ts-rank-"+shape+" "+(star?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
  }).join("");
 }
 export function openProgression(a){

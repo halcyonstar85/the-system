@@ -611,13 +611,22 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-rank-confirm span{flex:1}
 .ts-rank-confirm button{padding:4px 7px}
 
-/* Milestone hierarchy: keep the marker centers and labels aligned, and
-   retain the full clickable rank button regardless of marker size. */
-.ts-progression .ts-track-node.ts-rank-hp-only i{width:5px;height:5px;margin:3px 0}
-.ts-progression .ts-track-node.ts-rank-regular i{width:9px;height:9px;margin:1px 0}
-.ts-progression .ts-track-node.ts-rank-major i{width:9px;height:9px;margin:1px 0;border-radius:0;transform:rotate(45deg);border-color:var(--ccs-tone-7,#99dcf5)}
-.ts-progression .ts-track-node.ts-rank-major:hover i,.ts-progression .ts-track-node.ts-rank-major:focus-visible i{transform:rotate(45deg) scale(1.18)}
-.ts-progression .ts-track-node.ts-rank-major.pending i{border-color:#ffe3a1}
+
+/* Shape and outline weight encode milestone rewards independently of color. */
+.ts-progression .ts-track-node:is(.ts-rank-hp-only,.ts-rank-unloaded,.ts-rank-asi,.ts-rank-resource,.ts-rank-major) i{width:10px;height:10px;margin:0;box-sizing:border-box;border-width:1px;border-style:solid;flex:none}
+.ts-progression .ts-track-node:is(.ts-rank-hp-only,.ts-rank-unloaded,.ts-rank-asi) i{border-radius:50%}
+.ts-progression .ts-track-node.ts-rank-unloaded i{opacity:.45}
+.ts-progression .ts-track-node:is(.ts-rank-asi,.ts-rank-major) i{border-width:2.5px}
+.ts-progression .ts-track-node:is(.ts-rank-resource,.ts-rank-major) i{border-radius:0;transform:rotate(45deg)}
+.ts-progression .ts-track-node:is(.ts-rank-resource,.ts-rank-major):is(:hover,:focus-visible) i{transform:rotate(45deg) scale(1.18)}
+.ts-progression .ts-track-node.ts-rank-class i.ts-rank-class-glyph{position:relative;width:12px;height:10px;margin:0;flex:none;border:0;outline:none;background:transparent;box-shadow:none;overflow:visible;border-radius:0;color:var(--ccs-tone-7,#99dcf5)}
+.ts-rank-class-glyph svg{position:absolute;left:50%;top:50%;width:17px;height:17px;max-width:none;transform:translate(-50%,-50%);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;overflow:visible;pointer-events:none;filter:drop-shadow(0 0 1px #101e30)}
+.ts-progression .ts-track-node.ts-rank-class.earned i.ts-rank-class-glyph{color:var(--ccs-tone-19,#65b9e7)}
+.ts-progression .ts-track-node.ts-rank-class.attunement-locked i.ts-rank-class-glyph{color:#e6c77e}
+.ts-progression .ts-track-node.ts-rank-class.pending i.ts-rank-class-glyph{color:#ffe3a1}
+.ts-progression .ts-track-node.ts-rank-class.reachable i.ts-rank-class-glyph{filter:drop-shadow(0 0 2px #65b9e788)}
+.ts-progression .ts-track-node.ts-rank-class:is(:hover,:focus-visible) i.ts-rank-class-glyph{transform:scale(1.12);filter:drop-shadow(0 0 3px currentColor)}
+
 
 /* Uniform compact ability tiles. Long labels may wrap but never resize a row.
    The full item/activity title and description remain available on hover. */
