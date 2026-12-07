@@ -168,12 +168,16 @@ function initialFeatureIds(actor,k,{includeSubclass=true}={}){
  for(const root of roots){collect(root,0,1,low);collect(root,2,Infinity,high);}
  return {low,high};
 }
-export async function rememberInitialFeatures(a){
- const s=state(a),k=initialKey(s);if(!k||rank(a,k)!==1)return;
+function initialFeatureSnapshot(a,s=state(a)){
+ const k=initialKey(s);if(!k||rank(a,k)!==1)return null;
  const {low}=initialFeatureIds(a,k);
  const sources=new Set(["class:"+k,...(ASC_RANK[k]===1?["ascension:"+k]:[])]);
  const records=a.items.filter(i=>!["class","subclass"].includes(i.type)&&(low.has(i.id)||sources.has(i.getFlag(ID,"progressionSource")))).map(i=>i.toObject());
  // Store only original rank-one feature/spell documents, never the actor or inventory.
+ return records;
+}
+export async function rememberInitialFeatures(a){
+ const s=state(a),records=initialFeatureSnapshot(a,s);if(!records)return;
  s.initialFeatures=records;await a.setFlag(ID,"progression",s);
 }
 
@@ -362,14 +366,27 @@ async function restoreClassChoices(a,k){return exclusive(a,async()=>{
  document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,before,{ascension:s.lines[k].ascension});
  });}
 async function restoreStartingSpells(a,k){return exclusive(a,async()=>{const s=state(a);if(!s?.lines[k]||rank(a,k)!==1||!missingStartingMagic(a,k))throw Error("No missing rank-one spells to restore.");const work=stage(a);await completeStartingMagic(work,k,{staged:true});if(!await confirm("Restore Starting Spells","<p>Restore the missing rank-one "+esc(title(k))+" spell selections. No AP will be spent.</p>"))return;await commit(a,work);if(missingStartingMagic(a,k))throw Error("Starting spells were not saved.");ui.notifications.info("Starting spells restored.");});}
+function assertConsumableAvailable(a,item){
+ const current=a.items.get(item.id);
+ if(!current||Number(current.system.quantity??0)<1)throw Error("Consumable unavailable.");
+}
+async function confirmConsumable(a,item,details){
+ assertConsumableAvailable(a,item);
+ return !!await confirm("Use "+item.name+"?","<p>Consume one <strong>"+esc(item.name)+"</strong>?</p>"+details+"<p>This item will be permanently consumed upon successful completion.</p>");
+}
 async function ascend(a,item,p){return exclusive(a,async()=>{
  const s=state(a),k=p.cls;if(!s||!CLASSES[k])throw Error("Invalid ascension.");const wasLocked=!s.lines[k],old=s.lines[k]?.ascension,beforeReward=rewardSnapshot(a);
  if(old&&norm(specialization(old))===norm(specialization(p.name)))throw Error("Already ascended to "+p.name);
  const sub=await subclassDoc(k,p.name);if(!sub)throw Error("Missing 2014 subclass source: "+p.name);
+ const n=rank(a,k),ready=ascensionReady(k,n),name=skillLineName(k,sub.name);
+ const detail=ready?"<p>Ascend to <strong>"+esc(name)+"</strong> at rank "+n+".</p>"+(old?"<p>Your current specialization, "+esc(skillLineName(k,old))+", and its exclusive abilities will be replaced.</p>":""):
+ "<p>"+esc(name)+(wasLocked?" will be unlocked at rank 0.":" will be reserved at rank "+n+".")+"</p><p>Subclass abilities unlock at rank "+ASC_RANK[k]+".</p>";
+ if(!await confirmConsumable(a,item,detail))return;
+ assertConsumableAvailable(a,item);
  const previous=s.lines[k];
  const baseOrigin=previous?.baseOrigin??(k===initialKey(s)&&ASC_RANK[k]===1&&old&&standard(k,old)?old:null);
  s.lines[k]={...(previous??{}),ascension:sub.name,acquiredVia:wasLocked?"crystal":acquisitionSource(s,k),...(baseOrigin?{baseOrigin}:{})};
- const work=stage(a),n=rank(a,k);
+ const work=stage(a);
  const oldSub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  if(oldSub){await reverseTree(work,oldSub,n);work.items.delete(oldSub.id);work.reset();}
  if(ascensionReady(k,n)){
@@ -379,7 +396,6 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  confirm:clone=>confirm("Confirm Ascension","<p>"+esc(old??title(k))+" → "+esc(sub.name)+"</p><p>Rank "+n+" retained. Existing subclass features are replaced; independently learned books are retained.</p>")});
  if(ok){if(k===initialKey(state(a))&&rank(a,k)===1)await rememberInitialFeatures(a);document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,beforeReward,{evolved:true,ascension:sub.name});}
  }else{
- if(!await confirm("Confirm Ascension","<p>"+esc(skillLineName(k,sub.name))+(wasLocked?" will be unlocked at rank 0.":" will be reserved at rank "+n+".")+"</p><p>No subclass abilities are granted now. Base "+esc(title(k))+" features begin at rank 1. The subclass activates at rank "+ASC_RANK[k]+" after that many AP have been invested in this skill line.</p>"))return;
  // A crystal acquired through the adventure records the specialization only.
  // It must not embed a class/subclass document or grant features at rank zero.
  if(n===0&&classItem(work,k))throw Error("Unexpected class item at rank 0.");
@@ -391,11 +407,13 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  });}
 async function learn(a,item,b){return exclusive(a,async()=>{
  const reason=bookReason(a,b);if(reason)throw Error(reason);
- if(rank(a,initialKey(state(a)))===1&&!state(a)?.initialFeatures)await rememberInitialFeatures(a);
- const s=state(a),work=stage(a),old=b.replace?matching(work,b.replace):[];
+ const s=state(a),old=b.replace?matching(a,b.replace):[];
  const summary=old.map(i=>"<h4>"+esc(i.name)+" — removed</h4>"+(i.system.description?.value??"")).join("");
  const payload=foundry.utils.deepClone(b.feature);if(!payload?.name||payload.type!=="feat")throw Error("Skill Book feature is unavailable.");
- if(!await confirm("Learn "+b.name,summary+"<h4>"+esc(payload.name)+" — acquired</h4>"+(payload.system.description?.value??"")+"<p>Capacity "+s.books.length+" / "+bookCapacity(a)+" → "+(s.books.length+1)+" / "+bookCapacity(a)+". This cannot be unlearned except by respecialization.</p>"))return;
+ if(!await confirmConsumable(a,item,summary+"<h4>"+esc(payload.name)+" — acquired</h4>"+(payload.system.description?.value??"")+"<p>Capacity "+s.books.length+" / "+bookCapacity(a)+" → "+(s.books.length+1)+" / "+bookCapacity(a)+". This cannot be unlearned except by respecialization.</p>"))return;
+ assertConsumableAvailable(a,item);
+ const work=stage(a);
+ if(!s.initialFeatures){const records=initialFeatureSnapshot(a,s);if(records)s.initialFeatures=records;}
  for(const i of old)work.items.delete(i.id);work.reset();
  const existing=matching(work,b.name)[0];s.books.push({key:b.key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace});
  if(existing){existing.updateSource({["flags."+ID+".bookKey"]:b.key});writeState(work,s);consume(work,item.id);await commit(a,work);}
