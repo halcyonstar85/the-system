@@ -716,7 +716,7 @@ function nextWindowZ(){
  return Math.floor(40+roots.length*step)+1;
 }
 function setModuleWindowZ(root,z){root.style.setProperty("--ccs-window-z",String(z));if(root.matches(".ccs-cs"))root.style.zIndex=String(z);}
-function raiseModuleWindow(root){if(root?.isConnected)setModuleWindowZ(root,nextWindowZ());}
+export function raiseModuleWindow(root){if(root?.isConnected)setModuleWindowZ(root,nextWindowZ());}
 Hooks.once("ready",()=>{
  document.addEventListener("pointerdown",e=>{
  const root=e.target instanceof Element?e.target.closest(CCS_STACK_SELECTOR):null;

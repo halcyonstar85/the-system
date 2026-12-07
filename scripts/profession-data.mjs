@@ -128,7 +128,7 @@ Object.assign(RECIPES,{
  "core-alloy":r("blacksmithing","Core-Forged Alloy",6,{core:1,metal:2,coal:1},60,mat("ingot-rare",2),{talent:"2-2"}),
  "restoration-record":r("archaeology","Relic Restoration Record",1,{relic:1,parchment:1,ink:1},30,result("Relic Restoration Record","A documented rubbing and study of a relic. The GM may reveal one fact about its provenance or purpose.")),
  "treasure-restoration":r("archaeology","Restored Sunken Treasure",4,{treasure:1,solvent:1,cloth:1},60,result("Restored Sunken Treasure","A cleaned and preserved find. The GM determines its identity and sale value."),{talent:"2-1"}),
- "fishing-bait":r("cooking","Prepare Fishing Bait",1,{"tag:food":1,fungus:1},10,mat("bait",3)),
+ "fishing-bait":r("cooking","Prepare Fishing Bait",1,{"tag:food":1},10,mat("bait",3)),
  "fungal-reagent":r("alchemy","Distill Fungal Solvent",1,{fungus:2,spore:1},20,mat("solvent",2)),
  "essence-focus":r("enchanting","Condense Magical Residue",4,{"tag:essence:rare":2},60,mat("crystal"),{talent:"2-1"})
 });

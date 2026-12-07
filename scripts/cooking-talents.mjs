@@ -13,10 +13,10 @@ export const COOKING_BRANCHES=[
   {name:"Master Chef",rank:8,description:"Perfect checks grant +10 quality points. Epic-or-better food recipes save 1 supporting ingredient."}
  ]},
  {name:"Feastmaking",icon:"utensils",nodes:[
-  {name:"Shared Meal",rank:2,description:"Group meals feed 1 additional creature."},
-  {name:"Banquet Prep",rank:4,description:"Group meals save 1 basic ingredient. Batches of 2+ meals gain +5 quality points after a successful check."},
-  {name:"Feast",rank:6,description:"Group meals gain +5 quality points after a successful check, +25% timed-buff duration and +1 temporary HP."},
-  {name:"Grand Banquet",rank:8,description:"Feasts and banquets feed 1 more creature and gain +10 quality points after a successful check. Masterwork feasts grant +2 temporary HP."}
+  {name:"Shared Meal",rank:2,description:"Group meals feed 1 additional creature. Unlock bulk crafting for recipes at least 2 ranks below your Cooking rank."},
+  {name:"Banquet Prep",rank:4,description:"Group meals save 1 basic ingredient. Bulk crafting gains +2 percentage points to quality chance."},
+  {name:"Feast",rank:6,description:"Group meals gain +5 quality points after a successful check, +25% timed-buff duration and +1 temporary HP. Bulk crafts have a 5% duplicate chance."},
+  {name:"Grand Banquet",rank:8,description:"Feasts and banquets feed 1 more creature and gain +10 quality points after a successful check. Masterwork feasts grant +2 temporary HP. Bulk quality chance gains another +3 points; duplicate chance becomes 10%."}
  ]}
 ];
 const tiers=["common","uncommon","rare","epic","legendary","mythic"],native=["common","uncommon","rare","veryRare","legendary","artifact"];
@@ -51,7 +51,6 @@ export function cookingQuality(state,recipe,score,inputs,quantity){
   if(owns(state,"1-1")&&perfect)bonus+=5;
   if(owns(state,"1-2")&&rare)bonus+=10;
   if(owns(state,"1-3")&&perfect)bonus+=10;
-  if(owns(state,"2-1")&&quantity>=2)bonus+=5;
   if(owns(state,"2-2")&&recipe.meal.servings>1)bonus+=5;
   if(owns(state,"2-3")&&recipe.meal.feast)bonus+=10;
  }
