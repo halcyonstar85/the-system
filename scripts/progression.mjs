@@ -293,7 +293,7 @@ async function advance(a,k,target=rank(a,k)+1){return exclusive(a,async()=>{
  const manager=item?M().forLevelChange(work,item.id,1):M().forNewItem(work,classData(doc));
  lastManager=manager;
  const ok=await runSystemAdvancement(M(),manager,{},{
- stageOnly:true,healthMode,skip:flow=>skipPlannedSpellFlow(flow,k,spellPlan),
+ stageOnly:true,healthMode,skip:(flow,context)=>skipPlannedSpellFlow(flow,k,spellPlan,context),
  prepare:async clone=>{
  tagNew(clone,before,"class:"+k,n);
  if(rank(clone,k)!==n)throw Error("Class rank did not advance by exactly one AP.");

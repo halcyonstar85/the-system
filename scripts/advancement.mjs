@@ -550,9 +550,9 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  const clone=manager.clone;
  const seen=new Set();
  const process=async(flow,level,inherited=null)=>{
- if(options.skip?.(flow))return;
  const own=classAdvanceContext(flow.item,clone);
  const context=own??inherited;
+ if(options.skip?.(flow,context))return;
  if(context){
  // Subclass level zero traits are only valid once the subclass itself is
  // active. Never let a character-level flow bypass the class threshold.
@@ -888,14 +888,30 @@ function rankEntitlements(k,from,to,sub,kind){
  }
  return result;
 }
-function ordinaryClassSpellFlow(flow,k,kind){
+// Class spellcasting choices can live on the class itself or on an embedded
+// Spellcasting/Spellbook feature. Imported content uses different titles.
+function ordinaryClassSpellFlow(flow,k,kind,context){
  const v=flow.advancement,config=v.configuration??{};
- if(flow.item.type!=="class"||norm(flow.item.system.identifier??flow.item.name)!==k||v.toObject().type!=="ItemChoice"||config.type!=="spell")return false;
- const name=String(label(v.name)||"");
- if(/magical secrets|mystic arcanum|signature|mastery|replacement|replace|swap|ritual|pact boon/i.test(name))return false;
+ if(v.toObject().type!=="ItemChoice"||config.type!=="spell")return false;
+ const item=flow.item,direct=item.type==="class"&&norm(item.system.identifier??item.name)===k;
+ if(!direct&&(context?.key!==k||context.subclass||item.type==="subclass"))return false;
+ const name=String(label(v.name)||""),parent=direct?"":String(item.name??"");
+ const words=name+" "+parent;
+ // These choices grant different entitlements and must never be absorbed
+ // into the ordinary class spell plan, even on a class-linked feature.
+ if(/magical secrets|mystic arcanum|signature|mastery|replacement|replace|swap|ritual|pact boon|pact of the tome|eldritch invocation|expanded spell|additional magical|bonus cantrip|bonus spell|domain spell|circle spell|origin spell|psionic spell|clockwork magic|always.prepared|spell versatility|prepare spells|spells prepared/i.test(words))return false;
+ if(config.choices?.[flow.level]?.replacement)return false;
  const restriction=String(config.restriction?.level??"");
- if(kind==="cantrips")return restriction==="0"||/cantrip/i.test(name);
- return restriction!=="0"&&!/cantrip/i.test(name)&&/spellcasting|pact magic|spellbook|spells known|choose spells|learn spells|^spells$|^spell choice/i.test(name);
+ const count=Number(config.choices?.[flow.level]?.count??0);
+ if(!count)return false;
+ const spellcasting=/spellcasting|spellbook|pact magic|spells known|learn spells|choose spells|cantrips?|(?:^|[^a-z])spells?(?:[^a-z]|$)/i;
+ if(!direct&&!spellcasting.test(words))return false;
+ if(restriction==="0"||/cantrip/i.test(name))return kind==="cantrips";
+ if(/^[1-9]$/.test(restriction)||restriction==="availableNoCantrips")return kind==="known";
+ if(/cantrip/i.test(parent)&&!/spellbook|spells known|leveled spell/i.test(name))return kind==="cantrips";
+ // A generic spell choice on a class or its ordinary spellcasting feature
+ // defaults to the leveled-spell entitlement. Explicit cantrips were handled above.
+ return kind==="known"&&(direct||spellcasting.test(words));
 }
 export async function planRankMagic(actor,k,from,to,sub=""){
  const plan={cantrips:null,known:null};
@@ -919,20 +935,23 @@ export async function planRankMagic(actor,k,from,to,sub=""){
  const docs=selected.map(uuid=>pool.find(d=>d.uuid===uuid));
  const assigned=assignSpellRanks(docs.map(d=>d.system.level),entries);
  if(!assigned||docs.length!==entries.length)throw Error("Invalid cumulative spell selections.");
- plan[kind]={docs:docs.map((doc,i)=>({doc,rank:assigned[i]}))};
+ plan[kind]={baseline:existing,docs:docs.map((doc,i)=>({doc,rank:assigned[i]}))};
  }
  return plan;
 }
-export function skipPlannedSpellFlow(flow,k,plan){
- return !!(plan.cantrips&&ordinaryClassSpellFlow(flow,k,"cantrips")||plan.known&&ordinaryClassSpellFlow(flow,k,"known"));
+export function skipPlannedSpellFlow(flow,k,plan,context){
+ return !!(plan.cantrips&&ordinaryClassSpellFlow(flow,k,"cantrips",context)||plan.known&&ordinaryClassSpellFlow(flow,k,"known",context));
 }
 export async function applyPlannedSpells(actor,k,n,plan){
  for(const kind of ["cantrips","known"]){
  if(!plan[kind])continue;
- const docs=plan[kind].docs.filter(d=>d.rank===n).map(d=>d.doc);
+ const selected=plan[kind].docs.filter(d=>d.rank===n).map(d=>d.doc);
  const existing=ordinarySpellNames(actor,k,kind==="cantrips",kind==="cantrips"?0:spellEntitlement(k,n).max);
- const wanted=spellEntitlement(k,n)[kind];
- if(existing.size+docs.length!==wanted)throw Error("Imported spell progression conflicts with cumulative choices at rank "+n+". Try advancing one rank at a time.");
+ const wanted=spellEntitlement(k,n)[kind],docs=selected.filter(d=>!existing.has(spellNameKey(d)));
+ if(existing.size+docs.length!==wanted){
+ const unexpected=[...existing].filter(name=>!plan[kind].docs.some(e=>e.rank<=n&&spellNameKey(e.doc)===name)&&!plan[kind].baseline?.has(name));
+ throw Error("Rank "+n+" "+k+" "+(kind==="known"?"spell":"cantrip")+" progression: expected "+wanted+", found "+existing.size+" existing and "+docs.length+" new choices."+(unexpected.length?" Unexpected imported grants: "+unexpected.join(", ")+".":"")+" No AP spent.");
+ }
  await createClassSpells(actor,k,docs,{staged:true,earnedRank:n,prepared:k==="wizard"&&kind==="known"?0:2});
  }
 }
