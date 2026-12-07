@@ -119,9 +119,9 @@ function grantIdsAt(item,minimum,maximum){
  }
  return ids;
 }
-function initialFeatureIds(actor,k){
+function initialFeatureIds(actor,k,{includeSubclass=true}={}){
  const low=new Set(),high=new Set(),items=new Map(actor.items.map(i=>[i.id,i]));
- const roots=actor.items.filter(i=>i.type==="class"&&norm(i.system.identifier??i.name)===k||i.type==="subclass"&&norm(i.system.classIdentifier)===k&&ASC_RANK[k]===1);
+ const roots=actor.items.filter(i=>i.type==="class"&&norm(i.system.identifier??i.name)===k||includeSubclass&&i.type==="subclass"&&norm(i.system.classIdentifier)===k&&ASC_RANK[k]===1);
  function collect(item,min,max,into){
  for(const id of grantIdsAt(item,min,max)){
  if(into.has(id))continue;into.add(id);
@@ -140,8 +140,39 @@ export async function rememberInitialFeatures(a){
  s.initialFeatures=records;await a.setFlag(ID,"progression",s);
 }
 
-export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin,acquiredVia:"initial"}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
-export async function initialOrigin(key){if(!EARLY.includes(key))return null;const opts=(await subclasses(key)).filter(d=>standard(key,d.name));const v=await choose(key==="cleric"?"Divine Calling":key==="warlock"?"Otherworldly Patron":"Sorcerous Origin",opts.map(d=>documentOption(d,d.name)));if(!v)throw Error("Character initialization canceled.");return v;}
+export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin,baseOrigin:origin,acquiredVia:"initial"}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
+const sameOrigin=(a,b)=>!!a&&!!b&&norm(specialization(a))===norm(specialization(b));
+const originTitle=k=>k==="cleric"?"Divine Calling":k==="warlock"?"Otherworldly Patron":"Sorcerous Origin";
+async function standardOrigins(k){return (await subclasses(k)).filter(d=>standard(k,d.name));}
+export async function initialOrigin(key){if(!EARLY.includes(key))return null;const opts=await standardOrigins(key);const v=await choose(originTitle(key),opts.map(d=>documentOption(d,d.name)));if(!v)throw Error("Character initialization canceled.");return v;}
+function preferredBaseOrigin(k,line,options){
+ // Use the current origin when it is a standard choice; otherwise return to
+ // the last standard origin, not the crystal-granted specialization.
+ for(const candidate of [line.ascension,line.baseOrigin]){
+ if(candidate&&standard(k,candidate)){
+ const match=options.find(d=>sameOrigin(d.name,candidate));if(match)return match.name;
+ }
+ }
+ return null;
+}
+async function chooseRespecOrigin(k,line){
+ const options=await standardOrigins(k);
+ if(!options.length)throw Error("No character-creation subclasses available for "+title(k)+". Check installed 2014 content.");
+ const preferred=preferredBaseOrigin(k,line,options);
+ const [name]=await workflowChoose("SIDE — "+originTitle(k),options.map(d=>documentOption(d,d.name)),1,{initialValues:preferred?[preferred]:[]});
+ const selected=options.find(d=>d.name===name);
+ if(!selected||!standard(k,selected.name))throw Error("Invalid character-creation specialization.");
+ return selected;
+}
+function subclassGrantIds(actor,sub){
+ const ids=new Set(),items=new Map(actor.items.map(i=>[i.id,i]));
+ function visit(item){
+ for(const id of grantIdsAt(item,0,Infinity)){
+ if(ids.has(id))continue;ids.add(id);const child=items.get(id);if(child)visit(child);
+ }
+ }
+ if(sub)visit(sub);return ids;
+}
 export async function applyInitialOrigin(a,key,name){if(!name)return;if(!ascensionReady(key,rank(a,key)))throw Error("Subclass features require "+title(key)+" rank "+ASC_RANK[key]+".");const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
 async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;await a.setFlag(ID,"progression",s);});}
 
@@ -221,7 +252,7 @@ async function advance(a,k){return exclusive(a,async()=>{
  const s=state(a);if(!s?.lines[k]||availableAP(a)<1&&!(k===initialKey(s)&&initialRankMissing(a,s)))throw Error("No available AP for this skill line.");const old=rank(a,k);if(old>=20)throw Error("Maximum rank reached.");
  const beforeReward=rewardSnapshot(a),hadSubclass=a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  const doc=await classDoc(k);if(!doc)throw Error("Missing 2014 class compendium item: "+title(k));
- if(old===0&&EARLY.includes(k)&&!s.lines[k].ascension)s.lines[k].ascension=await initialOrigin(k);
+ if(old===0&&EARLY.includes(k)&&!s.lines[k].ascension){s.lines[k].ascension=await initialOrigin(k);if(k===initialKey(s))s.lines[k].baseOrigin=s.lines[k].ascension;}
  const work=stage(a),before=new Set(work.items.map(i=>i.id));const item=classItem(work,k);
  const manager=item?M().forLevelChange(work,item.id,1):M().forNewItem(work,classData(doc));
  manager.actor=a;
@@ -254,7 +285,9 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  const s=state(a),k=p.cls;if(!s||!CLASSES[k])throw Error("Invalid ascension.");const wasLocked=!s.lines[k],old=s.lines[k]?.ascension,beforeReward=rewardSnapshot(a);
  if(old&&norm(specialization(old))===norm(specialization(p.name)))throw Error("Already ascended to "+p.name);
  const sub=await subclassDoc(k,p.name);if(!sub)throw Error("Missing 2014 subclass source: "+p.name);
- s.lines[k]={...(s.lines[k]??{}),ascension:sub.name,acquiredVia:wasLocked?"crystal":acquisitionSource(s,k)};
+ const previous=s.lines[k];
+ const baseOrigin=previous?.baseOrigin??(k===initialKey(s)&&ASC_RANK[k]===1&&old&&standard(k,old)?old:null);
+ s.lines[k]={...(previous??{}),ascension:sub.name,acquiredVia:wasLocked?"crystal":acquisitionSource(s,k),...(baseOrigin?{baseOrigin}:{})};
  const work=stage(a),n=rank(a,k);
  const oldSub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  if(oldSub){await reverseTree(work,oldSub,n);work.items.delete(oldSub.id);work.reset();}
@@ -301,15 +334,29 @@ async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclus
  const retained=Object.keys(plan.retained).filter(key=>key!==k).map(title);
  const list=names=>names.length?names.map(esc).join(", "):"None";
  const legacy=plan.legacy.length?"<p>Older saves do not identify how these secondary lines were acquired: "+list(plan.legacy.map(title))+". They will be erased rather than granting permanent free access.</p>":"";
- const refund=Math.max(0,s.level-1),original=skillLineName(k,plan.retained[k].ascension);
- if(!await confirm("SIDE Respecialization","<p>Confirm that the character is physically present at SIDE headquarters and the in-character respecialization has been authorized.</p><p><strong>Permanent Tower attunement:</strong> "+esc(original)+" — Rank 1. The first AP and its abilities are retained.</p><p><strong>Erased permanently:</strong> "+list(erased)+". A new Ascension Crystal is required to reacquire these lines.</p><p><strong>Retained at rank 0:</strong> "+list(retained)+".</p><p>All other invested ranks, learned Skill Books and later ascensions will be reset. Consumed items will not be refunded. "+refund+" AP will be available.</p>"+legacy))return;
- const work=stage(a),{low,high}=initialFeatureIds(a,k);
- const keepSub=ASC_RANK[k]===1;
+ const refund=Math.max(0,s.level-1);
+ const early=ASC_RANK[k]===1;
+ let chosen=null;
+ if(early){
+ try{chosen=await chooseRespecOrigin(k,s.lines[k]);}
+ catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
+ plan.retained[k].ascension=chosen.name;plan.retained[k].baseOrigin=chosen.name;
+ }
+ const existingSub=a.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
+ const keepSub=early&&!!existingSub&&sameOrigin(existingSub.name,chosen?.name);
+ const replacing=early&&!keepSub;
+ const original=skillLineName(k,plan.retained[k].ascension);
+ const originNotice=early?"<p><strong>Rank-one specialization:</strong> "+esc(skillLineName(k,existingSub?.name??s.lines[k].ascension))+" → "+esc(original)+". "+(keepSub?"Existing rank-one subclass choices are retained.":"The old subclass and its exclusive grants will be removed, then the selected character-creation subclass choices will be completed.")+"</p>":"";
+ if(!await confirm("SIDE Respecialization","<p>Confirm that the character is physically present at SIDE headquarters and the in-character respecialization has been authorized.</p><p><strong>Permanent Tower attunement:</strong> "+esc(original)+" — Rank 1. The first AP and base class abilities are retained.</p>"+originNotice+"<p><strong>Erased permanently:</strong> "+list(erased)+". A new Ascension Crystal is required to reacquire these lines.</p><p><strong>Retained at rank 0:</strong> "+list(retained)+".</p><p>All other invested ranks, learned Skill Books and later ascensions will be reset. Consumed items will not be refunded. "+refund+" AP will be available.</p>"+legacy))return;
+ const work=stage(a),{low,high}=initialFeatureIds(a,k,{includeSubclass:keepSub});
+ const oldSubGrants=replacing?subclassGrantIds(a,existingSub):new Set();
+ const replacedGrant=i=>replacing&&!low.has(i.id)&&(oldSubGrants.has(i.id)||i.getFlag(ID,"progressionSource")==="ascension:"+k);
  const initialSource=i=>i.getFlag(ID,"progressionSource")==="class:"+k||keepSub&&i.getFlag(ID,"progressionSource")==="ascension:"+k;
  const root=i=>i.type==="class"&&norm(i.system.identifier??i.name)===k||keepSub&&i.type==="subclass"&&norm(i.system.classIdentifier)===k;
- const protectedFeature=i=>low.has(i.id)||initialSource(i)&&Number(i.getFlag(ID,"progressionRank"))===1&&!high.has(i.id);
+ const protectedFeature=i=>!replacedGrant(i)&&(low.has(i.id)||initialSource(i)&&Number(i.getFlag(ID,"progressionRank"))===1&&!high.has(i.id));
  const removed=i=>{
  if(root(i)||protectedFeature(i))return false;
+ if(replacedGrant(i))return true;
  if(["class","subclass"].includes(i.type))return true;
  if(initialSource(i)){
  // Legacy grants without a rank tag are removed by native advancement
@@ -329,11 +376,17 @@ async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclus
  // document only when its ID is still granted or it was a starting spell.
  for(const data of s.initialFeatures??[]){
  const id=data._id,source=data.flags?.[ID]?.progressionSource;
- if(!id||a.items.has(id)||!(low.has(id)||data.type==="spell"&&source==="class:"+k))continue;
+ if(!id||a.items.has(id)||replacing&&!low.has(id)&&(oldSubGrants.has(id)||source==="ascension:"+k)||!(low.has(id)||data.type==="spell"&&source==="class:"+k))continue;
  const restored=foundry.utils.deepClone(data);delete restored.flags?.[ID]?.bookKey;shared.set(id,restored);
  }
  // Remove non-permanent subclasses before reversing their classes.
  for(const sub of work.items.filter(i=>i.type==="subclass"&&!root(i))){
+ // Reverse dependent advancements while their feature documents still exist.
+ // Shared features survive through their independent granting source.
+ if(replacing&&sub.id===existingSub?.id){
+ const dependents=[...oldSubGrants].reverse();
+ for(const id of dependents){const item=work.items.get(id);if(item?.hasAdvancement&&!low.has(id)&&!shared.has(id))await reverseTree(work,item,rank(work,k));}
+ }
  await reverseTree(work,sub,rank(work,norm(sub.system.classIdentifier)));work.items.delete(sub.id);work.reset();
  }
  for(const cls of work.items.filter(i=>i.type==="class"&&!root(i)).reverse()){
@@ -355,12 +408,34 @@ async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclus
  work.reset();restoreSharedGrants(work,shared);
  s.lines=plan.retained;s.initial=k;s.books=[];s.approved=false;
  work.updateSource({"system.details.originalClass":cls.id});writeState(work,s);work.reset();
- if(rank(work,k)!==1||ranks(work)!==1)throw Error("Staged respecialization did not preserve the permanent first rank.");
- if(missingStartingMagic(work,k))throw Error("The permanent attunement is missing starting spells. Respecialization canceled without saving; repair starting spells first.");
- await commit(a,work);
- const matches=record=>!!record&&Object.keys(record.lines??{}).sort().join("|")===Object.keys(s.lines).sort().join("|")&&Object.keys(s.lines).every(key=>record.lines[key].ascension===s.lines[key].ascension)&&!record.books?.length&&record.initial===k;
+ let finished=work;
+ if(replacing){
+ const before=new Set(work.items.map(i=>i.id)),manager=M().forNewItem(work,cloneData(chosen));
+ try{
+ await runSystemAdvancement(M(),manager,{}, {stageOnly:true,prepare:clone=>tagNew(clone,before,"ascension:"+k,1)});
+ }catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
+ finished=manager.clone;
+ writeState(finished,s);finished.reset();
+ }
+ // Check the exact subclass document, not just the progression label.
+ const correctSubclass=actor=>{
+ const list=actor.items.filter(i=>i.type==="subclass");
+ return early?list.length===1&&norm(list[0].system.classIdentifier)===k&&sameOrigin(list[0].name,chosen.name):list.length===0;
+ };
+ if(!correctSubclass(finished))throw Error("The selected rank-one specialization could not be applied; respecialization canceled without saving.");
+ if(replacing){
+ const {low:nowLow}=initialFeatureIds(finished,k);
+ const allowedSources=new Set(["class:"+k,"ascension:"+k]);
+ s.initialFeatures=finished.items.filter(i=>!["class","subclass"].includes(i.type)&&(nowLow.has(i.id)||allowedSources.has(i.getFlag(ID,"progressionSource")))).map(i=>i.toObject());
+ writeState(finished,s);finished.reset();
+ }
+ if(rank(finished,k)!==1||ranks(finished)!==1)throw Error("Staged respecialization did not preserve the permanent first rank.");
+ if(missingStartingMagic(finished,k))throw Error("The permanent attunement is missing starting spells. Respecialization canceled without saving; repair starting spells first.");
+ if(replacing&&!await confirm("Complete SIDE Respecialization","<p>"+esc(original)+" — Rank 1.</p><p>All subclass selections are complete. Confirm to save the new specialization and make "+refund+" AP available.</p>"))return;
+ await commit(a,finished);
+ const matches=record=>!!record&&Object.keys(record.lines??{}).sort().join("|")===Object.keys(s.lines).sort().join("|")&&Object.keys(s.lines).every(key=>record.lines[key].ascension===s.lines[key].ascension)&&!record.books?.length&&record.initial===k&&(!early||sameOrigin(record.lines[k].baseOrigin,chosen.name));
  if(!matches(state(a)))await a.update({["flags."+ID+".progression"]:_replace(s)});
- if(!matches(state(a))||rank(a,k)!==1||ranks(a)!==1||a.items.some(i=>i.type==="subclass"&&!root(i))||availableAP(a)!==refund)throw Error("Respecialization could not be verified; check actor data.");
+ if(!matches(state(a))||rank(a,k)!==1||ranks(a)!==1||!correctSubclass(a)||availableAP(a)!==refund)throw Error("Respecialization could not be verified; check actor data.");
  ui.notifications.info("SIDE respecialization complete. "+esc(original)+" rank 1 retained; "+refund+" AP available.");
  });}
 

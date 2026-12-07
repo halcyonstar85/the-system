@@ -137,7 +137,7 @@ export function readableRulesText(text){
  }
 
 const selectableOptions=options=>options.filter(o=>!o.disabled);
-export function choose(title,options,count=1,{optional=false}={}){
+export function choose(title,options,count=1,{optional=false,initialValues=[]}={}){
  if(count===0)return Promise.resolve([]);
  if(!selectableOptions(options).length){if(optional)return Promise.resolve([]);throw Error("No unlearned eligible options for "+title);}
  if(!optional&&selectableOptions(options).length<count)throw Error("Insufficient unlearned eligible options for "+title);
@@ -146,7 +146,8 @@ export function choose(title,options,count=1,{optional=false}={}){
  if(step?.replay){step.session.target=step.index;step.session.journal.length=step.index;}
  return new Promise((resolve,reject)=>{
  const el=workflowWindow();
- let selected=new Set(prior??[]),preview=prior?.[0]??options.findIndex(o=>!!o.description);
+ const defaults=options.flatMap((o,i)=>!o.disabled&&initialValues.includes(o.value)?[i]:[]).slice(0,count);
+ let selected=new Set(prior??defaults),preview=prior?.[0]??defaults[0]??options.findIndex(o=>!!o.description);
  const hasDescriptions=options.some(o=>!!o.description);
  function detail(){
  const o=options[preview];
