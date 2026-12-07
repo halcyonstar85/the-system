@@ -95,3 +95,15 @@
 #ts-creator .ts-choice-description h3{font-size:18px;margin:0 0 12px;letter-spacing:.5px}
 #ts-creator .ts-choice-description>div{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 @media(max-width:660px){#ts-creator main.ts-choice-workspace{display:flex;flex-direction:column;overflow:auto}#ts-creator .ts-choice-workspace .ts-choice-grid{height:auto;overflow:visible;width:100%}#ts-creator .ts-choice-description{height:auto;min-height:100px;width:100%}}
+
+/* Selection cards must grow with content, not shrink to fit a fixed-height grid. */
+#ts-creator .ts-window>header,#ts-creator .ts-window>footer{flex:0 0 auto}
+#ts-creator .ts-window>main{min-height:0}
+#ts-creator main.ts-choice-workspace{grid-template-rows:minmax(0,1fr);align-items:stretch}
+#ts-creator .ts-choice-workspace .ts-choice-grid{height:auto;min-height:0;min-width:0;grid-auto-rows:max-content;align-content:start;align-items:stretch;overflow-y:auto;overflow-x:hidden;padding:4px 7px 4px 4px;scrollbar-color:#527fa1 #0c1724}
+#ts-creator .ts-choice-grid>button{height:auto;min-height:100px;max-height:none;width:100%;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;flex-shrink:0;gap:6px;padding:9px 6px;line-height:1.25;white-space:normal;overflow-wrap:anywhere;overflow:hidden}
+#ts-creator .ts-choice-grid>button>img{width:46px;height:46px;min-height:46px;max-height:46px;max-width:100%;object-fit:contain;flex:0 0 46px;margin:0}
+#ts-creator .ts-choice-grid .ts-choice-name{display:block;max-width:100%;font-size:13px;line-height:1.25;text-align:center;overflow-wrap:anywhere;flex:none}
+#ts-creator .ts-choice-grid>button>small,#ts-creator .ts-choice-grid>button>strong{flex:none;line-height:1.25;white-space:normal}
+#ts-creator .ts-choice-description{height:auto;min-height:0;max-height:100%;overflow:auto;scrollbar-color:#527fa1 #0c1724}
+@media(max-width:660px){#ts-creator main.ts-choice-workspace{display:flex;flex-direction:column;overflow:auto}#ts-creator .ts-choice-workspace .ts-choice-grid{height:auto;overflow:visible;flex:none;width:100%}#ts-creator .ts-choice-description{height:auto;min-height:100px;max-height:none;overflow:visible;flex:none;width:100%}}

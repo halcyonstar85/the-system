@@ -1,5 +1,5 @@
 import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
-import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,completeStartingMagic,prepareStartingMagic,missingStartingMagic} from "./advancement.mjs";
+import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set(),windows=new Map();
 const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
@@ -161,7 +161,7 @@ function rewardChanges(before,after){
 function plainDescription(html){
  if(!html)return "";
  const doc=new DOMParser().parseFromString(String(html),"text/html");
- doc.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());return doc.body.textContent.trim();
+ doc.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());return readableRulesText(doc.body.textContent).trim();
 }
 function showRankReward(a,k,old,before,{evolved=false,obtained=false,ascension=null}={}){
  const current=rank(a,k),name=activeSkillLineName(a,k,ascension),rewards=rewardChanges(before,rewardSnapshot(a));

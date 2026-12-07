@@ -78,6 +78,51 @@ export async function workflowConfirm(heading,html){
  if(!same)session.journal.length=index;
  session.journal[index]=same?{...previous,...answer}:answer;
  }
+
+// Description previews are non-interactive: show rule text rather than roll
+// controls, internal Foundry commands, document UUIDs, or HTML markup.
+const abilityNames={str:"Strength",dex:"Dexterity",con:"Constitution",int:"Intelligence",wis:"Wisdom",cha:"Charisma"};
+function readableCommand(command,caption=""){
+ if(caption.trim())return caption.trim();
+ const input=command.trim(),match=input.match(/^\/([a-z]+)\s*(.*)$/i);
+ if(!match)return input.replace(/^\/(?:r|roll)\s+/i,"").trim();
+ const [,kind,body]=match,action=kind.toLowerCase();
+ const args={};const positional=[];
+ // Tokenize quoted values as well as unquoted parameters.
+ for(const part of body.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g)??[]){
+ const equal=part.indexOf("=");
+ if(equal>0)args[part.slice(0,equal).toLowerCase()]=part.slice(equal+1).replace(/^["']|["']$/g,"");
+ else positional.push(part);
+ }
+ const abilities=(args.ability??args.abilities??positional.join(" ")).toLowerCase().split(/[\s,|/]+/).map(k=>abilityNames[k]).filter(Boolean);
+ const formula=(args.formula??positional.join(" ")).trim();
+ const type=args.type??args.damageType??"";
+ const dc=args.dc&&/^\d+$/.test(args.dc)?"DC "+args.dc+" ":"";
+ if(action==="save"||action==="savingthrow")return dc+(abilities.length?abilities.join(" or ")+" ":"")+"saving throw";
+ if(action==="check"||action==="skill")return dc+(abilities.length?abilities.join(" or ")+" ":positional.length?positional.join(" ").replace(/^[a-z]/,c=>c.toUpperCase())+" ":"")+"check";
+ if(action==="damage")return [formula,type,"damage"].filter(Boolean).join(" ");
+ if(action==="heal"||action==="healing")return [formula,"healing"].filter(Boolean).join(" ");
+ if(action==="attack")return "attack roll";
+ if(action==="concentration")return "Constitution saving throw to maintain concentration";
+ if(["r","roll","gmroll","gmr","br","blindroll","sr","selfroll"].includes(action))return formula||"roll";
+ if(action==="item"||action==="activity")return args.name??"associated "+action;
+ return formula||action.replace(/([a-z])([A-Z])/g,"$1 $2");
+}
+export function readableRulesText(text){
+ return String(text??"")
+ .replace(/\[\[([\s\S]*?)\]\](?:\{([^{}]*)\})?/g,(_,command,caption)=>readableCommand(command,caption??""))
+ .replace(/@(?:UUID|Compendium|Item|Actor|JournalEntry|Reference|Embed)\[[^\]]*\](?:\{([^{}]*)\})?/gi,(_,caption)=>caption??"referenced entry")
+ .replace(/@(?:save|check|damage|heal|attack)\[([^\]]*)\](?:\{([^{}]*)\})?/gi,(full,command,caption)=>readableCommand("/"+full.match(/^@([a-z]+)/i)[1]+" "+command,caption??""))
+ .replace(/@(?:abilities|attributes|scale|details|prof|mod)(?:\.[\w-]+)*/g,ref=>{
+ const parts=ref.slice(1).split("."),last=parts.at(-1);
+ if(parts[0]==="abilities"&&abilityNames[parts[1]])return abilityNames[parts[1]]+(last==="mod"?" modifier":"");
+ if(parts[0]==="prof")return "proficiency bonus";
+ if(parts[0]==="mod")return "ability modifier";
+ if(parts[0]==="scale")return last.replace(/[-_]/g," ")+" (class scaling)";
+ return parts.slice(1).join(" ").replace(/[-_]/g," ")||parts[0];
+ });
+}
+
  export function itemDescription(doc){
  const raw=doc?.system?.description?.value??"";
  if(!raw)return "";
@@ -85,7 +130,7 @@ export async function workflowConfirm(heading,html){
  parsed.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());
  // Preserve list and paragraph separation without injecting compendium HTML.
  for(const node of parsed.querySelectorAll("p,li,div,h1,h2,h3,h4,br,tr"))node.append("\n");
- return parsed.body.textContent.replace(/\n[ \t]+/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+ return readableRulesText(parsed.body.textContent).replace(/\n[ \t]+/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
  }
  export function documentOption(doc,value=doc.uuid){
  return {...option(value,doc.name,doc.img),description:itemDescription(doc)};
@@ -109,7 +154,9 @@ export function choose(title,options,count=1,{optional=false}={}){
  return '<aside class="ts-choice-description" aria-live="polite"><h3>'+esc(o?.label??"Details")+'</h3><div>'+esc(o?.description||"No description available in the installed compendium.")+'</div></aside>';
  }
  function render(){
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main class="'+(hasDescriptions?"ts-choice-workspace":"")+'"><div class="ts-grid ts-choice-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+esc(o.label)+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div>'+detail()+'</main><footer><button data-act="cancel">Cancel</button>'+(step?'<button data-act="back">Back</button>':"")+'<button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>');
+ const scroll=el.querySelector(".ts-choice-grid")?.scrollTop??0;
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main class="'+(hasDescriptions?"ts-choice-workspace":"")+'"><div class="ts-grid ts-choice-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+'<span class="ts-choice-name">'+esc(o.label)+'</span>'+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div>'+detail()+'</main><footer><button data-act="cancel">Cancel</button>'+(step?'<button data-act="back">Back</button>':"")+'<button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>');
+ const grid=el.querySelector(".ts-choice-grid");if(grid)grid.scrollTop=scroll;
  }
  const controller=new AbortController();
  el.addEventListener("click",e=>{
