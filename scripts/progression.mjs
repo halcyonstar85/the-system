@@ -301,10 +301,11 @@ function showRankReward(a,k,old,before,{evolved=false,obtained=false,ascension=n
  });
 }
 
+function visibleRankLimit(current){return Number(current)>=10?20:10;}
 function rankTargetCost(a,k,target,s=state(a)){
  if(!s?.lines?.[k])return Infinity;
  const old=rank(a,k),reserved=k===initialKey(s)&&initialRankMissing(a,s)?1:0;
- if(!Number.isInteger(target)||target<=old||target>20||reserved&&target!==1)return Infinity;
+ if(!Number.isInteger(target)||target<=old||target>visibleRankLimit(old)||reserved&&target!==1)return Infinity;
  return target-old-reserved;
 }
 async function advance(a,k,target=rank(a,k)+1){return exclusive(a,async()=>{
@@ -819,12 +820,27 @@ function milestoneShape(k,n,ascension,features,spells,resources,loaded){
  // While previews load, don't claim there are no other rewards.
  return loaded?"hp-only":"unloaded";
 }
-// The 20-column grid places rank n at (n - 0.5) * 5 percent.
+// Rank ten unlocks the second half of a skill line. The current rank,
+// not a pending AP selection, determines how many milestones are shown.
+const trackReveals=new WeakMap(),TRACK_REVEAL_MS=780;
+function trackLayout(root,k,current,now=performance.now()){
+ let tracks=trackReveals.get(root);
+ if(!tracks){tracks=new Map();trackReveals.set(root,tracks);}
+ const limit=visibleRankLimit(current),previous=tracks.get(k);
+ let started=limit===20&&previous?.limit===10?now:limit===20?previous?.started??null:null;
+ if(started!==null&&now-started>=TRACK_REVEAL_MS)started=null;
+ tracks.set(k,{limit,started});
+ return {limit,revealing:started!==null,elapsed:started===null?0:Math.max(0,now-started)};
+}
+function trackStyle(layout){
+ return "--ts-rank-count:"+layout.limit+";--ts-track-inset:"+(50/layout.limit)+"%;--ts-reveal-delay:"+(-Math.round(layout.elapsed))+"ms";
+}
 function trackGlowSegments(current,target=current){
- const clamp=n=>Math.max(0,Math.min(20,Math.trunc(Number(n)||0)));
+ const limit=visibleRankLimit(current),step=100/limit;
+ const clamp=n=>Math.max(0,Math.min(limit,Math.trunc(Number(n)||0)));
  const earned=clamp(current),pending=Math.max(earned,clamp(target));
  const segments=[];
- const add=(kind,from,to)=>{if(to>from)segments.push({kind,left:(from-.5)*5,width:(to-from)*5});};
+ const add=(kind,from,to)=>{if(to>from)segments.push({kind,left:(from-.5)*step,width:(to-from)*step});};
  add("earned",1,earned);
  add("pending",Math.max(1,earned),pending);
  return segments;
@@ -832,24 +848,29 @@ function trackGlowSegments(current,target=current){
 function trackGlowMarkup(current,target){
  return trackGlowSegments(current,target).map(({kind,left,width})=>'<span aria-hidden="true" class="ts-track-glow ts-glow-'+kind+'" style="left:'+left+'%;width:'+width+'%"></span>').join("");
 }
+function renderSkillTrack(a,k,root,ascension){
+ const layout=trackLayout(root,k,rank(a,k));
+ return '<div class="ts-line-track'+(layout.revealing?" ts-track-revealing":"")+'" data-rank-limit="'+layout.limit+'" style="'+trackStyle(layout)+'">'+trackMarkup(a,k,null,ascension)+'</div>';
+}
 function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const current=rank(a,k),selection=windows.get(a.uuid)?.dataset;
  const target=selection?.pendingKey===k?Number(selection.pendingRank):current;
  const validTarget=rankTargetCost(a,k,target)<=availableAP(a)?target:current;
- return trackGlowMarkup(current,validTarget)+Array.from({length:20},(_,i)=>{
+ return trackGlowMarkup(current,validTarget)+Array.from({length:visibleRankLimit(current)},(_,i)=>{
  const n=i+1,features=names?.[i]??[],star=n>1&&!!ascension&&n===ASC_RANK[k],locked=n===1&&k===initialKey(state(a));
  const spells=rankSpellMilestones(k,n,ascension??"").map(x=>x.replace(" (single-class progression)",""));
  const resources=rankResourceMilestones(k,n,ascension??"");
  const lines=["+HP",...spells,...resources,...features.filter(x=>!(spells.some(v=>/^Choose .*cantrip/i.test(v))&&/^Cantrips?:\s*\d/i.test(x))&&!(spells.some(v=>/^Choose .*spell/i.test(v))&&/^Spells Known:\s*\d/i.test(x)))];
  if(locked)lines.unshift("Permanent Tower attunement — first AP is locked for life.");
  if(star&&!lines.some(x=>x==="Activate "+skillLineName(k,ascension)))lines.unshift("Activate "+skillLineName(k,ascension));
+ if(n===10&&current<10)lines.push("Reveals ranks 11–20.");
  if(!names)lines.push("Loading additional feature details…");
  const detail=[...new Set(lines)].join("\n");
  const label="Rank "+n+"\n"+detail;
  const shape=milestoneShape(k,n,ascension,features,spells,resources,!!names);
  const symbol=n===1?classRankGlyph(k):star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
  const cost=rankTargetCost(a,k,n),reachable=cost<=availableAP(a),pending=n>current&&n<=validTarget;
- return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((shape!=="hp-only"&&shape!=="unloaded")?"milestone ":"")+"ts-rank-"+shape+" "+(star?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
+ return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" style="--ts-reveal-shift:'+((n-.5)*100)+'%" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((shape!=="hp-only"&&shape!=="unloaded")?"milestone ":"")+"ts-rank-"+shape+" "+(star?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
  }).join("");
 }
 export function openProgression(a){
@@ -896,13 +917,20 @@ export function openProgression(a){
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
  const pendingKey=root.dataset.pendingKey,pendingRank=Number(root.dataset.pendingRank),cost=rankTargetCost(a,pendingKey,pendingRank,s);
  if(!Number.isFinite(cost)||cost>availableAP(a)){delete root.dataset.pendingKey;delete root.dataset.pendingRank;}
- const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div>'+renderSkillTrack(a,k,root,v.ascension)+'</section>').join("")||'<small>No skill lines unlocked.</small>';
  const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
  if(!root.isConnected||root.dataset.revision!==revision)return;
- const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el)el.innerHTML=trackMarkup(a,k,names,v.ascension);
+ const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el){
+ // Keep the running reveal animation in phase when compendium previews arrive.
+ const layout=trackLayout(root,k,rank(a,k));
+ el.classList.toggle("ts-track-revealing",layout.revealing);
+ el.dataset.rankLimit=String(layout.limit);
+ el.style.cssText=trackStyle(layout);
+ el.innerHTML=trackMarkup(a,k,names,v.ascension);
+ }
  }).catch(err=>{
  console.warn(ID,err);if(!root.isConnected||root.dataset.revision!==revision)return;
  const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el)el.title="Class milestone preview unavailable. Check installed class content.";

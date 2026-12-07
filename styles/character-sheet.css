@@ -642,3 +642,17 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-line-track>.ts-glow-earned{background:var(--ccs-tone-7,#a5e4ff);box-shadow:0 0 3px 1px var(--ccs-tone-19,#65b9e7),0 0 9px 2px var(--ccs-tone-19,#65b9e7)}
 .ts-line-track>.ts-glow-pending{background:#ffe3a1;box-shadow:0 0 3px 1px #e6c77e,0 0 9px 2px #e6c77e99}
 .ts-line-track>.ts-track-node{z-index:1}
+
+/* Rank ten expands the track in place: old nodes slide to the first half,
+   then the remaining ranks appear without changing the skill-line width. */
+.ts-line-track{grid-template-columns:repeat(var(--ts-rank-count,10),minmax(0,1fr));width:100%;min-width:0}
+.ts-line-track:before{left:var(--ts-track-inset,5%);right:var(--ts-track-inset,5%)}
+@keyframes ts-track-compress{from{transform:translateX(var(--ts-reveal-shift,0%))}to{transform:translateX(0)}}
+@keyframes ts-track-reveal{0%,40%{opacity:0;visibility:hidden;transform:translateX(-8px) scale(.75)}41%{visibility:visible;opacity:0}to{visibility:visible;opacity:1;transform:translateX(0) scale(1)}}
+@keyframes ts-track-glow-compress{from{left:5%;width:90%}}
+@keyframes ts-track-backbone-expand{from{left:5%;right:5%}}
+.ts-line-track.ts-track-revealing>.ts-track-node:nth-of-type(-n+10){animation:ts-track-compress 780ms cubic-bezier(.24,.7,.25,1) var(--ts-reveal-delay,0ms) both}
+.ts-line-track.ts-track-revealing>.ts-track-node:nth-of-type(n+11){animation:ts-track-reveal 780ms ease-out var(--ts-reveal-delay,0ms) both}
+.ts-line-track.ts-track-revealing>.ts-glow-earned{animation:ts-track-glow-compress 780ms cubic-bezier(.24,.7,.25,1) var(--ts-reveal-delay,0ms) both}
+.ts-line-track.ts-track-revealing:before{animation:ts-track-backbone-expand 780ms cubic-bezier(.24,.7,.25,1) var(--ts-reveal-delay,0ms) both}
+@media(prefers-reduced-motion:reduce){.ts-line-track.ts-track-revealing>.ts-track-node,.ts-line-track.ts-track-revealing>.ts-glow-earned,.ts-line-track.ts-track-revealing:before{animation:none}}
