@@ -11,7 +11,31 @@ export function activeSkillLineName(a,k,ascension){
  // Naming is presentation only; ascensionReady still controls mechanical grants.
  return skillLineName(k,ASC_RANK[k]===1||ascensionReady(k,rank(a,k))?ascension:null);
 }
-export function skillLineName(k,ascension){const base=title(k),name=ascension?specialization(ascension):"";return name?(norm(name).endsWith(norm(base))?name:name+" "+base):base;}
+// Display titles only: the stored class key and compendium subclass name
+// remain unchanged for advancements, crystals, and respecialization.
+const standaloneSubclassNames={
+ artificer:["Alchemist","Armorer","Artillerist","Battle Smith"],
+ barbarian:["Berserker","Totem Warrior","Ancestral Guardian","Storm Herald","Zealot","Battlerager"],
+ fighter:["Battle Master","Eldritch Knight","Banneret","Purple Dragon Knight","Arcane Archer","Cavalier","Samurai","Echo Knight","Psi Warrior","Rune Knight"],
+ monk:["Drunken Master","Kensei","Sun Soul","Astral Self","Ascendant Dragon"],
+ ranger:["Hunter","Beast Master","Gloom Stalker","Horizon Walker","Monster Slayer","Fey Wanderer","Swarmkeeper","Drakewarden"],
+ rogue:["Thief","Assassin","Arcane Trickster","Inquisitive","Mastermind","Scout","Swashbuckler","Phantom","Soulknife"],
+ sorcerer:["Divine Soul","Shadow Magic","Storm Sorcery","Aberrant Mind","Clockwork Soul","Lunar Sorcery"],
+ warlock:["Hexblade"],
+ wizard:["War Magic","Chronurgy Magic","Graviturgy Magic","Order of Scribes"]
+};
+const subclassTitleAliases={wizard:{bladesinging:"Bladesinger",bladesinger:"Bladesinger"}};
+export function skillLineName(k,ascension){
+ const base=title(k),name=ascension?specialization(ascension):"";
+ if(!name)return base;
+ if(norm(name).endsWith(norm(base)))return name;
+ const id=norm(name),alias=subclassTitleAliases[k]?.[id];
+ if(alias)return alias;
+ // Keep the class where the short label is ambiguous or reads more
+ // naturally with it (Death Cleric, Spores Druid, Wild Magic Sorcerer).
+ if((standaloneSubclassNames[k]??[]).some(v=>norm(v)===id))return name;
+ return name+" "+base;
+}
 export function characterLevel(a){return state(a)?.level??ranks(a);}
 function initialKey(s){
  return Object.keys(s?.lines??{}).find(k=>s.lines[k].acquiredVia==="initial")??
