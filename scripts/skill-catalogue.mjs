@@ -32,9 +32,71 @@ export async function content(force=false,{classesOnly=false}={}){
  }catch(e){console.warn(ID,"Unable to read",p.collection,e);}}
  caches.set(mode,out);if(!classesOnly)caches.set("classes",out);return out;
 }
-export function classKey(doc){return norm(doc.system?.identifier||doc.name);}
-export async function classDoc(key){return (await content(false,{classesOnly:true})).class.find(d=>classKey(d)===key);}
-export async function subclasses(key){return (await content(false,{classesOnly:true})).subclass.filter(d=>norm(d.system.classIdentifier)===key);}
+export function classKey(doc){const n=norm(doc.system?.identifier||doc.name);if(Object.hasOwn(CLASSES,n))return n;return norm(specialization(doc.name));}
+
+const descriptions={
+ artificer:"An inventive magical engineer who channels spells through tools, infuses equipment, and creates extraordinary devices. Intelligence guides your craft.",
+ barbarian:"A fierce warrior who draws on primal fury to withstand punishment and unleash devastating melee attacks. Strength and Constitution are your greatest assets.",
+ bard:"A versatile performer and spellcaster who inspires allies, manipulates enemies, and masters a wide range of skills. Charisma fuels your magic.",
+ cleric:"A divine spellcaster called by a higher power. You wield restorative magic, protective blessings, and holy or destructive forces shaped by your domain.",
+ druid:"A guardian of the natural world who commands elemental magic, restores life, and transforms into beasts. Wisdom connects you to nature.",
+ fighter:"A trained martial combatant who excels with weapons and armor, adapts to different fighting styles, and overwhelms enemies through skill and endurance.",
+ monk:"A disciplined martial artist who channels Ki through precise strikes, agility, and extraordinary physical control. Dexterity and Wisdom guide your techniques.",
+ paladin:"A devoted warrior whose convictions empower divine magic, protective auras, healing, and devastating smites. Strength and Charisma support your oath.",
+ ranger:"A skilled hunter and explorer who combines martial expertise, tracking, survival, and nature magic to overcome threats in unfamiliar terrain.",
+ rogue:"A resourceful specialist who exploits openings with precise attacks, stealth, cunning, and exceptional skill. Dexterity supports your evasive fighting style.",
+ sorcerer:"An innate spellcaster whose magic comes from a bloodline or extraordinary event. Charisma fuels your spells, and Metamagic lets you reshape how they are cast.",
+ warlock:"A wielder of otherworldly magic granted through a pact with a powerful entity. Pact Magic and later Eldritch Invocations shape your unique powers.",
+ wizard:"A scholar of arcane magic who learns spells through study and records them in a spellbook. Intelligence enables a broad and adaptable repertoire."
+};
+let creatorIndex=null;
+export async function initialClassCatalog(){
+ if(creatorIndex)return creatorIndex;
+ const packs=[...game.packs].filter(p=>p.documentName==="Item"&&(/(?:^|[.-])ddb-classes$/.test(p.collection)||p.collection==="dnd5e.classes"));
+ const groups=await Promise.allSettled(packs.map(async p=>({pack:p.collection,index:await p.getIndex({fields:["type","system.source","system.identifier"]})})));
+ const chosen=new Map();
+ for(const g of groups){
+ if(g.status!=="fulfilled"){console.warn(ID,g.reason);continue;}
+ const {pack,index}=g.value;
+ for(const d of index){
+ if(d.type!=="class")continue;const k=classKey(d),rules=String(d.system?.source?.rules??"");
+ if(!Object.hasOwn(CLASSES,k)||rules==="2024"||/\b2024\b/.test(d.name))continue;
+ if(!(rules==="2014"||(!rules&&(pack==="dnd5e.classes"||game.settings.get(ID,"untagged")))))continue;
+ const score=(rules==="2014"?10:0)+(pack==="dnd5e.classes"?0:2)+(/\bPHB\b|player.s handbook/i.test(d.name+" "+JSON.stringify(d.system.source??{}))?3:0);
+ if(!chosen.has(k)||chosen.get(k).score<score)chosen.set(k,{name:title(k),img:d.img,uuid:d.uuid??"Compendium."+pack+".Item."+d._id,key:k,description:descriptions[k],score});
+ }
+ }
+ creatorIndex=[...chosen.values()].sort((a,b)=>a.name.localeCompare(b.name));return creatorIndex;
+}
+export async function coreFeatOptions(){
+ const packs=[...game.packs].filter(p=>p.documentName==="Item"&&(/(?:^|[.-])ddb-feats$/.test(p.collection)||p.collection==="dnd5e.feats"||p.collection==="dnd5e.classfeatures"));
+ const results=await Promise.allSettled(packs.map(async p=>({p,index:await p.getIndex({fields:["type","system.source"]})})));
+ const chosen=new Map();
+ for(const result of results){if(result.status!=="fulfilled")continue;const {p,index}=result.value;
+ for(const row of index){const key=norm(specialization(row.name));if(row.type!=="feat"||!PHB_FEATS.some(n=>norm(n)===key))continue;
+ const rules=String(row.system?.source?.rules??"");if(rules==="2024"||/\b2024\b/.test(row.name)||!(rules==="2014"||(!rules&&(p.collection.startsWith("dnd5e.")||game.settings.get(ID,"untagged")))))continue;
+ const score=(rules==="2014"?10:0)+(p.collection.startsWith("dnd5e.")?0:2);
+ if(!chosen.has(key)||chosen.get(key).score<score)chosen.set(key,{uuid:row.uuid??"Compendium."+p.collection+".Item."+row._id,score});
+ }}
+ return (await Promise.all([...chosen.values()].map(x=>fromUuid(x.uuid)))).filter(Boolean);
+}
+
+export async function classDoc(key){const row=(await initialClassCatalog()).find(d=>d.key===key);return row?fromUuid(row.uuid):undefined;}
+const subclassCache=new Map();
+export async function subclasses(key){
+ if(subclassCache.has(key))return subclassCache.get(key);
+ const packs=[...game.packs].filter(p=>p.documentName==="Item"&&(/ddb-(?:classes|subclasses)$/.test(p.collection)||["dnd5e.classes","dnd5e.subclasses"].includes(p.collection)));
+ const results=await Promise.allSettled(packs.map(async p=>({p,index:await p.getIndex({fields:["type","system.source","system.classIdentifier"]})})));
+ const selected=new Map();
+ for(const result of results){if(result.status!=="fulfilled")continue;const {p,index}=result.value;
+ for(const d of index){
+ if(d.type!=="subclass"||norm(d.system.classIdentifier)!==key)continue;
+ const rules=String(d.system.source?.rules??"");if(rules==="2024"||/\b2024\b/.test(d.name)||!(rules==="2014"||(!rules&&(p.collection.startsWith("dnd5e.")||game.settings.get(ID,"untagged")))))continue;
+ const n=norm(specialization(d.name)),score=(rules==="2014"?10:0)+(p.collection.startsWith("dnd5e.")?0:2);
+ if(!selected.has(n)||selected.get(n).score<score)selected.set(n,{uuid:d.uuid??"Compendium."+p.collection+".Item."+d._id,score});
+ }}
+ const docs=(await Promise.all([...selected.values()].map(v=>fromUuid(v.uuid)))).filter(Boolean);subclassCache.set(key,docs);return docs;
+}
 export async function subclassDoc(key,name){const n=norm(specialization(name));return (await subclasses(key)).find(d=>norm(specialization(d.name))===n||norm(d.name)===norm(name));}
 export function cloneData(doc){const d=doc.toObject();delete d._id;delete d.folder;delete d.ownership;return d;}
 export function classData(doc){const d=cloneData(doc);d.system.levels=1;const a=d.system.advancement??{};const kept=Object.entries(a).filter(([,v])=>v.type!=="Subclass");d.system.advancement=Array.isArray(a)?kept.map(([,v])=>v):Object.fromEntries(kept);return d;}

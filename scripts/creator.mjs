@@ -1,4 +1,4 @@
-import {CLASSES,classKey,classData,content as skillContent} from "./skill-catalogue.mjs";
+import {classData,initialClassCatalog} from "./skill-catalogue.mjs";
 import {initialize,initialOrigin,applyInitialOrigin} from "./progression.mjs";
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus} from "./advancement.mjs";
@@ -46,9 +46,9 @@ async function openCreator(){
  cancel.addEventListener("click",()=>reject(Error("Catalogue loading canceled.")),{signal:loadController.signal});
  loadTimer=setTimeout(()=>reject(Error("The ancestry/class catalogue did not load within 90 seconds. Check your compendiums or reload Foundry.")),90000);
  });
- const [ancestries,skills]=await Promise.race([Promise.all([loadAncestries(),skillContent(false,{classesOnly:true})]),stop]);
+ const [ancestries,classes]=await Promise.race([Promise.all([loadAncestries(),initialClassCatalog()]),stop]);
  clearTimeout(loadTimer);loadController.abort();
- const catalog={class:skills.class.filter(d=>Object.hasOwn(CLASSES,classKey(d))).map(d=>({name:d.name,img:d.img,uuid:d.uuid,key:classKey(d)})).sort((a,b)=>a.name.localeCompare(b.name)),background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
+ const catalog={class:classes,background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
  if(!catalog.class.length||!catalog.background.length)throw Error("Missing 2014 class or background compendium content.");
  const groups=[...ancestries.native,{name:"Extraplanar",img:"icons/svg/portal.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
  const s={step:"ancestry",group:null,extraGroup:null,extraVisited:false,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
@@ -60,7 +60,7 @@ async function openCreator(){
  const card=(e,attr,selected,disabled=false,sub="")=>'<button type="button" '+attr+' class="'+(selected?"selected":"")+'" '+(disabled?"disabled":"")+'><img src="'+esc(e.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(e.name)+(sub?'<small>'+esc(sub)+'</small>':"")+'</button>';
  function selectGroup(g){s.group=g.name;s.extraGroup=null;s.extraVisited=false;s.race=g.name==="Extraplanar"?null:g.variants.length===1?g.variants[0]:null;}
  function selectExtra(g){s.extraGroup=g.name;s.race=g.variants.length===1?g.variants[0]:null;}
- function variantGrid(g){if(!g||g.variants.length<=1)return "";return '<aside><h3>'+esc(g.name)+' Variants</h3><div class="ts-grid">'+g.variants.map((v,i)=>card(v,'data-variant="'+i+'"',s.race?.uuid===v.uuid)).join("")+'</div></aside>';}
+ function variantGrid(g){if(!g)return '<div class="ts-variant-empty">Select an ancestry.</div>';if(g.variants.length===1)return '<h3>'+esc(g.variants[0].name)+'</h3>';return '<h3>'+esc(g.name)+'</h3><p class="ts-variant-prompt">Choose a variant to continue.</p><div class="ts-grid ts-variant-grid">'+g.variants.map((v,i)=>card(v,'data-variant="'+i+'"',s.race?.uuid===v.uuid)).join("")+'</div>';}
  function valid(){
  if(s.step==="ancestry")return s.group==="Extraplanar"?groups[4].variants.length>0:!!s.race;
  if(s.step==="extraplanar")return !!s.race;
@@ -70,27 +70,26 @@ async function openCreator(){
  return !!s.name.trim();
  }
  function render(){
- const step=s.step;let body="";
+ const step=s.step,scroll=el.querySelector(".ts-ancestry-list")?.scrollTop??0;let body="";
  if(step==="ancestry"){
  body='<div class="ts-grid ts-ancestry-groups">'+groups.map((g,i)=>card(g,'data-group="'+i+'"',s.group===g.name,!g.variants.length,g.name==="Extraplanar"?"Extraplanar":"Native")).join("")+'</div>';
  const g=groups.find(x=>x.name===s.group);
  if(g?.name==="Extraplanar"){body+=s.race?'<aside><h3>'+esc(s.race.name)+'</h3>'+stamp+'</aside>':"";}
  else if(g){body+=variantGrid(g);}
  }else if(step==="extraplanar"){
- body='<div class="ts-grid">'+ancestries.extra.map((g,i)=>card(g,'data-extra="'+i+'"',s.extraGroup===g.name)).join("")+'</div>';
- body+=variantGrid(ancestries.extra.find(g=>g.name===s.extraGroup));
- if(s.race)body+='<aside><h3>'+esc(s.race.name)+'</h3>'+stamp+'</aside>';
+ body='<div class="ts-ancestry-layout"><div class="ts-ancestry-list"><div class="ts-grid">'+ancestries.extra.map((g,i)=>card(g,'data-extra="'+i+'"',s.extraGroup===g.name)).join("")+'</div></div><aside class="ts-ancestry-detail">'+variantGrid(ancestries.extra.find(g=>g.name===s.extraGroup))+(s.race?stamp:"")+'</aside></div>';
  }else if(step==="class"||step==="background"){
  body='<div class="ts-grid">'+catalog[step].map((e,i)=>card(e,'data-choice="'+i+'"',s[step]?.uuid===e.uuid)).join("")+'</div>';
  if(s[step]){body+='<aside><h3>'+esc(s[step].name)+'</h3>';
  if(step==="background")body+='<p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p>';
- else body+='<p>Initial skill line. Class abilities unlock automatically as ranks increase.</p>';
+ else body+='<p>'+esc(s.class.description)+'</p>';
  body+='</aside>';}
  }else if(step==="attributes"){
  body='<h3>'+(27-spent())+' / 27 points available</h3>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial modifiers are applied after allocation.</p><button data-action="reset">Reset</button>';
  }else body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';
  const list=stages();
  workflowPage(el,'<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(list.indexOf(step)+1)+' OF '+list.length+'</small></header><main><h2>'+label[step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+(step!=="identity"?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
+ const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
  }
  function fate(){

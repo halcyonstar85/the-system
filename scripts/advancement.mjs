@@ -1,4 +1,4 @@
-import {PHB_FEATS,content,norm} from "./skill-catalogue.mjs";
+import {PHB_FEATS,coreFeatOptions,permitted,norm,specialization} from "./skill-catalogue.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
@@ -138,7 +138,7 @@ async function applyFlow(flow){
  if(a.allowFeat&&flow.item.type==="class"){
  const [mode]=await choose("Ability Score Improvement",[option("asi","Increase ability scores"),option("feat","Choose a PHB feat")]);
  if(mode==="feat"){
- const choices=(await content()).feat.filter(d=>PHB_FEATS.some(n=>norm(n)===norm(d.name))&&!a.actor.items.some(i=>norm(i.name)===norm(d.name))&&(!d.system.assertPrerequisites||d.system.assertPrerequisites(a.actor,{level:l})===true)).map(d=>option(d.uuid,d.name,d.img));
+ const choices=(await coreFeatOptions()).filter(d=>PHB_FEATS.some(n=>norm(n)===norm(specialization(d.name)))&&!a.actor.items.some(i=>norm(i.name)===norm(d.name))&&(!d.system.assertPrerequisites||d.system.assertPrerequisites(a.actor,{level:l})===true)).map(d=>option(d.uuid,d.name,d.img));
  const [uuid]=await choose("Select Feat",choices);await a.apply(l,{type:"feat",uuid});a.actor.reset();return;
  }
  }
@@ -168,32 +168,60 @@ async function applyFlow(flow){
  }
  if(type==="ItemChoice"){
  const count=Number(c.choices[l]?.count??0);if(!count)return;
- const opts=[];
- for(const e of c.pool){const d=await fromUuid(e.uuid);if(!d)continue;
- if(a._validateItemType(d,{strict:false})===false)continue;
- if(d.system.assertPrerequisites&&d.system.assertPrerequisites(a.actor,{level:l||a.actor.system.details.level})!==true)continue;
- opts.push(option(e.uuid,d.name,d.img));}
- if(c.type==="spell"&&!opts.length){
- const restriction=String(c.restriction?.level??"");
- const cls=flow.item;
- const knownOnly=/signature spells/i.test(title);
- const max=Math.min(9,Math.ceil(Number(cls.system.levels??l)/2));
- const pool=knownOnly?a.actor.items.filter(i=>i.type==="spell"):await game.packs.get("dnd5e.spells").getDocuments();
- for(const d of pool){
- if(d.type!=="spell")continue;
- const level=Number(d.system.level);
- if(restriction==="available"?level>max:restriction&&level!==Number(restriction))continue;
- if(!knownOnly&&/mystic arcanum/i.test(title)){
- const lists=game.dnd5e?.registry?.spellLists;
- // Prefer the native restriction validator below; do not offer unverified list entries.
- const source=await a._validateItemType(d,{strict:true});
- if(source!==true)continue;
+ const choiceTitle=String(title),classKey=norm(flow.item.system?.identifier??flow.item.name);
+ // Imported data must not expose Warlock invocation choices before the 2014 rank-2 milestone.
+ if(flow.item.type==="class"&&classKey==="warlock"&&l<2&&(/eldritch.invocation/i.test(choiceTitle)||c.restriction?.subtype==="eldritchInvocation"))return;
+ const racialFeat=["race","species"].includes(flow.item.type)&&c.type==="feat"&&(/feat/i.test(choiceTitle)||c.restriction?.type==="feat"||!c.restriction?.type);
+ const spell=c.type==="spell",restriction=String(c.restriction?.level??"");
+ const actor=a.actor,existing=new Set(Object.values(a.value.added??{}).flatMap(v=>Object.values(v??{})));
+ const opts=new Map();
+ const eligible=d=>{
+ if(!d)return false;
+ if(spell&&!permitted(d))return false;
+ if(racialFeat&&!PHB_FEATS.some(n=>norm(n)===norm(specialization(d.name))))return false;
+ try{
+ if(a._validateItemType(d,{strict:false})!==true)return false;
+ if(d.system.assertPrerequisites&&d.system.assertPrerequisites(actor,{level:l||actor.system.details.level})!==true)return false;
+ }catch(e){console.debug("the-system","Skipped ineligible advancement option",d.name,e.message);return false;}
+ if(spell&&["available","availableNoCantrips"].includes(restriction)){
+ const max=typeof flow._maxSpellSlotLevel==="function"?flow._maxSpellSlotLevel():Math.max(0,...Object.values(actor.system.spells??{}).filter(x=>x.max>0).map(x=>Number(x.level??0)));
+ if(Number(d.system.level)>max||restriction==="availableNoCantrips"&&Number(d.system.level)<1)return false;
  }
- if(await a._validateItemType(d,{strict:true})===false)continue;
- opts.push(option(d.uuid,d.name,d.img));
+ return true;
+ };
+ function add(d,uuid=d?.uuid){
+ if(!uuid||existing.has(uuid)||!eligible(d))return;
+ const key=norm(specialization(d.name));if(!opts.has(key))opts.set(key,option(uuid,d.name,d.img));
  }
+ const explicit=await Promise.all(Array.from(c.pool??[]).map(async e=>{const uuid=e.uuid??e;try{return {uuid,d:await fromUuid(uuid)};}catch{return null;}}));
+ for(const e of explicit)if(e)add(e.d,e.uuid);
+ if(racialFeat){for(const d of await coreFeatOptions())add(d);}
+ if(spell&&opts.size<count){
+ const registry=globalThis.dnd5e?.registry??game.dnd5e?.registry;
+ const lists=Array.from(c.restriction?.list??[]).map(x=>registry?.spellLists?.forType(x)).filter(Boolean);
+ const knownOnly=/signature spells|spell mastery/i.test(choiceTitle);
+ let pool;
+ if(knownOnly)pool=actor.items.filter(i=>i.type==="spell");
+ else if(lists.length){
+ const uuids=new Set(lists.flatMap(list=>Array.from(list.uuids)));
+ const refs=[...uuids].filter(uuid=>{
+ const d=fromUuidSync(uuid);if(!d?.system)return true;
+ if(/^\d+$/.test(restriction)&&d.system.level!==undefined&&Number(d.system.level)!==Number(restriction))return false;
+ if(String(d.system.source?.rules??"")==="2024")return false;
+ return true;
+ });
+ pool=(await Promise.all(refs.map(async uuid=>{try{return await fromUuid(uuid);}catch{return null;}}))).filter(Boolean);
+ }else if(c.restriction?.list?.size)throw Error("Spell list is not registered for "+choiceTitle+". Check the installed 2014 spell list compendiums.");
+ else{
+ const p=game.packs.get("dnd5e.spells");if(!p)throw Error("Missing 2014 spell compendium.");
+ const idx=await p.getIndex({fields:["type","system.level","system.source"]});
+ const candidates=idx.filter(d=>d.type==="spell"&&(!/^\d+$/.test(restriction)||Number(d.system.level)===Number(restriction)));
+ pool=(await Promise.all(candidates.map(d=>p.getDocument(d._id)))).filter(Boolean);
  }
- const selected=await choose(title,opts,count);
+ for(const d of pool)add(d,d.flags?.dnd5e?.sourceId??d.uuid);
+ }
+ if(opts.size<count)throw Error(choiceTitle+": "+opts.size+" eligible "+(spell?"spells":"options")+" found; "+count+" required. Check the 2014 source content and advancement restrictions.");
+ const selected=await choose(title,[...opts.values()].sort((a,b)=>a.label.localeCompare(b.label)),count);
  const abilities=Array.from(c.spell?.ability??[]);
  const [ability]=abilities.length>1?await choose("Spellcasting Attribute",abilities.map(k=>option(k,label(CONFIG.DND5E.abilities[k]?.label??k)))):[abilities[0]];
  await a.apply(l,{selected,ability});
