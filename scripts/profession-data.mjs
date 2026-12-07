@@ -138,3 +138,5 @@ Object.assign(RECIPES,{
 MATERIALS.flour=m("Flour","common","food flour");
 MATERIALS.egg=m("Fresh Egg","common","food egg");
 RECIPES["bone-ramen"]=r("cooking","Bone Broth Ramen",4,{bone:1,flour:1,egg:1,herb:1},30,result("Bone Broth Ramen","Consume during a rest to gain 6 temporary hit points until your next long rest.","consumable",{rarity:"uncommon"}),{talent:"1-0"});
+
+RECIPES["weave-cloth"]=r("tailoring","Weave Linen Cloth",1,{thread:2},10,mat("cloth"));

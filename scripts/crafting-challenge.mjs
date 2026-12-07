@@ -13,6 +13,7 @@ const JOBS={
 };
 function cookingStages(recipe,d){
  const name=String(recipe.name??"").toLowerCase();
+ if(name==="camp meal"){const stages=[{kind:"ingredient",name:"Add the medicinal herb",tool:"Stove"},H("Stir the pot","Stove",1700)];stages[1].stove=true;for(let i=2;i<Math.min(5,d+1);i++)stages.push(T(["Adjust the heat","Season the meal","Finish the dish"][i-2],"Stove"));return stages;}
  const ramen=name.includes("ramen"),fish=name.includes("fisherman"),mushroom=name.includes("mushroom"),bait=name.includes("bait"),stew=name.includes("stew")||name.includes("banquet")||name.includes("feast");
  const prep=ramen?T("Cut the broth ingredients","Cutting board"):fish?T("Clean and fillet the fish","Cutting board"):mushroom?T("Slice the mushrooms","Cutting board"):bait?T("Chop the bait ingredients","Cutting board"):T("Prepare the meat and vegetables","Cutting board");
  const mix=ramen?H("Roll out the noodle dough","Rolling pin",1600):fish?H("Prepare the herb seasoning","Mixing bowl"):mushroom?H("Crush the herbs","Mortar and pestle"):bait?H("Mash the bait mixture","Mixing bowl"):H("Mix the seasoning","Mixing bowl");
@@ -39,7 +40,7 @@ export function qualityRoll(score,rarity,rng=Math.random){
  const s=craftScore(score?.success,score?.total),tier=rarityIndex(rarity),roll=s.chance>0&&tier<5?Math.floor(rng()*100)+1:null,upgraded=roll!==null&&roll<=s.chance;
  return {...s,roll,upgraded,from:NATIVE_TIERS[tier],to:NATIVE_TIERS[upgraded?tier+1:tier]};
 }
-export function runCraftChallenge(recipe,difficulty,rapid=false){
+export function runCraftChallenge(recipe,difficulty,rapid=false,onSession=null){
  const plan=challengePlan(recipe,difficulty);
  return new Promise((resolve,reject)=>{
   const modal=document.createElement("dialog");modal.className="ts-craft-game";
@@ -47,16 +48,19 @@ export function runCraftChallenge(recipe,difficulty,rapid=false){
   h.innerHTML='<header><div><strong class="ts-craft-title"></strong><small>CRAFTING CHALLENGE</small></div></header><div class="ts-craft-timer"><i></i></div><div class="ts-craft-status"><span class="ts-craft-count"></span><span class="ts-craft-clock"></span></div><div class="ts-craft-step"></div><div class="ts-craft-message" aria-live="polite"></div>';
   h.querySelector(".ts-craft-title").textContent=recipe.name;
   const step=h.querySelector(".ts-craft-step"),msg=h.querySelector(".ts-craft-message"),clock=h.querySelector(".ts-craft-clock"),count=h.querySelector(".ts-craft-count"),bar=h.querySelector(".ts-craft-timer i");
-  let index=0,success=0,completed=0,deadline=0,stageDeadline=0,stageStart=0,holding=false,held=0,last=0,raf=0,done=false,advanceAt=0,animation=null,pressed=null,stage=null,timer=0,startedAt=0;
+  let index=0,success=0,completed=0,deadline=0,stageDeadline=0,stageStart=0,holding=false,held=0,last=0,raf=0,done=false,advanceAt=0,animation=null,pressed=null,stage=null,timer=0,startedAt=0,herbAdded=false;
   const release=()=>{holding=false;pressed?.classList.remove("holding");pressed=null;};
-  const finish=(error=null)=>{if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",release);window.removeEventListener("blur",release);if(modal.open)modal.close();modal.remove();if(error)reject(error);else resolve(craftScore(success,plan.count));};
-  const pass=ok=>{if(done||advanceAt||!stage)return;if(performance.now()>=deadline){finish();return;}if(stage.kind!=="wait"&&performance.now()>=stageDeadline)ok=false;release();if(stage.kind!=="wait"){completed++;if(ok)success++;}msg.textContent=stage.kind==="wait"?"Ready":ok?"Success!":"Missed — continue";msg.dataset.result=ok?"success":"miss";if(index===plan.stages.length-1){finish();return;}advanceAt=performance.now()+Math.min(300,Math.max(0,deadline-performance.now()));for(const b of step.querySelectorAll("button"))b.disabled=true;};
+  const finish=(error=null)=>{if(done)return;done=true;clearTimeout(timer);cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",release);window.removeEventListener("blur",release);release();if(error||!onSession){if(modal.open)modal.close();modal.remove();}else{step.replaceChildren();const status=document.createElement("h3");status.textContent="Finishing craft…";step.append(status);msg.textContent="";clock.textContent="";bar.style.width="100%";}if(error)reject(error);else resolve(craftScore(success,plan.count));};
+  onSession?.({close:()=>{if(!done)finish(new Error("Crafting cancelled; materials retained."));else{if(modal.open)modal.close();modal.remove();}},reveal:project=>revealCraftResult(project,modal)});
+  const pass=ok=>{if(done||advanceAt||!stage)return;if(performance.now()>=deadline){finish();return;}if(stage.kind!=="wait"&&performance.now()>=stageDeadline)ok=false;release();if(stage.kind!=="wait"){completed++;if(ok)success++;}if(stage.kind==="ingredient")herbAdded=true;msg.textContent=stage.kind==="wait"?"Ready":ok?"Success!":"Missed — continue";msg.dataset.result=ok?"success":"miss";if(index===plan.stages.length-1){finish();return;}advanceAt=performance.now()+Math.min(300,Math.max(0,deadline-performance.now()));for(const b of step.querySelectorAll("button"))b.disabled=true;};
   const button=(label,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",fn);return b;};
   function draw(){
    if(index>=plan.stages.length){finish();return;}stage=plan.stages[index];stageStart=performance.now();stageDeadline=Math.min(deadline,stageStart+CHECK_SECONDS*1000);held=0;holding=false;last=stageStart;advanceAt=0;animation=null;msg.textContent="";step.replaceChildren();
    const tool=document.createElement("small");tool.textContent=stage.tool;const title=document.createElement("h3");title.textContent=stage.name;step.append(tool,title);
    count.textContent=success+" successful · "+completed+"/"+plan.count+" checks";
-   if(stage.kind==="choose"){
+   if(stage.kind==="ingredient"){
+    const {scene,pot}=stoveScene(step,false),herb=button("",()=>add());herb.className="ts-craft-herb";herb.setAttribute("aria-label","Add medicinal herb");herb.draggable=true;herb.innerHTML=herbArt+"<span>Medicinal Herb</span>";scene.append(herb);pot.tabIndex=-1;pot.setAttribute("aria-disabled","true");const add=()=>{if(done||advanceAt)return;scene.classList.add("added");herb.classList.add("used");pass(true);};herb.addEventListener("dragstart",e=>e.dataTransfer.setData("text/plain","ts-craft-herb"));pot.addEventListener("dragover",e=>e.preventDefault());pot.addEventListener("drop",e=>{e.preventDefault();if(e.dataTransfer.getData("text/plain")==="ts-craft-herb")add();});const info=document.createElement("p");info.textContent="Click or drag the herb into the pot.";step.append(info);
+   }else if(stage.kind==="choose"){
     const info=document.createElement("p");info.textContent="Select the correct prepared component.";step.append(info);
     const options=[...stage.options];for(let i=options.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]];}
     for(const option of options)step.append(button(option,()=>pass(option===stage.answer)));
@@ -67,11 +71,11 @@ export function runCraftChallenge(recipe,difficulty,rapid=false){
     const pos=t=>{const x=((t-stageStart)/period)%2;return x<=1?x:2-x;};animation=t=>{marker.style.left=pos(t)*100+"%";};
     step.append(button("Time it!",()=>{const x=pos(performance.now());pass(Math.abs(x-center)<=width/2);}));
    }else{
-    const ring=document.createElement("div");ring.className="ts-craft-ring";ring.style.setProperty("--fill","0%");ring.innerHTML='<span>0%</span>';step.append(ring);
+    const ring=document.createElement("div");ring.className="ts-craft-ring";ring.style.setProperty("--fill","0%");ring.innerHTML='<span>0%</span>';let stove=null;if(stage.stove){stove=stoveScene(step,herbAdded);ring.classList.add("on-pot");stove.pot.append(ring);}else step.append(ring);
     const duration=(stage.ms+(stage.kind==="hold"?plan.difficulty*110:0))*(rapid&&stage.kind==="hold"?.5:1);animation=t=>{if(stage.kind==="hold"&&holding)held+=Math.min(100,t-last);last=t;const value=Math.min(1,(stage.kind==="wait"?t-stageStart:held)/duration);ring.style.setProperty("--fill",value*100+"%");ring.firstElementChild.textContent=Math.floor(value*100)+"%";if(value>=1)pass(true);};
     if(stage.kind==="hold"){
-     const b=button("Hold to prepare",()=>{});const press=e=>{if(advanceAt||done||holding)return;if(e.type==="keydown"&&![" ","Enter"].includes(e.key))return;e.preventDefault();holding=true;pressed=b;b.classList.add("holding");if(e.type==="pointerdown")try{b.setPointerCapture(e.pointerId);}catch{};};
-     b.addEventListener("pointerdown",press);b.addEventListener("keydown",press);for(const ev of ["pointerup","pointercancel","lostpointercapture","keyup","blur"])b.addEventListener(ev,release);step.append(b);
+     const b=stove?stove.pot:button("Hold to prepare",()=>{});if(stove)b.setAttribute("aria-label","Hold to stir the pot");const press=e=>{if(advanceAt||done||holding)return;if(e.type==="keydown"&&![" ","Enter"].includes(e.key))return;e.preventDefault();holding=true;pressed=b;b.classList.add("holding");if(e.type==="pointerdown")try{b.setPointerCapture(e.pointerId);}catch{};};
+     b.addEventListener("pointerdown",press);b.addEventListener("keydown",press);for(const ev of ["pointerup","pointercancel","lostpointercapture","keyup","blur"])b.addEventListener(ev,release);if(!stove)step.append(b);else{const info=document.createElement("p");info.textContent="Hold the pot to stir.";step.append(info);}
     }else{const info=document.createElement("p");info.textContent="Allow the components to finish. This step is not scored.";step.append(info);}
    }
   }
@@ -89,4 +93,25 @@ export function runCraftChallenge(recipe,difficulty,rapid=false){
   clearTimeout(timer);timer=setTimeout(()=>finish(),Math.max(0,deadline-performance.now()));raf=requestAnimationFrame(tick);
   try{modal.showModal();}catch(e){finish(e);}
  });
+}
+
+const stoveArt='<svg viewBox="0 0 360 232" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="ts-stove-metal" x2="0" y2="1"><stop stop-color="#68717b"/><stop offset="1" stop-color="#242d38"/></linearGradient><linearGradient id="ts-pot-metal" x2="1" y2="0"><stop stop-color="#344d59"/><stop offset=".48" stop-color="#a3b5bb"/><stop offset="1" stop-color="#40515b"/></linearGradient><radialGradient id="ts-fire-glow"><stop stop-color="#f7b344" stop-opacity=".55"/><stop offset="1" stop-color="#f7b344" stop-opacity="0"/></radialGradient></defs><ellipse cx="180" cy="214" rx="155" ry="12" fill="#080d13" opacity=".6"/><path d="M49 147 L85 119 H275 L311 147 V204 H49Z" fill="url(#ts-stove-metal)" stroke="#8795a0" stroke-width="2"/><path d="M49 147 H311 V158 H49Z" fill="#242b32"/><rect x="65" y="171" width="230" height="22" rx="4" fill="#131d25"/><circle cx="87" cy="182" r="7" fill="#86919c"/><circle cx="273" cy="182" r="7" fill="#86919c"/><rect x="142" y="176" width="76" height="12" rx="3" fill="#39464f"/><ellipse cx="180" cy="131" rx="106" ry="26" fill="#182026" stroke="#89939b" stroke-width="3"/><ellipse cx="180" cy="134" rx="102" ry="36" fill="url(#ts-fire-glow)"/><g class="ts-craft-flames" fill="#f5a73d" stroke="#ffce6c" stroke-width="1.5"><path d="M107 137Q92 121 114 106Q109 120 127 125Q129 107 142 103Q143 126 151 137Z"/><path d="M153 139Q143 122 161 110Q163 125 175 130Q182 106 190 102Q188 122 203 139Z"/><path d="M208 137Q199 122 218 109Q216 126 232 130Q236 111 248 109Q244 127 253 137Z"/></g><g class="ts-craft-pot-art"><path d="M104 80H80Q64 80 67 97Q68 105 95 105M256 80H280Q296 80 293 97Q292 105 265 105" fill="none" stroke="#859da4" stroke-width="8" stroke-linecap="round"/><path d="M99 75L110 125Q116 139 180 139Q244 139 250 125L261 75Z" fill="url(#ts-pot-metal)" stroke="#a7bcc2" stroke-width="2"/><ellipse cx="180" cy="75" rx="81" ry="25" fill="#a7bcc2" stroke="#d4dfe0" stroke-width="2"/><ellipse cx="180" cy="76" rx="72" ry="19" fill="#976033"/><ellipse cx="180" cy="76" rx="65" ry="15" fill="#c18b48"/><g class="ts-craft-herbs-in" fill="#558e49"><ellipse cx="150" cy="73" rx="7" ry="3" transform="rotate(-26 150 73)"/><ellipse cx="194" cy="81" rx="8" ry="3" transform="rotate(20 194 81)"/><ellipse cx="212" cy="69" rx="6" ry="3"/><ellipse cx="166" cy="84" rx="6" ry="3"/></g><g fill="#e9c58a"><circle cx="139" cy="80" r="2"/><circle cx="179" cy="70" r="3"/><circle cx="219" cy="80" r="2"/></g><g class="ts-craft-steam" fill="none" stroke="#d9e7e9" stroke-width="3" stroke-linecap="round"><path d="M149 50Q136 39 149 27T149 7"/><path d="M183 49Q197 37 183 25T183 5"/><path d="M215 51Q201 39 215 28"/></g></g></svg>';
+const herbArt='<svg viewBox="0 0 70 74" aria-hidden="true"><g fill="none" stroke="#c0c98b" stroke-width="3" stroke-linecap="round"><path d="M35 66Q30 35 21 13M35 66Q45 32 52 10M35 66V17"/></g><g fill="#6ba659" stroke="#abd78a" stroke-width="1"><ellipse cx="17" cy="18" rx="8" ry="13" transform="rotate(-35 17 18)"/><ellipse cx="30" cy="31" rx="8" ry="12" transform="rotate(35 30 31)"/><ellipse cx="37" cy="15" rx="7" ry="13"/><ellipse cx="53" cy="15" rx="8" ry="13" transform="rotate(30 53 15)"/><ellipse cx="49" cy="38" rx="8" ry="12" transform="rotate(40 49 38)"/><ellipse cx="20" cy="43" rx="8" ry="11" transform="rotate(-40 20 43)"/></g><path d="M28 58L43 58" stroke="#d2af71" stroke-width="5" stroke-linecap="round"/></svg>';
+function stoveScene(step,added){
+ const scene=document.createElement("div");scene.className="ts-craft-stove"+(added?" added":"");scene.innerHTML=stoveArt;step.append(scene);
+ const pot=document.createElement("button");pot.type="button";pot.className="ts-craft-pot-target";pot.setAttribute("aria-label","Cooking pot");scene.append(pot);return {scene,pot};
+}
+const rarityNames=["Common","Uncommon","Rare","Epic","Legendary","Mythic"],rarityColors=["#c1c5c9","#6bd28a","#75b0ff","#d39aff","#ffbe59","#ff7379"];
+export function revealCraftResult(project,modal=null){
+ if(!modal){modal=document.createElement("dialog");modal.className="ts-craft-game";document.body.append(modal);}
+ if(!modal.isConnected)return;
+ const tier=rarityIndex(project.output?.system?.rarity),upgraded=!!project.challenge?.upgraded;
+ modal.classList.add("ts-craft-result-dialog");modal.classList.toggle("masterwork",upgraded);modal.style.setProperty("--result-rarity",rarityColors[tier]);
+ const panel=document.createElement("div");panel.className="ts-craft-result";panel.innerHTML='<div class="ts-craft-burst" aria-hidden="true"></div><div class="ts-craft-result-label"></div><div class="ts-craft-result-item"><img alt=""><span class="ts-craft-result-quantity"></span></div><h2></h2><div class="ts-craft-result-rarity"></div><div class="ts-craft-result-score"></div><button type="button">Continue</button>';
+ panel.querySelector(".ts-craft-result-label").textContent=upgraded?"QUALITY INCREASED":"CRAFT COMPLETE";
+ panel.querySelector("img").src=project.output?.img||"icons/svg/item-bag.svg";panel.querySelector(".ts-craft-result-quantity").textContent="×"+project.outputQty;panel.querySelector("h2").textContent=project.name;
+ panel.querySelector(".ts-craft-result-rarity").textContent=upgraded?rarityNames[rarityIndex(project.challenge.from)]+" → "+rarityNames[tier]:rarityNames[tier];
+ panel.querySelector(".ts-craft-result-score").textContent=project.challenge?.total?project.challenge.success+"/"+project.challenge.total+" successful checks":"";
+ const burst=panel.querySelector(".ts-craft-burst");for(let i=0;i<(upgraded?24:8);i++){const spark=document.createElement("i");spark.style.setProperty("--angle",(i*360/(upgraded?24:8))+"deg");spark.style.setProperty("--distance",(upgraded?105+i%3*22:48+i%3*12)+"px");spark.style.setProperty("--delay",(i%4*35)+"ms");burst.append(spark);}
+ const close=()=>{if(modal.open)modal.close();modal.remove();};panel.querySelector("button").onclick=close;modal.addEventListener("close",()=>modal.remove(),{once:true});modal.addEventListener("cancel",e=>{e.preventDefault();close();});modal.replaceChildren(panel);if(!modal.open)modal.showModal();panel.querySelector("button").focus();
 }
