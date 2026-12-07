@@ -598,3 +598,15 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-feature-group .ccs-cs-activities button{min-height:58px;justify-content:flex-start;padding:4px;white-space:normal;overflow-wrap:anywhere}
 .ccs-feature-group .ccs-cs-activities button img{flex:none}
 .ccs-feature-empty{padding:6px;font-size:11px;color:var(--ccs-tone-16,#9ec2d7)}
+
+/* Clickable rank tracks and staged rank ranges. */
+.ts-progression .ts-track-node{border:0;background:transparent;box-shadow:none;width:100%;padding:2px 0 0;min-height:28px;gap:3px;cursor:help;position:relative;align-items:center;display:flex;flex-direction:column;justify-content:flex-start}
+.ts-progression .ts-track-node:hover,.ts-progression .ts-track-node:focus-visible{background:transparent;border:0;box-shadow:none}
+.ts-progression .ts-track-node.reachable{cursor:pointer}
+.ts-progression .ts-track-node.reachable:not(.earned) i{border-color:var(--ccs-tone-11,#7cdbff)}
+.ts-progression .ts-track-node.pending i{background:#c2b377;border-color:#ffe3a1;box-shadow:0 0 6px #d8b97199}
+.ts-progression .ts-track-node.pending small{color:#ffe3a1;opacity:1}
+.ts-line-hitdie{border:1px solid var(--ccs-tone-8,#365a73);border-radius:3px;padding:2px 6px;font-weight:600}
+.ts-rank-confirm{display:flex;align-items:center;gap:5px;padding:4px 6px;border:1px solid var(--ccs-tone-8,#365a73);font-size:11px}
+.ts-rank-confirm span{flex:1}
+.ts-rank-confirm button{padding:4px 7px}

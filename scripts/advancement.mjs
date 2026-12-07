@@ -137,7 +137,7 @@ export function readableRulesText(text){
  }
 
 const selectableOptions=options=>options.filter(o=>!o.disabled);
-export function choose(title,options,count=1,{optional=false,initialValues=[]}={}){
+export function choose(title,options,count=1,{optional=false,initialValues=[],selectionAllowed=()=>true,selectionHint=""}={}){
  if(count===0)return Promise.resolve([]);
  if(!selectableOptions(options).length){if(optional)return Promise.resolve([]);throw Error("No unlearned eligible options for "+title);}
  if(!optional&&selectableOptions(options).length<count)throw Error("Insufficient unlearned eligible options for "+title);
@@ -149,6 +149,8 @@ export function choose(title,options,count=1,{optional=false,initialValues=[]}={
  const defaults=options.flatMap((o,i)=>!o.disabled&&initialValues.includes(o.value)?[i]:[]).slice(0,count);
  let selected=new Set(prior??defaults),preview=prior?.[0]??defaults[0]??options.findIndex(o=>!!o.description);
  const hasDescriptions=options.some(o=>!!o.description);
+ const allowed=indices=>selectionAllowed(indices.map(i=>options[i]));
+ const canAdd=i=>selected.has(i)||allowed(count===1?[i]:[...selected,i]);
  function detail(){
  const o=options[preview];
  if(!hasDescriptions)return "";
@@ -156,17 +158,17 @@ export function choose(title,options,count=1,{optional=false,initialValues=[]}={
  }
  function render(){
  const scroll=el.querySelector(".ts-choice-grid")?.scrollTop??0;
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+'</small></header><main class="'+(hasDescriptions?"ts-choice-workspace":"")+'"><div class="ts-grid ts-choice-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+'<span class="ts-choice-name">'+esc(o.label)+'</span>'+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div>'+detail()+'</main><footer><button data-act="cancel">Cancel</button>'+(step?'<button data-act="back">Back</button>':"")+'<button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)?"":"disabled")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+(selectionHint?" · "+esc(selectionHint):"")+'</small></header><main class="'+(hasDescriptions?"ts-choice-workspace":"")+'"><div class="ts-grid ts-choice-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled||!canAdd(i)?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+'<span class="ts-choice-name">'+esc(o.label)+'</span>'+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div>'+detail()+'</main><footer><button data-act="cancel">Cancel</button>'+(step?'<button data-act="back">Back</button>':"")+'<button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)&&allowed([...selected])?"":"disabled")+'>Continue</button></footer></div>');
  const grid=el.querySelector(".ts-choice-grid");if(grid)grid.scrollTop=scroll;
  }
  const controller=new AbortController();
  el.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
- if(b.dataset.choice!==undefined){const i=Number(b.dataset.choice);if(!options[i]||options[i].disabled)return;preview=i;if(selected.has(i))selected.delete(i);else if(count===1){selected.clear();selected.add(i);}else if(selected.size<count)selected.add(i);render();return;}
+ if(b.dataset.choice!==undefined){const i=Number(b.dataset.choice);if(!options[i]||options[i].disabled||!canAdd(i))return;preview=i;if(selected.has(i))selected.delete(i);else if(count===1){selected.clear();selected.add(i);}else if(selected.size<count)selected.add(i);render();return;}
  if(b.dataset.act==="back"&&step){controller.abort();workflowPending(el);reject(creatorBack(step.index));return;}
  if(b.dataset.act==="cancel"){controller.abort();workflowPending(el);reject(Error("Character initialization canceled."));return;}
- if(b.dataset.act==="fate"){selected.clear();const pool=options.flatMap((o,i)=>o.disabled?[]:[i]);while(selected.size<count&&pool.length){const i=random(pool);selected.add(i);pool.splice(pool.indexOf(i),1);}preview=[...selected][0]??preview;render();}
- if(b.dataset.act==="next"){if(!optional&&selected.size!==count)return;recordReview(step,{kind:"choice",title,answer:[...selected].map(i=>({value:options[i].value,label:options[i].label}))});controller.abort();workflowPending(el);resolve([...selected].map(i=>options[i].value));}
+ if(b.dataset.act==="fate"){selected.clear();const pool=options.flatMap((o,i)=>o.disabled?[]:[i]);while(selected.size<count&&pool.length){const eligible=pool.filter(canAdd);if(!eligible.length)break;const i=random(eligible);selected.add(i);pool.splice(pool.indexOf(i),1);}preview=[...selected][0]??preview;render();}
+ if(b.dataset.act==="next"){if((!optional&&selected.size!==count)||!allowed([...selected]))return;recordReview(step,{kind:"choice",title,answer:[...selected].map(i=>({value:options[i].value,label:options[i].label}))});controller.abort();workflowPending(el);resolve([...selected].map(i=>options[i].value));}
  },{signal:controller.signal});render();
  });
 }
@@ -372,7 +374,7 @@ async function restrictedFeaturePool(restriction){
  return docs;
 }
 
-async function applyFlow(flow){
+async function applyFlow(flow,options={}){
  const a=flow.advancement,l=flow.level,c=a.configuration;
  const type=a.toObject().type;
  const title=label(a.name)||type;
@@ -430,7 +432,8 @@ async function applyFlow(flow){
  if(type==="HitPoints"){
  const data=await a.automaticApplicationValue(l);
  if(data!==false){await a.apply(l,data);return;}
- const [v]=await choose("Health Increase",[option("avg","Fixed increase"),option("roll","Roll hit die")]);
+ const v=options.healthMode?.value??(await choose("Health Increase",[option("avg","Fixed increase"),option("roll","Roll hit die")]))[0];
+ if(options.healthMode)options.healthMode.value=v;
  const record=creatorReview?.journal[creatorReview.cursor-1];
  const hp=v==="avg"?"avg":record?.roll?.die===a.hitDieValue?record.roll.value:(await new Roll("1d"+a.hitDieValue).evaluate()).total;
  if(v==="roll"&&record)record.roll={die:a.hitDieValue,value:hp};
@@ -560,7 +563,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  if(seen.has(key))return;seen.add(key);
  const prior=new Set(clone.items.map(i=>i.id));
  const overlay=document.getElementById("ts-creator");if(overlay)workflowStatus(overlay,"Applying "+flow.item.name,label(flow.advancement.name)||flow.advancement.toObject().type);
- await applyFlow(flow);clone.reset();
+ await applyFlow(flow,options);clone.reset();
  for(const item of clone.items){
  if(prior.has(item.id)||!item.hasAdvancement)continue;
  const linked=classAdvanceContext(item,clone)??context;
@@ -860,5 +863,76 @@ export async function completeRankMagic(actor,k,n,sub=""){
  const need=Math.min(count,available.length),selected=new Set(await choose("Prepare "+k[0].toUpperCase()+k.slice(1)+" Spells",available.map(i=>({...documentOption(i,i.id),group:"Level "+i.system.level})),need,{initialValues:current.map(i=>i.id)}));
  for(const i of available)i.updateSource({"system.prepared":selected.has(i.id)?1:0});actor.reset();
  }
+ }
+}
+
+// Each learned spell is assigned to an actual class-rank entitlement.
+// A level-1 choice can never be spent on a level-2 spell.
+export function assignSpellRanks(levels,entitlements){
+ const caps=[...entitlements].sort((x,y)=>x.max-y.max||x.rank-y.rank);
+ const picks=levels.map((level,index)=>({level:Number(level),index})).sort((x,y)=>y.level-x.level);
+ if(picks.length>caps.length)return null;
+ const assignment=[];
+ for(const pick of picks){
+ const i=caps.findIndex(c=>c.max>=pick.level);
+ if(i<0)return null;
+ assignment[pick.index]=caps.splice(i,1)[0].rank;
+ }
+ return assignment;
+}
+function rankEntitlements(k,from,to,sub,kind){
+ const result=[];
+ for(let n=from+1;n<=to;n++){
+ const now=spellEntitlement(k,n,sub),prior=spellEntitlement(k,n-1,sub);
+ for(let i=0;i<Math.max(0,now[kind]-prior[kind]);i++)result.push({rank:n,max:kind==="cantrips"?0:now.max});
+ }
+ return result;
+}
+function ordinaryClassSpellFlow(flow,k,kind){
+ const v=flow.advancement,config=v.configuration??{};
+ if(flow.item.type!=="class"||norm(flow.item.system.identifier??flow.item.name)!==k||v.toObject().type!=="ItemChoice"||config.type!=="spell")return false;
+ const name=String(label(v.name)||"");
+ if(/magical secrets|mystic arcanum|signature|mastery|replacement|replace|swap|ritual|pact boon/i.test(name))return false;
+ const restriction=String(config.restriction?.level??"");
+ if(kind==="cantrips")return restriction==="0"||/cantrip/i.test(name);
+ return restriction!=="0"&&!/cantrip/i.test(name)&&/spellcasting|pact magic|spellbook|spells known|choose spells|learn spells|^spells$|^spell choice/i.test(name);
+}
+export async function planRankMagic(actor,k,from,to,sub=""){
+ const plan={cantrips:null,known:null};
+ if(to-from<2||thirdCaster(k,sub))return plan;
+ const kinds=["cantrips",...(["bard","ranger","sorcerer","warlock","wizard"].includes(k)&&!(k==="bard"&&[10,14,18].some(n=>from<n&&n<=to))?["known"]:[])];
+ for(const kind of kinds){
+ const entries=rankEntitlements(k,from,to,sub,kind);
+ if(!entries.length)continue;
+ const cantrip=kind==="cantrips",before=spellEntitlement(k,from,sub);
+ const existing=ordinarySpellNames(actor,k,cantrip,cantrip?0:before.max);
+ if(existing.size!==before[kind])continue;
+ workflowStatus(workflowWindow(),"Loading Spells","Preparing cumulative spell selections.");
+ const max=Math.max(...entries.map(e=>e.max));
+ const pool=await rankedSpellPool([k],cantrip?[0]:Array.from({length:max},(_,i)=>i+1));
+ const options=pool.map(d=>{const known=cantrip?knownCantrip(actor,d):existing.has(spellNameKey(d));return {...documentOption(d),level:Number(d.system.level),known,disabled:known,group:cantrip?"Cantrip":"Level "+d.system.level};});
+ const candidates=selectableOptions(options).sort((x,y)=>x.level-y.level).slice(0,entries.length);
+ if(candidates.length!==entries.length||!assignSpellRanks(candidates.map(o=>o.level),entries))throw Error("Not enough eligible spells for the selected ranks.");
+ const counts=new Map();for(const e of entries)counts.set(e.max,(counts.get(e.max)??0)+1);
+ const hint=cantrip?"Ranks "+(from+1)+"–"+to:[...counts].map(([l,n])=>n+" up to level "+l).join(" · ");
+ const selected=await choose(cantrip?"Choose Cantrips":k==="wizard"?"Choose Spellbook Spells":"Choose Spells",options,entries.length,{selectionHint:hint,selectionAllowed:opts=>!!assignSpellRanks(opts.map(o=>o.level),entries)});
+ const docs=selected.map(uuid=>pool.find(d=>d.uuid===uuid));
+ const assigned=assignSpellRanks(docs.map(d=>d.system.level),entries);
+ if(!assigned||docs.length!==entries.length)throw Error("Invalid cumulative spell selections.");
+ plan[kind]={docs:docs.map((doc,i)=>({doc,rank:assigned[i]}))};
+ }
+ return plan;
+}
+export function skipPlannedSpellFlow(flow,k,plan){
+ return !!(plan.cantrips&&ordinaryClassSpellFlow(flow,k,"cantrips")||plan.known&&ordinaryClassSpellFlow(flow,k,"known"));
+}
+export async function applyPlannedSpells(actor,k,n,plan){
+ for(const kind of ["cantrips","known"]){
+ if(!plan[kind])continue;
+ const docs=plan[kind].docs.filter(d=>d.rank===n).map(d=>d.doc);
+ const existing=ordinarySpellNames(actor,k,kind==="cantrips",kind==="cantrips"?0:spellEntitlement(k,n).max);
+ const wanted=spellEntitlement(k,n)[kind];
+ if(existing.size+docs.length!==wanted)throw Error("Imported spell progression conflicts with cumulative choices at rank "+n+". Try advancing one rank at a time.");
+ await createClassSpells(actor,k,docs,{staged:true,earnedRank:n,prepared:k==="wizard"&&kind==="known"?0:2});
  }
 }

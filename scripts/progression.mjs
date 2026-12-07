@@ -1,5 +1,5 @@
 import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
-import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices,HIT_DICE,rankSpellMilestones,rankResourceMilestones,completeRankMagic} from "./advancement.mjs";
+import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices,HIT_DICE,rankSpellMilestones,rankResourceMilestones,completeRankMagic,planRankMagic,skipPlannedSpellFlow,applyPlannedSpells} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set(),windows=new Map();
 const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
@@ -260,39 +260,60 @@ function showRankReward(a,k,old,before,{evolved=false,obtained=false,ascension=n
  });
 }
 
-async function advance(a,k){return exclusive(a,async()=>{
- const s=state(a);if(!s?.lines[k]||availableAP(a)<1&&!(k===initialKey(s)&&initialRankMissing(a,s)))throw Error("No available AP for this skill line.");const old=rank(a,k);if(old>=20)throw Error("Maximum rank reached.");
- const beforeReward=rewardSnapshot(a),hadSubclass=a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
+function rankTargetCost(a,k,target,s=state(a)){
+ if(!s?.lines?.[k])return Infinity;
+ const old=rank(a,k),reserved=k===initialKey(s)&&initialRankMissing(a,s)?1:0;
+ if(!Number.isInteger(target)||target<=old||target>20||reserved&&target!==1)return Infinity;
+ return target-old-reserved;
+}
+async function advance(a,k,target=rank(a,k)+1){return exclusive(a,async()=>{
+ const s=state(a),old=rank(a,k),cost=rankTargetCost(a,k,target,s);
+ if(!Number.isFinite(cost)||cost>availableAP(a))throw Error("Not enough AP for this milestone.");
+ const original=JSON.stringify(a.toObject()),beforeReward=rewardSnapshot(a),hadSubclass=a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  const doc=await classDoc(k);if(!doc)throw Error("Missing 2014 class compendium item: "+title(k));
  if(old===0&&EARLY.includes(k)&&!s.lines[k].ascension){s.lines[k].ascension=await initialOrigin(k);if(k===initialKey(s))s.lines[k].baseOrigin=s.lines[k].ascension;}
- const work=stage(a),before=new Set(work.items.map(i=>i.id));const item=classItem(work,k);
+ let work=stage(a),lastManager=null;
+ const spellPlan=await planRankMagic(work,k,old,target,s.lines[k].ascension??"");
+ const healthMode=target-old>1?{}:undefined;
+ for(let n=old+1;n<=target;n++){
+ const before=new Set(work.items.map(i=>i.id)),item=classItem(work,k);
  const manager=item?M().forLevelChange(work,item.id,1):M().forNewItem(work,classData(doc));
- manager.actor=a;
+ lastManager=manager;
  const ok=await runSystemAdvancement(M(),manager,{},{
+ stageOnly:true,healthMode,skip:flow=>skipPlannedSpellFlow(flow,k,spellPlan),
  prepare:async clone=>{
- tagNew(clone,before,"class:"+k,old+1);
- if(old===0)await completeStartingMagic(clone,k,{staged:true});
- // A preselected subclass is applied as soon as its official first milestone is reached.
- if(rank(clone,k)!==old+1)throw Error("Class rank did not advance by exactly one AP.");
- if(s.lines[k].ascension&&ascensionReady(k,rank(clone,k))&&!clone.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)){
+ tagNew(clone,before,"class:"+k,n);
+ if(rank(clone,k)!==n)throw Error("Class rank did not advance by exactly one AP.");
+ await applyPlannedSpells(clone,k,n,spellPlan);
+ if(n===1)await completeStartingMagic(clone,k,{staged:true});
+ if(s.lines[k].ascension&&ascensionReady(k,n)&&!clone.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)){
  const sub=await subclassDoc(k,s.lines[k].ascension);if(!sub)throw Error("Missing subclass: "+s.lines[k].ascension);
- const nested=M().forNewItem(clone,cloneData(sub));
- const pre=new Set(clone.items.map(i=>i.id));
- await runSystemAdvancement(M(),nested,{}, {stageOnly:true,prepare:c=>tagNew(c,pre,"ascension:"+k,old+1)});
+ const nested=M().forNewItem(clone,cloneData(sub)),pre=new Set(clone.items.map(i=>i.id));
+ await runSystemAdvancement(M(),nested,{}, {stageOnly:true,prepare:c=>tagNew(c,pre,"ascension:"+k,n)});
  clone.updateSource(nested.clone.toObject());clone.reset();
  }
- if(old===0)await prepareStartingMagic(clone,k,{staged:true});
- await completeClassChoices(clone,k,old+1,s.lines[k].ascension??"",{managerClass:M()});
- if(old>0)await completeRankMagic(clone,k,old+1,s.lines[k].ascension??"");
+ if(n===1)await prepareStartingMagic(clone,k,{staged:true});
+ await completeClassChoices(clone,k,n,s.lines[k].ascension??"",{managerClass:M()});
+ if(n>1)await completeRankMagic(clone,k,n,s.lines[k].ascension??"");
  removeSuppressed(clone,s);preserveBooks(clone,a,s);writeState(clone,s);
- },confirm:clone=>confirm("Invest Advancement Point","<p>"+esc(title(k))+" "+old+" → "+(old+1)+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+clone.system.attributes.hp.max+"</p>"+rewardChanges(beforeReward,rewardSnapshot(clone)).filter(r=>/spell slots|Pact Magic/i.test(r.name)).map(r=>"<p>"+esc(r.name)+": "+esc(r.detail)+"</p>").join("")+"<p>One AP will be spent.</p>")});
- if(ok){
- if(rank(a,k)!==old+1)throw Error("Rank advancement was not saved.");
+ }});
+ if(!ok)return;
+ work=manager.clone;
+ }
+ const slots=rewardChanges(beforeReward,rewardSnapshot(work)).filter(r=>/spell slots|Pact Magic/i.test(r.name)).map(r=>"<p>"+esc(r.name)+": "+esc(r.detail)+"</p>").join("");
+ if(!await confirm("Confirm Advancement","<p>"+esc(title(k))+" · Rank "+old+" → "+target+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+work.system.attributes.hp.max+"</p>"+slots+"<p>"+cost+" AP will be spent. Confirm to lock in all selections.</p>"))return;
+ if(JSON.stringify(a.toObject())!==original||cost>availableAP(a))throw Error("Character changed during selection. Retry.");
+ const d=work.toObject(),items=d.items;delete d.items;const create=[],item=[];for(const i of items)(a.items.has(i._id)?item:create).push(i);
+ const keep=new Set(items.map(i=>i._id)),remove=a.items.filter(i=>!keep.has(i.id)).map(i=>i.id);
+ lastManager.actor=a;
+ if(Hooks.call("dnd5e.preAdvancementManagerComplete",lastManager,d,create,item,remove)===false)throw Error("Advancement prevented.");
+ await a.performBulkUpdate({actor:d,create,item,delete:remove},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});
+ if(rank(a,k)!==target)throw Error("Rank advancement was not saved.");
+ Hooks.callAll("dnd5e.advancementManagerComplete",lastManager);
  if(k===initialKey(state(a))&&old===0)await rememberInitialFeatures(a);
  const evolved=!hadSubclass&&a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)&&ascensionReady(k,rank(a,k));
  document.getElementById("ts-creator")?.remove();refresh(a);
  await showRankReward(a,k,old,beforeReward,{evolved,ascension:state(a)?.lines?.[k]?.ascension});
- }
  });}
 async function restoreClassChoices(a,k){return exclusive(a,async()=>{
  const s=state(a),n=rank(a,k);if(!s?.lines[k]||!missingClassChoices(a,k,n,s.lines[k].ascension??""))throw Error("No missing class choices to restore.");
@@ -567,16 +588,17 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  const current=rank(a,k);
  return Array.from({length:20},(_,i)=>{
  const n=i+1,features=names?.[i]??[],star=!!ascension&&n===ASC_RANK[k],locked=n===1&&k===initialKey(state(a));
- const die=HIT_DICE[k];
- const first=n===1&&k===initialKey(state(a));
- const lines=[...(die?[first?"+HP ("+die+" + CON modifier)":"+HP (1d"+die+" + CON modifier, or fixed increase)","+1d"+die+" Hit Die"]:["+HP","+1 Hit Die"]),...rankSpellMilestones(k,n,ascension??""),...rankResourceMilestones(k,n,ascension??""),...features];
+ const spells=rankSpellMilestones(k,n,ascension??"").map(x=>x.replace(" (single-class progression)",""));
+ const resources=rankResourceMilestones(k,n,ascension??"");
+ const lines=["+HP",...spells,...resources,...features.filter(x=>!(spells.some(v=>/^Choose .*cantrip/i.test(v))&&/^Cantrips?:\s*\d/i.test(x))&&!(spells.some(v=>/^Choose .*spell/i.test(v))&&/^Spells Known:\s*\d/i.test(x)))];
  if(locked)lines.unshift("Permanent Tower attunement — first AP is locked for life.");
  if(star&&!lines.some(x=>x==="Activate "+skillLineName(k,ascension)))lines.unshift("Activate "+skillLineName(k,ascension));
  if(!names)lines.push("Loading additional feature details…");
  const detail=[...new Set(lines)].join("\n");
  const label="Rank "+n+"\n"+detail;
  const symbol=locked?'<i class="ts-rank-lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/><path d="M12 14v3"/></svg></i>':star?'<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.4 15.1 8.3 22.6 9 17 14 18.8 21.5 12 17.6 5.2 21.5 7 14 1.4 9 8.9 8.3Z"/></svg></i>':"<i></i>";
- return '<span tabindex="0" role="img" class="ts-track-node '+(n<=current?"earned ":"")+((features.length||star||rankSpellMilestones(k,n,ascension??"").length||rankResourceMilestones(k,n,ascension??"").length)?"milestone ":"")+(star&&!locked?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></span>';
+ const cost=rankTargetCost(a,k,n),reachable=cost<=availableAP(a),pending=windows.get(a.uuid)?.dataset.pendingKey===k&&n>current&&n<=Number(windows.get(a.uuid)?.dataset.pendingRank??0);
+ return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((features.length||star||rankSpellMilestones(k,n,ascension??"").length||rankResourceMilestones(k,n,ascension??"").length)?"milestone ":"")+(star&&!locked?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
  }).join("");
 }
 export function openProgression(a){
@@ -588,7 +610,17 @@ export function openProgression(a){
  const b=e.target.closest("button[data-op]");if(!b||b.disabled)return;
  try{switch(b.dataset.op){
  case "close":root.remove();windows.delete(a.uuid);return;
- case "advance":await advance(a,b.dataset.key);break;
+ case "milestone":{
+ const k=b.dataset.key,n=Number(b.dataset.rank),cost=rankTargetCost(a,k,n);
+ if(cost>availableAP(a)||!state(a)?.lines[k])return;
+ root.dataset.pendingKey=k;root.dataset.pendingRank=String(n);break;
+ }
+ case "confirmrank":{
+ const k=root.dataset.pendingKey,n=Number(root.dataset.pendingRank);
+ delete root.dataset.pendingKey;delete root.dataset.pendingRank;
+ await advance(a,k,n);break;
+ }
+ case "cancelrank":delete root.dataset.pendingKey;delete root.dataset.pendingRank;break;
  case "restore":await restoreStartingSpells(a,b.dataset.key);break;
  case "restorechoices":await restoreClassChoices(a,b.dataset.key);break;
  case "level":if(levelReady(a))await levelUpFighter(a);break;
@@ -609,9 +641,12 @@ export function openProgression(a){
  const revision=String(Number(root.dataset.revision??0)+1);root.dataset.revision=revision;
  const btn=(op,label,key="",disabled=false,tip=label)=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" title="'+esc(tip)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
- const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance",k===initialKey(s)&&rank(a,k)===0?"Restore Rank 1":"+ AP",k,(availableAP(a)<1&&!(k===initialKey(s)&&rank(a,k)===0))||rank(a,k)>=20,k===initialKey(s)&&rank(a,k)===0?"Restore permanently reserved first AP":"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(activeSkillLineName(a,k,v.ascension))+(k===initialKey(s)?' <i class="fas fa-lock ts-attunement-lock" title="Original Tower attunement"></i>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k,null,v.ascension)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
+ const pendingKey=root.dataset.pendingKey,pendingRank=Number(root.dataset.pendingRank),cost=rankTargetCost(a,pendingKey,pendingRank,s);
+ if(!Number.isFinite(cost)||cost>availableAP(a)){delete root.dataset.pendingKey;delete root.dataset.pendingRank;}
+ const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+btn("respec","SIDE Respecialization"):"")+'</div>';
- root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+controls+'</div>';
+ root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
  if(!root.isConnected||root.dataset.revision!==revision)return;
  const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el)el.innerHTML=trackMarkup(a,k,names,v.ascension);
