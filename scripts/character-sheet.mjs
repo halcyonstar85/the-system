@@ -1,4 +1,4 @@
-import { levelReady, approveLevel, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity, skillLineName } from "./progression.mjs";
+import { levelReady, approveLevel, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity, activeSkillLineName } from "./progression.mjs";
 const ID="the-system";
 const windows=new Map();
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -583,7 +583,7 @@ async function editCharacter(a){
  return sheet;
 }
 
-function renderCharacter(w){const levelControl=w.root.querySelector(".ccs-system-level");if(levelControl)levelControl.innerHTML=systemLevelButton(w.actor);const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details.xp??{},level=characterLevel(a),ancestry=a.items.find(i=>i.type==="race")?.name??"",cls=Object.values(a.classes??{}).map(i=>{const k=String(i.system.identifier??i.name).toLowerCase().replace(/[^a-z0-9]/g,"");const line=state(a)?.lines?.[k];return line?skillLineName(k,line.ascension):i.name;}).join(" / "),v=sense(a),ex=Number(at.exhaustion??0),death=at.death??{},speed=at.movement?.speeds?.walk??at.movement?.speed??at.movement?.walk??0;
+function renderCharacter(w){const levelControl=w.root.querySelector(".ccs-system-level");if(levelControl)levelControl.innerHTML=systemLevelButton(w.actor);const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details.xp??{},level=characterLevel(a),ancestry=a.items.find(i=>i.type==="race")?.name??"",cls=Object.values(a.classes??{}).map(i=>{const k=String(i.system.identifier??i.name).toLowerCase().replace(/[^a-z0-9]/g,"");const line=state(a)?.lines?.[k];return line?activeSkillLineName(a,k,line.ascension):i.name;}).join(" / "),v=sense(a),ex=Number(at.exhaustion??0),death=at.death??{},speed=at.movement?.speeds?.walk??at.movement?.speed??at.movement?.walk??0;
  const showXP=game.settings.get(ID,"showXP");
  const progress=(value,max,min=0)=>Math.max(0,Math.min(100,100*(value-min)/Math.max(1,max-min)));
  const bar=(name,value,max,kind,min=0)=>{

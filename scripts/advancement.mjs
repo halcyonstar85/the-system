@@ -1,4 +1,4 @@
-import {PHB_FEATS,coreFeatOptions,permitted,norm,specialization} from "./skill-catalogue.mjs";
+import {PHB_FEATS,coreFeatOptions,permitted,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
@@ -251,11 +251,33 @@ async function applyFlow(flow){
 export async function applySystemAdvancement(M,actor,data){
  return runSystemAdvancement(M,M.forNewItem(actor,data),data);
 }
+// A class-linked advancement is bounded by the class that granted it.
+ // In particular, a high-level multiclass character must not receive future
+ // subclass features just because their total character level is high.
+function classAdvanceContext(item,clone){
+ const root=item?.system?.advancementRootItem;
+ const source=["class","subclass"].includes(item?.type)?item:
+ (root?.type==="subclass"||item?.system?.advancementClassLinked&&root?.type==="class")?root:null;
+ if(!source)return null;
+ const key=norm(source.type==="subclass"?source.system.classIdentifier:source.system.identifier??source.name);
+ if(!key)return null;
+ const cls=clone.items.find(i=>i.type==="class"&&norm(i.system.identifier??i.name)===key);
+ return {key,rank:Number(cls?.system.levels??0),subclass:source.type==="subclass"};
+}
 export async function runSystemAdvancement(M,manager,data={},options={}){
  const actor=manager.actor;
  const clone=manager.clone;
  const seen=new Set();
- const process=async(flow,level)=>{
+ const process=async(flow,level,inherited=null)=>{
+ if(options.skip?.(flow))return;
+ const own=classAdvanceContext(flow.item,clone);
+ const context=own??inherited;
+ if(context){
+ // Subclass level zero traits are only valid once the subclass itself is
+ // active. Never let a character-level flow bypass the class threshold.
+ if(context.subclass&&!ascensionReady(context.key,context.rank))return;
+ if(Number(flow.level)>context.rank)return;
+ }
  const key=flow.item.id+":"+flow.advancement.id+":"+flow.level;
  if(seen.has(key))return;seen.add(key);
  const prior=new Set(clone.items.map(i=>i.id));
@@ -263,13 +285,16 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  await applyFlow(flow);clone.reset();
  for(const item of clone.items){
  if(prior.has(item.id)||!item.hasAdvancement)continue;
- for(let l=0;l<=level;l++)for(const nested of M.flowsForLevel(item,l))await process(nested,level);
+ const linked=classAdvanceContext(item,clone)??(context?.subclass?context:null);
+ const limit=linked?Math.min(level,linked.rank):level;
+ if(linked?.subclass&&!ascensionReady(linked.key,linked.rank))continue;
+ for(let l=0;l<=limit;l++)for(const nested of M.flowsForLevel(item,l))await process(nested,limit,linked);
  }
  };
  for(const step of manager.steps){
  if(step.type!=="forward")throw Error("Unexpected advancement step: "+step.type);
  if(step.class){step.class.item.updateSource({"system.levels":step.class.level});clone.reset();}
- if(step.flow&&!options.skip?.(step.flow))await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0));
+ if(step.flow)await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0));
  }
  if(options.prepare)await options.prepare(clone);
  if(options.confirm&&!await options.confirm(clone))return false;

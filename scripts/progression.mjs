@@ -1,4 +1,4 @@
-import {ID,CLASSES,ASC_RANK,EARLY,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
+import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
 import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,completeStartingMagic,prepareStartingMagic,missingStartingMagic} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set(),windows=new Map();
@@ -6,6 +6,7 @@ const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.app
 const rank=(a,k)=>Number(Object.values(a.classes??{}).find(c=>norm(c.system.identifier??c.name)===k)?.system.levels??0);
 const ranks=a=>Object.values(a.classes??{}).reduce((n,c)=>n+Number(c.system.levels),0);
 export function state(a){return foundry.utils.deepClone(a.getFlag(ID,"progression")??null);}
+export function activeSkillLineName(a,k,ascension){return skillLineName(k,ascensionReady(k,rank(a,k))?ascension:null);}
 export function skillLineName(k,ascension){const base=title(k),name=ascension?specialization(ascension):"";return name?(norm(name).endsWith(norm(base))?name:name+" "+base):base;}
 export function characterLevel(a){return state(a)?.level??ranks(a);}
 export function availableAP(a){return Math.max(0,characterLevel(a)-ranks(a));}
@@ -42,7 +43,7 @@ async function choose(title,options){if(!options.length)throw Error("No eligible
 async function reverseTree(clone,item,level){const manager=M();for(let l=level;l>=0;l--){for(const f of manager.flowsForLevel(item,l).reverse()){await f.advancement.reverse(l);clone.reset();}}}
 export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
 export async function initialOrigin(key){if(!EARLY.includes(key))return null;const opts=(await subclasses(key)).filter(d=>standard(key,d.name));const v=await choose(key==="cleric"?"Divine Calling":key==="warlock"?"Otherworldly Patron":"Sorcerous Origin",opts.map(d=>({label:d.name,value:d.name})));if(!v)throw Error("Character initialization canceled.");return v;}
-export async function applyInitialOrigin(a,key,name){if(!name)return;const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
+export async function applyInitialOrigin(a,key,name){if(!name)return;if(!ascensionReady(key,rank(a,key)))throw Error("Subclass features require "+title(key)+" rank "+ASC_RANK[key]+".");const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
 async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null};s.initial??=k;await a.setFlag(ID,"progression",s);});}
 async function advance(a,k){return exclusive(a,async()=>{
  const s=state(a);if(!s?.lines[k]||availableAP(a)<1)throw Error("No available AP for this skill line.");const old=rank(a,k);if(old>=20)throw Error("Maximum rank reached.");
@@ -56,7 +57,8 @@ async function advance(a,k){return exclusive(a,async()=>{
  tagNew(clone,before,"class:"+k);
  if(old===0)await completeStartingMagic(clone,k,{staged:true});
  // A preselected subclass is applied as soon as its official first milestone is reached.
- if(s.lines[k].ascension&&old+1>=ASC_RANK[k]&&!clone.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)){
+ if(rank(clone,k)!==old+1)throw Error("Class rank did not advance by exactly one AP.");
+ if(s.lines[k].ascension&&ascensionReady(k,rank(clone,k))&&!clone.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)){
  const sub=await subclassDoc(k,s.lines[k].ascension);if(!sub)throw Error("Missing subclass: "+s.lines[k].ascension);
  const nested=M().forNewItem(clone,cloneData(sub));
  const pre=new Set(clone.items.map(i=>i.id));
@@ -70,21 +72,26 @@ async function advance(a,k){return exclusive(a,async()=>{
  });}
 async function restoreStartingSpells(a,k){return exclusive(a,async()=>{const s=state(a);if(!s?.lines[k]||rank(a,k)!==1||!missingStartingMagic(a,k))throw Error("No missing rank-one spells to restore.");const work=stage(a);await completeStartingMagic(work,k,{staged:true});if(!await confirm("Restore Starting Spells","<p>Restore the missing rank-one "+esc(title(k))+" spell selections. No AP will be spent.</p>"))return;await commit(a,work);if(missingStartingMagic(a,k))throw Error("Starting spells were not saved.");ui.notifications.info("Starting spells restored.");});}
 async function ascend(a,item,p){return exclusive(a,async()=>{
- const s=state(a),k=p.cls;if(!s||!CLASSES[k])throw Error("Invalid ascension.");if(!s.lines[k])throw Error("This attunement skill line must first be obtained through SIDE.");const old=s.lines[k]?.ascension;
+ const s=state(a),k=p.cls;if(!s||!CLASSES[k])throw Error("Invalid ascension.");const wasLocked=!s.lines[k],old=s.lines[k]?.ascension;
  if(old&&norm(specialization(old))===norm(specialization(p.name)))throw Error("Already ascended to "+p.name);
  const sub=await subclassDoc(k,p.name);if(!sub)throw Error("Missing 2014 subclass source: "+p.name);
- s.lines[k]={ascension:sub.name};
+ s.lines[k]={...(s.lines[k]??{}),ascension:sub.name};s.initial??=k;
  const work=stage(a),n=rank(a,k);
  const oldSub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
  if(oldSub){await reverseTree(work,oldSub,n);work.items.delete(oldSub.id);work.reset();}
- if(n>=ASC_RANK[k]){
+ if(ascensionReady(k,n)){
  const before=new Set(work.items.map(i=>i.id)),manager=M().forNewItem(work,cloneData(sub));manager.actor=a;
  await runSystemAdvancement(M(),manager,{},{
  prepare:clone=>{tagNew(clone,before,"ascension:"+k);preserveBooks(clone,a,s);removeSuppressed(clone,s);writeState(clone,s);consume(clone,item.id);},
  confirm:clone=>confirm("Confirm Ascension","<p>"+esc(old??title(k))+" → "+esc(sub.name)+"</p><p>Rank "+n+" retained. Existing subclass features are replaced; independently learned books are retained.</p>")});
  }else{
- if(!await confirm("Confirm Ascension","<p>"+esc(sub.name)+" will be established at rank "+n+". Features unlock at rank "+ASC_RANK[k]+".</p>"))return;
+ if(!await confirm("Confirm Ascension","<p>"+esc(skillLineName(k,sub.name))+(wasLocked?" will be unlocked at rank 0.":" will be reserved at rank "+n+".")+"</p><p>No subclass abilities are granted now. Base "+esc(title(k))+" features begin at rank 1. The subclass activates at rank "+ASC_RANK[k]+" after that many AP have been invested in this skill line.</p>"))return;
+ // A crystal acquired through the adventure records the specialization only.
+ // It must not embed a class/subclass document or grant features at rank zero.
+ if(n===0&&classItem(work,k))throw Error("Unexpected class item at rank 0.");
  writeState(work,s);consume(work,item.id);await commit(a,work);
+ if(rank(a,k)!==n||a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k))throw Error("Pending ascension was not saved correctly.");
+ ui.notifications.info(skillLineName(k,sub.name)+" reserved until rank "+ASC_RANK[k]+".");
  }
  });}
 async function learn(a,item,b){return exclusive(a,async()=>{
@@ -194,8 +201,12 @@ function previewFor(k,ascension){
  const [source,sub]=await Promise.all([classDoc(k),ascension?subclassDoc(k,ascension):null]);
  if(!source)throw Error("Class preview unavailable: "+title(k));
  return Promise.all(Array.from({length:20},async(_,i)=>{
- const n=i+1,names=[...await milestoneNames(source,n),...await milestoneNames(sub,n)];
- if(n===ASC_RANK[k]&&!ascension)names.push("Ascension milestone");
+ const n=i+1,names=[...await milestoneNames(source,n)];
+ if(sub&&ascensionReady(k,n)){
+ const levels=n===ASC_RANK[k]?Array.from({length:n+1},(_,j)=>j):[n];
+ for(const l of levels)names.push(...await milestoneNames(sub,l));
+ }
+ if(n===ASC_RANK[k])names.push(ascension?"Activate "+skillLineName(k,ascension):"Ascension milestone");
  return [...new Set(names)];
  }));
  })().catch(e=>{previewCache.delete(cacheKey);throw e;});
@@ -240,7 +251,7 @@ export function openProgression(a){
  const revision=String(Number(root.dataset.revision??0)+1);root.dataset.revision=revision;
  const btn=(op,label,key="",disabled=false,tip=label)=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" title="'+esc(tip)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
- const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(skillLineName(k,v.ascension))+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance","+ AP",k,availableAP(a)<1||rank(a,k)>=20,"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
+ const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head"><strong>'+esc(skillLineName(k,v.ascension))+(v.ascension&&!ascensionReady(k,rank(a,k))?' <small class="ts-pending-ascension" title="Subclass features are inactive until the required skill-line rank">Unlocks at rank '+ASC_RANK[k]+'</small>':"")+'</strong><small>Rank '+rank(a,k)+'</small>'+btn("advance","+ AP",k,availableAP(a)<1||rank(a,k)>=20,"Invest 1 AP")+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+'</div><div class="ts-line-track">'+trackMarkup(a,k)+'</div></section>').join("")||'<small>No skill lines unlocked.</small>';
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+controls+'</div>';
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{

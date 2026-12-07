@@ -574,3 +574,5 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-favorites-strip button{display:flex;align-items:center;flex:none;max-width:125px;gap:4px;font-size:10px;text-align:left}
 .ccs-favorites-strip button img{width:24px;height:24px;object-fit:cover;flex:none;border:0}
 .ccs-favorites-strip button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.ts-line-head .ts-pending-ascension{display:inline-block;font-size:9px;font-weight:400;color:var(--ccs-tone-16,#9ec2d7);margin-left:4px;white-space:normal}

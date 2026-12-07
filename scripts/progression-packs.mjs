@@ -49,7 +49,7 @@ export async function buildProgressionPacks(){
  const key="ascension:"+k+":"+norm(specialization(doc.name));
  if(rows[group].some(d=>d.flags[ID].consumable.key===key))continue;
  const display=doc.name+" Ascension Crystal";
- rows[group].push(itemData(display,image.crystal,group===0?"uncommon":"veryRare","<p>Establishes or replaces the "+esc(doc.name)+" specialization of the "+esc(title(k))+" skill line. If the skill line is locked, unlocks it at rank 0. Class features begin at rank "+ASC_RANK[k]+".</p>",{kind:"ascension",key,cls:k,name:doc.name}));
+ rows[group].push(itemData(display,image.crystal,group===0?"uncommon":"veryRare","<p>Establishes or replaces the "+esc(doc.name)+" specialization of the "+esc(title(k))+" skill line. If the skill line is locked, unlocks it at rank 0 without granting abilities. Base class features begin at rank 1. Subclass features begin at rank "+ASC_RANK[k]+" of this skill line, not total character level.</p>",{kind:"ascension",key,cls:k,name:doc.name}));
  record(display,doc);
  }}
  }
