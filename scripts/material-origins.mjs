@@ -54,4 +54,4 @@ export function ingredientMatches(key,id,material){
  const [,tag,min]=key.split(":");
  return (material.tags??[]).includes(tag)&&(!min||MATERIAL_TIERS.includes(min)&&tierIndex(material.rarity)>=tierIndex(min));
 }
-export function ingredientLabel(key,materials){if(!key.startsWith("tag:"))return materials[key]?.name??key;const [,tag,min]=key.split(":");return tag.replaceAll("-"," ").replace(/^./,x=>x.toUpperCase())+(min?" ("+min[0].toUpperCase()+min.slice(1)+" or higher)":"");}
+export function ingredientLabel(key,materials){if(!key.startsWith("tag:"))return materials[key]?.name??key;const [,tag,min]=key.split(":");return (tag==="dragon-tooth"?"Dragon Fang":tag.replaceAll("-"," ").replace(/^./,x=>x.toUpperCase()))+(min?" ("+min[0].toUpperCase()+min.slice(1)+" or higher)":"");}
