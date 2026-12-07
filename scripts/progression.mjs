@@ -1,88 +1,138 @@
-import {activeClass,classTree,skipClassGrant} from "./class-talents.mjs";
-import {buildFeats} from "./fighter-talents.mjs";
-import {runSystemAdvancement,workflowWindow,workflowPage,workflowPending} from "./advancement.mjs";
-const ID="the-system";
+import {ID,CLASSES,ASC_RANK,EARLY,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
+import {runSystemAdvancement,applySystemAdvancement} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const milestones=[
- {id:"xF1VTcJ3AdkbTsdQ",level:2,branch:"Martial Foundation"},
- {id:"q9g1MLXuLZyxjQMg",level:5,branch:"Martial Foundation"},
- {id:"653ZHbNcmm7ZGXbw",level:9,branch:"Martial Foundation"}
-];
-const locks=new Set();
-export async function expandFighterTree(actor,tree){
- const t=foundry.utils.deepClone(tree);
- for(const n of t.nodes){if(n.level===1&&n.group!=="core"){n.group="style";n.line=n.name.replace(/^Fighting Style\s*[:–-]\s*/i,"");}}
- for(const m of milestones){
- const doc=await fromUuid("Compendium.dnd5e.classfeatures.Item."+m.id);
- if(!doc)throw Error("Missing Fighter feature: "+m.id);
- if(!t.nodes.some(n=>n.uuid===doc.uuid||n.name===doc.name))t.nodes.push({uuid:doc.uuid,name:doc.name,img:doc.img,branch:m.branch,level:m.level,cost:1,group:"core"});
- const node=t.nodes.find(n=>n.name===doc.name);
- if(actor.items.some(i=>i.name===node.name||i.flags?.dnd5e?.sourceId===node.uuid)&&!t.learned.includes(node.uuid))t.learned.push(node.uuid);
+const locks=new Set(),windows=new Map();
+const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
+const rank=(a,k)=>Number(Object.values(a.classes??{}).find(c=>norm(c.system.identifier??c.name)===k)?.system.levels??0);
+const ranks=a=>Object.values(a.classes??{}).reduce((n,c)=>n+Number(c.system.levels),0);
+export function state(a){return foundry.utils.deepClone(a.getFlag(ID,"progression")??null);}
+export function characterLevel(a){return state(a)?.level??ranks(a);}
+export function availableAP(a){return Math.max(0,characterLevel(a)-ranks(a));}
+export function bookCapacity(a){return characterLevel(a)+rank(a,"artificer");}
+export function levelReady(a){const s=state(a);return !!(a.isOwner&&s&&!a.getFlag(ID,"draft")&&s.level<20&&(s.approved||game.settings.get("dnd5e","levelingMode")!=="milestone"&&a.system.details.xp.value>=a.getLevelExp(s.level)));}
+export async function approveLevel(a){if(!game.user.isGM)throw Error("GM only");const s=state(a);if(!s||s.level>=20)throw Error("No level available");s.approved=true;await a.setFlag(ID,"progression",s);}
+export async function levelUpFighter(a){if(!levelReady(a))throw Error("No level available");return exclusive(a,async()=>{const s=state(a);if(!levelReady(a))return;s.level++;s.approved=false;await a.setFlag(ID,"progression",s);openProgression(a);});}
+function exclusive(a,fn){if(!a?.isOwner)throw Error("Character ownership required");if(locks.has(a.uuid))throw Error("A progression operation is already running");locks.add(a.uuid);return Promise.resolve().then(fn).finally(()=>{locks.delete(a.uuid);document.getElementById("ts-creator")?.remove();refresh(a);});}
+function stage(a){return a.clone({}, {keepId:true});}
+function writeState(clone,s){clone.updateSource({["flags."+ID+".progression"]:s});}
+function classItem(a,k){return Object.values(a.classes??{}).find(i=>norm(i.system.identifier??i.name)===k);}
+const featureMatches=(name,key)=>norm(name)===norm(key)||norm(name).startsWith(norm(key)+"");
+function matching(a,expression){return a.items.filter(i=>i.type==="feat"&&String(expression).split("|").some(n=>norm(i.name)===norm(n)||norm(i.name).startsWith(norm(n)+"feature")||norm(i.name).startsWith(norm(n)+"channeldivinity")));}
+function hasFeature(a,expression){
+ return String(expression).split("|").some(n=>{
+ if(n==="Spellcasting")return Object.values(a.classes??{}).some(c=>c.system.spellcasting?.progression&&c.system.spellcasting.progression!=="none"&&c.system.spellcasting.progression!=="pact")||a.items.some(i=>i.type==="feat"&&norm(i.name)==="spellcasting");
+ if(n==="Pact Magic")return rank(a,"warlock")>0;
+ return matching(a,n).length>0||a.items.some(i=>i.type==="feat"&&norm(i.name).includes(norm(n))&&norm(n).length>3);
+ });
+}
+function bookReason(a,b){const s=state(a);if(!s)return "Initialize a System character first.";if(s.books.length>=bookCapacity(a))return "Skill Book capacity reached.";if(s.books.some(x=>x.key===b.key))return "Already learned.";if(b.cls&&!rank(a,b.cls))return "Requires "+title(b.cls)+" ranks.";for(const req of b.requires??[])if(!hasFeature(a,req))return "Requires "+req.replaceAll("|"," or ")+".";
+ if(b.replace&&!matching(a,b.replace).length)return "Replacement feature is missing.";
+ return null;}
+function tagNew(clone,prior,source){for(const i of clone.items)if(!prior.has(i.id))i.updateSource({["flags."+ID+".progressionSource"]:source});}
+function removeSuppressed(clone,s){for(const book of s.books){if(!book.replace)continue;for(const i of matching(clone,book.replace))if(i.getFlag(ID,"bookKey")!==book.key)clone.items.delete(i.id);}clone.reset();}
+function preserveBooks(clone,before,s){
+ for(const b of s.books){if(clone.items.some(i=>i.getFlag(ID,"bookKey")===b.key))continue;const item=before.items.find(i=>i.getFlag(ID,"bookKey")===b.key);if(item)clone.updateSource({items:[item.toObject()]});}
+ clone.reset();
+}
+function consume(clone,id){const i=clone.items.get(id);if(!i||Number(i.system.quantity??0)<1)throw Error("Consumable unavailable.");const q=Number(i.system.quantity);if(q===1)clone.items.delete(id);else i.updateSource({"system.quantity":q-1});clone.reset();}
+async function commit(a,clone){const d=clone.toObject(),items=d.items;delete d.items;const create=[],item=[];for(const i of items)(a.items.has(i._id)?item:create).push(i);const keep=new Set(items.map(i=>i._id));await a.performBulkUpdate({actor:d,create,item,delete:a.items.filter(i=>!keep.has(i.id)).map(i=>i.id)},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});}
+const confirm=(title,content)=>foundry.applications.api.DialogV2.confirm({window:{title},content});
+async function choose(title,options){if(!options.length)throw Error("No eligible choices in installed content.");return foundry.applications.api.DialogV2.wait({window:{title},content:"",buttons:options.map((o,i)=>({action:"choice"+i,label:o.label,callback:()=>o.value})),close:()=>null});}
+async function reverseTree(clone,item,level){const manager=M();for(let l=level;l>=0;l--){for(const f of manager.flowsForLevel(item,l).reverse()){await f.advancement.reverse(l);clone.reset();}}}
+export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
+export async function initialOrigin(key){if(!EARLY.includes(key))return null;const opts=(await subclasses(key)).filter(d=>standard(key,d.name));const v=await choose(key==="cleric"?"Divine Calling":key==="warlock"?"Otherworldly Patron":"Sorcerous Origin",opts.map(d=>({label:d.name,value:d.name})));if(!v)throw Error("Character initialization canceled.");return v;}
+export async function applyInitialOrigin(a,key,name){if(!name)return;const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
+async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("Unlock Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;s.lines[k]={ascension:null};await a.setFlag(ID,"progression",s);});}
+async function advance(a,k){return exclusive(a,async()=>{
+ const s=state(a);if(!s?.lines[k]||availableAP(a)<1)throw Error("No available AP for this skill line.");const old=rank(a,k);if(old>=20)throw Error("Maximum rank reached.");
+ const doc=await classDoc(k);if(!doc)throw Error("Missing 2014 class compendium item: "+title(k));
+ if(old===0&&EARLY.includes(k)&&!s.lines[k].ascension)s.lines[k].ascension=await initialOrigin(k);
+ const work=stage(a),before=new Set(work.items.map(i=>i.id));const item=classItem(work,k);
+ const manager=item?M().forLevelChange(work,item.id,1):M().forNewItem(work,classData(doc));
+ manager.actor=a;
+ const ok=await runSystemAdvancement(M(),manager,{},{
+ prepare:async clone=>{
+ tagNew(clone,before,"class:"+k);
+ // A preselected subclass is applied as soon as its official first milestone is reached.
+ if(s.lines[k].ascension&&old+1>=ASC_RANK[k]&&!clone.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k)){
+ const sub=await subclassDoc(k,s.lines[k].ascension);if(!sub)throw Error("Missing subclass: "+s.lines[k].ascension);
+ const nested=M().forNewItem(clone,cloneData(sub));
+ const pre=new Set(clone.items.map(i=>i.id));
+ await runSystemAdvancement(M(),nested,{}, {stageOnly:true,prepare:c=>tagNew(c,pre,"ascension:"+k)});
+ clone.updateSource(nested.clone.toObject());clone.reset();
  }
- const wind=await fromUuid("Compendium.dnd5e.classfeatures.Item.nTjmWbyHweXuIqwc");
- if(wind&&!t.nodes.some(n=>n.name===wind.name))t.nodes.push({uuid:wind.uuid,name:wind.name,img:wind.img,branch:"Martial Foundation",line:"Base",level:1,cost:0,group:"core"});
- for(const n of t.nodes.filter(n=>n.group==="core")){n.line="Base";n.prerequisites=[];if(actor.items.some(i=>i.name===n.name)&&!t.learned.includes(n.uuid))t.learned.push(n.uuid);}
- if(t.economyVersion!==2){const level=Number(actor.classes?.fighter?.system.levels??1);t.points+=Math.max(0,level-1-milestones.filter(m=>m.level<=level).length);t.economyVersion=2;}
- return buildFeats(actor,t);
+ removeSuppressed(clone,s);preserveBooks(clone,a,s);writeState(clone,s);
+ },confirm:clone=>confirm("Invest Advancement Point","<p>"+esc(title(k))+" "+old+" → "+(old+1)+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+clone.system.attributes.hp.max+"</p><p>One AP will be spent.</p>")});
+ if(ok)ui.notifications.info(title(k)+" advanced.");
+ });}
+async function ascend(a,item,p){return exclusive(a,async()=>{
+ const s=state(a),k=p.cls;if(!s||!CLASSES[k])throw Error("Invalid ascension.");const old=s.lines[k]?.ascension;
+ if(old&&norm(specialization(old))===norm(specialization(p.name)))throw Error("Already ascended to "+p.name);
+ const sub=await subclassDoc(k,p.name);if(!sub)throw Error("Missing 2014 subclass source: "+p.name);
+ s.lines[k]={ascension:sub.name};
+ const work=stage(a),n=rank(a,k);
+ const oldSub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
+ if(oldSub){await reverseTree(work,oldSub,n);work.items.delete(oldSub.id);work.reset();}
+ if(n>=ASC_RANK[k]){
+ const before=new Set(work.items.map(i=>i.id)),manager=M().forNewItem(work,cloneData(sub));manager.actor=a;
+ await runSystemAdvancement(M(),manager,{},{
+ prepare:clone=>{tagNew(clone,before,"ascension:"+k);preserveBooks(clone,a,s);removeSuppressed(clone,s);writeState(clone,s);consume(clone,item.id);},
+ confirm:clone=>confirm("Confirm Ascension","<p>"+esc(old??title(k))+" → "+esc(sub.name)+"</p><p>Rank "+n+" retained. Existing subclass features are replaced; independently learned books are retained.</p>")});
+ }else{
+ if(!await confirm("Confirm Ascension","<p>"+esc(sub.name)+" will be established at rank "+n+". Features unlock at rank "+ASC_RANK[k]+".</p>"))return;
+ writeState(work,s);consume(work,item.id);await commit(a,work);
+ }
+ });}
+async function learn(a,item,b){return exclusive(a,async()=>{
+ const reason=bookReason(a,b);if(reason)throw Error(reason);
+ const s=state(a),work=stage(a),old=b.replace?matching(work,b.replace):[];
+ const summary=old.map(i=>"<h4>"+esc(i.name)+" — removed</h4>"+(i.system.description?.value??"")).join("");
+ const payload=foundry.utils.deepClone(b.feature);if(!payload?.name||payload.type!=="feat")throw Error("Skill Book feature is unavailable.");
+ if(!await confirm("Learn "+b.name,summary+"<h4>"+esc(payload.name)+" — acquired</h4>"+(payload.system.description?.value??"")+"<p>Capacity "+s.books.length+" / "+bookCapacity(a)+" → "+(s.books.length+1)+" / "+bookCapacity(a)+". This cannot be unlearned except by respecialization.</p>"))return;
+ for(const i of old)work.items.delete(i.id);work.reset();
+ const existing=matching(work,b.name)[0];s.books.push({key:b.key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace});
+ if(existing){existing.updateSource({["flags."+ID+".bookKey"]:b.key});writeState(work,s);consume(work,item.id);await commit(a,work);}
+ else{
+ const prior=new Set(work.items.map(i=>i.id));payload.flags??={};payload.flags[ID]={bookKey:b.key,progressionSource:"book:"+b.key};
+ const manager=M().forNewItem(work,payload);manager.actor=a;
+ await runSystemAdvancement(M(),manager,{}, {prepare:clone=>{tagNew(clone,prior,"book:"+b.key);writeState(clone,s);consume(clone,item.id);removeSuppressed(clone,s);}});
+ }
+ });}
+export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);throw Error("Unknown progression item.");}
+async function respec(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{
+ const s=state(a);if(!await confirm("SIDE Respecialization","<p>All class ranks, learned Skill Books and ascensions will be removed. Consumed items will not be refunded. All "+s.level+" AP will be available.</p>"))return;
+ const work=stage(a);
+ // Reverse native class/subclass advancements so ASIs, proficiencies and granted items are undone.
+ for(const sub of work.items.filter(i=>i.type==="subclass")){await reverseTree(work,sub,rank(work,norm(sub.system.classIdentifier)));work.items.delete(sub.id);work.reset();}
+ for(const cls of work.items.filter(i=>i.type==="class").reverse()){await reverseTree(work,cls,Number(cls.system.levels));work.items.delete(cls.id);work.reset();}
+ for(const i of work.items.filter(i=>i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:"))){if(i.hasAdvancement)await reverseTree(work,i,ranks(a));work.items.delete(i.id);work.reset();}
+ for(const i of work.items.filter(i=>i.getFlag(ID,"progressionSource")))work.items.delete(i.id);
+ for(const k of Object.keys(s.lines))s.lines[k]={ascension:null};s.books=[];s.approved=false;
+ work.updateSource({"system.details.originalClass":null});writeState(work,s);work.reset();await commit(a,work);
+ });}
+function previewRows(a,k){const c=classItem(a,k);return Array.from({length:20},(_,i)=>{const n=i+1;const names=(c?.advancement?.byLevel?.[n]??[]).map(v=>v.name||v.typeName);if(n===ASC_RANK[k])names.push("Ascension milestone");return '<div class="ts-rank-row"><b>'+n+'</b><span>'+esc(names.join(" · ")||"Class progression")+'</span><span>'+ (n<=rank(a,k)?"✓":"")+'</span></div>';}).join("");}
+export function openProgression(a){if(!a?.isOwner)return;const s=state(a);if(!s)return ui.notifications.warn("This character has no System progression. Create a new character.");
+ let root=windows.get(a.uuid);if(!root?.isConnected){root=document.createElement("section");root.className="ccs-cs ts-progression";root.dataset.actor=a.uuid;document.body.append(root);windows.set(a.uuid,root);root.addEventListener("click",async e=>{const b=e.target.closest("button[data-op]");if(!b||b.disabled)return;try{switch(b.dataset.op){case "close":root.remove();windows.delete(a.uuid);return;case "line":root.dataset.line=b.dataset.key;break;case "back":delete root.dataset.line;break;case "books":root.dataset.line="books";break;case "advance":await advance(a,b.dataset.key);break;case "level":if(levelReady(a))await levelUpFighter(a);else await approveLevel(a);break;case "unlock":await unlock(a);break;case "respec":await respec(a);break;}}catch(e){console.error(ID,e);ui.notifications.error(e.message);}refresh(a);});root.addEventListener("pointerdown",()=>root.style.zIndex=String(game.modules.get(ID).api?.nextWindowZ?.()??80));}
+ root.style.zIndex=String(game.modules.get(ID).api?.nextWindowZ?.()??80);const key=root.dataset.line;
+ const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
+ const btn=(op,label,key="",disabled=false)=>'<button data-op="'+op+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
+ let body;
+ if(key==="books"){body=btn("back","Back")+'<h3>Learned Skill Books</h3>'+s.books.map(b=>'<div class="ts-rank-row">'+esc(b.name)+(b.requires?.some(r=>!hasFeature(a,r))||b.cls&&!rank(a,b.cls)?" · Inactive":"")+'</div>').join("");}
+ else if(key&&s.lines[key]){body=btn("back","Back")+'<h3>'+esc(s.lines[key].ascension??title(key))+' · Rank '+rank(a,key)+'</h3>'+btn("advance","Invest 1 AP",key,availableAP(a)<1||rank(a,key)>=20)+previewRows(a,key);}
+ else body=Object.entries(s.lines).map(([k,v])=>btn("line",(v.ascension??title(k))+" · Rank "+rank(a,k),k)).join("")+btn("books","Learned Skill Books")+(levelReady(a)||game.user.isGM&&s.level<20?btn("level",levelReady(a)?"Level Up":"Authorize Level Up"):"")+(game.user.isGM?btn("unlock","Unlock Skill Line")+btn("respec","SIDE Respecialization"):"");
+ root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+body+'</div>';
+ const h=root.querySelector("header");h.addEventListener("pointerdown",e=>{if(e.target.closest("button")||e.button!==0)return;const b=root.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;h.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,e.clientX-x)+"px";root.style.top=Math.max(0,e.clientY-y)+"px";};h.addEventListener("pointermove",move);h.addEventListener("lostpointercapture",()=>h.removeEventListener("pointermove",move),{once:true});});
 }
-export function eligibleTalent(actor,tree,n){
- return !!n&&!n.nativeOnly&&(n.prerequisites??[]).every(id=>tree.learned.includes(id))&&Object.entries(n.ability??{}).every(([k,v])=>actor.system.abilities[k]?.value>=v)&&Number(activeClass(actor)?.system.levels??0)>=n.level&&tree.points>=n.cost&&!tree.learned.includes(n.uuid)&&
- !(n.group==="style"&&tree.nodes.some(x=>x.group==="style"&&tree.learned.includes(x.uuid)))&&
- !actor.items.some(i=>i.name===n.name||i.flags?.dnd5e?.sourceId===n.uuid);
-}
-export function levelReady(actor){
- const level=Number(activeClass(actor)?.system.levels??0);
- if(!actor?.isOwner||actor.getFlag(ID,"draft")||!actor.getFlag(ID,"talentTree")||!level||level>=20||Object.keys(actor.classes).length!==1)return false;
- const xp=actor.system.details.xp;
- return Number(actor.getFlag(ID,"approvedLevel")??0)>level ||
- (game.settings.get("dnd5e","levelingMode")!=="milestone"&&Number.isFinite(xp?.max)&&xp.value>=xp.max);
-}
-export async function approveLevel(actor){
- if(!game.user.isGM)throw Error("GM permission required.");
- const level=Number(activeClass(actor)?.system.levels??0);
- if(!level||level>=20||!actor.getFlag(ID,"talentTree")||actor.getFlag(ID,"draft")||Object.keys(actor.classes).length!==1)throw Error("Select a completed single-class character.");
- await actor.setFlag(ID,"approvedLevel",level+1);
- ui.notifications.info(actor.name+" — Level Up Available");
-}
-function confirm(actor,clone,level,tree){
- return new Promise(resolve=>{
- const el=workflowWindow(),controller=new AbortController();
- const abilities=Object.entries(clone.system.abilities).filter(([k,v])=>v.value!==actor.system.abilities[k]?.value).map(([k,v])=>k.toUpperCase()+" "+actor.system.abilities[k].value+" → "+v.value);
- const hp=actor.system.attributes.hp.max, next=clone.system.attributes.hp.max;
- const before=actor.getFlag(ID,"talentTree")?.points??0;
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM / LEVEL UP</small><h1>'+esc(actor.name)+'</h1><small>'+esc(activeClass(actor).name.toUpperCase())+' '+(level-1)+' → '+level+'</small></header><main><div class="ts-grid"><aside><h3>Maximum HP</h3><p>'+hp+' → '+next+'</p></aside><aside><h3>Proficiency Bonus</h3><p>+'+actor.system.attributes.prof+' → +'+clone.system.attributes.prof+'</p></aside><aside><h3>Talent Points</h3><p>'+before+' → '+tree.points+'</p></aside></div>'+(abilities.length?'<aside><h3>Attributes</h3><p>'+esc(abilities.join(" / "))+'</p></aside>':"")+'</main><footer><button data-confirm="no">Cancel</button><button data-confirm="yes">Level Up</button></footer></div>');
- el.addEventListener("click",e=>{const v=e.target.closest("button")?.dataset.confirm;if(!v)return;controller.abort();workflowPending(el);resolve(v==="yes");},{signal:controller.signal});
- });
-}
-export async function levelUpFighter(actor){
- if(!levelReady(actor))throw Error("No level increase available.");
- if(!actor?.isOwner||actor.getFlag(ID,"draft"))throw Error("Select a completed character.");
- if(document.getElementById("ts-creator")||locks.has(actor.id))return false;
- const fighter=activeClass(actor);
- if(!fighter||Object.keys(actor.classes).length!==1)throw Error("Select a single-class character.");
- const current=Number(fighter.system.levels);
- if(current>=20)throw Error("Maximum level reached.");
- const oldTree=actor.getFlag(ID,"talentTree");if(!oldTree)throw Error("Initialize the talent tree first.");
- locks.add(actor.id);
- const el=workflowWindow();
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM / LEVEL UP</small><h1>'+esc(actor.name)+'</h1></header><main></main></div>');workflowPending(el);
- try{
- const M=game.dnd5e.applications.advancement.AdvancementManager;
- const manager=M.forLevelChange(actor,fighter.id,1);
- const level=current+1;
- const tree=fighter.name==="Fighter"?await expandFighterTree(actor,oldTree):await classTree(actor,oldTree);
- tree.points++;
- // Suppress only the three specific base grants moved into the talent tree and the archetype placeholder.
- const ids=new Set([...milestones.map(m=>m.id),"ax8M0X0q1GGWM26j"]);
- const skip=flow=>fighter.name==="Fighter"?flow.item.id===fighter.id&&flow.advancement.toObject().type==="ItemGrant"&&
- flow.advancement.configuration.items.every(x=>ids.has(x.uuid.split(".").pop())):skipClassGrant(flow,fighter,tree);
- const ok=await runSystemAdvancement(M,manager,{},{
- skip,
- prepare:async clone=>{const updated=fighter.name==="Fighter"?tree:await classTree(clone,tree);clone.updateSource({"flags.the-system.talentTree":updated,"flags.the-system.approvedLevel":0});clone.reset();},
- confirm:clone=>confirm(actor,clone,level,tree)
- });
- if(ok)ui.notifications.info(actor.name+" reached level "+level+".");
- return ok;
- }catch(err){if(err.message==="Character initialization canceled.")return false;throw err;}
- finally{el.remove();locks.delete(actor.id);}
-}
+export function toggleProgression(a){const w=windows.get(a.uuid);if(w?.isConnected){w.remove();windows.delete(a.uuid);}else openProgression(a);}
+function refresh(a){if(windows.get(a?.uuid)?.isConnected)openProgression(a);}
+Hooks.on("updateActor",refresh);for(const h of ["createItem","updateItem","deleteItem"])Hooks.on(h,i=>{if(i.actor)refresh(i.actor);});
+Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.remove();windows.delete(a.uuid);});
+Hooks.once("init",()=>{
+ // Native class ranks remain intact; augment the real actor's derived character level and proficiency
+ // before its derived calculations. Staged clones deliberately retain native rank-derived levels.
+ const proto=CONFIG.Actor.dataModels.character?.prototype;if(proto?.prepareBaseData){const original=proto.prepareBaseData;proto.prepareBaseData=function(...args){const result=original.apply(this,args),a=this.parent,s=a?.getFlag(ID,"progression");if(s&&game.actors?.get(a.id)===a){this.details.level=s.level;this.attributes.prof=2+Math.floor((s.level-1)/4);const xp=this.details.xp;xp.min=a.getLevelExp(Math.max(0,s.level-1));xp.max=s.level>=20?Infinity:a.getLevelExp(s.level);xp.pct=s.level>=20?100:Math.max(0,Math.min(100,100*(xp.value-xp.min)/Math.max(1,xp.max-xp.min)));}return result;};}
+ game.keybindings.register(ID,"progression",{name:"Open progression",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)toggleProgression(a);return true;}});
+});
+Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openProgression,toggleProgression,openTalents:openProgression,toggleTalents:toggleProgression,levelUpFighter,approveLevel,useProgressionItem}));
+Hooks.on("dnd5e.preUseActivity",activity=>{const i=activity?.item;if(!i?.getFlag(ID,"consumable"))return;useProgressionItem(i).catch(e=>ui.notifications.error(e.message));return false;});
+Hooks.on("renderApplicationV2",app=>{const item=app.document;if(item?.documentName!=="Item"||!item.actor||!item.isOwner||!item.getFlag(ID,"consumable"))return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ts-learn"))return;const b=document.createElement("button");b.className="ts-learn header-control";b.title="Use progression item";b.innerHTML='<i class="fas fa-book-open"></i>';b.onclick=()=>useProgressionItem(item).catch(e=>ui.notifications.error(e.message));h.append(b);});
