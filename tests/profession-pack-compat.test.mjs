@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {sourceRecord,normalizeProfessionItem,professionItemPatch,findNativeItem} from "../scripts/profession-pack-compat.mjs";
+const data={name:"Iron",type:"loot",system:{quantity:1,source:1},flags:{"the-system":{professionPackKey:"material:iron"}}};
+const cleaned=normalizeProfessionItem(data,structuredClone);
+assert.deepEqual(cleaned.system.source,{rules:"2014"});
+assert.equal(data.system.source,1);
+assert.deepEqual(professionItemPatch({...data,_id:"iron"},cleaned),{_id:"iron","system.source":{rules:"2014"}});
+assert.equal(professionItemPatch({...cleaned,_id:"iron",system:{...cleaned.system,source:{rules:"2014",revision:1}}},{...cleaned,system:{...cleaned.system,source:{rules:"2014",revision:1}}}),null);
+assert.deepEqual(professionItemPatch({...cleaned,_id:"iron"},{...cleaned,name:"New Iron"}),{_id:"iron",name:"New Iron"});
+assert.equal(professionItemPatch({...cleaned,_id:"iron",system:{...cleaned.system,source:{rules:"2014",revision:1,book:""}}},cleaned),null);
+assert.equal(sourceRecord({rules:"2024"}).rules,"2024");
+let reads=0;
+const pack={collection:"test",index:new Map([["a",{_id:"a",name:"Dagger",type:"weapon"}],["b",{_id:"b",name:"Dagger",type:"weapon"}]]).values(),async getIndex(options){assert.equal(options,undefined);return this.index;},async getDocument(id){reads++;return {uuid:id,toObject:()=>({system:{source:id==="a"?{rules:"2024"}:1}})};}};
+const result=await findNativeItem([pack],"Dagger","weapon",s=>s.toLowerCase());
+assert.equal(result.doc.uuid,"b");assert.equal(reads,2);
+console.log("Profession pack compatibility tests passed");
