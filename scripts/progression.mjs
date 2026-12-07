@@ -442,7 +442,7 @@ async function learn(a,item,b){return exclusive(a,async()=>{
  await runSystemAdvancement(M(),manager,{}, {prepare:clone=>{tagNew(clone,prior,"book:"+b.key);writeState(clone,s);consume(clone,item.id);removeSuppressed(clone,s);}});
  }
  });}
-export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);throw Error("Unknown progression item.");}
+export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);if(["profession","recipe"].includes(p.kind))return game.modules.get(ID).api.useProfessionBook(item);throw Error("Unknown progression item.");}
 
 // SIDE may reconfigure choices, but never replace the original class,
 // ancestry or background documents. Operate exclusively on the staged actor.
