@@ -461,11 +461,23 @@ function passiveFeatureGroup(item){
  if(!type)return "Feats";
  return "Other Abilities";
 }
+// Short labels are presentation only: item and activity names and IDs stay intact.
+function compactAbilityLabel(item,activity){
+ const clean=s=>String(s??"").replace(/^(?:(?:Fighting Style|Metamagic|Combat Maneuver|Maneuver|Eldritch Invocation)\s*:\s*)+/i,"").trim();
+ const base=clean(item?.name),action=clean(activity?.name),key=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
+ const p=key(base),a=key(action);
+ const generic=new Set(["use","apply","cast","heal","save","attack","damage","check","utility","enchant","summon","teleport","transform","inspire"]);
+ if(!action||a===p||generic.has(a))return base||action;
+ if(p&&a.includes(p))return action;
+ if(a&&p.includes(a))return base;
+ return base?base+" — "+action:action;
+}
+
 function passiveFeaturePanel(a){
  const groups=new Map(featureGroups.map(n=>[n,[]]));
  for(const {item} of activities(a,"passive"))groups.get(passiveFeatureGroup(item)).push(item);
  return [...groups].filter(([,items])=>items.length).map(([name,items])=>{
- const cards=items.sort((a,b)=>a.name.localeCompare(b.name)).map(item=>btn("item:"+item.id,item.name,'<img src="'+esc(abilityArtwork(item))+'"><span>'+esc(item.name)+'</span>')).join("");
+ const cards=items.sort((a,b)=>a.name.localeCompare(b.name)).map(item=>btn("item:"+item.id,item.name,'<img src="'+esc(abilityArtwork(item))+'"><span>'+esc(compactAbilityLabel(item))+'</span>')).join("");
  return '<section class="ccs-feature-group"><h3>'+esc(name)+'</h3><div class="ccs-cs-activities">'+cards+'</div></section>';
  }).join("")||'<div class="ccs-feature-empty">No learned features or feats.</div>';
 }
@@ -483,7 +495,7 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  return currency+slots+'<div class="ccs-cs-items">'+items.map(i=>inventoryRow(i,page)).join("")+'</div>';
  }
  if(page==="profile")return '<div class="ccs-cs-traits"><div>'+esc(s.details?.background?.name??a.items.find(i=>i.type==="background")?.name??"")+'</div>'+btn("native","Edit character profile","Edit Profile")+'</div>';
- return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(standardArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name??item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name)+'</span>')).join("")+'</div>';
+ return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(standardArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(compactAbilityLabel(item,activity))+'</span>')).join("")+'</div>';
 }
 
 const nativeSheets=new WeakMap();

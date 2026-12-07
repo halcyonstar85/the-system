@@ -618,3 +618,10 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-progression .ts-track-node.ts-rank-major i{width:9px;height:9px;margin:1px 0;border-radius:0;transform:rotate(45deg);border-color:var(--ccs-tone-7,#99dcf5)}
 .ts-progression .ts-track-node.ts-rank-major:hover i,.ts-progression .ts-track-node.ts-rank-major:focus-visible i{transform:rotate(45deg) scale(1.18)}
 .ts-progression .ts-track-node.ts-rank-major.pending i{border-color:#ffe3a1}
+
+/* Uniform compact ability tiles. Long labels may wrap but never resize a row.
+   The full item/activity title and description remain available on hover. */
+.ccs-cs .ccs-cs-activities,.ccs-cs .ccs-feature-group .ccs-cs-activities{grid-template-columns:repeat(auto-fill,minmax(60px,1fr));grid-auto-rows:78px;align-items:stretch}
+.ccs-cs .ccs-cs-activities>button,.ccs-cs .ccs-feature-group .ccs-cs-activities>button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;height:78px;min-height:78px;max-height:78px;min-width:0;padding:4px 3px;overflow:hidden;box-sizing:border-box;white-space:normal}
+.ccs-cs .ccs-cs-activities>button>img{width:30px;height:30px;flex:0 0 30px;object-fit:contain}
+.ccs-cs .ccs-cs-activities>button>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:100%;width:100%;font-size:10px;line-height:11px;max-height:33px;overflow-wrap:anywhere;text-align:center;flex:0 1 auto}

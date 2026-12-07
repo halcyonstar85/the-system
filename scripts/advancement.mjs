@@ -1,4 +1,4 @@
-import {PHB_FEATS,coreFeatOptions,permitted,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
+import {PHB_FEATS,coreFeatOptions,permitted,normalProgressionOption,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
@@ -306,7 +306,7 @@ async function featureChoicePool(group){
  }
  }
  const docs=await Promise.all([...candidates.values()].map(async ({p,id})=>{try{return await p.getDocument(id);}catch{return null;}}));
- return docs.filter(d=>d&&permitted(d));
+ return docs.filter(d=>d&&permitted(d)&&normalProgressionOption(d));
  })().catch(err=>{featureChoiceCache.delete(group);throw err;});
  featureChoiceCache.set(group,pending);return pending;
 }
@@ -369,7 +369,7 @@ async function restrictedFeaturePool(restriction){
  if(result.status!=="fulfilled")continue;
  const {p,index}=result.value;
  const matches=index.filter(i=>i.type==="feat"&&i.system?.type?.value===restriction.type&&i.system?.type?.subtype===restriction.subtype&&String(i.system?.source?.rules??"")!=="2024");
- for(const row of matches){try{const d=await p.getDocument(row._id);if(d&&permitted(d))docs.push(d);}catch{}}
+ for(const row of matches){try{const d=await p.getDocument(row._id);if(d&&permitted(d)&&normalProgressionOption(d))docs.push(d);}catch{}}
  }
  return docs;
 }
@@ -443,7 +443,7 @@ async function applyFlow(flow,options={}){
  const abilities=Array.from(c.spell?.ability??[]);
  const [ability]=abilities.length>1?await choose("Spellcasting Attribute",abilities.map(k=>option(k,label(CONFIG.DND5E.abilities[k]?.label??k)))):[abilities[0]];
  const fixed=[],optional=[];
- for(const e of c.items){const d=await fromUuid(e.uuid);if(!d)throw Error("Missing granted item: "+e.uuid);if(c.optional||e.optional)optional.push(documentOption(d,e.uuid));else fixed.push(e.uuid);}
+ for(const e of c.items){const d=await fromUuid(e.uuid);if(!d)throw Error("Missing granted item: "+e.uuid);if(!normalProgressionOption(d))continue;if(c.optional||e.optional)optional.push(documentOption(d,e.uuid));else fixed.push(e.uuid);}
  const selected=[...fixed,...(optional.length?await choose(title,optional,optional.length,{optional:true}):[])];
  await a.apply(l,{selected,ability});return;
  }
@@ -460,7 +460,7 @@ async function applyFlow(flow,options={}){
  const opts=new Map();
  const knownSelection=/signature spells|spell mastery/i.test(choiceTitle);
  const eligible=d=>{
- if(!d)return false;
+ if(!normalProgressionOption(d))return false;
  if(spell&&!permitted(d))return false;
  if(spell&&/^\d+$/.test(restriction)&&Number(d.system.level)!==Number(restriction))return false;
  if(racialFeat&&!PHB_FEATS.some(n=>norm(n)===norm(specialization(d.name))))return false;
@@ -741,7 +741,7 @@ async function startingPool(key,level){
  const refs=Array.from(list.uuids??[]);
  const docs=(await Promise.all(refs.map(async uuid=>{
  try{const indexed=fromUuidSync(uuid);if(indexed?.system?.level!==undefined&&Number(indexed.system.level)!==level)return null;return await fromUuid(uuid);}catch{return null;}
- }))).filter(d=>d?.type==="spell"&&Number(d.system.level)===level&&permitted(d));
+ }))).filter(d=>d?.type==="spell"&&Number(d.system.level)===level&&permitted(d)&&normalProgressionOption(d));
  const byName=new Map();
  for(const d of docs){
  const name=norm(specialization(d.name));const old=byName.get(name);

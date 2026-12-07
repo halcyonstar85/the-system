@@ -1,4 +1,4 @@
-import {ID,CLASSES,EXTENDED,BOOKS,content,standard,specialization,norm,title,cloneData,ASC_RANK} from "./skill-catalogue.mjs";
+import {ID,CLASSES,EXTENDED,BOOKS,content,isLuckyFeat,standard,specialization,norm,title,cloneData,ASC_RANK} from "./skill-catalogue.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const PACKS=[["ts-standard-ascensions","The System — Standard Ascension Crystals"],["ts-extended-ascensions","The System — Extended Ascension Crystals"],["ts-general-books","The System — General Skill Books"],["ts-class-books","The System — Class-Specific Skill Books"]];
 let building=false;
@@ -55,7 +55,7 @@ export async function buildProgressionPacks(){
  }
  for(const b of BOOKS){
  if(rows[2].concat(rows[3]).some(d=>d.flags[ID].consumable.key==="book:"+norm(b.name)))continue;
- const doc=c.feat.find(d=>norm(d.name)===norm(b.name)||norm(d.name)===norm("Fighting Style: "+b.name)||norm(d.name)===norm("Metamagic: "+b.name));
+ const doc=b.name==="Lucky"?c.feat.find(isLuckyFeat):c.feat.find(d=>norm(d.name)===norm(b.name)||norm(d.name)===norm("Fighting Style: "+b.name)||norm(d.name)===norm("Metamagic: "+b.name));
  if(!doc){missing.push("Skill Book: "+b.name);continue;}
  const category=b.cls||b.requires.length||b.replace?3:2,key="book:"+norm(b.name),feature=clean(doc);
  const requirement=[b.cls?"Invested "+title(b.cls)+" rank":null,...b.requires.map(r=>r.replaceAll("|"," or "))].filter(Boolean);

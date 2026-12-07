@@ -8,12 +8,26 @@ export const ASC_RANK={barbarian:3,bard:3,cleric:1,druid:2,fighter:3,monk:3,pala
 export const EARLY=["cleric","sorcerer","warlock"];
 // Rank is AP actually invested in this class, never total character level.
 export function ascensionReady(key,rank){return Object.hasOwn(ASC_RANK,key)&&Number(rank)>=ASC_RANK[key];}
-export const PHB_FEATS="Alert|Athlete|Actor|Charger|Crossbow Expert|Defensive Duelist|Dual Wielder|Dungeon Delver|Durable|Elemental Adept|Grappler|Great Weapon Master|Healer|Heavily Armored|Heavy Armor Master|Inspiring Leader|Keen Mind|Lightly Armored|Linguist|Lucky|Mage Slayer|Magic Initiate|Martial Adept|Medium Armor Master|Mobile|Moderately Armored|Mounted Combatant|Observant|Polearm Master|Resilient|Ritual Caster|Savage Attacker|Sentinel|Sharpshooter|Shield Master|Skilled|Skulker|Spell Sniper|Tavern Brawler|Tough|War Caster|Weapon Master".split("|");
+export const PHB_FEATS="Alert|Athlete|Actor|Charger|Crossbow Expert|Defensive Duelist|Dual Wielder|Dungeon Delver|Durable|Elemental Adept|Grappler|Great Weapon Master|Healer|Heavily Armored|Heavy Armor Master|Inspiring Leader|Keen Mind|Lightly Armored|Linguist|Mage Slayer|Magic Initiate|Martial Adept|Medium Armor Master|Mobile|Moderately Armored|Mounted Combatant|Observant|Polearm Master|Resilient|Ritual Caster|Savage Attacker|Sentinel|Sharpshooter|Shield Master|Skilled|Skulker|Spell Sniper|Tavern Brawler|Tough|War Caster|Weapon Master".split("|");
 export const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
 export const title=s=>s.charAt(0).toUpperCase()+s.slice(1);
 export function specialization(name){return String(name).replace(/\s*\((?:PHB|SRD|2014|XGtE|TCoE|SCAG|MPMM|DMG|Legacy)\)\s*$/i,"").replace(/^(the |path of the |path of |college of |circle of the |circle of |way of the |way of |oath of the |oath of |oath of |school of |school of the |the school of )/i,"").replace(/ (domain|patron|origin)$/i,"").trim();}
 export function standard(key,name){const n=norm(specialization(name));return (CLASSES[key]??[]).some(v=>norm(v)===n);}
 export function permitted(doc){const rules=String(doc.system?.source?.rules??"");return rules==="2014"||(!rules&&(game.settings.get(ID,"untagged")||/^dnd5e\.(classes|subclasses|classfeatures|feats|races|spells)$/.test(doc.pack??"")));}
+// Tower Saga campaign restrictions: ordinary advancement must not grant
+// these rewards. Source documents are retained for GM loot and Skill Books.
+function rewardName(doc){return norm(String(doc?.name??"").replace(/\s*\((?:PHB|SRD|2014|2024|SCC|Strixhaven|XGtE|TCoE|SCAG|MPMM|DMG|Legacy)\)\s*$/i,"").trim());}
+export function isLuckyFeat(doc){
+ if(doc?.type!=="feat"||rewardName(doc)!=="lucky")return false;
+ const category=doc.system?.type?.value;
+ return !category||category==="feat";
+}
+export function normalProgressionOption(doc){
+ if(!doc)return false;
+ if(doc.type==="spell"&&["silverybarbs","counterspell"].includes(rewardName(doc)))return false;
+ return !isLuckyFeat(doc);
+}
+
 const caches=new Map();
 export async function content(force=false,{classesOnly=false}={}){
  const mode=classesOnly?"classes":"all";
@@ -25,9 +39,11 @@ export async function content(force=false,{classesOnly=false}={}){
  packs.sort((a,b)=>Number(a.collection.startsWith("dnd5e."))-Number(b.collection.startsWith("dnd5e.")));
  for(const p of packs){try{
  const index=await p.getIndex({fields:["type","system.source","system.classIdentifier","system.identifier"]});
- const rows=index.filter(i=>i.type==="class"||i.type==="subclass"||!classesOnly&&i.type==="feat"&&(PHB_FEATS.some(n=>norm(n)===norm(i.name))||BOOKS.some(b=>[norm(b.name),norm("Fighting Style: "+b.name),norm("Metamagic: "+b.name)].includes(norm(i.name)))));
+ const rows=index.filter(i=>i.type==="class"||i.type==="subclass"||!classesOnly&&i.type==="feat"&&(PHB_FEATS.some(n=>norm(n)===norm(i.name))||BOOKS.some(b=>[norm(b.name),norm("Fighting Style: "+b.name),norm("Metamagic: "+b.name)].includes(norm(specialization(i.name))))||i.type==="feat"&&rewardName(i)==="lucky"));
  for(const row of rows){
  const d=await p.getDocument(row._id);if(!d||!permitted(d))continue;
+ // Do not let a racial Lucky trait shadow the actual Lucky feat in the book catalogue.
+ if(d.type==="feat"&&rewardName(d)==="lucky"&&!isLuckyFeat(d))continue;
  const key=d.type+":"+norm(d.system.classIdentifier)+":"+norm(d.name);
  if(seen.has(key))continue;seen.add(key);out[d.type].push(d);
  }
@@ -106,6 +122,7 @@ export function classData(doc){const d=cloneData(doc);d.system.levels=1;const a=
 // Only explicitly reviewed records are generated; additional content requires dependency review.
 const B=(name,cls="",requires=[],replace="",rarity="rare")=>({name,cls,requires:Array.isArray(requires)?requires:[],replace,rarity});
 export const BOOKS=[
+ B("Lucky"),
  B("Crusher"),B("Piercer"),B("Slasher"),B("Fey Touched"),B("Shadow Touched"),B("Telekinetic"),B("Telepathic"),B("Chef"),B("Skill Expert"),B("Poisoner"),B("Gunner"),B("Fighting Initiate"),B("Artificer Initiate"),B("Eldritch Adept","",["Spellcasting|Pact Magic"]),B("Metamagic Adept","",["Spellcasting|Pact Magic"]),B("Elven Accuracy"),B("Bountiful Luck"),B("Dragon Fear"),B("Dragon Hide"),B("Drow High Magic"),B("Dwarven Fortitude"),B("Fade Away"),B("Fey Teleportation"),B("Flames of Phlegethos"),B("Infernal Constitution"),B("Orcish Fury"),B("Prodigy"),B("Second Chance"),B("Squat Nimbleness"),B("Wood Elf Magic"),B("Gift of the Chromatic Dragon"),B("Gift of the Gem Dragon"),B("Gift of the Metallic Dragon"),B("Aberrant Dragonmark"),B("Squire of Solamnia"),B("Knight of the Crown"),B("Knight of the Rose"),B("Knight of the Sword"),B("Initiate of High Sorcery"),B("Adept of the Black Robes"),B("Adept of the Red Robes"),B("Adept of the White Robes"),
  B("Primal Knowledge","barbarian"),B("Instinctive Pounce","",["Rage"]),B("Ancestral Protectors","",["Rage"]),B("Spirit Shield","barbarian",["Rage"]),B("Warrior of the Gods"),B("Divine Fury","barbarian",["Rage"]),B("Fanatical Focus","",["Rage"]),B("Zealous Presence"),B("Magic Awareness"),B("Bolstering Magic"),B("Rage Beyond Death","",["Rage"],"","legendary"),
  B("Silver Tongue"),B("Universal Speech"),B("Enthralling Performance","",["Spellcasting|Pact Magic"]),B("Words of Terror","",["Spellcasting|Pact Magic"]),B("Mantle of Whispers"),B("Magical Inspiration","",["Bardic Inspiration"]),B("Bardic Versatility","bard"),B("Mantle of Inspiration","bard",["Bardic Inspiration"]),B("Blade Flourish","",["Bardic Inspiration"]),B("Master's Flourish","",["Blade Flourish"]),B("Psychic Blades","bard",["Bardic Inspiration"]),B("Mote of Potential","",["Bardic Inspiration"]),B("Performance of Creation","bard"),B("Animating Performance","bard",["Spellcasting|Pact Magic"]),B("Creative Crescendo","",["Performance of Creation"]),B("Unsettling Words","",["Bardic Inspiration"]),B("Unfailing Inspiration","",["Bardic Inspiration"]),B("Infectious Inspiration","",["Bardic Inspiration"]),B("Guiding Whispers"),
