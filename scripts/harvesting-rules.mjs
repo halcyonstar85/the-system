@@ -3,7 +3,7 @@ export const HARVEST_ODDS={common:[75,2],uncommon:[50,4],rare:[25,5],epic:[10,4]
 const bounded=(n,min,max)=>Math.min(max,Math.max(min,n));
 export function harvestStats(material,rank,talents={},profile={}){
  const n=bounded(Math.floor(Number(rank)||1),1,10),rarity=material.rarity??"common",tags=material.tags??[],[base,step]=HARVEST_ODDS[rarity]??HARVEST_ODDS.common;
- const unique=profile.unique??(tags.includes("boss")||["epic","legendary","mythic"].includes(rarity));
+ const unique=profile.unique??tags.includes("boss");
  const organic=tags.includes("organic"),hide=tags.includes("hide")||tags.includes("chitin"),essence=tags.includes("essence"),organ=tags.includes("venom")||organic&&!hide,rare=["rare","epic","legendary","mythic"].includes(rarity);
  let bonus=0,extra=0;
  if(organic&&talents["0-0"]){bonus+=10;extra++;}
