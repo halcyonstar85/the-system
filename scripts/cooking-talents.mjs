@@ -2,21 +2,42 @@ export const COOKING_CAPSTONE="Apply your unlocked Monster Cuisine and Presentat
 export const COOKING_BRANCHES=[
  {name:"Hearthcraft",icon:"fire",nodes:[
   {name:"Hearty Meals",rank:1,max:5,description:"+1 temporary HP per point; timed food effects last 5% longer per point (up to 25%)."},
-  {name:"Resourceful Cook",rank:2,max:5,description:"Chance to save one primary ingredient after crafting: 6/12/19/26/33%."},
+  {name:"Resourceful Cook",rank:2,max:5,description:"Chance to save one primary ingredient after crafting: 6% at rank 1 (up to 33%)."},
   {name:"Fortifying Meals",rank:3,max:1,description:"Optionally add one extra primary ingredient to double the meal's numeric effects and durations."}
  ]},
  {name:"Monster Cuisine",icon:"drumstick",nodes:[
   {name:"Monster Chef",rank:1,max:5,description:"+2 percentage points to quality chance per point when using harvested monster ingredients (up to +10)."},
-  {name:"Exotic Palate",rank:2,max:5,description:"Chance to save one supporting ingredient after crafting: 6/12/19/26/33%."},
+  {name:"Exotic Palate",rank:2,max:5,description:"Chance to save one supporting ingredient after crafting: 6% at rank 1 (up to 33%)."},
   {name:"Master Chef",rank:3,max:1,description:"Individual recipes at least two ranks below you using harvested primary ingredients always become Masterwork."}
  ]},
  {name:"Presentation",icon:"utensils",nodes:[
   {name:"Finishing Touch",rank:1,max:5,description:"Optionally use one extra supporting ingredient for +3 quality points per point (up to +15)."},
-  {name:"Appetizing Presentation",rank:2,max:5,description:"Meals grant advantage on the next Wisdom save within 10/20/30/40/60 minutes."},
+  {name:"Appetizing Presentation",rank:2,max:5,description:"Meals grant advantage on the next Wisdom save within 10 minutes at rank 1 (up to 60 minutes)."},
   {name:"Bulk Preparation",rank:3,max:1,description:"Unlock bulk crafting of recipes at least two ranks below your Cooking rank."}
  ]}
 ];
-export const cookingRank=(p,k)=>Math.max(0,Math.min(k==="capstone"||k.endsWith("-2")?1:5,Number(p?.talents?.[k])||0));
+export const COOKING_KEYS=["0-0","0-1","0-2","1-0","1-1","1-2","2-0","2-1","2-2","capstone"];
+export const cookingRank=(p,k)=>{if(!COOKING_KEYS.includes(k)||!Object.prototype.hasOwnProperty.call(p?.talents??{},k))return 0;const v=Number(p.talents[k]);return Number.isFinite(v)?Math.max(0,Math.min(k==="capstone"||k.endsWith("-2")?1:5,Math.floor(v))):0;};
+export const cookingRankMap=p=>Object.fromEntries(COOKING_KEYS.map(k=>[k,cookingRank(p,k)]));
+export function purchaseCookingRank(p,k,rank){
+ if(!COOKING_KEYS.includes(k)||!cookingTalentReady(p,k,rank))throw Error("Talent prerequisites not met.");
+ const next=cookingRankMap(p);next[k]+=1;return next;
+}
+const savings=[0,6,12,19,26,33],wisdom=[0,10,20,30,40,60];
+export function cookingTalentDescription(p,k){
+ const current=cookingRank(p,k),n=current||1;
+ const prefix=current?"":"At rank 1: ";
+ const values={
+  "0-0":prefix+"+"+n+" temporary HP (up to +5) and "+5*n+"% longer timed food effects (up to 25%).",
+  "0-1":prefix+savings[n]+"% chance to save one primary ingredient after crafting (up to 33%).",
+  "1-0":prefix+"+"+2*n+"% quality upgrade chance when using harvested monster ingredients (up to +10%).",
+  "1-1":prefix+savings[n]+"% chance to save one supporting ingredient after crafting (up to 33%).",
+  "2-0":prefix+"Add one extra supporting ingredient for +"+3*n+"% quality upgrade chance (up to +15%).",
+  "2-1":prefix+"Meals grant advantage on the next Wisdom saving throw within "+wisdom[n]+" minutes (up to 60 minutes)."
+ };
+ const [b,t]=k.split("-").map(Number);return values[k]??(k==="capstone"?COOKING_CAPSTONE:COOKING_BRANCHES[b]?.nodes[t]?.description??"");
+}
+
 export const cookingPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(p.talents??{}).filter(k=>k==="capstone"||/^[0-2]-[0-2]$/.test(k)).reduce((n,k)=>n+cookingRank(p,k),0));
 export const tierSpent=(p,t)=>[0,1,2].reduce((n,b)=>n+cookingRank(p,b+"-"+t),0);
 export function cookingTalentReady(p,k,rank){
@@ -28,6 +49,7 @@ export function cookingTalentReady(p,k,rank){
 export function migrateCooking(state){
  const p=state.learned?.cooking;if(!p)return state;
  if(p.treeVersion!==3){p.previousCookingTalents={...(p.talents??{})};p.talents={};p.treeVersion=3;}
+ p.talents=cookingRankMap(p);
  return state;
 }
 const owns=(s,k)=>cookingRank(s?.learned?.cooking,k);

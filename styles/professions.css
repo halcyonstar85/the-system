@@ -35,3 +35,16 @@
 .ts-craft-game button.ts-craft-herb,.ts-craft-game button.ts-craft-herb:hover,.ts-craft-game button.ts-craft-herb:active{background:transparent!important;border:0!important;box-shadow:none!important}.ts-craft-game .ts-craft-herb:hover svg{filter:drop-shadow(0 0 5px #a6d99d)}
 
 .ts-cooking-tree .ts-prof-branches section{grid-template-rows:16px 28px repeat(3,minmax(110px,auto))}.ts-cooking-tree .ts-prof-node small{white-space:normal}.ts-cooking-tree .ts-prof-node p{font-size:11px}
+
+/* Compact illustrated talent grid; descriptions are tooltip-only. */
+.ts-prof-icon-tree .ts-prof-branches section{grid-template-rows:16px 26px repeat(4,94px)}
+.ts-prof-icon-tree.ts-cooking-tree .ts-prof-branches section{grid-template-rows:16px 26px repeat(3,94px)}
+.ccs-cs.ts-prof-window .ts-prof-icon-node{margin:0 auto 14px;padding:0;border:0;background:none!important;width:100%;max-width:132px;min-width:0;opacity:1}
+.ts-prof-icon-node button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0!important;opacity:1!important}
+.ts-prof-icon-node b{font-size:10px;line-height:1.15;white-space:normal;text-align:center}
+.ts-prof-talent-art{position:relative;display:grid;place-items:center;width:54px;height:54px;border:1px solid var(--ccs-tone-8,#56738a);border-radius:5px;background:var(--ccs-tone-9,#173246);box-shadow:0 2px 6px #0006}
+.ts-prof-talent-art img{width:100%;height:100%;object-fit:cover;border:0;border-radius:4px}.ts-prof-talent-art i{font-size:26px}
+.ts-prof-icon-node.ready .ts-prof-talent-art{border:2px solid #dab778;box-shadow:0 0 8px #dab77855}.ts-prof-icon-node.owned .ts-prof-talent-art{border:2px solid #69b28b}.ts-prof-icon-node.locked .ts-prof-talent-art{filter:saturate(.55) brightness(.67)}.ts-prof-icon-node.locked:focus .ts-prof-talent-art,.ts-prof-icon-node.locked:hover .ts-prof-talent-art{filter:saturate(.8) brightness(.9)}
+.ts-prof-rank-badge{position:absolute;right:-4px;bottom:-4px;background:#0b1721;border:1px solid #75909f;border-radius:3px;color:#f0e4c3;font-size:10px;padding:1px 4px;font-weight:600;line-height:1.2}
+.ts-prof-icon-tree .ts-prof-foundation,.ts-prof-icon-tree .ts-prof-capstone{border:0;background:transparent;padding:0;width:max-content;min-width:110px}.ts-prof-icon-tree .ts-prof-foundation .ts-prof-node,.ts-prof-icon-tree .ts-prof-capstone .ts-prof-node{margin-bottom:0}.ts-prof-icon-tree .ts-prof-node:not(:last-child):after{height:14px}
+.ts-prof-window .ts-prof-talent-tooltip{position:fixed;overflow:hidden;pointer-events:none;z-index:10000;width:260px;max-width:calc(100vw - 12px);text-align:left}.ts-prof-window .ts-prof-talent-tooltip small{text-transform:none}.ts-prof-window .ts-prof-talent-tooltip .ccs-tip-description{white-space:pre-line}
