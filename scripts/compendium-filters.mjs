@@ -1,8 +1,9 @@
+import {styleCompendiumWindow,prepareCompendiumScroll} from "./compendium-window.mjs";
 import {entryMetadata,matchesFilters,compareEntries,filterChoices,crLabel} from "./compendium-filter-model.mjs";
 const ID="the-system";
 const choicesByPack=new Map(),renderState=new WeakMap(),indexLoads=new WeakMap();
 const initial=()=>({sort:"native",type:"",rarity:"",cr:""});
-const fields={Item:["type","system.rarity","flags.the-system.materialDefinition.rarity","flags.the-system.materialDefinition.cr"],Actor:["type","system.details.cr","system.details.type.value","system.details.type.custom"]};
+const fields={Item:["type","system.rarity","flags.the-system.materialDefinition.rarity","flags.the-system.materialDefinition.cr","flags.the-system.materialDefinition.materialLevel","flags.the-system.rewardTier","flags.the-system.consumable.tier"],Actor:["type","system.details.cr","system.details.type.value","system.details.type.custom"]};
 function getPack(app){
  const collection=app?.collection??app?.pack;
  return collection&&typeof collection.getIndex==="function"&&collection.index&&fields[collection.documentName??app.documentName]?collection:null;
@@ -14,11 +15,9 @@ function requestIndex(pack,kind){
  indexLoads.set(pack,request);return request;
 }
 function select(label,key,options,value){
- const wrap=document.createElement("label");wrap.className="ts-compendium-field";
- const title=document.createElement("span");title.textContent=label;
- const input=document.createElement("select");input.dataset.filterKey=key;input.setAttribute("aria-label",label);
+ const input=document.createElement("select");input.className="ts-compendium-field";input.dataset.filterKey=key;input.setAttribute("aria-label",label);input.title=label;
  for(const [id,name] of options){const opt=document.createElement("option");opt.value=id;opt.textContent=name;input.append(opt);}
- input.value=options.some(([id])=>id===value)?value:options[0][0];wrap.append(title,input);return wrap;
+ input.value=options.some(([id])=>id===value)?value:options[0][0];return input;
 }
 function entryRows(root,metadata){
  // Foundry v14 uses directory entries with data-entry-id; older/custom templates may use document-id.
@@ -45,6 +44,7 @@ function restoreOrder(rows,original,sort){
 function decorate(row,kind){
  const el=row.el,m=row.meta;let badge=el.querySelector(":scope > .ts-compendium-meta");
  if(!badge){badge=document.createElement("span");badge.className="ts-compendium-meta";el.append(badge);}
+ const img=el.querySelector("img");if(img&&!img.dataset.tsFallback){img.dataset.tsFallback="1";const fallback=()=>{img.alt="";img.classList.add("ts-compendium-missing-image");};img.addEventListener("error",fallback,{once:true});if(img.complete&&!img.naturalWidth)fallback();}
  const parts=[m.typeLabel];if(m.rarityLabel)parts.push(m.rarityLabel);if(m.cr!==null)parts.push("CR "+crLabel(m.cr));
  badge.textContent=parts.join(" · ");badge.dataset.rarity=m.rarity;badge.title=badge.textContent;
 }
@@ -54,7 +54,8 @@ async function enhance(app){
  const kind=pack.documentName??app.documentName;
  const list=root.querySelector(".directory-list,ol.directory,ul.directory");
  if(!list)return;
- const header=root.querySelector(".directory-header")??root.querySelector("[data-application-part=\"header\"]");
+ styleCompendiumWindow(app,pack);
+ prepareCompendiumScroll(root,list);
  const existing=renderState.get(app);
  if(existing?.root===root&&existing.list===list&&existing.toolbar.isConnected&&existing.pending)return;
  if(existing?.root===root&&existing.list===list&&existing.toolbar.isConnected&&existing.done){
@@ -64,8 +65,7 @@ async function enhance(app){
  existing?.toolbar.remove();
  const toolbar=document.createElement("div");toolbar.className="ts-compendium-tools";toolbar.textContent="Loading filters…";
  root.classList.add("ts-compendium-enhanced");list.classList.add("ts-compendium-list");
- if(header&&!list.contains(header)){header.classList.add("ts-compendium-filter-header");header.append(toolbar);}
- else{list.parentElement.classList.add("ts-compendium-filter-layout");list.before(toolbar);}
+ list.before(toolbar);
  const context={root,list,toolbar,pending:true};renderState.set(app,context);
  try{
   const index=await requestIndex(pack,kind);
@@ -75,20 +75,20 @@ async function enhance(app){
   context.metadata=metadata;context.rows=rows;context.done=true;context.pending=false;
   const key=pack.collection??pack.metadata?.id??app.id,selected=choicesByPack.get(key)??initial();
   const rarity=filterChoices(entries,"rarity"),cr=filterChoices(entries,"cr"),type=filterChoices(entries,"type");
-  const sortOptions=[["native","Default"],["name","Name A–Z"],["name-desc","Name Z–A"],["type","Type A–Z"]];
-  if(kind==="Item"||rarity.length)sortOptions.push(["rarity-asc","Rarity: low to high"],["rarity-desc","Rarity: high to low"]);
-  if(kind==="Actor"||cr.length)sortOptions.push(["cr-asc","CR: low to high"],["cr-desc","CR: high to low"]);
+  const sortOptions=[["native","Sort: Default"],["name","Name ↑"],["name-desc","Name ↓"],["type","Type ↑"]];
+  if(kind==="Item"||rarity.length)sortOptions.push(["rarity-asc","Rarity ↑"],["rarity-desc","Rarity ↓"]);
+  if(kind==="Actor"||cr.length)sortOptions.push(["cr-asc","CR ↑"],["cr-desc","CR ↓"]);
   toolbar.replaceChildren(select("Sort by","sort",sortOptions,selected.sort),select(kind==="Actor"?"Creature / actor type":"Item type","type",[["","All types"],...type],selected.type));
   if(kind==="Item"||rarity.length)toolbar.append(select("Rarity","rarity",[["","All rarities"],...rarity],selected.rarity));
   if(kind==="Actor"||cr.length)toolbar.append(select("Challenge rating","cr",[["","All CRs"],...cr],selected.cr));
-  const footer=document.createElement("div");footer.className="ts-compendium-footer";const count=document.createElement("small");count.setAttribute("aria-live","polite");
-  const reset=document.createElement("button");reset.type="button";reset.textContent="Reset";footer.append(count,reset);toolbar.append(footer);
+  const count=document.createElement("small");count.className="ts-compendium-count";count.setAttribute("aria-live","polite");
+  const reset=document.createElement("button");reset.type="button";reset.className="ts-compendium-reset";reset.title="Reset sorting and filters";reset.setAttribute("aria-label",reset.title);reset.innerHTML='<i class="fas fa-rotate-left" aria-hidden="true"></i>';toolbar.append(reset,count);
   for(const row of rows)decorate(row,kind);
   function apply(){
    const next=initial();for(const el of toolbar.querySelectorAll("select[data-filter-key]"))next[el.dataset.filterKey]=el.value;choicesByPack.set(key,next);
    let matching=0;
    for(const row of rows){const visible=matchesFilters(row.meta,next);row.el.classList.toggle("ts-compendium-filtered",!visible);if(visible)matching++;}
-   restoreOrder(entryRows(list,metadata),original,next.sort);count.textContent=matching+" / "+rows.length+" match filters";
+   restoreOrder(entryRows(list,metadata),original,next.sort);count.textContent=matching+"/"+rows.length;count.title=matching+" of "+rows.length+" entries match filters";
   }
   toolbar.addEventListener("change",apply);reset.addEventListener("click",()=>{for(const el of toolbar.querySelectorAll("select"))el.selectedIndex=0;apply();});apply();
  }catch(error){

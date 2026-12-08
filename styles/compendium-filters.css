@@ -1,20 +1,26 @@
-/* Native compendium filters: compact controls, no replacement of document rows. */
-.ts-compendium-tools{position:relative;z-index:2;width:100%;box-sizing:border-box;grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 7px;padding:6px 8px;border-bottom:1px solid var(--color-border-light-tertiary,#45677e);flex:none}
-.ts-compendium-field{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:10px;color:var(--color-text-secondary,inherit)}
-.ts-compendium-field select{width:100%;min-width:0;height:27px;font-size:11px;padding:2px 4px}
-.ts-compendium-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.ts-compendium-footer small{font-size:10px;opacity:.75}.ts-compendium-footer button{flex:none;width:auto;min-height:0;padding:2px 8px;font-size:10px;line-height:1.4}
+/* Pack windows share the System theme. The list is the only scroll container. */
+.ts-compendium-window.application{display:flex!important;flex-direction:column!important;min-height:180px;min-width:240px}
+.ts-compendium-window>.window-header{flex:0 0 auto!important}
+.ts-compendium-window>.window-content{flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;padding:0;overflow:hidden!important;background:transparent!important}
+.ts-compendium-enhanced .ts-compendium-flow{display:flex!important;flex-direction:column!important;flex:1 1 0!important;min-height:0!important;min-width:0;max-height:none!important;height:auto!important;overflow:hidden!important;position:relative!important}
+.ts-compendium-enhanced .ts-compendium-flow>:not(.ts-compendium-flow):not(.ts-compendium-list){flex:0 0 auto!important}
+.ts-compendium-enhanced .ts-compendium-list{display:block!important;position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ccs-tone-7,#99dcf5) transparent;margin:0!important;padding-bottom:8px}
+.ts-compendium-window.ccs-panel-collapsed{min-height:0!important}
+.ts-compendium-window.ccs-panel-collapsed>.window-content{display:none!important}
+.ts-compendium-enhanced .directory-header{flex:0 0 auto!important;min-height:0!important;height:auto!important;max-height:none!important;padding:4px 6px!important;background:transparent!important}
+.ts-compendium-tools{display:flex;flex-wrap:nowrap;align-items:center;gap:3px;width:100%;box-sizing:border-box;padding:3px 5px;flex:0 0 auto!important;background:var(--ccs-tone-14,#132c3c55);border-bottom:1px solid var(--ccs-tone-6,#487f9c)}
+.ts-compendium-tools .ts-compendium-field{flex:1 1 0;min-width:0;width:0;height:22px!important;min-height:22px!important;max-height:22px;line-height:1;font-size:10px;padding:1px 3px;border:1px solid var(--ccs-tone-8,#45677e);border-radius:3px;background:var(--ccs-tone-9,#173246c9);color:var(--ccs-tone-0,#cceaff)}
+.ts-compendium-tools .ts-compendium-reset{flex:0 0 22px;width:22px;min-width:22px;height:22px;min-height:22px;padding:0;font-size:10px;line-height:1;background:transparent;border:1px solid var(--ccs-tone-8,#45677e);color:var(--ccs-tone-0,#cceaff);margin:0}
+.ts-compendium-count{flex:0 0 auto;font-size:9px;white-space:nowrap;opacity:.8}
 .ts-compendium-filtered{display:none!important}
-.ts-compendium-meta{flex:0 0 auto;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;opacity:.85;margin-inline:4px}
+.ts-compendium-meta{flex:0 1 auto;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;opacity:.9;margin-inline:4px}
 .ts-compendium-meta[data-rarity="uncommon"]{color:#59c782}.ts-compendium-meta[data-rarity="rare"]{color:#6ca6ff}.ts-compendium-meta:is([data-rarity="epic"],[data-rarity="veryrare"]){color:#b88aef}.ts-compendium-meta[data-rarity="legendary"]{color:#e8b763}.ts-compendium-meta:is([data-rarity="mythic"],[data-rarity="artifact"]){color:#ee777d}
-
-/* Foundry 14 pack layout has reserved header and scrolling directory regions.
-   Extend the header rather than introducing an overlapping unallocated grid item. */
-.ts-compendium-enhanced .ts-compendium-filter-header{height:auto!important;max-height:none!important;min-height:0;flex:0 0 auto!important;overflow:visible!important;position:relative;z-index:2}
-.ts-compendium-enhanced .ts-compendium-filter-header>.ts-compendium-tools{flex:0 0 auto!important;align-self:stretch;grid-column:1/-1}
-.ts-compendium-enhanced .ts-compendium-filter-header{display:flex!important;flex-direction:column!important;align-items:stretch!important}
-.ts-compendium-enhanced .ts-compendium-list{min-height:0!important;position:relative!important;inset:auto!important;overflow-y:auto!important;z-index:0}
-.ts-compendium-enhanced .ts-compendium-filter-layout{display:flex!important;flex-direction:column!important;min-height:0!important;overflow:hidden}
-.ts-compendium-enhanced .ts-compendium-filter-layout>.ts-compendium-list{flex:1 1 0!important;height:auto!important;max-height:none!important}
-.ts-compendium-enhanced .ts-compendium-filter-layout>:not(.ts-compendium-list){flex-shrink:0}
+.ts-compendium-window .directory-item:not(.folder){min-height:30px;border-color:var(--ccs-tone-8,#45677e);background:transparent;color:var(--ccs-tone-0,#cceaff)}
+.ts-compendium-window .directory-item:not(.folder):hover{background:var(--ccs-tone-10,#285b7655)}
+.ts-compendium-window .directory-item:not(.folder) img{width:28px;height:28px;max-width:28px;max-height:28px;flex:0 0 28px;object-fit:contain;font-size:0;overflow:hidden;border:0}
+.ts-compendium-window .ts-compendium-missing-image{visibility:hidden}
+.ts-compendium-window .folder>.folder-header{background:var(--ccs-tone-9,#173246c9)!important;color:var(--ccs-tone-0,#cceaff)!important;border-color:var(--ccs-tone-8,#45677e)}
+body[data-ccs-skin="holographic"] .ts-compendium-window.application{background:linear-gradient(135deg,#6ac4ff13,transparent 42%,#2a85d70e),rgba(5,19,36,.79)!important;border-color:#91daffc7;box-shadow:0 0 12px #60baff25,inset 0 0 0 1px #a6ddff16}
+body[data-ccs-skin="holographic"] .ts-compendium-window .window-header{background:linear-gradient(90deg,#72c9ff15,transparent 72%)!important}
+.ts-compendium-window .ts-compendium-resize{z-index:10}
 .ts-ddb-muncher{flex-shrink:0}

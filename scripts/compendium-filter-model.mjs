@@ -11,9 +11,9 @@ export function parseCR(v){
 export function crLabel(n){return n==null?"—":({0.125:"1/8",0.25:"1/4",0.5:"1/2",0.75:"3/4"})[n]??String(n);}
 function typeValue(v){return String(typeof v==="object"&&v!==null?(v.value==="custom"?v.custom:v.value||v.custom||v.type||""):v??"").trim();}
 export function entryMetadata(entry,kind){
- const s=entry.system??{},material=entry.flags?.["the-system"]?.materialDefinition??{},rawRarity=String(material.rarity??s.rarity??"").trim(),rarityKey=rawRarity.toLowerCase().replace(/[\s_-]/g,"");
- const creature=kind==="Actor"&&entry.type==="npc",type=(creature?typeValue(s.details?.type)||"npc":typeValue(entry.type))||"unknown";
- const cr=kind==="Actor"?(creature?parseCR(s.details?.cr):null):parseCR(material.cr);
+ const s=entry.system??{},flags=entry.flags?.["the-system"]??{},material=flags.materialDefinition??{},rawRarity=String(material.rarity??flags.rewardTier??flags.consumable?.tier??entry["flags.the-system.materialDefinition.rarity"]??entry["flags.the-system.rewardTier"]??entry["flags.the-system.consumable.tier"]??s.rarity??entry["system.rarity"]??"").trim(),rarityKey=rawRarity.toLowerCase().replace(/[\s_-]/g,"");
+ const creature=kind==="Actor"&&entry.type==="npc",type=(creature?typeValue(s.details?.type??{value:entry["system.details.type.value"],custom:entry["system.details.type.custom"]})||"npc":typeValue(entry.type))||"unknown";
+ const cr=kind==="Actor"?(creature?parseCR(s.details?.cr??entry["system.details.cr"]):null):parseCR(material.cr??entry["flags.the-system.materialDefinition.cr"]??material.materialLevel??entry["flags.the-system.materialDefinition.materialLevel"]);
  return {id:entry._id??entry.id,name:String(entry.name??""),type:type.toLowerCase(),typeLabel:label(type),rarity:rarityKey,rarityLabel:rarityKey==="veryrare"?"Very Rare":label(rawRarity),rarityRank:rarityOrder[rarityKey]??null,cr};
 }
 export function matchesFilters(e,filter){

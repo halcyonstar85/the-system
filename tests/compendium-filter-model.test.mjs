@@ -15,3 +15,8 @@ assert.deepEqual([rare,vr,blank,common,artifact].sort((a,b)=>compareEntries(a,b,
 assert.equal(matchesFilters(plant,{rarity:"mythic",type:"loot"}),true);
 assert.equal(entryMetadata({type:"character",system:{details:{cr:0}}},"Actor").cr,null);
 assert.equal(entryMetadata({type:"npc",system:{details:{type:{value:"custom",custom:"Crystal Being"}}}},"Actor").type,"crystal being");
+
+assert.equal(entryMetadata({type:"consumable",flags:{"the-system":{rewardTier:"epic"}},system:{rarity:"veryRare"}},"Item").rarity,"epic");
+assert.equal(entryMetadata({type:"consumable","system.rarity":"rare"},"Item").rarity,"rare");
+assert.equal(entryMetadata({type:"npc","system.details.cr":"1/2","system.details.type.value":"beast"},"Actor").cr,.5);
+assert.equal(entryMetadata({type:"npc","system.details.type.value":"dragon"},"Actor").type,"dragon");
