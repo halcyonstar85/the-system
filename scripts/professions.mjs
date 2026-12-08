@@ -12,7 +12,7 @@ import {resolveNativeLoot} from "./loot-variants.mjs";
 import {withinLootRange,recipeDropTier} from "./corpse-loot-tables.mjs";
 import {CAMPFIRE_WOOD,woodYield,isTinderbox,campfirePosition,isCampfireFuel,isWoodNode,incidentalFuelId} from "./campfire-placement.mjs";
 import {allocateIngredientSlots,ingredientSlots,installIngredientSlotPicker} from "./ingredient-slots.mjs";
-import {learnMaterialProperties,materialInfo,materialInfoHTML,materialPropertySummary} from "./material-knowledge.mjs";
+import {learnMaterialProperties,materialInfo,materialInfoHTML,materialPropertySummary,learnFirstMaterialProperty,isRawEdible} from "./material-knowledge.mjs";
 import {rarityAttribute,itemRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 import {installRecipeOutputTips} from "./recipe-output-tooltip.mjs";
 import {materialIcon,professionBookIcon,runeIcon,recipeIcon,kitIcon,craftedIcon} from "./item-icons.mjs";
@@ -575,7 +575,22 @@ const corpseLoot=createCorpseLoot({
  harvest:(a,doc)=>harvestCorpse(a,doc,true),
  reward:(a,row)=>{try{showGatheringRewards("loot",[row],{anchor:gatheringRewardAnchor(a)});}catch(e){console.warn(ID,"Loot reward display",e);}}
 });
-function registerProfessionAPI(){const module=game.modules.get(ID);Object.assign(module.api??={},{useMeal:item=>{const meal=isMeal(item,catalog().recipes);return meal?eatMeal(item,meal):false;},isMeal:item=>!!isMeal(item,catalog().recipes),openProfessions,toggleProfessions,gmAction,fullMaterialCatalog,showCentralCatalog,professionState,initializeProfessions,initializeBackgroundTraining,installHarvestAbility,learnProfession,useProfessionBook,buyProfessionTalent,resetCookingTalents,awardProfessionXP,setProfessionXP,teachRecipe,giveMaterial,craftRecipe,claimProject,harvestEncounter,harvestTarget,harvestNearbyPlant,reviewHarvestClaim,placeCookingFire,gather,fish,rewardLunker,finishContract,buildFishingAscensions,buildProfessionPacks,exportCreatureMaterials,inspectHarvestTarget,showHarvestBestiary,materialUses,materialTooltip,configureCraftingStation,configureSafeArea,createStationTile,editMiningNodes:()=>editMiningNodes(catalog().materials),shatterRune});}
+export function isRawFood(item){return !!item?.getFlag(ID,"material")&&isRawEdible(materialDefinition(item));}
+export async function eatRawMaterial(item){
+ const a=item?.actor;ensure(a);
+ if(!item.isOwner||!isRawFood(item))throw Error("Only edible raw materials can be eaten.");
+ const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Eat "+item.name},content:"<p>Consume one raw material to learn its first property, if it has one. This does not grant cooked meal buffs.</p>"});
+ if(!yes)return false;
+ const result=await atomic(a,tx=>{
+  const source=tx.items.find(i=>i._id===item.id),id=source?.flags?.[ID]?.material,definition=source&&materialDefinition(source);
+  if(!id||!isRawEdible(definition))throw Error("Food is no longer available.");
+  const discovered=learnFirstMaterialProperty(tx.s,id,definition);
+  tx.take(source,1);return {name:source.name,discovered};
+ });
+ ui.notifications.info(result.discovered?"Discovered: "+result.discovered.label:"Consumed "+result.name+". No new property discovered.");
+ return true;
+}
+function registerProfessionAPI(){const module=game.modules.get(ID);Object.assign(module.api??={},{isRawFood,eatRawMaterial,useMeal:item=>{const meal=isMeal(item,catalog().recipes);return meal?eatMeal(item,meal):false;},isMeal:item=>!!isMeal(item,catalog().recipes),openProfessions,toggleProfessions,gmAction,fullMaterialCatalog,showCentralCatalog,professionState,initializeProfessions,initializeBackgroundTraining,installHarvestAbility,learnProfession,useProfessionBook,buyProfessionTalent,resetCookingTalents,awardProfessionXP,setProfessionXP,teachRecipe,giveMaterial,craftRecipe,claimProject,harvestEncounter,harvestTarget,harvestNearbyPlant,reviewHarvestClaim,placeCookingFire,gather,fish,rewardLunker,finishContract,buildFishingAscensions,buildProfessionPacks,exportCreatureMaterials,inspectHarvestTarget,showHarvestBestiary,materialUses,materialTooltip,configureCraftingStation,configureSafeArea,createStationTile,editMiningNodes:()=>editMiningNodes(catalog().materials),shatterRune});}
 registerMealHooks(()=>catalog().recipes);
 Hooks.once("init",()=>{game.settings.register(ID,BESTIARY_SETTING,{scope:"world",config:false,type:Object,default:{records:{},overrides:{},lootOverrides:{}}});game.settings.register(ID,CFG,{scope:"world",config:false,type:Object,default:{},onChange:()=>{catalogCache=undefined;for(const w of windows.values())queueProfRender(w);}});registerProfessionAPI();});
 Hooks.once("ready",()=>{registerProfessionAPI();corpseLoot.install();installResourceMarkers({nodes:spots,state:professionState,used:usedNode,corpseAvailable:corpseLoot.markerAvailable});installRuneFX();prepareSharedResources().catch(e=>console.warn(ID,"Shared resource migration",e));migrateDefaultNodeArt(catalog().materials).catch(e=>console.warn(ID,"Resource marker migration",e));repairExistingShatterEffects().catch(e=>console.warn(ID,"Shatter Rune effect repair",e));installGatherClicks({specialAt:corpseLoot.hit,special:corpseLoot.interact,nodes:spots,access:(a,n)=>gatheringAccess(n,gatheringContext(a,professionState(a),n.profession,n)),gather:(a,n)=>n.profession==="fishing"?fish(a,n.id):gather(a,n.id,n.profession,{direct:true})});try{game.socket?.on(CHANNEL,professionSocket);}catch(e){console.error(ID,"Profession socket setup failed",e);}if(game.user.id===activeGM()?.id&&PROF_PACKS.some(([name])=>!game.packs.get("world."+name)))ui.notifications.info("The System: use Build All Compendiums in GM Controls to create any missing profession packs.");});

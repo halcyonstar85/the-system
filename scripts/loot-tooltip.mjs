@@ -1,8 +1,8 @@
-import {materialBonuses,componentDescription} from "./material-knowledge.mjs";
+import {materialInfo,materialInfoHTML,materialPropertySummary} from "./material-knowledge.mjs";
 import {enrichMaterial} from "./material-families.mjs";
 import {normalizeRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
-export function lootTooltipData(row){
+export function lootTooltipData(row,state=null){
  if(row.kind==="currency")return {type:"Currency",description:"Coinage is added directly to your character's currency."};
  const item=row.item??{},s=item.system??{},spell=item.flags?.["the-system"]?.lootSpell,stats=[];
  const base=s.damage?.base;
@@ -11,18 +11,15 @@ export function lootTooltipData(row){
  if(s.attunement==="required")stats.push("Requires attunement");
  if(Number(s.uses?.max)>0)stats.push("Uses: "+Math.max(0,Number(s.uses.max)-Number(s.uses.spent??0))+"/"+s.uses.max);
  if(spell)stats.push(spell.level===0?"Cantrip":"Level "+spell.level+" spell");
- // Old chest snapshots can contain the obsolete generated description.
- const material=item.flags?.["the-system"]?.materialDefinition;
- let description=s.description?.value??"";
- if(material&&!materialBonuses(enrichMaterial(material)).length){
-  description=description.replace(/<div class="ts-material-tip-properties"><span>Properties<\/span><div class="ts-material-tip-unknown">\? Unknown<\/div><small>Use this material in crafting to discover its properties\.<\/small><\/div>/g,'<div class="ts-material-tip-properties">'+componentDescription(material.rarity)+'</div>');
- }
- return {type:cap(item.type),stats,description,spell:spell?{name:spell.name,description:spell.description}:null};
+ const material=item.flags?.["the-system"]?.materialDefinition,id=item.flags?.["the-system"]?.material;
+ const info=material&&id?materialInfo(id,enrichMaterial(material),state):null;
+ const description=info?materialInfoHTML(info,{heading:false}):s.description?.value??"";
+ return {type:cap(item.type),stats,description,...(info?{materialProperties:materialPropertySummary(info)}:{}),spell:spell?{name:spell.name,description:spell.description}:null};
 }
 export function cleanTooltipText(html){
  const doc=new DOMParser().parseFromString(String(html??""),"text/html");
  doc.querySelectorAll(".secret,script,style,iframe,object,template").forEach(n=>n.remove());
- doc.querySelectorAll("br").forEach(n=>n.replaceWith("\n"));doc.querySelectorAll("p,li,tr,h1,h2,h3,h4").forEach(n=>n.append("\n"));
+ doc.querySelectorAll("br").forEach(n=>n.replaceWith("\n"));doc.querySelectorAll("p,li,tr,h1,h2,h3,h4,.ts-material-property-line,.ts-material-tip-row,.ts-material-tip-meta,.ts-material-tip-properties>span").forEach(n=>n.append("\n"));
  return doc.body.textContent.replace(/@Embed\[[^\]]+\](?:\{[^}]*\})?/g,"").replace(/&Reference\[([^\]]+)\]/g,"$1").trim();
 }
 export function installLootTips(root,getRow){
@@ -41,7 +38,7 @@ export function installLootTips(root,getRow){
   const h=document.createElement("div");h.className="ts-loot-tip-head";tip.append(h);const img=document.createElement("img");img.src=row.img||"icons/svg/item-bag.svg";img.alt="";img.dataset.tsRarity=row.rarity;h.append(img);const title=document.createElement("div");h.append(title);add(title,"strong",row.name);add(title,"small",[row.tooltip?.type,cap(row.rarity),"×"+row.quantity].filter(Boolean).join(" · "));
   if(row.tooltip?.stats?.length)add(tip,"div",row.tooltip.stats.join(" · "),"ts-loot-tip-stats");
   const description=cleanTooltipText(row.tooltip?.description);
-  if(description)add(tip,"div",description,"ts-loot-tip-description");
+  if(description)add(tip,"div",description,"ts-loot-tip-description").style.whiteSpace="pre-line";
   if(row.tooltip?.spell){add(tip,"strong",row.tooltip.spell.name);add(tip,"div",cleanTooltipText(row.tooltip.spell.description),"ts-loot-tip-description");}
   if(!description&&!row.tooltip?.spell&&!row.tooltip?.stats?.length)add(tip,"div","No description available.");
   root.append(tip);place(node);

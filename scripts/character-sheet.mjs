@@ -61,7 +61,7 @@ async function useItemOptions(item,event,w){
  if(item?.getFlag(ID,"professionAbility")==="harvest")return game.modules.get(ID).api.harvestTarget(item.actor);
 
  if(!item?.isOwner)return;
- const api=game.modules.get(ID)?.api;if(api?.isMeal?.(item))return api.useMeal(item);
+ const api=game.modules.get(ID)?.api;if(api?.isRawFood?.(item))return api.eatRawMaterial(item);if(api?.isMeal?.(item))return api.useMeal(item);
  if(item.type==="consumable"&&item.getFlag(ID,"craftedRecipe")&&!item.system.activities?.size){const data=prepareCraftedConsumable(item.toObject(),!!item.getFlag(ID,"meal")||/food\/|stew|meal|feast|banquet|ramen|broth/i.test(item.img+" "+item.name));if(Object.keys(data.system.activities??{}).length)await item.update({"system.activities":data.system.activities,"system.type":data.system.type,"system.uses":data.system.uses});}
  const choices=item.system.activities?.filter(a=>a.canUse)??[];
  if(choices.length<=1||event?.shiftKey)return item.use({event});
@@ -134,7 +134,7 @@ function paintBag(w){
  w.root.querySelector(".ccs-bag-wallet").innerHTML=Object.entries(s.currency??{}).map(([k,v])=>'<label>'+esc(k.toUpperCase())+' <input type="number" min="0" step="1" data-currency="'+esc(k)+'" value="'+esc(v)+'"></label>').join("");
  w.root.querySelector(".ccs-bag-filters").innerHTML=bagFilters.map(([k,n,ico])=>btn("filter:"+k,n,icon(ico),w.filter===k?'class="selected"':"")).join("");
  w.root.querySelector(".ccs-bag-count").textContent=shown.length+" / "+items.length+" items"+(Number.isFinite(enc?.value)?" · "+Math.round(enc.value*10)/10+" / "+(enc.max??"—")+" "+(enc.units??"lb"):"");
- w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{const t=i.system,identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item");return '<div class="ccs-bag-card '+(t.equipped?"equipped":"")+'">'+btn("item:"+i.id,n,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(n)+'</span>')+'<div class="ccs-bag-controls">'+("quantity" in t?'<input data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+("equipped" in t?btn("equip:"+i.id,t.equipped?"Unequip":"Equip",icon("shirt"),t.equipped?'class="selected"':""):"")+(t.attunement&&identified?btn("attune:"+i.id,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+((t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable"))?btn("useitem:"+i.id,"Use "+n,icon(i.getFlag(ID,"consumable")?"book-open":"dice-d20")):"")+btn("deleteitem:"+i.id,"Remove "+n,icon("trash"))+'</div></div>';}).join("");
+ w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{const t=i.system,identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item");return '<div class="ccs-bag-card '+(t.equipped?"equipped":"")+'">'+btn("item:"+i.id,n,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(n)+'</span>')+'<div class="ccs-bag-controls">'+("quantity" in t?'<input data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+("equipped" in t?btn("equip:"+i.id,t.equipped?"Unequip":"Equip",icon("shirt"),t.equipped?'class="selected"':""):"")+(t.attunement&&identified?btn("attune:"+i.id,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+((t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+i.id,"Use "+n,icon(i.getFlag(ID,"consumable")?"book-open":"dice-d20")):"")+btn("deleteitem:"+i.id,"Remove "+n,icon("trash"))+'</div></div>';}).join("");
 }
 async function equipToSlot(a,item,key){
  if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
@@ -184,12 +184,13 @@ async function gearMenu(item,event){
  const visible=game.user.isGM||item.system.identified!==false;
  const name=visible?item.name:item.system.unidentified?.name||"Unidentified item";
  const buttons=[{action:"chat",label:"Display in Chat",icon:"fas fa-comment"},{action:"description",label:"Item Description",icon:"fas fa-book-open"}];
- if(item.system.activities?.size||item.type==="consumable"||item.getFlag(ID,"consumable"))buttons.push({action:"use",label:"Use Item",icon:"fas fa-dice-d20"});
+ if(item.system.activities?.size||item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))buttons.push({action:"use",label:rawFoodItem(item)?"Eat Raw":"Use Item",icon:"fas fa-dice-d20"});
  const choice=await foundry.applications.api.DialogV2.wait({window:{title:name},content:"",buttons,close:()=>null});
  if(choice==="chat")await item.displayCard();
  else if(choice==="description")item.sheet.render(true);
  else if(choice==="use")await useItemOptions(item,event,windows.get(item.actor?.uuid));
 }
+const rawFoodItem=item=>!!game.modules.get(ID)?.api?.isRawFood?.(item);
 function materialView(item,a){if(!item?.getFlag(ID,"material"))return null;return game.modules.get(ID)?.api?.materialTooltip?.(item,a)??materialInfo(item.getFlag(ID,"material"),item.getFlag(ID,"materialDefinition")??{name:item.name,rarity:item.system?.rarity},a?.getFlag(ID,"professions"));}
 function showItemDescription(a,item){if(!item)return;const info=materialView(item,a);if(info&&!game.user.isGM)return foundry.applications.api.DialogV2.prompt({window:{title:item.name},content:materialInfoHTML(info,{heading:false}),ok:{label:"Close",callback:()=>true},rejectClose:false});return item.sheet.render(true);}
 let activeTooltip=null;
@@ -313,7 +314,7 @@ function inventoryRow(i,page){
  ("quantity" in s?'<input class="ccs-cs-quantity" data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(s.quantity)+'" title="Quantity">':"")+
  (canEquip?btn("equip:"+i.id,s.equipped?"Unequip":"Equip",icon("shirt"),s.equipped?'class="selected"':""):"")+
  (canAttune&&identified?btn("attune:"+i.id,s.attuned?"Unattune":"Attune",icon("link"),s.attuned?'class="selected"':""):"")+
- (s.activities?.size?btn("useitem:"+i.id,"Use "+name,icon("dice-d20")):"")+
+ (s.activities?.size||rawFoodItem(i)?btn("useitem:"+i.id,rawFoodItem(i)?"Eat Raw":"Use "+name,icon("dice-d20")):"")+
  btn("deleteitem:"+i.id,"Remove "+name,icon("trash"))+'</div>';
 }
 async function dropOnCharacter(w,event){
@@ -406,7 +407,7 @@ function installItemContext(w){
  add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&item.canDelete!==false);
  add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info)}):item.displayCard();});
  if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
-  else if(item.type==="consumable"||item.getFlag(ID,"consumable"))add("Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
+  else if(item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))add(rawFoodItem(item)?"Eat Raw":"Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
  if(item.type==="spell"&&!item.getFlag("dnd5e","cachedFor"))add("Create Scroll","scroll",async()=>{const data=await Item.implementation.createScrollFromSpell(item);if(data)await Item.implementation.create(data,{parent:a});},owned,"action");
  if(t.quantity>1&&typeof t.split==="function")add("Split Stack","arrows-split-up-and-left",async()=>{
  if(t.quantity===2)return t.split();

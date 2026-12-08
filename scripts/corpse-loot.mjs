@@ -16,8 +16,8 @@ const tokenVisible=t=>!t.document.hidden&&t.visible!==false;
 const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
 const chestImage="modules/the-system/assets/professions/loot-chest.svg";
 export const isEmptyLootChest=data=>!!data&&!data.pending&&Array.isArray(data.rows)&&!data.rows.some(row=>Number(row.quantity)>0);
-function summary(data){
- return {name:data.name,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":r.item.name,img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":normalizeRarity(r.item.system?.rarity)||"common",quantity:r.quantity,tooltip:lootTooltipData(r)})),pending:!!data.pending};
+function summary(data,a){
+ return {name:data.name,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":r.item.name,img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":normalizeRarity(r.item.system?.rarity)||"common",quantity:r.quantity,tooltip:lootTooltipData(r,a?.getFlag(ID,"professions"))})),pending:!!data.pending};
 }
 function dialog(title,body){
  const el=document.createElement("dialog");el.className="ts-loot-dialog";el.innerHTML='<header><b>'+esc(title)+'</b><button type="button" data-close aria-label="Close">×</button></header><main>'+body+'</main>';document.body.append(el);el.querySelector("[data-close]").onclick=()=>el.close();el.addEventListener("close",()=>el.remove(),{once:true});el.showModal();return el;
@@ -101,7 +101,7 @@ export function createCorpseLoot(api){
   const key="corpse:"+corpse.uuid;if(locks.has(key))throw Error("This corpse is already being searched.");locks.add(key);
   try{
    let state=flag(corpse,CORPSE),tile=findChest(corpse.parent,corpse.uuid);
-   if(tile){if(isEmptyLootChest(flag(tile,CHEST))){fadeEmptyChest(tile);return {empty:true};}return {chest:tile.uuid,view:summary(flag(tile,CHEST))};}
+   if(tile){if(isEmptyLootChest(flag(tile,CHEST))){fadeEmptyChest(tile);return {empty:true};}return {chest:tile.uuid,view:summary(flag(tile,CHEST),a)};}
    if(state?.status==="complete")return {empty:true};
    if(state?.status==="pending")throw Error("An Investigation check was already started. The GM must review this corpse; it cannot be rolled again.");
    if(state?.status!=="ready"){
@@ -115,7 +115,7 @@ export function createCorpseLoot(api){
    }
    tile=await spawn(corpse,state);
    await corpse.setFlag(ID,CORPSE,{version:1,status:"complete",name:state.name,investigation:state.investigation,chest:tile?.uuid??null});
-   return tile?{chest:tile.uuid,view:summary(flag(tile,CHEST))}:{empty:true,investigation:state.investigation};
+   return tile?{chest:tile.uuid,view:summary(flag(tile,CHEST),a)}:{empty:true,investigation:state.investigation};
   }finally{locks.delete(key);}
  }
  async function upgradeBlankRows(tile,data){
@@ -131,9 +131,9 @@ export function createCorpseLoot(api){
  async function view(a,tile,userId){
   const data=flag(tile,CHEST);if(tile?.documentName!=="Tile"||!data)throw Error("This loot chest is unavailable.");
   accessibleCharacter(a,tile.parent,tile,userId,true);
-  const key="chest:"+tile.uuid;if(data.pending&&!locks.has(key)){locks.add(key);try{const current=clone(flag(tile,CHEST));if(current.pending){const prior=await fromUuid(current.pending.actor);if(prior&&api.receipt(prior,current.pending.id)){const next=applyClaim(current,current.pending);await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);return summary(next);}}}finally{locks.delete(key);}}
+  const key="chest:"+tile.uuid;if(data.pending&&!locks.has(key)){locks.add(key);try{const current=clone(flag(tile,CHEST));if(current.pending){const prior=await fromUuid(current.pending.actor);if(prior&&api.receipt(prior,current.pending.id)){const next=applyClaim(current,current.pending);await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);return summary(next,a);}}}finally{locks.delete(key);}}
   if(!locks.has(key)){locks.add(key);try{await upgradeBlankRows(tile,clone(flag(tile,CHEST)));}finally{locks.delete(key);}}
-  fadeEmptyChest(tile);return summary(flag(tile,CHEST));
+  fadeEmptyChest(tile);return summary(flag(tile,CHEST),a);
  }
  function applyClaim(data,claim){
   const rows=data.rows.map(r=>r.id===claim.row?{...r,quantity:r.quantity-claim.quantity}:r).filter(r=>r.quantity>0);
@@ -159,7 +159,7 @@ export function createCorpseLoot(api){
    // The actor receipt and reward are written in the same actor transaction.
    await api.grant(a,row,q,claim.id);
    const next=applyClaim(data,claim);await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);
-   const remaining=summary(next);return {view:remaining,received:{...summary({...data,rows:[{...row,quantity:q}]}).rows[0]}};
+   const remaining=summary(next,a);return {view:remaining,received:{...summary({...data,rows:[{...row,quantity:q}]},a).rows[0]}};
   }finally{locks.delete(key);}
  }
  async function dispatch(message){
@@ -187,7 +187,7 @@ export function createCorpseLoot(api){
   const data=await request("view",a,uuid);if(!data.pending&&!data.rows.length)return;const el=dialog("LOOT · "+data.name,'<div data-inventory></div>');openWindows.set(key,el);let busy=false,currentRows=new Map();const hideTip=installLootTips(el,id=>currentRows.get(id));
   function render(v){hideTip();currentRows=new Map(v.rows.map(r=>[r.id,r]));if(!el.isConnected)return;if(!v.pending&&!v.rows.length){if(el.open)el.close();return;}el.querySelector("[data-inventory]").innerHTML='<small class="ts-loot-check">Investigation '+esc(v.investigation?.total??"?")+' / DC '+esc(v.investigation?.dc??"?")+'</small>'+(v.pending?'<p>Transfer pending GM review.</p>':"")+(v.rows.length?v.rows.map(r=>'<article class="ts-loot-row" data-loot-tip="'+esc(r.id)+'" tabindex="0"><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(r.name)+'</b><small>'+esc(cap(r.rarity))+' · ×'+r.quantity+'</small></div>'+(r.quantity>1?'<button type="button" data-row="'+esc(r.id)+'" data-quantity="1" '+(v.pending?"disabled":"")+'>1</button>':"")+'<button type="button" data-row="'+esc(r.id)+'" data-quantity="'+r.quantity+'" '+(v.pending?"disabled":"")+'>'+ (r.quantity>1?"Take all":"Take")+'</button></article>').join(""):'<p class="ts-loot-empty">This chest is empty.</p>');}
   render(data);
-  const hook=Hooks.on("updateTile",tile=>{if(tile.uuid===uuid&&!busy&&flag(tile,CHEST))render(summary(flag(tile,CHEST)));});
+  const hook=Hooks.on("updateTile",tile=>{if(tile.uuid===uuid&&!busy&&flag(tile,CHEST))render(summary(flag(tile,CHEST),a));});
   const deletion=Hooks.on("deleteTile",tile=>{if(tile.uuid===uuid)el.close();});
   el.addEventListener("close",()=>{Hooks.off("updateTile",hook);Hooks.off("deleteTile",deletion);openWindows.delete(key);},{once:true});
   el.addEventListener("click",async e=>{const b=e.target.closest("[data-row]");if(!b||b.disabled||busy)return;busy=true;for(const btn of el.querySelectorAll("[data-row]"))btn.disabled=true;
