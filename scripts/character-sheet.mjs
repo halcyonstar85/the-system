@@ -1,3 +1,4 @@
+import {itemRarity,rarityAttribute} from "./item-rarity-frame.mjs";
 import {raiseWindow,registerWindow} from "./window-manager.mjs";
 import {hpShield,heartShield} from "./hp-shield.mjs";
 import {prepareCraftedConsumable} from "./crafted-consumables.mjs";
@@ -121,8 +122,8 @@ function equippedSlots(a){
 function paperDoll(a){
  const {placed,overflow}=equippedSlots(a),att=a.system.attributes.attunement??{},attuned=a.items.filter(i=>i.system.attuned),max=Number(att.max??3);
  const slot=([key,name,ico])=>{const i=placed.get(key),title=i?name+" — "+i.name:name;
- return '<div class="ccs-gear-slot" data-gear-slot="'+key+'" title="'+esc(title)+'">'+btn(i?"gearitem:"+i.id:"slot:"+key,title,i?'<img src="'+esc(i.img)+'">':icon(ico))+'<small>'+esc(name)+'</small>'+(i?'<div class="ccs-gear-controls">'+btn("equip:"+i.id,"Unequip "+i.name,icon("xmark"))+(i.system.attunement?btn("attune:"+i.id,i.system.attuned?"Unattune":"Attune",icon("link"),i.system.attuned?'class="selected"':""):"")+'</div>':"")+'</div>';};
- return '<div class="ccs-paper-doll"><div class="ccs-gear-side">'+gearSlots.slice(0,7).map(slot).join("")+'</div><div class="ccs-gear-center">'+btn("bag","Open Inventory · Right-click to edit artwork",'<img src="'+esc(equipmentArt(a).path??a.img)+'">','class="ccs-gear-portrait"')+'<div class="ccs-gear-attunement"><small>Attunement · '+esc(att.value??attuned.length)+' / '+esc(max)+'</small><div>'+Array.from({length:Math.min(max,30)},(_,j)=>{const i=attuned[j];return i?btn("attune:"+i.id,"Unattune "+i.name,'<img src="'+esc(i.img)+'">','class="selected"'):'<span title="Available attunement slot">'+icon("link")+'</span>';}).join("")+'</div></div>'+slot(gearSlots[14])+'</div><div class="ccs-gear-side">'+gearSlots.slice(7,14).map(slot).join("")+'</div></div>'+(overflow.length?'<div class="ccs-cs-caption">Other equipped items</div><div class="ccs-cs-items">'+overflow.map(i=>inventoryRow(i,"equipment")).join("")+'</div>':"");
+ return '<div class="ccs-gear-slot" data-gear-slot="'+key+'" title="'+esc(title)+'">'+btn(i?"gearitem:"+i.id:"slot:"+key,title,i?'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'">':icon(ico))+'<small>'+esc(name)+'</small>'+(i?'<div class="ccs-gear-controls">'+btn("equip:"+i.id,"Unequip "+i.name,icon("xmark"))+(i.system.attunement?btn("attune:"+i.id,i.system.attuned?"Unattune":"Attune",icon("link"),i.system.attuned?'class="selected"':""):"")+'</div>':"")+'</div>';};
+ return '<div class="ccs-paper-doll"><div class="ccs-gear-side">'+gearSlots.slice(0,7).map(slot).join("")+'</div><div class="ccs-gear-center">'+btn("bag","Open Inventory · Right-click to edit artwork",'<img src="'+esc(equipmentArt(a).path??a.img)+'">','class="ccs-gear-portrait"')+'<div class="ccs-gear-attunement"><small>Attunement · '+esc(att.value??attuned.length)+' / '+esc(max)+'</small><div>'+Array.from({length:Math.min(max,30)},(_,j)=>{const i=attuned[j];return i?btn("attune:"+i.id,"Unattune "+i.name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'">','class="selected"'):'<span title="Available attunement slot">'+icon("link")+'</span>';}).join("")+'</div></div>'+slot(gearSlots[14])+'</div><div class="ccs-gear-side">'+gearSlots.slice(7,14).map(slot).join("")+'</div></div>'+(overflow.length?'<div class="ccs-cs-caption">Other equipped items</div><div class="ccs-cs-items">'+overflow.map(i=>inventoryRow(i,"equipment")).join("")+'</div>':"");
 }
 function bagCategory(i){if(i.type==="weapon")return "weapons";if(i.type==="equipment")return "gear";if(i.type==="consumable")return "consumables";if(["container","backpack"].includes(i.type))return "containers";if(i.type==="tool")return "tools";return "materials";}
 const bagFilters=[["all","All","border-all"],["weapons","Weapons","swords"],["gear","Gear","shirt"],["consumables","Consumables","flask"],["tools","Tools","hammer"],["materials","Materials & Loot","gem"],["containers","Containers","bag-shopping"]];
@@ -131,7 +132,7 @@ function paintBag(w){
  w.root.querySelector(".ccs-bag-wallet").innerHTML=Object.entries(s.currency??{}).map(([k,v])=>'<label>'+esc(k.toUpperCase())+' <input type="number" min="0" step="1" data-currency="'+esc(k)+'" value="'+esc(v)+'"></label>').join("");
  w.root.querySelector(".ccs-bag-filters").innerHTML=bagFilters.map(([k,n,ico])=>btn("filter:"+k,n,icon(ico),w.filter===k?'class="selected"':"")).join("");
  w.root.querySelector(".ccs-bag-count").textContent=shown.length+" / "+items.length+" items"+(Number.isFinite(enc?.value)?" · "+Math.round(enc.value*10)/10+" / "+(enc.max??"—")+" "+(enc.units??"lb"):"");
- w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{const t=i.system,identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item");return '<div class="ccs-bag-card '+(t.equipped?"equipped":"")+'">'+btn("item:"+i.id,n,'<img src="'+esc(i.img)+'"><span>'+esc(n)+'</span>')+'<div class="ccs-bag-controls">'+("quantity" in t?'<input data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+("equipped" in t?btn("equip:"+i.id,t.equipped?"Unequip":"Equip",icon("shirt"),t.equipped?'class="selected"':""):"")+(t.attunement&&identified?btn("attune:"+i.id,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+((t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable"))?btn("useitem:"+i.id,"Use "+n,icon(i.getFlag(ID,"consumable")?"book-open":"dice-d20")):"")+btn("deleteitem:"+i.id,"Remove "+n,icon("trash"))+'</div></div>';}).join("");
+ w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{const t=i.system,identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item");return '<div class="ccs-bag-card '+(t.equipped?"equipped":"")+'">'+btn("item:"+i.id,n,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(n)+'</span>')+'<div class="ccs-bag-controls">'+("quantity" in t?'<input data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+("equipped" in t?btn("equip:"+i.id,t.equipped?"Unequip":"Equip",icon("shirt"),t.equipped?'class="selected"':""):"")+(t.attunement&&identified?btn("attune:"+i.id,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+((t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable"))?btn("useitem:"+i.id,"Use "+n,icon(i.getFlag(ID,"consumable")?"book-open":"dice-d20")):"")+btn("deleteitem:"+i.id,"Remove "+n,icon("trash"))+'</div></div>';}).join("");
 }
 async function equipToSlot(a,item,key){
  if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
@@ -283,7 +284,7 @@ function paintLearnedSkills(w){
  w.root.querySelector(".ccs-spell-count").textContent=records.length+" / "+bookCapacity(a)+" learned Skill Books";
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(b=>{
  const i=b.item,tier=b.tier??i?.getFlag(ID,"bookTier"),desc=(b.inactive?"Inactive — requirements not met":"Learned")+(tier?" · "+tier.charAt(0).toUpperCase()+tier.slice(1):"");
- const content='<img src="'+esc(i?.img??"icons/svg/book.svg")+'"><span>'+esc(b.name)+'</span>';
+ const content='<img'+rarityAttribute(tier??itemRarity(i,game.user.isGM))+' src="'+esc(i?.img??"icons/svg/book.svg")+'"><span>'+esc(b.name)+'</span>';
  return '<div class="ccs-bag-card ccs-learned-card '+(b.inactive?"inactive":"")+'">'+(i?btn("item:"+i.id,b.name,content):'<div class="ccs-learned-missing">'+content+'</div>')+'<small>'+esc(desc)+'</small><div class="ccs-bag-controls">'+(i?btn("item:"+i.id,"View Description",icon("book-open"))+(!b.inactive&&i.system.activities?.size?btn("useitem:"+i.id,"Use Skill",icon("dice-d20")):""):"")+'</div></div>';
  }).join("")||'<div class="ccs-spell-empty">'+(records.length?"No matching skills.":"No Skill Books learned.")+'</div>';
 }
@@ -302,7 +303,7 @@ function toggleLearnedSkills(a){
 function inventoryRow(i,page){
  const s=i.system, canEquip="equipped" in s, canAttune=!!s.attunement, identified=game.user.isGM||s.identified!==false;
  const name=identified?i.name:(s.unidentified?.name||i.name);
- return '<div class="ccs-cs-inventory-row">'+btn("item:"+i.id,name,'<img src="'+esc(i.img)+'"><span>'+esc(name)+'</span>')+
+ return '<div class="ccs-cs-inventory-row">'+btn("item:"+i.id,name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(name)+'</span>')+
  ("quantity" in s?'<input class="ccs-cs-quantity" data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(s.quantity)+'" title="Quantity">':"")+
  (canEquip?btn("equip:"+i.id,s.equipped?"Unequip":"Equip",icon("shirt"),s.equipped?'class="selected"':""):"")+
  (canAttune&&identified?btn("attune:"+i.id,s.attuned?"Unattune":"Attune",icon("link"),s.attuned?'class="selected"':""):"")+
@@ -358,7 +359,7 @@ async function toggleFavorite(a,i){const id=favoriteId(a,i);if(a.system.hasFavor
 function favoriteStrip(a){
  const items=a.items.filter(i=>isFavorite(a,i)).sort((x,y)=>x.name.localeCompare(y.name));
  if(!items.length)return "";
- return '<div class="ccs-favorites-strip"><small>Favorites</small><div>'+items.map(i=>btn(i.type==="spell"||i.system.activities?.size?"useitem:"+i.id:"item:"+i.id,i.name,'<img src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')).join("")+'</div></div>';
+ return '<div class="ccs-favorites-strip"><small>Favorites</small><div>'+items.map(i=>btn(i.type==="spell"||i.system.activities?.size?"useitem:"+i.id:"item:"+i.id,i.name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')).join("")+'</div></div>';
 }
 function itemContextTarget(a,target){
  const button=target.closest("button[data-do]")??target.closest(".ccs-bag-card,.ccs-cs-inventory-row,.ccs-gear-slot")?.querySelector("button[data-do]");

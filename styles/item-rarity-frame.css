@@ -1,0 +1,8 @@
+/* Match the six crafting-result tiers; keep original icon dimensions and artwork. */
+img[data-ts-rarity="common"]{--ts-rarity-frame:#c1c5c9}
+img[data-ts-rarity="uncommon"]{--ts-rarity-frame:#6bd28a}
+img[data-ts-rarity="rare"]{--ts-rarity-frame:#75b0ff}
+img[data-ts-rarity="epic"]{--ts-rarity-frame:#d39aff}
+img[data-ts-rarity="legendary"]{--ts-rarity-frame:#ffbe59}
+img[data-ts-rarity="mythic"]{--ts-rarity-frame:#ff7379}
+img[data-ts-rarity]{box-sizing:border-box!important;border:2px solid var(--ts-rarity-frame)!important;border-radius:4px!important;object-fit:contain;box-shadow:0 0 4px color-mix(in srgb,var(--ts-rarity-frame) 30%,transparent)!important;}

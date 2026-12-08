@@ -1,3 +1,4 @@
+import {normalizeRarity,itemRarity} from "./item-rarity-frame.mjs";
 import {styleCompendiumWindow,prepareCompendiumScroll} from "./compendium-window.mjs";
 import {entryMetadata,matchesFilters,compareEntries,filterChoices,crLabel} from "./compendium-filter-model.mjs";
 const ID="the-system";
@@ -44,7 +45,7 @@ function restoreOrder(rows,original,sort){
 function decorate(row,kind){
  const el=row.el,m=row.meta;let badge=el.querySelector(":scope > .ts-compendium-meta");
  if(!badge){badge=document.createElement("span");badge.className="ts-compendium-meta";el.append(badge);}
- const img=el.querySelector("img");if(img&&!img.dataset.tsFallback){img.dataset.tsFallback="1";const fallback=()=>{img.alt="";img.classList.add("ts-compendium-missing-image");};img.addEventListener("error",fallback,{once:true});if(img.complete&&!img.naturalWidth)fallback();}
+ const img=el.querySelector("img");if(img&&kind==="Item"){const tier=normalizeRarity(m.rarity)||itemRarity({type:m.type});if(tier)img.dataset.tsRarity=tier;else delete img.dataset.tsRarity;}if(img&&!img.dataset.tsFallback){img.dataset.tsFallback="1";const fallback=()=>{img.alt="";img.classList.add("ts-compendium-missing-image");};img.addEventListener("error",fallback,{once:true});if(img.complete&&!img.naturalWidth)fallback();}
  const parts=[m.typeLabel];if(m.rarityLabel)parts.push(m.rarityLabel);if(m.cr!==null)parts.push("CR "+crLabel(m.cr));
  badge.textContent=parts.join(" · ");badge.dataset.rarity=m.rarity;badge.title=badge.textContent;
 }
