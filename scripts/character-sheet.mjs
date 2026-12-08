@@ -13,7 +13,7 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const sign=v=>Number(v??0)>=0?"+"+Number(v??0):String(v);
 const icon=n=>'<i class="fas fa-'+n+'"></i>';
 const draggableAction=action=>/^(activity|item|gearitem|useitem|basicattack|rule|unarmed|check|save|skill|rest|initiative|deathroll|tool):/.test(action);
-const btn=(action,label,body,extra="")=>'<button type="button" data-do="'+esc(action)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" '+(draggableAction(action)?'draggable="true" ':"")+extra+'>'+body+'</button>';
+const btn=(action,label,body,extra="")=>'<button type="button" data-do="'+esc(action)+'" title="'+esc(/^(item|gearitem|useitem|activity|basicattack):/.test(action)?"":label)+'" aria-label="'+esc(label)+'" '+(draggableAction(action)?'draggable="true" ':"")+extra+'>'+body+'</button>';
 const categories=[["skills","book","Proficiencies"],["action","swords","Actions"],["bonus","bolt","Bonus Actions"],["reaction","shield","Reactions"],["passive","sparkles","Passive Abilities"],["conditions","heart-pulse","Conditions"]];
 const legacyExhaustionEffects=["Disadvantage on ability checks","Movement speed halved","Disadvantage on attacks and saving throws","Maximum HP halved","Movement speed reduced to zero","Death"];
 function exhaustionEffects(){return legacyExhaustionEffects;}
@@ -225,7 +225,7 @@ function installItemTips(w){
  if(r.right+t.width+8>innerWidth&&r.left>t.width+8)el.style.left=(r.left-t.width-8)+"px";
  }
  const tipSelector="[data-condition],[data-condition-effect],[data-exhaustion-level],button[data-do]";
- root.addEventListener("pointerover",e=>{const b=e.target.closest("[data-condition-effect]")??e.target.closest(tipSelector);if(!b||b===hover)return;const [op,id]=(b.dataset.do??"").split(":");if(["item","gearitem","useitem"].includes(op)&&a.items.get(id)?.getFlag(ID,"material"))b.removeAttribute("title");hide();hover=b;const s=serial;timer=setTimeout(()=>{if(serial===s&&b.isConnected)show(b);},350);});
+ root.addEventListener("pointerover",e=>{const b=e.target.closest("[data-condition-effect]")??e.target.closest(tipSelector);if(!b||b===hover)return;const [op,id]=(b.dataset.do??"").split(":");if(["item","gearitem","useitem","activity","basicattack"].includes(op)&&a.items.get(id))b.setAttribute("title","");hide();hover=b;const s=serial;timer=setTimeout(()=>{if(serial===s&&b.isConnected)show(b);},350);});
  root.addEventListener("pointerout",e=>{if(hover&&!hover.contains(e.relatedTarget))hide();});
  root.addEventListener("focusin",e=>{const b=e.target.closest(tipSelector);if(b){hide();hover=b;show(b);}});
  root.addEventListener("focusout",hide);root.addEventListener("pointerdown",hide);root.addEventListener("dragstart",hide);root.addEventListener("scroll",hide,true);

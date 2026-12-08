@@ -11,7 +11,7 @@ export function gatheringAccess(node,{centers=[],radius=200,rank=1,talents={},us
  let reason="";
  if(!centers.length)reason="Character must be on the current scene.";
  else if(distance>limit)reason="Move closer to the resource.";
- else if(rank<1||node.profession!=="harvesting"&&rank<Number(node.rank??1))reason="Requires Harvesting rank "+Number(node.rank??1)+".";
+ else if(rank<1||node.profession!=="harvesting"&&rank<Number(node.rank??1))reason="Requires "+(node.profession==="mining"?"Mining":"Harvesting")+" rank "+Number(node.rank??1)+".";
  else if(node.talent&&!talents[node.talent])reason="Required talent not unlocked.";
  else if(!remaining)reason=node.renew==="once"?"Already harvested.":"No attempts remaining today.";
  return {allowed:!reason,reason,distance,remaining,nearby:centers.length>0&&distance<=limit,dc:node.profession==="harvesting"&&rank>=1?botanicalDC(node,rank,talents):0};
