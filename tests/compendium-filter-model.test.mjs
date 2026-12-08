@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {parseCR,crLabel,entryMetadata,matchesFilters,compareEntries,filterChoices} from "../scripts/compendium-filter-model.mjs";
+const actor=(id,name,cr,type="beast")=>entryMetadata({_id:id,name,type:"npc",system:{details:{cr,type:{value:type}}}},"Actor");
+const a=actor("a","Wolf","1/4"),b=actor("b","Dragon",10,"dragon"),c=actor("c","Rat",0),d=actor("d","Owlbear",{value:3},"monstrosity"),unknown=actor("e","Unknown",null);
+assert.equal(parseCR("⅛"),.125);assert.equal(parseCR("1/0"),null);assert.equal(parseCR(""),null);assert.equal(crLabel(.25),"1/4");
+assert.deepEqual([a,b,c,d,unknown].sort((x,y)=>compareEntries(x,y,"cr-asc")).map(x=>x.id),["c","a","d","b","e"]);
+assert.deepEqual([a,b,c,d,unknown].sort((x,y)=>compareEntries(x,y,"cr-desc")).map(x=>x.id),["b","d","a","c","e"]);
+assert.equal(matchesFilters(a,{cr:"0.25",type:"beast"}),true);assert.equal(matchesFilters(unknown,{cr:"0"}),false);assert.equal(matchesFilters(c,{cr:"0"}),true);
+assert.deepEqual(filterChoices([b,a,c,d],"cr"),[["0","0"],["0.25","1/4"],["3","3"],["10","10"]]);
+const item=(id,rarity)=>entryMetadata({_id:id,name:id,type:"weapon",system:{rarity}},"Item");
+const rare=item("rare","rare"),vr=item("very","veryRare"),common=item("common","common"),artifact=item("artifact","artifact"),blank=item("blank","");
+const plant=entryMetadata({_id:"plant",name:"Plant",type:"loot",system:{rarity:"artifact"},flags:{"the-system":{materialDefinition:{rarity:"mythic",cr:24}}}},"Item");
+assert.equal(plant.rarity,"mythic");assert.equal(plant.cr,24);assert.equal(vr.rarityLabel,"Very Rare");
+assert.deepEqual([rare,vr,blank,common,artifact].sort((a,b)=>compareEntries(a,b,"rarity-asc")).map(x=>x.id),["common","rare","very","artifact","blank"]);
+assert.equal(matchesFilters(plant,{rarity:"mythic",type:"loot"}),true);
+assert.equal(entryMetadata({type:"character",system:{details:{cr:0}}},"Actor").cr,null);
+assert.equal(entryMetadata({type:"npc",system:{details:{type:{value:"custom",custom:"Crystal Being"}}}},"Actor").type,"crystal being");
