@@ -1,8 +1,23 @@
 export const STATION_TYPES={blacksmithing:"Forge & Anvil",alchemy:"Alchemy Table",enchanting:"Enchanting Table",leatherworking:"Leatherworking Bench",tailoring:"Tailoring Table",cooking:"Kitchen",archaeology:"Restoration Table",campfire:"Campfire"};
 export const KIT_TYPES=Object.keys(STATION_TYPES).filter(k=>k!=="campfire");
-export const fieldRecipe=(id,r)=>["healing","antidote","bandage"].includes(id)&&["alchemy","tailoring"].includes(r.profession)&&r.rank<=2;
 export function distanceBetween(a,b,scale){return Math.hypot(Math.max(0,a.x-b.x-b.width,b.x-a.x-a.width),Math.max(0,a.y-b.y-b.height,b.y-a.y-a.height))*scale;}
 export function matchingStation(r,stations,allowCamp=false){return stations.find(s=>s.type===r.profession||allowCamp&&r.profession==="cooking"&&s.type==="campfire")??null;}
 export function sameStation(a,b){return !!a&&!!b&&a.id===b.id&&a.scene===b.scene&&a.type===b.type;}
-export function restMode(id,r,{safe,kit,stations,combat}){if(!safe||combat)return null;if(kit===r.profession)return "kit";if(r.profession==="cooking"&&stations.some(s=>s.type==="campfire"))return "campfire";if(fieldRecipe(id,r))return "remedy";return null;}
-export function fitsRest(minutes,quantity,duration){return Number.isFinite(minutes)&&minutes>=0&&Number.isSafeInteger(quantity)&&quantity>0&&Number.isFinite(duration)&&duration>0&&minutes*quantity<=duration;}
+
+/** Shared authorization for every new crafting batch. */
+export function craftingAccess(r,ctx){
+ const {safe,combat,sceneId,stations=[],kit,kitId}=ctx;
+ if(combat)return {allowed:false,reason:"Crafting unavailable during combat."};
+ if(!safe||!sceneId)return {allowed:false,reason:"Crafting requires a GM-designated safe area."};
+ const station=matchingStation(r,stations,true);
+ if(station)return {allowed:true,mode:"station",sceneId,station,reason:"Ready to craft · "+station.name};
+ if(kit===r.profession&&kitId)return {allowed:true,mode:"kit",sceneId,kitId,reason:"Ready to craft · Artisan’s Kit"};
+ return {allowed:false,reason:"Requires nearby "+(STATION_TYPES[r.profession]??"crafting station")+(r.profession==="cooking"?" or Campfire":"")+" or an equipped matching Artisan’s Kit."};
+}
+/** The same scene, safe zone and original equipment must still be valid at completion. */
+export function sameCraftingAccess(access,r,ctx){
+ if(!access?.allowed||!ctx.safe||ctx.combat||ctx.sceneId!==access.sceneId)return false;
+ if(access.mode==="kit")return ctx.kit===r.profession&&ctx.kitId===access.kitId;
+ if(access.mode==="station")return (ctx.stations??[]).some(s=>sameStation(s,access.station)&&(s.type===r.profession||r.profession==="cooking"&&s.type==="campfire"));
+ return false;
+}
