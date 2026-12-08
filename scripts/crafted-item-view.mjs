@@ -32,7 +32,7 @@ export function craftedItemView(item,isGM=false){
   const attacks=arr(s.activities).filter(a=>a?.type==="attack");
   const damageRows=new Map();
   for(const attack of attacks)for(const part of arr(attack.damage?.parts)){
-   const formula=damageFormula(part);if(!formula)continue;
+   const formula=damageFormula(part);if(!formula)continue;if(attack.damage?.includeBase===false&&formula===damageFormula(s.damage?.base))continue;
    if(!damageRows.has(formula))damageRows.set(formula,new Set());
    damageRows.get(formula).add(attack.name??"Attack");
   }

@@ -1,4 +1,5 @@
 import {materialIcon,runeIcon} from "./item-icons.mjs";
+import {nativeItemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 export const RETIRED=new Set(["engineering","inscription","salvaging","herbalism","jewelcrafting"]);
 export const OLD_RECIPES=new Set(["rune","ward","mechanism","web","ink","glyph"]);
 export const TIERS=["common","uncommon","rare","epic","legendary","mythic"];
@@ -60,7 +61,7 @@ export function imbueCraftedOutput(data,recipe,id){
  const r=RUNES[id];if(!runeEligible(recipe,id))throw Error("This rune does not fit the crafted item.");
  const prior=data.flags?.["the-system"]?.appliedRunes??[];if(prior.includes(id))throw Error("Duplicate rune.");
  const sys=data.system??={},category=outputCategory(recipe),props=new Set(sys.properties??[]);props.add("mgc");sys.properties=[...props];
- const base=index(sys.rarity),tier=TIERS.indexOf(r.tier);sys.rarity=NATIVE[Math.max(base,tier,r.kind==="enhance"&&base<4?base+1:base)];sys.equipped=false;sys.attuned=false;if(r.attune)sys.attunement="required";
+ const base=index(nativeItemRarity(sys)),tier=TIERS.indexOf(r.tier);setNativeRarity(sys,NATIVE[Math.max(base,tier,r.kind==="enhance"&&base<4?base+1:base)]);sys.equipped=false;sys.attuned=false;if(r.attune)sys.attunement="required";
  data.effects??=[];
  if(r.kind==="enhance"){
   if(category==="weapon"){if(String(sys.magicalBonus??"").trim()&&!/^0$/.test(String(sys.magicalBonus)))throw Error("Weapon already has a magical bonus.");sys.magicalBonus="1";}

@@ -1,3 +1,4 @@
+import {nativeItemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 // No deep compendium index requests: an unrelated legacy item can have a scalar source.
 export function sourceRecord(value){
  const object=value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -7,6 +8,7 @@ export function normalizeProfessionItem(data,clone){
  const d=clone(data);
  if(!d.system||typeof d.system!=="object"||Array.isArray(d.system))throw Error("Invalid item system for "+d.name);
  d.system.source=sourceRecord(d.system.source);
+ if(!Object.hasOwn(d.system,"rarities")&&Object.hasOwn(d.system,"rarity")){const tier=nativeItemRarity(d.system);if(tier)setNativeRarity(d.system,tier);}
  delete d._id;delete d._stats;delete d.folder;delete d.sort;delete d.ownership;
  return d;
 }

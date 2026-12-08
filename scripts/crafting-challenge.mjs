@@ -1,3 +1,4 @@
+import {nativeItemRarity} from "./item-rarity-frame.mjs";
 export const NATIVE_TIERS=["common","uncommon","rare","veryRare","legendary","artifact"];
 export const rarityIndex=v=>Math.max(0,NATIVE_TIERS.indexOf(v));
 export const challengeDifficulty=(r,rarity,quality=0)=>Math.max(0,Math.min(5,Math.max(rarityIndex(rarity),Number(quality)||0,Math.ceil((Number(r.rank)||1)/2)-1)));
@@ -107,7 +108,7 @@ const rarityNames=["Common","Uncommon","Rare","Epic","Legendary","Mythic"],rarit
 export function revealCraftResult(project,modal=null){
  if(!modal){modal=document.createElement("dialog");modal.className="ts-craft-game";document.body.append(modal);}
  if(!modal.isConnected)return;
- const tier=rarityIndex(project.output?.system?.rarity),upgraded=!!project.challenge?.upgraded;
+ const tier=rarityIndex(nativeItemRarity(project.output?.system)),upgraded=!!project.challenge?.upgraded;
  modal.classList.add("ts-craft-result-dialog");modal.classList.toggle("masterwork",upgraded);modal.style.setProperty("--result-rarity",rarityColors[tier]);
  const panel=document.createElement("div");panel.className="ts-craft-result";panel.innerHTML='<div class="ts-craft-burst" aria-hidden="true"></div><div class="ts-craft-result-label"></div><div class="ts-craft-result-item"><img alt=""><span class="ts-craft-result-quantity"></span></div><h2></h2><div class="ts-craft-result-rarity"></div><div class="ts-craft-result-score"></div><button type="button">Continue</button>';
  panel.querySelector(".ts-craft-result-label").textContent=upgraded?"QUALITY INCREASED":project.challenge?.bulk?"BULK CRAFT COMPLETE":"CRAFT COMPLETE";
