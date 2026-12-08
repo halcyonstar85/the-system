@@ -1,3 +1,4 @@
+import {attunementIntro,preloadCreatorArt} from "./attunement-intro.mjs";
 import {classData,initialClassCatalog} from "./skill-catalogue.mjs";
 import {initialize,initialOrigin,applyInitialOrigin,rememberInitialFeatures} from "./progression.mjs";
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
@@ -38,21 +39,15 @@ async function openCreator(){
  if(loading){ui.notifications.info("The System is already loading character creation content.");return;}
  if(!game.user.can("ACTOR_CREATE"))return ui.notifications.warn("You need permission to create Actors.");
  loading=true;
- let el,loadTimer,loadController;
+ let el;
  try{
- el=workflowWindow();
- workflowStatus(el,"Loading character creator","Reading installed 2014 ancestry and class records.");
- // Reading compendiums is non-mutating, so cancel and retry are safe.
- const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancel loading";el.querySelector("main").append(cancel);
- loadController=new AbortController();
- const stop=new Promise((_,reject)=>{
- cancel.addEventListener("click",()=>reject(Error("Catalogue loading canceled.")),{signal:loadController.signal});
- loadTimer=setTimeout(()=>reject(Error("The ancestry/class catalogue did not load within 90 seconds. Check your compendiums or reload Foundry.")),90000);
- });
- const [ancestries,classes]=await Promise.race([Promise.all([loadAncestries(),initialClassCatalog()]),stop]);
- clearTimeout(loadTimer);loadController.abort();
+ el=workflowWindow();el.classList.add("ts-creation-session");
+ const [ancestries,classes]=await attunementIntro(el,async()=>{
+  const data=await Promise.all([loadAncestries(),initialClassCatalog()]);
+  if(!data[1].length||!towerBackgrounds.length)throw Error("Missing 2014 class or background compendium content.");
+  preloadCreatorArt(...data);return data;
+ },workflowPage);
  const catalog={class:classes,background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
- if(!catalog.class.length||!catalog.background.length)throw Error("Missing 2014 class or background compendium content.");
  const groups=[...ancestries.native,{name:"Extraplanar",img:"icons/svg/portal.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
  const s={step:"ancestry",group:null,extraGroup:null,extraVisited:false,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
  const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
@@ -91,7 +86,7 @@ async function openCreator(){
  body='<h3>'+(27-spent())+' / 27 points available</h3>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial modifiers are applied after allocation.</p><button data-action="reset">Reset</button>';
  }else body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';
  const list=stages();
- workflowPage(el,'<div class="ts-window"><header><small>ORENTHIS / THE TOWER SAGA</small><h1>THE SYSTEM</h1><small>CHARACTER INITIALIZATION / '+(list.indexOf(step)+1)+' OF '+list.length+'</small></header><main><h2>'+label[step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+(step!=="identity"?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div></header><main><h2>'+label[step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+(step!=="identity"?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
  const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
  }
@@ -196,7 +191,7 @@ async function openCreator(){
  render();
  }
  bind();
- }catch(e){el?.remove();if(e.message!=="Catalogue loading canceled."){console.error(ID,e);ui.notifications.error("The System: "+e.message);}}finally{clearTimeout(loadTimer);loadController?.abort();loading=false;}
+ }catch(e){el?.remove();if(e.message!=="Catalogue loading canceled."){console.error(ID,e);ui.notifications.error("The System: "+e.message);}}finally{loading=false;}
 }
 Hooks.once("init",()=>{game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable for imported 2014 content.",scope:"world",config:true,type:Boolean,default:false});game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});});
 Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openCreator}));
