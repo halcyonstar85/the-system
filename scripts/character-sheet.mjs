@@ -4,7 +4,7 @@ import {prepareCraftedConsumable} from "./crafted-consumables.mjs";
 import { abilityArtwork, standardArtwork } from "./ability-artwork.mjs";
 import { conditionRule } from "./condition-rules.mjs";
 import { readableRulesText } from "./advancement.mjs";
-import { levelReady, approveLevel, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity, skillLineDisplay } from "./progression.mjs";
+import { levelReady, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity, skillLineDisplay } from "./progression.mjs";
 const ID="the-system";
 const windows=new Map();
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -284,7 +284,7 @@ function paintLearnedSkills(w){
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(b=>{
  const i=b.item,tier=b.tier??i?.getFlag(ID,"bookTier"),desc=(b.inactive?"Inactive — requirements not met":"Learned")+(tier?" · "+tier.charAt(0).toUpperCase()+tier.slice(1):"");
  const content='<img src="'+esc(i?.img??"icons/svg/book.svg")+'"><span>'+esc(b.name)+'</span>';
- return '<div class="ccs-bag-card ccs-learned-card '+(b.inactive?"inactive":"")+'">'+(i?btn("item:"+i.id,b.name,content):'<div class="ccs-learned-missing">'+content+'</div>')+'<small>'+esc(desc)+'</small><div class="ccs-bag-controls">'+(i?btn("item:"+i.id,"View Description",icon("book-open"))+(!b.inactive&&i.system.activities?.size?btn("useitem:"+i.id,"Use Skill",icon("dice-d20")):"")+(game.user.isGM?btn("deletebook:"+i.id,"Permanently Forget Skill",icon("trash")):""):"")+'</div></div>';
+ return '<div class="ccs-bag-card ccs-learned-card '+(b.inactive?"inactive":"")+'">'+(i?btn("item:"+i.id,b.name,content):'<div class="ccs-learned-missing">'+content+'</div>')+'<small>'+esc(desc)+'</small><div class="ccs-bag-controls">'+(i?btn("item:"+i.id,"View Description",icon("book-open"))+(!b.inactive&&i.system.activities?.size?btn("useitem:"+i.id,"Use Skill",icon("dice-d20")):""):"")+'</div></div>';
  }).join("")||'<div class="ccs-spell-empty">'+(records.length?"No matching skills.":"No Skill Books learned.")+'</div>';
 }
 function toggleLearnedSkills(a){
@@ -295,7 +295,7 @@ function toggleLearnedSkills(a){
  document.body.append(root);const w={actor:a,root,search:"",paint:()=>paintLearnedSkills(w)};learnedSkillWindows.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintLearnedSkills(w);registerWindow(root,"skills");
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintLearnedSkills(w);});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const item=a.items.get(k);try{
- if(op==="close")closeLearnedSkills(a);else if(op==="minimize")root.classList.toggle("collapsed");else if(op==="item")item?.sheet.render(true);else if(op==="deletebook"&&item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Forget "+item.name},content:"<p>Permanently remove this learned Skill Book and free its slot? The book will not be refunded.</p>"}))await item.delete();else if(op==="useitem"&&learnedSkills(a).some(b=>b.item?.id===k&&!b.inactive))await useItemOptions(item,e,w);
+ if(op==="close")closeLearnedSkills(a);else if(op==="minimize")root.classList.toggle("collapsed");else if(op==="item")item?.sheet.render(true);else if(op==="useitem"&&learnedSkills(a).some(b=>b.item?.id===k&&!b.inactive))await useItemOptions(item,e,w);
  }catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 
@@ -517,9 +517,8 @@ async function sheetOptions(a){
  if(choice==="settings"){const app=new foundry.applications.settings.SettingsConfig({initialCategory:ID});await app.render({force:true});const category=app.element?.querySelector(`[data-category="${ID}"]`);if(category)category.click();app.bringToFront?.();return app;}
 }
 async function showNative(a,tab){const sheet=getNativeSheet(a);await sheet.render({force:true});if(tab){const nav=sheet.element?.querySelector(`[data-action="tab"][data-tab="${tab}"],nav [data-tab="${tab}"]`);if(nav)nav.click();}return sheet;}
-function canAuthorizeLevel(a){return game.user.isGM&&a.isOwner&&!a.getFlag(ID,"draft")&&!!state(a)&&characterLevel(a)<20;}
-function systemLevelButton(a){return levelReady(a)?btn("levelup","Level Up Available",icon("arrow-up")):canAuthorizeLevel(a)?btn("levelup","Authorize Level Up",icon("check")):"";}
-async function advanceCharacter(a){if(levelReady(a))return levelUpFighter(a);if(canAuthorizeLevel(a))return approveLevel(a);}
+function systemLevelButton(a){return levelReady(a)?btn("levelup","Level Up Available",icon("arrow-up")):"";}
+async function advanceCharacter(a){if(levelReady(a))return levelUpFighter(a);}
 function registerCompactSheet(){
  const Base=dnd5e.applications.actor.CharacterActorSheet;
  class CompactCharacterSheet extends Base {

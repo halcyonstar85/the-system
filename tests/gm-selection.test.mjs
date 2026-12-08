@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {gmCharacterOptions,resolveGMCharacter,eligibleGMCharacter} from "../scripts/gm-selection.mjs";
+const actor=(uuid,name=uuid,type="character",draft=false)=>({uuid,name,type,isOwner:true,getFlag:()=>draft});
+test("dropdown includes world actors and unlinked scene actors, excluding monsters and drafts",()=>{const a=actor("Actor.a"),b=actor("Scene.s.Token.t.Actor.b"),npc=actor("Actor.n","Monster","npc"),draft=actor("Actor.d","Draft","character",true);const rows=gmCharacterOptions([a,npc,draft],[{actor:a},{actor:b,name:"Other token"},{actor:npc}]);assert.deepEqual(rows.map(r=>r.uuid),[a.uuid,b.uuid]);assert.equal(rows[1].token,true);assert.equal(eligibleGMCharacter(draft),false);});
+test("automatic mode requires exactly one eligible controlled token",()=>{const a=actor("a"),b=actor("b"),npc=actor("n","Monster","npc");const rows=gmCharacterOptions([a,b],[]);assert.equal(resolveGMCharacter("auto",rows,[{actor:a}]).actor,a);assert.equal(resolveGMCharacter("auto",rows,[{actor:a},{actor:b}]).actor,null);assert.equal(resolveGMCharacter("auto",rows,[{actor:npc}]).actor,null);assert.equal(resolveGMCharacter("auto",rows,[]).actor,null);});
+test("manual choice never falls through to a different controlled token",()=>{const a=actor("a"),b=actor("b");const rows=gmCharacterOptions([a,b],[]);assert.equal(resolveGMCharacter("a",rows,[{actor:b}]).actor,a);assert.equal(resolveGMCharacter("deleted",rows,[{actor:b}]).actor,null);});

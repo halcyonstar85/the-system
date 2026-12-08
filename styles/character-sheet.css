@@ -671,3 +671,17 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 
 /* Window focus is shared across ordinary native and custom windows. Modal overlays and HUD controls retain their own layers. */
 .ccs-stack-managed,.ccs-floating-chat.application.ccs-stack-managed,.ccs-sidebar-panel.application.ccs-stack-managed{z-index:var(--ccs-window-z,200)!important}
+
+.ccs-cs.ts-gm-panel{width:min(480px,96vw);max-height:90vh;min-width:300px;display:flex;flex-direction:column;resize:both;overflow:hidden}
+.ts-gm-panel>header{flex:none}.ts-gm-panel>.ccs-cs-main{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+.ts-gm-panel.collapsed>.ccs-cs-main{display:none}
+.ts-gm-subject{display:flex;align-items:center;gap:9px;padding:7px;background:var(--ccs-tone-14,#132c3c99);border:1px solid var(--ccs-tone-8,#365a73);border-radius:4px}
+.ts-gm-subject>img{width:40px;height:40px;object-fit:cover;border:1px solid var(--ccs-tone-13,#396d89)}
+.ts-gm-subject>div{flex:1;min-width:0}.ts-gm-subject label{display:flex;align-items:center;gap:7px;font-size:11px}.ts-gm-subject select{flex:1;min-width:0;width:100%;color:var(--ccs-tone-0,#cceaff);background:var(--ccs-tone-9,#173246);border:1px solid var(--ccs-tone-8,#365a73);height:28px}
+.ts-gm-subject small,.ts-gm-meta{display:block;font-size:11px;opacity:.8;line-height:1.4;margin:4px 0}
+.ts-gm-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.ts-gm-tabs button{padding:7px 3px}
+.ts-gm-scroll{overflow-y:auto;min-height:0;max-height:65vh;display:grid;align-content:start;gap:10px;padding-right:2px}
+.ts-gm-group h3{margin:0 0 6px;padding:5px 0;border-bottom:1px solid var(--ccs-tone-8,#365a73);font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--ccs-tone-7,#99dcf5)}
+.ts-gm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.ts-gm-actions button,.ts-gm-row button{padding:7px 6px;min-height:30px;white-space:normal;font-size:11px}
+.ts-gm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--ccs-tone-8,#365a73)}.ts-gm-row span{min-width:0;overflow-wrap:anywhere}.ts-gm-row small{display:block;font-size:10px;opacity:.8}.ts-gm-row button{min-width:64px}.ts-gm-panel button:disabled{opacity:.38;cursor:default;box-shadow:none}
+.ts-gm-launch{margin:3px 5px;width:calc(100% - 10px)}

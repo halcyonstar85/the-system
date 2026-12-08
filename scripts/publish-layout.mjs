@@ -25,6 +25,11 @@ function adapt(snapshot){
  }
  return copy;
 }
+export async function publishGMLayout(){
+ if(!game.user.isGM)throw Error("GM only.");
+ if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Publish HUD Layout"},content:"<p>Replace all players’ HUD positions, sizes and orientations with your current layout? Players can customize them afterward.</p>"}))return;
+ await game.settings.set(ID,"publishedLayout",capture());ui.notifications.info("HUD layout published to all players.");
+}
 function receive(snapshot){
  if(!game.ready||game.user.isGM||!snapshot?.revision)return;
  applying=applying.catch(console.error).then(async()=>{
@@ -45,4 +50,4 @@ Hooks.once("init",()=>{
  }
  game.settings.registerMenu(ID,"publishLayout",{name:"GM HUD Layout",label:"Push HUD Layout to Players",hint:"Share your current floating interface arrangement with all players.",icon:"fas fa-share",type:PublishLayout,restricted:true});
 });
-Hooks.once("ready",()=>receive(game.settings.get(ID,"publishedLayout")));
+Hooks.once("ready",()=>{Object.assign(game.modules.get(ID).api??={},{publishGMLayout});receive(game.settings.get(ID,"publishedLayout"));});
