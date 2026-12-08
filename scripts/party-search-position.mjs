@@ -22,14 +22,15 @@ export function corpseScreenRect(canvas,token,view){
  if(!a||!b||![a.x,a.y,b.x,b.y].every(Number.isFinite))return null;
  return {left:Math.min(a.x,b.x),top:Math.min(a.y,b.y),right:Math.max(a.x,b.x),bottom:Math.max(a.y,b.y)};
 }
-export function anchorPartySearch(el,corpse){
- const sceneId=corpse.parent?.id,tokenId=corpse.id;
+export function anchorPartySearch(el,corpse){return anchorScenePanel(el,corpse);}
+export function anchorScenePanel(el,doc){
+ const sceneId=doc.parent?.id,objectId=doc.id,isTile=doc.documentName==="Tile";
  let frame=0,stopped=false;
  const set=(key,value)=>{if(el.style[key]!==value)el.style[key]=value;};
  function place(){
   frame=0;
   if(stopped||!el.isConnected||!el.open)return;
-  const token=canvas?.ready&&canvas.scene?.id===sceneId?canvas.tokens?.get(tokenId):null;
+  const token=canvas?.ready&&canvas.scene?.id===sceneId?(isTile?canvas.tiles:canvas.tokens)?.get(objectId):null;
   const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view;
   let position=null;
   if(token&&token.visible!==false&&(game.user.isGM||!token.document?.hidden)){

@@ -4,3 +4,5 @@
 
 /* Non-modal, so nearby characters can move and opt in without blocking the map. */
 .ts-party-search{position:fixed;inset:auto;margin:0;z-index:110;width:min(350px,90vw);max-height:62vh;box-sizing:border-box;visibility:hidden}.ts-search-members{border:1px solid #659cb555;border-radius:3px;padding:8px;margin:8px 0;display:grid;gap:4px}.ts-search-members small{opacity:.75}.ts-search-members i{color:#83d9aa}.ts-search-actions{display:flex;gap:6px;flex-wrap:wrap}.ts-search-actions button[data-search-action="search"],.ts-search-actions button[data-search-action="join"]{background:#1c4359;border-color:#79b8d1}
+
+.ts-station-picker{width:min(285px,90vw)}.ts-station-picker header b{overflow-wrap:anywhere}.ts-station-options{display:grid;gap:6px}.ts-station-options button{display:flex;align-items:center;gap:10px;padding:9px;text-align:left}.ts-station-options i{width:24px;text-align:center;font-size:19px;color:#9de6ff}.ts-station-options b,.ts-station-options small{display:block}.ts-station-options small{color:#a5c3d5}

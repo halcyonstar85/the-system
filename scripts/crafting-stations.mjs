@@ -1,7 +1,13 @@
 export const STATION_TYPES={blacksmithing:"Forge & Anvil",mining:"Smelting Furnace",alchemy:"Alchemy Table",enchanting:"Enchanting Table",leatherworking:"Leatherworking Bench",tailoring:"Tailoring Table",cooking:"Kitchen",archaeology:"Restoration Table",campfire:"Campfire"};
 export const KIT_TYPES=Object.keys(STATION_TYPES).filter(k=>k!=="campfire");
 export function distanceBetween(a,b,scale){return Math.hypot(Math.max(0,a.x-b.x-b.width,b.x-a.x-a.width),Math.max(0,a.y-b.y-b.height,b.y-a.y-a.height))*scale;}
-const stationMatches=(r,s,allowCamp=false)=>s.type===r.profession||r.profession==="mining"&&s.type==="blacksmithing"||allowCamp&&r.profession==="cooking"&&s.type==="campfire";
+export function stationProfessions(type,allowCamp=true){
+ if(type==="jewelcrafting")type="enchanting";
+ if(type==="blacksmithing")return ["blacksmithing","mining"];
+ if(type==="campfire")return allowCamp?["cooking"]:[];
+ return Object.hasOwn(STATION_TYPES,type)?[type]:[];
+}
+const stationMatches=(r,s,allowCamp=false)=>stationProfessions(s.type,allowCamp).includes(r.profession);
 export function matchingStation(r,stations,allowCamp=false){return stations.find(s=>stationMatches(r,s,allowCamp))??null;}
 export function sameStation(a,b){return !!a&&!!b&&a.id===b.id&&a.scene===b.scene&&a.type===b.type;}
 
