@@ -19,6 +19,10 @@ const tokenVisible=t=>!t.document.hidden&&t.visible!==false;
 const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
 const chestImage="modules/the-system/assets/professions/loot-chest.svg";
 export const isEmptyLootChest=data=>!!data&&!data.pending&&Array.isArray(data.rows)&&!data.rows.some(row=>Number(row.quantity)>0);
+export function corpseLootStatus(state,chest){
+ return chest&&!isEmptyLootChest(chest)?{label:"Open Loot Chest",detail:"Collect the remaining shared loot"}:chest?{label:"Loot searched",detail:"All treasure has been collected",disabled:true}:state?.status==="complete"?{label:"Loot searched",detail:"This corpse has already been searched",disabled:true}:state?.status==="pending"?{label:"Loot search pending",detail:"GM review required",disabled:true}:state?.status==="ready"?{label:"Recover Loot Chest",detail:"Use the original Investigation result"}:state?.status==="recruiting"?{label:"Party Search",detail:"Join or manage the active search"}:{label:"Loot",detail:"Lead a party Investigation search"};
+}
+export function corpseHasActions(state,chest,harvest){return !corpseLootStatus(state,chest).disabled||!!harvest?.allowed;}
 function summary(data,a){
  return {name:data.name,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":r.item.name,img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":normalizeRarity(r.item.system?.rarity)||"common",quantity:r.quantity,tooltip:lootTooltipData(r,a?.getFlag(ID,"professions"))})),pending:!!data.pending};
 }
@@ -320,7 +324,10 @@ export function createCorpseLoot(api){
   const corpse=await fromUuid(node.uuid);if(!dead(corpse))throw Error("This creature is no longer defeated.");
   accessibleCharacter(a,corpse.parent,corpse,game.user.id);
   const state=flag(corpse,CORPSE),tile=findChest(corpse.parent,corpse.uuid),canHarvest=api.harvestAccess(corpse,a);
-  const lootStatus=tile&&!isEmptyLootChest(flag(tile,CHEST))?{label:"Open Loot Chest",detail:"Collect the remaining shared loot"}:tile?{label:"Loot searched",detail:"All treasure has been collected",disabled:true}:state?.status==="complete"?{label:"Loot searched",detail:"This corpse has already been searched",disabled:true}:state?.status==="pending"?{label:"Loot search pending",detail:"GM review required",disabled:true}:state?.status==="ready"?{label:"Recover Loot Chest",detail:"Use the original Investigation result"}:state?.status==="recruiting"?{label:"Party Search",detail:"Join or manage the active search"}:{label:"Loot",detail:"Lead a party Investigation search"};
+  const lootStatus=corpseLootStatus(state,flag(tile,CHEST));
+  // Recheck on interaction as another character may have exhausted the corpse
+  // between pointer-down and the asynchronous document lookup.
+  if(lootStatus.disabled&&!canHarvest.allowed)return;
   const choice=await selectAction(corpse.name,canHarvest,lootStatus);
   if(choice==="harvest")return api.harvest(a,corpse);
   if(choice==="loot"){
@@ -334,7 +341,8 @@ export function createCorpseLoot(api){
  function markerAvailable(doc,a){
   if(!dead(doc))return false;
   const state=flag(doc,CORPSE);
-  const loot=state?.status!=="complete"&&state?.status!=="pending"&&!findChest(doc.parent,doc.uuid);
+  const chest=findChest(doc.parent,doc.uuid);
+  const loot=!chest&&!corpseLootStatus(state,null).disabled;
   return loot||api.harvestAccess(doc,a).allowed;
  }
  function hit(a,point){
@@ -348,7 +356,12 @@ export function createCorpseLoot(api){
    try{accessibleCharacter(a,scene,t,game.user.id,true);return {id:"chest-"+t.id,uuid:t.uuid,profession:"lootChest"};}catch{}
   }
   for(const t of tokens.filter(t=>dead(t.document))){
-   try{accessibleCharacter(a,scene,t.document,game.user.id);return {id:"corpse-"+t.id,uuid:t.document.uuid,profession:"corpse"};}catch{}
+   try{
+    const doc=t.document;
+    accessibleCharacter(a,scene,doc,game.user.id);
+    if(!corpseHasActions(flag(doc,CORPSE),flag(findChest(scene,doc.uuid),CHEST),api.harvestAccess(doc,a)))continue;
+    return {id:"corpse-"+t.id,uuid:doc.uuid,profession:"corpse"};
+   }catch{}
   }
   return null;
  }
