@@ -351,7 +351,22 @@ function materialUseHTML(id,m,c){const uses=materialUses(id,m);return '<details 
 function defaultProfessionTab(key){return catalog().professions[key]?.category==="craft"||Object.values(catalog().recipes).some(r=>r.profession===key)?"Recipes":"Resources";}
 function recipeCard(k,r,s,p,n,c,inventory,ctx){
  const reason=recipeReason(s,k,r),loc=craftingAccess(r,ctx);let missing="";
- try{allocations(inventory,s,r,1);}catch(e){missing=e.message;}
+ try{allocations(inventory,s,r,1);}catch(e){missing=e.message;
+  // Differentiate insufficient stock from a material-level or explicit rarity gate.
+  for(const key of Object.keys(r.ingredients)){
+   const name=ingredientLabel(key,c.materials),need=recipeCost(s,r,key,1);
+   if(missing!=="Insufficient "+name+" of eligible quality.")continue;
+   const baseKey=key.startsWith("tag:")?key.split(":").slice(0,2).join(":"):key;
+   let all=0,eligible=0;
+   for(const item of inventory){const material=materialDefinition(item,c.materials),id=item.flags?.[ID]?.material,q=Math.max(0,Number(item.system?.quantity)||0);if(ingredientMatches(baseKey,id,material))all+=q;if(eligibleIngredient(r,key,item,material))eligible+=q;}
+   if(all>=need&&eligible<need){
+    const minTier=key.startsWith("tag:")?key.split(":")[2]:null,minimum=recipeMinimum(r);
+    const constraints=[minTier?minTier[0].toUpperCase()+minTier.slice(1)+"+":null,minimum>0?"Lv. "+minimum+"+":null].filter(Boolean);
+    missing=constraints.length?"Need "+ingredientLabel(baseKey,c.materials)+" ("+constraints.join(", ")+")":"Not enough eligible "+name;
+   }
+   break;
+  }
+ }
  const blocked=!!(reason||missing||!loc.allowed),o=r.output??{},m=o.material?c.materials[o.material]:null;
  const art=o.img||(o.material?materialIcon(o.material,m??{}):craftedIcon(r,o));
  const tier=m?.rarity??o.system?.rarity??"common";
