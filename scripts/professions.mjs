@@ -1,3 +1,4 @@
+import {encounterRole,rollHarvestCrystal,chooseProgressionReward} from "./progression-loot.mjs";
 import {hitCraftingStation,stationOptions,chooseStationProfession,closeStationPicker} from "./station-interaction.mjs";
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,miningRank,miningTalentDescription,miningForkSpent,purchaseMiningRank,migrateMining,miningYield,miningXP,smeltingRefunds,smeltingQuantity} from "./mining-talents.mjs";
 import {resolveLootBestiary,validateLootTable} from "./loot-bestiary.mjs";
@@ -220,16 +221,31 @@ async function resolveHarvest(a,t,requestId,userId,direct=false){
  try{
   // Mark before awarding. On interruption the claim remains locked for GM review.
   const claim=startHarvestClaim(access.state,a.baseActor?.uuid??a.uuid,requestId,a.uuid);await doc.setFlag(ID,"harvested",claim);marked=true;
+  // Resolve against the already reserved first claim, never once per harvester.
+  let crystal=null;const role=encounterRole(doc);
+  if(rollHarvestCrystal(info,role,access.state.claims)){
+   try{
+    const item=await chooseProgressionReward(info,role,"ascension",{packs:game.packs,report:msg=>{console.warn(ID,msg);ui.notifications.warn(msg+" Check Build All Compendiums.");}});
+    if(item){
+     const clean=validateProfessionItem(normalizePackData(item,copy));
+     if(clean.flags?.[ID]?.consumable?.kind!=="ascension"||!clean.flags[ID].consumable.key)throw Error("Ascension metadata did not survive validation.");
+     crystal=clean;
+    }
+   }catch(error){console.warn(ID,"Boss harvest crystal unavailable",error);ui.notifications.warn("Could not generate boss harvest ascension crystal: "+error.message);}
+  }
+  if(activeGM()?.id!==game.user.id)throw Error("The active GM changed during harvesting.");
   const result=await atomic(a,tx=>{
    if(harvestReceipt(tx.s.claims,id))throw Error("This corpse has already been harvested by this character.");
    const p=tx.s.learned.harvesting,rank=rankOf(p.xp,"harvesting"),counts={},rolls=[],before=p.xp;
    const previousUnique=new Set(access.state.claims.flatMap(c=>c.unique??[])),unique=[];for(const {id:k,material,result:roll} of resolveHarvestRolls(rows.filter(row=>!previousUnique.has(row.id)),rank,p.talents??{})){rolls.push({id:k,...roll});if(!roll.quantity)continue;if(roll.unique)unique.push(k);counts[k]=(counts[k]??0)+roll.quantity;grantMaterial(tx,k,roll.quantity,material);discover(tx.s,"harvesting",k,material);if(harvestRank(p.talents,"appraisal"))learnMaterialProperties(tx.s,k,material); }
-   earned(tx.s,"harvesting",harvestXP(rank,info.cr));const xp=p.xp-before;tx.s.claims[harvestClaimKey(id)]={requestId,counts,unique,xp};return {counts,rolls,rank,xp,unique};
+   if(crystal)tx.add(crystal,1);
+   const crystalReward=crystal?rewardRow(crystal.flags[ID].consumable.key,{name:crystal.name,rarity:crystal.flags[ID].consumable.tier??crystal.system.rarity},1,crystal.img):null;
+   earned(tx.s,"harvesting",harvestXP(rank,info.cr));const xp=p.xp-before;tx.s.claims[harvestClaimKey(id)]={requestId,counts,unique,xp,...(crystalReward?{crystal:crystalReward}:{})};return {counts,rolls,rank,xp,unique,crystal:crystalReward};
   });
   await doc.setFlag(ID,"harvested",finishHarvestClaim(claim,requestId,result.unique));
-  const loot=Object.entries(result.counts).map(([k,n])=>"<li>"+esc(mats[k].name)+" ("+esc(mats[k].rarity)+") ×"+n+"</li>").join("");
+  const loot=Object.entries(result.counts).map(([k,n])=>"<li>"+esc(mats[k].name)+" ("+esc(mats[k].rarity)+") ×"+n+"</li>").join("")+(result.crystal?"<li><strong>"+esc(result.crystal.name)+"</strong> ("+esc(result.crystal.rarity)+") ×1</li>":"");
   try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<h3>Harvest — "+esc(info.name||doc.name)+"</h3><p>"+esc(info.type||"Unknown type")+" · CR "+esc(info.cr??"unavailable")+" · The System "+esc(game.modules.get(ID).version)+"</p><p>Harvesting Rank "+result.rank+" · +"+result.xp+" PXP</p>"+(loot?"<ul>"+loot+"</ul>":"<p>No usable materials recovered.</p>")});}catch(error){console.warn(ID,"Harvest completed but chat message failed",error);}
-  return {...result,rewards:Object.entries(result.counts).map(([k,n])=>rewardRow(k,mats[k],n,materialIcon(k,mats[k])))};
+  return {...result,rewards:[...Object.entries(result.counts).map(([k,n])=>rewardRow(k,mats[k],n,materialIcon(k,mats[k]))),...(result.crystal?[result.crystal]:[])]};
  }catch(e){if(marked){console.error(ID,"Harvest claim requires review",id,e);throw Error(e.message+" The corpse claim remains locked to prevent duplicate loot; ask the GM to review it.");}throw e;}finally{harvestLocks.delete(id);harvestingActors.delete(a.uuid);}
 }
 export async function harvestTarget(a){

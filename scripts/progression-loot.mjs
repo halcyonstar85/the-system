@@ -32,6 +32,17 @@ export function progressionOdds(info,role="normal"){
  const any=boss?Math.min(45,15+cr):Math.min(1.65,.2+Math.max(0,cr-1)*.05),share=boss?.35:.15;
  return {any,book:any*(1-share),crystal:any*share,bookCap:Math.min(4,band(cr)+Number(boss)),crystalCap:Math.max(1,Math.min(4,band(cr)+Number(boss)))};
 }
+// Separate from corpse treasure: a single crystal opportunity on the first harvest.
+export function bossHarvestCrystalChance(info,role){
+ if(role!=="boss")return 0;
+ const cr=Math.max(0,Number(info?.cr)||0);
+ return Math.min(5,2+cr*.1);
+}
+export function rollHarvestCrystal(info,role,claims=[],rng=Math.random){
+ if(claims.length)return false;
+ const odds=bossHarvestCrystalChance(info,role);
+ return odds>0&&rng()*100<odds;
+}
 export function rollProgressionKind(info,role,rng=Math.random){
  const odds=progressionOdds(info,role);
  if(!odds.any||rng()*100>=odds.any)return null;

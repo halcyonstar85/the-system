@@ -1,4 +1,4 @@
-import {progressionOdds,creatureProgressionTheme} from "./progression-loot.mjs";
+import {progressionOdds,creatureProgressionTheme,bossHarvestCrystalChance} from "./progression-loot.mjs";
 import {renderLootTable,readLootDraft,editLootAction} from "./loot-bestiary-editor.mjs";
 import {creatureKey} from "./harvest-bestiary.mjs";
 import {MATERIAL_TIERS} from "./harvesting-foundation.mjs";
@@ -27,7 +27,7 @@ export function openHarvestBestiary(api,initialTab="harvesting"){
  function choose(k){if(editing&&!confirm("Discard unsaved changes?"))return;selected=k;editing=false;draft=null;renderList();renderDetail();}
  function progressionPreview(info){
  const format=n=>n.toFixed(3).replace(/0+$/,"").replace(/\.$/,"")+"%";
- return '<details class="ts-loot-pool"><summary><b>Bonus progression loot</b><span>'+esc(creatureProgressionTheme(info).label)+'</span></summary>'+["normal","boss","minion"].map(role=>{const odds=progressionOdds(info,role);return '<p><b>'+esc(cap(role))+'</b> · Skill book '+format(odds.book)+' · Ascension crystal '+format(odds.crystal)+'</p>';}).join("")+'<small>Token designation determines this separate roll. One bonus reward at most; unaffected by Investigation or loot table overrides. Requires a matching installed reward.</small></details>';
+ return '<details class="ts-loot-pool"><summary><b>Bonus progression loot</b><span>'+esc(creatureProgressionTheme(info).label)+'</span></summary>'+["normal","boss","minion"].map(role=>{const odds=progressionOdds(info,role);return '<p><b>'+esc(cap(role))+'</b> · Skill book '+format(odds.book)+' · Ascension crystal '+format(odds.crystal)+'</p>';}).join("")+'<small>Token designation determines this separate roll. One bonus reward at most; unaffected by Investigation or loot table overrides. Requires a matching installed reward.</small><p>Boss harvesting: '+format(bossHarvestCrystalChance(info,"boss"))+' independent ascension crystal chance on the first harvest only.</p></details>';
 }
 function renderDetail(){for(const b of root.querySelectorAll("[data-best-tab]")){b.classList.toggle("active",b.dataset.bestTab===tab);b.setAttribute("aria-pressed",String(b.dataset.bestTab===tab));}const info=current(),host=$("[data-detail]");if(!info){host.innerHTML='<p>Select a creature, or scan your compendiums.</p>';return;}
   if(tab==="loot"){

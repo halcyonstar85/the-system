@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {progressionOdds,rollProgressionKind,progressionRewardEligible,chooseProgressionReward,encounterRole,encounterRoleMode,hasLegendaryActions} from "../scripts/progression-loot.mjs";
+import {progressionOdds,rollProgressionKind,progressionRewardEligible,chooseProgressionReward,encounterRole,encounterRoleMode,hasLegendaryActions,bossHarvestCrystalChance,rollHarvestCrystal} from "../scripts/progression-loot.mjs";
 const info={name:"Adult Red Dragon",type:"dragon",cr:17};
 const reward=(kind,name,tier,cls="")=>({name,type:"consumable",system:{rarity:tier},flags:{"the-system":{consumable:{kind,key:kind+":"+name,name,tier,cls,feature:kind==="book"?{name}:undefined}}}});
 test("ordinary CR floor, minion exclusion and boss boost",()=>{assert.equal(progressionOdds({cr:.5}).any,0);assert.equal(progressionOdds(info,"minion").any,0);assert.equal(progressionOdds({cr:1}).any,.2);assert.ok(progressionOdds({cr:10}).any>progressionOdds({cr:1}).any);assert.ok(progressionOdds(info,"boss").any>20*progressionOdds(info).any);assert.equal(rollProgressionKind(info,"minion",()=>0),null);});
@@ -31,4 +31,21 @@ test("resistances and lair actions alone do not qualify",()=>{
  assert.equal(hasLegendaryActions(actor),false);
  assert.equal(encounterRole({actor}),"normal");
  assert.equal(encounterRole({actor,getFlag:()=>"boss"}),"boss");
+});
+
+test("boss harvest crystal odds scale gently with CR and cap at 5%",()=>{
+ assert.equal(bossHarvestCrystalChance({cr:0},"boss"),2);
+ assert.equal(bossHarvestCrystalChance({cr:10},"boss"),3);
+ assert.equal(bossHarvestCrystalChance({cr:30},"boss"),5);
+ assert.equal(bossHarvestCrystalChance({cr:50},"boss"),5);
+ assert.equal(bossHarvestCrystalChance({cr:20},"normal"),0);
+ assert.equal(bossHarvestCrystalChance({cr:20},"minion"),0);
+});
+test("only the first boss harvest can roll a crystal",()=>{
+ assert.equal(rollHarvestCrystal({cr:10},"boss",[],()=>.029),true);
+ assert.equal(rollHarvestCrystal({cr:10},"boss",[],()=>.03),false);
+ assert.equal(rollHarvestCrystal({cr:10},"boss",[{status:"complete"}],()=>0),false);
+ assert.equal(rollHarvestCrystal({cr:10},"boss",[{status:"pending"}],()=>0),false);
+ assert.equal(rollHarvestCrystal({cr:30},"normal",[],()=>0),false);
+ assert.equal(rollHarvestCrystal({cr:30},"minion",[],()=>0),false);
 });
