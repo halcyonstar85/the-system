@@ -1,3 +1,4 @@
+import {botanicalYield} from "./botanical-gathering.mjs";
 import {compileProperties,defaultProperties} from "./inherent-properties.mjs";
 import {MATERIAL_LEVELS,MATERIAL_RANKS,rarityForMaterialLevel,parseMaterialLevel} from "./harvesting-foundation.mjs";
 export const TYPES={
@@ -27,7 +28,7 @@ export function makeNode(v){
  const payload=JSON.stringify(definition);let h=2166136261,j=5381;for(let i=0;i<payload.length;i++){h=Math.imul(h^payload.charCodeAt(i),16777619);j=Math.imul(j,33)^payload.charCodeAt(i);}
  const material="plant~"+(name.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,50)||"plant")+"~"+(h>>>0).toString(36)+"-"+(j>>>0).toString(36);
  const minimum=num(v.minimum,1,1,100,"Minimum yield"),maximum=num(v.maximum,3,minimum,100,"Maximum yield"),talent=v.talent??"",renew=v.renew??"daily";if(talent&&!/^2-[0-3]$/.test(talent)||!["once","daily"].includes(renew))throw Error("Invalid node requirements.");
- return {version:1,name,profession:"harvesting",material,definition,minimum,maximum,quantity:maximum,chance:num(v.chance,100,0,100,"Chance"),rank:num(v.rank,MATERIAL_RANKS[rarity],1,10,"Required rank"),uses:num(v.uses,1,1,100,"Attempts"),radiusGrids:num(v.radiusGrids,2,1,20,"Radius"),talent,renew,settings:{type:v.type,rarity,families,ability,affinity:damage,minutes,save,hp,potency:power,armor,materialLevel,...(v.propertyMode?{propertyMode:v.propertyMode}:{}),...(properties?{properties,legacyProperties:tier&&v.preserveLegacy?v.legacyProperties??[]:[]}: {})}};
+ return {version:1,name,profession:"harvesting",material,definition,minimum,maximum,quantity:maximum,rank:num(v.rank,MATERIAL_RANKS[rarity],1,10,"Required rank"),uses:num(v.uses,1,1,100,"Attempts"),radiusGrids:num(v.radiusGrids,2,1,20,"Radius"),talent,renew,settings:{type:v.type,rarity,families,ability,affinity:damage,minutes,save,hp,potency:power,armor,materialLevel,...(v.propertyMode?{propertyMode:v.propertyMode}:{}),...(properties?{properties,legacyProperties:tier&&v.preserveLegacy?v.legacyProperties??[]:[]}: {})}};
 }
-export function botanicalRoll(n,t={},rng=Math.random){const tier=RARITIES.indexOf(n.definition.rarity),chance=Math.min(100,n.chance+(t["2-1"]?10:0)+(t["2-2"]&&tier>=2?15:0)+(t.capstone?10:0));const roll=Math.floor(rng()*100)+1;return {chance,roll,quantity:roll>chance?0:Math.min(100,n.minimum+Math.floor(rng()*(n.maximum-n.minimum+1))+(t["2-0"]?1:0)+(t["2-3"]?1:0)+(t.capstone?1:0))};}
+export function botanicalRoll(n,t={},rank=Number(n.rank??1),total=null,rng=Math.random){return botanicalYield(n,rank,t,total,rng);}
 export function botanicalAttemptKey(scene,n,day){return "node:"+scene+":"+n.id+":"+(n.renew==="once"?"once":day);}

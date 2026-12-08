@@ -4,7 +4,9 @@ const plant={id:"p",profession:"harvesting",name:"Starfruit",x:100,y:100,radius:
 const ctx={centers:[{x:100,y:150}],rank:2,talents:{},used:0};
 assert.equal(gatheringAccess(plant,ctx).allowed,true);
 assert.equal(gatheringAccess(plant,{...ctx,used:2}).allowed,false);
-assert.equal(gatheringAccess(plant,{...ctx,rank:1}).allowed,false);
+assert.equal(gatheringAccess(plant,{...ctx,rank:1}).allowed,true);
+assert.equal(gatheringAccess(plant,{...ctx,rank:1}).dc,15);
+assert.equal(gatheringAccess({...plant,profession:"mining"},{...ctx,rank:1}).allowed,false);
 assert.equal(gatheringAccess({...plant,talent:"2-0"},ctx).allowed,false);
 assert.equal(gatheringAccess({...plant,talent:"2-0"},{...ctx,talents:{"2-0":true}}).allowed,true);
 assert.equal(gatheringAccess(plant,{...ctx,centers:[{x:1000,y:1000}]}).nearby,false);
