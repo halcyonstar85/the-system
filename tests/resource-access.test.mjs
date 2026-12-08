@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {gatheringDistance,gatheringAccess,nearbyHarvestNodes} from "../scripts/resource-access.mjs";
+const plant={id:"p",profession:"harvesting",name:"Starfruit",x:100,y:100,radius:200,rank:2,uses:2};
+const ctx={centers:[{x:100,y:150}],rank:2,talents:{},used:0};
+assert.equal(gatheringAccess(plant,ctx).allowed,true);
+assert.equal(gatheringAccess(plant,{...ctx,used:2}).allowed,false);
+assert.equal(gatheringAccess(plant,{...ctx,rank:1}).allowed,false);
+assert.equal(gatheringAccess({...plant,talent:"2-0"},ctx).allowed,false);
+assert.equal(gatheringAccess({...plant,talent:"2-0"},{...ctx,talents:{"2-0":true}}).allowed,true);
+assert.equal(gatheringAccess(plant,{...ctx,centers:[{x:1000,y:1000}]}).nearby,false);
+assert.equal(gatheringAccess(plant,{...ctx,centers:[]}).allowed,false);
+assert.equal(gatheringDistance(plant,[{x:999,y:999},{x:100,y:100}]),0);
+assert.deepEqual(nearbyHarvestNodes([plant,{...plant,id:"far",x:10000},{...plant,id:"mine",profession:"mining"}],()=>ctx).map(x=>x.node.id),["p"]);
+assert.equal(gatheringAccess({...plant,renew:"once"},{...ctx,used:2}).reason,"Already harvested.");

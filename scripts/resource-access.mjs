@@ -1,0 +1,20 @@
+// Resource tiles are not tokens. Resolve access from the harvesting character's position.
+export function gatheringDistance(node,centers){
+ if(!centers?.length)return Infinity;
+ if(!Number.isFinite(node.x)||!Number.isFinite(node.y))return 0;
+ return Math.min(...centers.map(c=>Math.hypot(c.x-node.x,c.y-node.y)));
+}
+export function gatheringAccess(node,{centers=[],radius=200,rank=1,talents={},used=0}={}){
+ const distance=gatheringDistance(node,centers),limit=Number(node.radius??radius);
+ const remaining=Math.max(0,Number(node.uses??1)-Number(used||0));
+ let reason="";
+ if(!centers.length)reason="Character must be on the current scene.";
+ else if(distance>limit)reason="Move closer to the resource.";
+ else if(rank<Number(node.rank??1))reason="Requires Harvesting rank "+Number(node.rank??1)+".";
+ else if(node.talent&&!talents[node.talent])reason="Required talent not unlocked.";
+ else if(!remaining)reason=node.renew==="once"?"Already harvested.":"No attempts remaining today.";
+ return {allowed:!reason,reason,distance,remaining,nearby:centers.length>0&&distance<=limit};
+}
+export function nearbyHarvestNodes(nodes,contextFor){
+ return nodes.filter(n=>n.profession==="harvesting").map(n=>({node:n,...gatheringAccess(n,contextFor(n))})).filter(n=>n.nearby).sort((a,b)=>a.distance-b.distance||String(a.node.name).localeCompare(String(b.node.name)));
+}
