@@ -13,9 +13,7 @@ const groups=[
   {name:"Psychic Teleportation",activities:["Psychic Teleportation","Soul Blades: Psychic Teleportation"],optional:["Roll Psychic Teleportation Distance"],resource:"external"}
  ]},
  {parents:["Genie's Vessel"],children:[{name:"Bottled Respite",activities:["Bottled Respite","Genie's Vessel: Bottled Respite"],resource:"parent"}]},
- {parents:["Metamagic"],children:[{name:"Seeking Spell",activities:["Seeking Spell","Metamagic: Seeking Spell"],resource:"external"},{name:"Transmuted Spell",activities:["Transmuted Spell","Metamagic: Transmuted Spell"],resource:"external"}]},
- {parents:["Bard","Fighter","Sorcerer"],children:[]},
- {parents:["Ranger's Companion","Primal Companion"],children:[{name:"Primal Companion",activities:["Primal Companion"],diagnosticOnly:true}]}
+ {parents:["Metamagic"],children:[{name:"Seeking Spell",activities:["Seeking Spell","Metamagic: Seeking Spell"],resource:"external"},{name:"Transmuted Spell",activities:["Transmuted Spell","Metamagic: Transmuted Spell"],resource:"external"}]}
 ];
 export function bundledCandidates(name){
  const keys=new Set(featureKeys(name));const n=norm(sourceName(name));
@@ -50,7 +48,6 @@ export function isolateBundledFeature(parent,rule,description=childDescription){
  const main=all.filter(a=>exact(a,rule.activities));
  const extra=all.filter(a=>exact(a,rule.optional??[]));
  const reject=reason=>({reason});
- if(rule.diagnosticOnly)return reject("parent feature contains choices or replacements; needs a separately imported feature");
  if(rule.name==="Bottled Respite"&&!main.length&&sys.source?.rules==="2014"&&norm(data.name)==="geniesvessel"){
   const html=description(sys.description?.value,rule.name);if(!text(html))return reject("no isolated rules description");
   return {feature:{name:rule.name,type:"feat",img:data.img,system:{description:{value:html},source:clone(sys.source),type:{value:"class"},uses:{max:"1",spent:0,recovery:[{period:"lr",type:"recoverAll"}]},activities:{tsBottledRespite:{_id:"tsBottledRespite",type:"utility",name:"Enter vessel",activation:{type:"action",value:1},consumption:{targets:[{type:"itemUses",target:"",value:"1"}],spellSlot:false},description:{value:html}},tsExitGenieVessl:{_id:"tsExitGenieVessl",type:"utility",name:"Leave vessel",activation:{type:"bonus",value:1},consumption:{targets:[],spellSlot:false},description:{value:"<p>Leave the vessel and appear in the nearest unoccupied space. Track the extradimensional space and its contents manually.</p>"}}},advancement:{}},effects:[]}};

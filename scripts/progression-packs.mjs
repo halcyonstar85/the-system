@@ -4,6 +4,8 @@ import {bookTier,cleanBookFeature,crystalTier,nativeRarity,stripUnlockText} from
 import {ID,CLASSES,EXTENDED,BOOKS,isLuckyFeat,standard,specialization,norm,title,cloneData,ASC_RANK} from "./skill-catalogue.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MIGRATION="progressionRarityMigration";
+// Retired catalogue entries only. Do not delete imported sources or learned abilities.
+const RETIRED_BOOKS=new Set(["book:bardicversatility","book:martialversatility","book:sorcerousversatility","book:primalcompanion"]);
 const PACKS=[["ts-standard-ascensions","The System — Standard Ascension Crystals"],["ts-extended-ascensions","The System — Extended Ascension Crystals"],["ts-general-books","The System — General Skill Books"],["ts-class-books","The System — Class-Specific Skill Books"]];
 let building=false;
 const image={crystal:"icons/commodities/gems/gem-faceted-round-blue.webp",book:"icons/sundries/books/book-embossed-clasp-blue.webp"};
@@ -27,6 +29,10 @@ async function writePack(pack,rows){
  for(const d of rows){const old=byKey.get(d.flags[ID].consumable.key);if(old)update.push({...d,_id:old.id});else create.push(d);}
  if(create.length)await Item.createDocuments(create,{pack:pack.collection});
  if(update.length)await Item.updateDocuments(update,{pack:pack.collection});
+ if(["world.ts-general-books","world.ts-class-books"].includes(pack.collection)){
+  const retired=existing.filter(d=>{const payload=d.getFlag(ID,"consumable");return payload?.kind==="book"&&RETIRED_BOOKS.has(payload.key);}).map(d=>d.id);
+  if(retired.length)await Item.deleteDocuments(retired,{pack:pack.collection});
+ }
  await pack.configure({locked:true});
 }
 async function audit(data,missingDetails=[],errors=[]){
