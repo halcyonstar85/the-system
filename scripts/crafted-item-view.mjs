@@ -33,11 +33,17 @@ export function craftedItemView(item,isGM=false){
   const attacks=arr(s.activities).filter(a=>a?.type==="attack");
   const damageRows=new Map();
   for(const attack of attacks)for(const part of arr(attack.damage?.parts)){
-   const formula=damageFormula(part);if(!formula)continue;if(attack.damage?.includeBase===false&&formula===damageFormula(s.damage?.base))continue;
-   if(!damageRows.has(formula))damageRows.set(formula,new Set());
-   damageRows.get(formula).add(attack.name??"Attack");
+   // dnd5e prepares an extra copy of the weapon's base damage for every attack
+   // that includes it. The native marker, not matching dice or damage type,
+   // distinguishes this copy from real bonus damage (including identical dice).
+   if(part?.base===true)continue;
+   const formula=damageFormula(part);if(!formula)continue;
+   const replacement=attack.damage?.includeBase===false;
+   const key=JSON.stringify([formula,replacement]);
+   if(!damageRows.has(key))damageRows.set(key,{formula,replacement,names:new Set()});
+   damageRows.get(key).names.add(attack.name??"Attack");
   }
-  for(const [formula,names] of damageRows)add(stats,attacks.length>1?"Additional damage ("+[...names].join(", ")+")":"Additional damage",formula);
+  for(const {formula,replacement,names} of damageRows.values())add(stats,replacement?"Attack damage ("+[...names].join(", ")+")":attacks.length>1?"Additional damage ("+[...names].join(", ")+")":"Additional damage",formula);
   if(nonzero(s.magicalBonus))add(bonuses,"Attack & damage",signed(s.magicalBonus));
  }
  if(item.type==="equipment"){

@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {craftedItemView} from "../scripts/crafted-item-view.mjs";
+const part=(type="piercing",extra={})=>({number:1,denomination:4,types:[type],...extra});
+const weapon=(parts,includeBase=true)=>({type:"weapon",system:{rarities:["common"],damage:{base:part()},activities:{attack:{type:"attack",name:"Attack",damage:{includeBase,parts}}}}});
+const damageRows=item=>craftedItemView(item).stats.filter(r=>/damage/i.test(r.label));
+test("prepared dnd5e attack base is not counted as additional damage",()=>{assert.deepEqual(damageRows(weapon([part("piercing",{base:true,locked:true})])),[{label:"Base damage",value:"1d4 Piercing"}]);});
+test("elemental and identical physical bonus dice remain visible",()=>{assert.deepEqual(damageRows(weapon([part("piercing",{base:true,locked:true}),part("thunder"),part()])),[{label:"Base damage",value:"1d4 Piercing"},{label:"Additional damage",value:"1d4 Thunder"},{label:"Additional damage",value:"1d4 Piercing"}]);});
+test("raw activity parts contain only genuine extra dice",()=>{assert.deepEqual(damageRows(weapon([part("fire")])),[{label:"Base damage",value:"1d4 Piercing"},{label:"Additional damage",value:"1d4 Fire"}]);});
+test("an attack that excludes the base has its own damage, not a bonus",()=>{assert.deepEqual(damageRows(weapon([part()],false)),[{label:"Base damage",value:"1d4 Piercing"},{label:"Attack damage (Attack)",value:"1d4 Piercing"}]);});
