@@ -3,6 +3,7 @@ export const rarityIndex=v=>Math.max(0,NATIVE_TIERS.indexOf(v));
 export const challengeDifficulty=(r,rarity,quality=0)=>Math.max(0,Math.min(5,Math.max(rarityIndex(rarity),Number(quality)||0,Math.ceil((Number(r.rank)||1)/2)-1)));
 const H=(name,tool,ms=1400)=>({kind:"hold",name,tool,ms}),T=(name,tool)=>({kind:"timing",name,tool}),C=(name,tool,answer,...wrong)=>({kind:"choose",name,tool,answer,options:[answer,...wrong]}),W=(name,tool,ms)=>({kind:"wait",name,tool,ms});
 const JOBS={
+ mining:[C("Load the crucible","Furnace","Ore and fuel","Empty crucible","Discard the ore"),T("Regulate the furnace temperature","Bellows"),H("Skim impurities from the molten metal","Crucible",1700),T("Pour the molten metal into ingot molds","Ingot molds"),T("Control the final cooling","Cooling rack")],
  cooking:[T("Prepare ingredients","Cutting board"),H("Roll or mix the ingredients","Rolling pin / mixing bowl"),H("Stir the broth or mixture","Cooking pot",1700),C("Combine the components","Cooking pot","Prepared ingredients","Raw scraps","Empty bowl"),T("Adjust the heat","Stove"),H("Fold in the seasoning","Mixing bowl"),T("Finish the garnish","Serving plate"),T("Plate the dish","Serving plate")],
  blacksmithing:[H("Heat the workpiece","Forge"),T("Strike the workpiece","Anvil"),H("Shape the component","Anvil"),T("Quench at the right moment","Quenching trough"),C("Assemble the components","Workbench","Align and fit","Leave loose","Discard"),T("Polish the edge or surface","Grinding stone"),H("Finish the fittings","Workbench"),T("Inspect the final shape","Anvil")],
  alchemy:[T("Measure the reagents","Scales"),H("Grind the ingredients","Mortar and pestle"),H("Stir the mixture","Flask",1700),T("Control the temperature","Brazier"),C("Combine the extracts","Flask","Prepared extract","Empty flask","Spent residue"),H("Filter the solution","Filter"),T("Bottle the mixture","Vial rack"),T("Seal the vial","Vial rack")],
@@ -29,7 +30,7 @@ function cookingStages(recipe,d){
 export const CHECK_SECONDS=60;
 export function challengePlan(recipe,difficulty){
  const d=Math.max(0,Math.min(5,Math.floor(Number(difficulty)||0))),count=Math.min(5,d+1);
- const stages=recipe.profession==="cooking"?cookingStages(recipe,d):(JOBS[recipe.profession]??JOBS.blacksmithing).slice(0,count).map(s=>({...s}));
+ const stages=recipe.profession==="cooking"?cookingStages(recipe,d):recipe.profession==="mining"?JOBS.mining.slice(0,d>=3?5:4).map(s=>({...s})):(JOBS[recipe.profession]??JOBS.blacksmithing).slice(0,count).map(s=>({...s}));
  const checks=stages.filter(s=>s.kind!=="wait").length;
  return {stages,count:checks,difficulty:d,seconds:checks*CHECK_SECONDS};
 }

@@ -1,7 +1,8 @@
-export const STATION_TYPES={blacksmithing:"Forge & Anvil",alchemy:"Alchemy Table",enchanting:"Enchanting Table",leatherworking:"Leatherworking Bench",tailoring:"Tailoring Table",cooking:"Kitchen",archaeology:"Restoration Table",campfire:"Campfire"};
+export const STATION_TYPES={blacksmithing:"Forge & Anvil",mining:"Smelting Furnace",alchemy:"Alchemy Table",enchanting:"Enchanting Table",leatherworking:"Leatherworking Bench",tailoring:"Tailoring Table",cooking:"Kitchen",archaeology:"Restoration Table",campfire:"Campfire"};
 export const KIT_TYPES=Object.keys(STATION_TYPES).filter(k=>k!=="campfire");
 export function distanceBetween(a,b,scale){return Math.hypot(Math.max(0,a.x-b.x-b.width,b.x-a.x-a.width),Math.max(0,a.y-b.y-b.height,b.y-a.y-a.height))*scale;}
-export function matchingStation(r,stations,allowCamp=false){return stations.find(s=>s.type===r.profession||allowCamp&&r.profession==="cooking"&&s.type==="campfire")??null;}
+const stationMatches=(r,s,allowCamp=false)=>s.type===r.profession||r.profession==="mining"&&s.type==="blacksmithing"||allowCamp&&r.profession==="cooking"&&s.type==="campfire";
+export function matchingStation(r,stations,allowCamp=false){return stations.find(s=>stationMatches(r,s,allowCamp))??null;}
 export function sameStation(a,b){return !!a&&!!b&&a.id===b.id&&a.scene===b.scene&&a.type===b.type;}
 
 /** Shared authorization for every new crafting batch. */
@@ -18,6 +19,6 @@ export function craftingAccess(r,ctx){
 export function sameCraftingAccess(access,r,ctx){
  if(!access?.allowed||!ctx.safe||ctx.combat||ctx.sceneId!==access.sceneId)return false;
  if(access.mode==="kit")return ctx.kit===r.profession&&ctx.kitId===access.kitId;
- if(access.mode==="station")return (ctx.stations??[]).some(s=>sameStation(s,access.station)&&(s.type===r.profession||r.profession==="cooking"&&s.type==="campfire"));
+ if(access.mode==="station")return (ctx.stations??[]).some(s=>sameStation(s,access.station)&&stationMatches(r,s,true));
  return false;
 }

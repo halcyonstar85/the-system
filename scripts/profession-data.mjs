@@ -1,3 +1,4 @@
+import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,MINING_THRESHOLDS,miningPoints,miningTalentReady,miningTitle} from "./mining-talents.mjs";
 import {materialIcon,craftedIcon} from "./item-icons.mjs";
 import {HARVEST_BRANCHES,HARVEST_CAPSTONE,HARVEST_NEUTRALS,HARVEST_THRESHOLDS,harvestPoints,harvestTalentReady,harvestTitle} from "./harvesting-talents.mjs";
 import {COOKING_BRANCHES,COOKING_CAPSTONE,mealDescription,cookingPoints,cookingTalentReady} from "./cooking-talents.mjs";
@@ -5,15 +6,15 @@ import {JEWELS,JEWEL_RECIPES,runeMaterials,runeRecipes} from "./runes.mjs";
 export const THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
 export const TITLES=["Novice","Beginner","Apprentice","Journeyman","Artisan","Expert","Specialist","Master","Grandmaster","Virtuoso"];
 export const COOKING_THRESHOLDS=[0,20,45,75,110,150,195,245,300,360,425,495,570,650,735,825,920,1020,1125,1235];
-export const thresholdsFor=k=>k==="harvesting"?HARVEST_THRESHOLDS:k==="cooking"?COOKING_THRESHOLDS:THRESHOLDS;
+export const thresholdsFor=k=>k==="harvesting"?HARVEST_THRESHOLDS:k==="mining"?MINING_THRESHOLDS:k==="cooking"?COOKING_THRESHOLDS:THRESHOLDS;
 // Stored flags may contain null, undefined or numeric strings after manual edits.
 export const normalizeProfessionXP=x=>{
  if(typeof x!=="number"&&typeof x!=="string")return 0;
  const n=Number(x);return Number.isFinite(n)&&n>=0?Math.min(Number.MAX_SAFE_INTEGER,Math.floor(n)):0;
 };
 export const rankOf=(x,k)=>Math.max(1,thresholdsFor(k).filter(n=>normalizeProfessionXP(x)>=n).length);
-export const professionTitle=(rank,key)=>key==="harvesting"?harvestTitle(rank):TITLES[rank-1]??"Culinary Virtuoso";
-export const pointsOf=(p,d)=>d?.name==="Harvesting"?harvestPoints(p,rankOf(p.xp,"harvesting")):d?.name==="Cooking"?cookingPoints(p,rankOf(p.xp,"cooking")):Math.max(0,rankOf(p.xp)-1-Object.values(p.talents??{}).filter(Boolean).length);
+export const professionTitle=(rank,key)=>key==="harvesting"?harvestTitle(rank):key==="mining"?miningTitle(rank):TITLES[rank-1]??"Culinary Virtuoso";
+export const pointsOf=(p,d)=>d?.name==="Harvesting"?harvestPoints(p,rankOf(p.xp,"harvesting")):d?.name==="Mining"?miningPoints(p,rankOf(p.xp,"mining")):d?.name==="Cooking"?cookingPoints(p,rankOf(p.xp,"cooking")):Math.max(0,rankOf(p.xp)-1-Object.values(p.talents??{}).filter(Boolean).length);
 const b=(name,...nodes)=>({name,nodes:nodes.map(([name,description],i)=>({name,description,rank:[2,4,6,8][i]}))});
 const p=(name,category,icon,capstone,...branches)=>({name,category,icon,capstone,branches});
 export const PROFESSIONS={
@@ -38,10 +39,7 @@ export const PROFESSIONS={
  b("Garmentcraft",["Bandages","Unlock field dressings."],["Travel Clothing","Unlock environmental clothing."],["Fine Stitching","Unlock fine cloaks."],["Master Tailor","Unlock exceptional garments."]),
  b("Exotic Textiles",["Silkworker","Unlock monster silk."],["Spiderweave","Unlock spider silk cloaks."],["Planar Fabric","Unlock extraplanar textiles."],["Master Weaver","Unlock rare woven materials."])),
  harvesting:{...p("Harvesting","gather","knife","Perfect Harvest",...HARVEST_BRANCHES),neutralTalents:HARVEST_NEUTRALS,capstoneDescription:HARVEST_CAPSTONE.description},
- mining:p("Mining","gather","pickaxe","Heart of the Mountain",
- b("Prospecting",["Ore Sense","Gather one additional unit from mining nodes."],["Vein Study","Access uncommon mining nodes."],["Rich Veins","Access rare mining nodes."],["Master Prospector","Gather an extra mining unit."]),
- b("Excavation",["Stonecraft","Identify unstable rock."],["Deep Mining","Access deep deposits."],["Careful Excavation","Access rare deposits."],["Master Excavator","Unlock exceptional deposits."]),
- b("Crystallography",["Crystal Sense","Identify magic crystals."],["Crystal Extraction","Access uncommon crystal nodes."],["Pure Crystals","Access rare crystal nodes."],["Master Crystallographer","Unlock exceptional crystals."])),
+ mining:{...p("Mining","gather","pickaxe",MINING_CAPSTONE.name,...MINING_BRANCHES),neutralTalents:MINING_NEUTRALS,capstoneDescription:MINING_CAPSTONE.description},
  fishing:p("Fishing","secondary","fish","Master of the Waters",
  b("Angling",["Steady Cast","+2 to fishing checks."],["Efficient Bait","Bait is retained on a failed cast."],["Double Catch","25% chance of another ordinary fish."],["Perfect Cast","Reroll a failed cast once per day."]),
  b("Lunker Hunting",["Big Game","Unlock lunker sightings at eligible spots."],["Strong Line","+2 on lunker checks."],["Monster Angler","Unlock legendary lunker sightings."],["Living Legend","Unlock exceptional lunker rewards."]),
@@ -53,10 +51,10 @@ export const PROFESSIONS={
  b("Restoration",["Fragments","Identify reconstructable artifacts."],["Relic Assembly","Unlock restoration recipes."],["Ancient Devices","Unlock lost mechanisms."],["Master Restorer","Unlock exceptional restoration."]))
 };
 export const talentId=(branch,index)=>branch+"-"+index;
-export const talentReady=(p,d,k)=>{if(d.name==="Harvesting")return harvestTalentReady(p,k,rankOf(p.xp,"harvesting"));if(d.name==="Cooking")return cookingTalentReady(p,k,rankOf(p.xp,"cooking"));if(p.talents?.[k]||pointsOf(p)<1)return false;if(k==="capstone")return rankOf(p.xp)>=10&&d.branches.some((b,i)=>b.nodes.every((n,j)=>p.talents?.[talentId(i,j)]));const [i,j]=k.split("-").map(Number),n=d.branches[i]?.nodes[j];return !!n&&rankOf(p.xp)>=n.rank&&(j===0||p.talents?.[talentId(i,j-1)]);};
+export const talentReady=(p,d,k)=>{if(d.name==="Harvesting")return harvestTalentReady(p,k,rankOf(p.xp,"harvesting"));if(d.name==="Mining")return miningTalentReady(p,k,rankOf(p.xp,"mining"));if(d.name==="Cooking")return cookingTalentReady(p,k,rankOf(p.xp,"cooking"));if(p.talents?.[k]||pointsOf(p)<1)return false;if(k==="capstone")return rankOf(p.xp)>=10&&d.branches.some((b,i)=>b.nodes.every((n,j)=>p.talents?.[talentId(i,j)]));const [i,j]=k.split("-").map(Number),n=d.branches[i]?.nodes[j];return !!n&&rankOf(p.xp)>=n.rank&&(j===0||p.talents?.[talentId(i,j-1)]);};
 const m=(name,rarity,tags)=>({name,rarity,tags:tags.split(" "),img:tags.includes("metal")?"icons/commodities/metal/ingot-iron.webp":tags.includes("essence")?"icons/commodities/gems/gem-faceted-round-blue.webp":"icons/commodities/materials/feather-white.webp"});
 export const MATERIALS={...JEWELS,...runeMaterials(),
- iron:m("Iron Ore","common","metal ore"),silver:m("Silver Ore","uncommon","metal ore"),coal:m("Coal","common","fuel"),metal:m("Iron Ingot","common","metal"),alloy:m("Tempered Alloy","uncommon","metal"),herb:m("Medicinal Herb","common","herb reagent"),fungus:m("Cave Mushroom","common","herb reagent"),vial:m("Glass Vial","common","container"),solvent:m("Alchemical Solvent","common","reagent"),hide:m("Raw Hide","common","hide raw-hide organic"),leather:m("Cured Leather","common","hide organic"),bone:m("Bone","common","bone organic"),meat:m("Meat","common","food meat organic"),tooth:m("Fang","common","bone organic"),chitin:m("Chitin","uncommon","hide chitin organic"),silk:m("Spider Silk","uncommon","fiber organic"),venom:m("Venom Sac","uncommon","venom reagent organic"),scale:m("Dragon Scale","rare","hide scale organic"),elemental:m("Elemental Essence","rare","essence reagent"),spectral:m("Spectral Essence","rare","essence reagent"),radiant:m("Radiant Essence","rare","essence reagent"),infernal:m("Infernal Ichor","rare","essence reagent"),psychic:m("Psychic Residue","rare","essence reagent"),fey:m("Glamour Dust","uncommon","essence reagent"),gel:m("Ooze Gel","uncommon","reagent organic"),sap:m("Enchanted Sap","uncommon","reagent herb"),spore:m("Magical Spore","uncommon","herb reagent"),cloth:m("Linen Cloth","common","fiber"),thread:m("Thread","common","fiber"),parchment:m("Parchment","common","paper"),ink:m("Magical Ink","uncommon","reagent"),scrap:m("Mechanical Scrap","common","metal salvage"),gear:m("Precision Gear","uncommon","salvage"),core:m("Power Core","rare","salvage essence"),gem:m("Uncut Gem","uncommon","gem"),crystal:m("Crystallized Magic","rare","gem essence"),relic:m("Relic Fragment","uncommon","relic"),driderchitin:m("Drider Chitin","rare","hide chitin organic"),silkgland:m("Silk Gland","rare","fiber organic"),dridervenom:m("Potent Venom Sac","rare","venom reagent organic"),umbral:m("Umbral Heart","epic","essence boss"),fish:m("River Trout","common","fish food"),cavefish:m("Cave Eel","uncommon","fish food"),icefish:m("Frostfin","uncommon","fish food"),feyfish:m("Glimmer Carp","rare","fish food"),planarfish:m("Voidfin","rare","fish food"),inferfish:m("Emberfin","rare","fish food"),bait:m("Fishing Bait","common","bait"),treasure:m("Waterlogged Treasure","uncommon","relic")
+ iron:m("Iron Ore","common","metal ore"),silver:m("Silver Ore","uncommon","metal ore"),coal:m("Coal","common","fuel"),metal:m("Iron Ingot","common","metal"),alloy:m("Tempered Alloy","uncommon","metal"),herb:m("Medicinal Herb","common","herb reagent"),fungus:m("Cave Mushroom","common","herb reagent"),vial:m("Glass Vial","common","container"),solvent:m("Alchemical Solvent","common","reagent"),hide:m("Raw Hide","common","hide raw-hide organic"),leather:m("Cured Leather","common","hide organic"),bone:m("Bone","common","bone organic"),meat:m("Meat","common","food meat organic"),tooth:m("Fang","common","bone organic"),chitin:m("Chitin","uncommon","hide chitin organic"),silk:m("Spider Silk","uncommon","fiber organic"),venom:m("Venom Sac","uncommon","venom reagent organic"),scale:m("Dragon Scale","rare","hide scale organic"),elemental:m("Elemental Essence","rare","essence reagent"),spectral:m("Spectral Essence","rare","essence reagent"),radiant:m("Radiant Essence","rare","essence reagent"),infernal:m("Infernal Ichor","rare","essence reagent"),psychic:m("Psychic Residue","rare","essence reagent"),fey:m("Glamour Dust","uncommon","essence reagent"),gel:m("Ooze Gel","uncommon","reagent organic"),sap:m("Enchanted Sap","uncommon","reagent herb"),spore:m("Magical Spore","uncommon","herb reagent"),cloth:m("Linen Cloth","common","fiber"),thread:m("Thread","common","fiber"),parchment:m("Parchment","common","paper"),ink:m("Magical Ink","uncommon","reagent"),scrap:m("Mechanical Scrap","common","metal salvage"),gear:m("Precision Gear","uncommon","salvage"),core:m("Power Core","rare","salvage essence"),gem:m("Uncut Amethyst","uncommon","gem uncut-jewel"),crystal:m("Crystallized Magic","rare","gem essence"),relic:m("Relic Fragment","uncommon","relic"),driderchitin:m("Drider Chitin","rare","hide chitin organic"),silkgland:m("Silk Gland","rare","fiber organic"),dridervenom:m("Potent Venom Sac","rare","venom reagent organic"),umbral:m("Umbral Heart","epic","essence boss"),fish:m("River Trout","common","fish food"),cavefish:m("Cave Eel","uncommon","fish food"),icefish:m("Frostfin","uncommon","fish food"),feyfish:m("Glimmer Carp","rare","fish food"),planarfish:m("Voidfin","rare","fish food"),inferfish:m("Emberfin","rare","fish food"),bait:m("Fishing Bait","common","bait"),treasure:m("Waterlogged Treasure","uncommon","relic")
 };
 Object.assign(MATERIALS,{liver:m("Liver","common","food edible organic organ reagent"),organ:m("Organ","common","organic organ reagent"),blood:m("Blood","common","organic blood reagent"),horn:m("Horn","common","bone horn organic"),claw:m("Claw","common","bone claw organic"),fur:m("Fur","common","hide fur organic"),feather:m("Feathers","common","fiber feather organic"),gland:m("Gland","common","organic gland reagent")});
 Object.assign(MATERIALS,{heart:m("Heart","rare","organic organ reagent"),eye:m("Eye","rare","organic organ reagent"),centraleye:m("Central Eye","epic","organic organ reagent"),gullet:m("Gullet","rare","organic organ reagent"),tusk:m("Tusk","common","bone tusk organic"),essencecore:m("Essence Core","rare","essence reagent"),wood:m("Wood","common","wood botanical fuel campfire-fuel"),twigs:m("Twigs","common","wood botanical fuel campfire-fuel"),"mushroom-fibers":m("Mushroom Fibers","common","wood botanical fuel campfire-fuel")});
@@ -67,8 +65,8 @@ const result=(name,description,type="loot",system={})=>({name,type,system:{descr
 const r=(profession,name,rank,ingredients,minutes,output,extra={})=>({profession,name,rank,ingredients,minutes,output,...extra});
 const mat=(id,qty=1)=>({material:id,qty});
 export const RECIPES={...JEWEL_RECIPES,...runeRecipes(),
- smelt:r("blacksmithing","Smelt Iron",1,{iron:2,coal:1},30,mat("metal",2)),
- alloy:r("blacksmithing","Tempered Alloy",4,{metal:3,silver:1},60,mat("alloy"),{talent:"2-1"}),
+ smelt:r("mining","Smelt Iron",1,{iron:2,coal:1},30,mat("metal",2)),
+ alloy:r("mining","Tempered Alloy",4,{metal:3,"silver-ingot":1,coal:1},60,mat("alloy"),{talent:"1-0"}),
  dagger:r("blacksmithing","Dagger",1,{metal:2},60,{lookup:"Dagger",type:"weapon"}),
  shield:r("blacksmithing","Shield",2,{metal:3,leather:1},120,{lookup:"Shield",type:"equipment"}),
  harpoon:r("blacksmithing","Monster Harpoon",6,{alloy:2,tooth:2},180,result("Monster Harpoon","A tether-ready spear. Use spear statistics; the tether uses the Harpooner subclass rules.","weapon",{type:{value:"simpleM"},damage:{base:{number:1,denomination:6,types:["piercing"]}},properties:["thr","ver"],range:{value:20,long:60,units:"ft"}}),{talent:"0-2"}),
@@ -82,7 +80,7 @@ export const RECIPES={...JEWEL_RECIPES,...runeRecipes(),
  chitinarmor:r("leatherworking","Chitinweave Armor",4,{driderchitin:4,leather:2},180,result("Chitinweave Armor","Light armor, AC 12 + Dexterity modifier. Advantage on ability checks to escape webs.","equipment",{type:{value:"light"},armor:{value:12}}),{talent:"1-1",discovery:true}),
  bandage:r("tailoring","Field Dressing",2,{cloth:2,herb:1},5,result("Field Dressing","As an action, stabilize a dying creature. Consumed on use.","consumable"),{talent:"1-0"}),
  cloak:r("tailoring","Spiderthread Cloak",4,{silk:3,silkgland:1,thread:2},120,result("Spiderthread Cloak","While worn, advantage on Strength (Athletics) checks made to climb.","equipment",{type:{value:"clothing"}}),{talent:"2-1",discovery:true}),
- ring:r("enchanting","Silver Ring",2,{silver:2,gem:1},60,result("Silver Ring","A finely crafted silver ring.","equipment",{type:{value:"ring"}}),{talent:"2-0"}),
+ ring:r("enchanting","Silver Ring",2,{"silver-ingot":2,gem:1},60,result("Silver Ring","A finely crafted silver ring.","equipment",{type:{value:"ring"}}),{talent:"2-0"}),
  pendant:r("enchanting","Umbral Pendant",6,{umbral:1,silver:2},120,result("Umbral Pendant","Requires attunement. Once per long rest, as an action, become invisible until the end of your next turn or until you attack or cast a spell.","equipment",{type:{value:"trinket"},attunement:"required"}),{talent:"1-2",discovery:true}),
  meal:r("cooking","Camp Meal",1,{"tag:meat":2,"tag:botanical":1},30,result("Camp Meal","During a short rest, consume to gain 2 temporary hit points until the next long rest.","consumable")),
  fishmeal:r("cooking","Fisherman's Feast",4,{"tag:fish":3,herb:1},30,result("Fisherman's Feast","Up to four creatures eating together during a rest gain 5 temporary hit points until their next long rest.","consumable"),{talent:"1-1"}),
@@ -93,15 +91,17 @@ export const RECIPES={...JEWEL_RECIPES,...runeRecipes(),
 export const FISH_TABLES={freshwater:["fish","fish","fish"],underground:["cavefish","cavefish","fish"],frozen:["icefish","icefish","fish"],fey:["feyfish","fish","fish"],extraplanar:["planarfish","cavefish","fish"],infernal:["inferfish","cavefish","fish"]};
 export const CONTRACTS={medical:{name:"Crimson Hawks — Medical Supplies",profession:"alchemy",material:null,recipe:"healing",quantity:3,xp:20},mining:{name:"Mining Corps — Mineral Survey",profession:"mining",material:"crystal",quantity:2,xp:20},fish:{name:"Guild Kitchen — Fresh Catch",profession:"fishing",material:"fish",quantity:5,xp:20}};
 
+MATERIALS["silver-ingot"]=m("Silver Ingot","uncommon","metal forge-metal");
+RECIPES["smelt-silver"]=r("mining","Smelt Silver",2,{silver:2,coal:1},30,mat("silver-ingot",2),{talent:"1-0",source:"trainer"});
 for(const key of ["metal","alloy"])MATERIALS[key].tags.push("forge-metal");
 MATERIALS.leather.tags.push("cured-leather");
 for(const tier of ["rare","epic","legendary","mythic"]){
- const label=tier[0].toUpperCase()+tier.slice(1),rank={rare:4,epic:6,legendary:8,mythic:10}[tier];
+ const label=tier[0].toUpperCase()+tier.slice(1),metalName={rare:"Mithral",epic:"Adamantine",legendary:"Astral",mythic:"Voidmetal"}[tier],rank={rare:4,epic:6,legendary:8,mythic:10}[tier];
  const ore="ore-"+tier,metal="ingot-"+tier,leather="leather-"+tier;
- MATERIALS[ore]=m(label+" Ore",tier,"metal ore");
- MATERIALS[metal]=m(label+" Alloy",tier,"metal forge-metal");
+ MATERIALS[ore]=m((tier==="mythic"?"Voidstone":metalName)+" Ore",tier,"metal ore");
+ MATERIALS[metal]=m(metalName+" Ingot",tier,"metal forge-metal");
  MATERIALS[leather]=m(label+" Cured Leather",tier,"hide organic cured-leather");
- RECIPES["refine-"+tier]=r("blacksmithing","Refine "+label+" Alloy",rank,{[ore]:2,coal:1},60,mat(metal,2),{talent:rank===10?"capstone":rank>=8?"2-3":rank>=6?"2-2":"2-1"});
+ RECIPES["refine-"+tier]=r("mining","Smelt "+metalName,rank,{[ore]:2,coal:1},60,mat(metal,2),{talent:"1-0"});
  RECIPES["cure-"+tier]=r("leatherworking","Cure "+label+" Hide",rank,{["tag:raw-hide:"+tier]:2},60,mat(leather,2),{talent:rank===10?"capstone":rank>=8?"0-3":rank>=6?"0-2":"0-1"});
 }
 function structural(id,old,newKey){const recipe=RECIPES[id],count=recipe.ingredients[old];delete recipe.ingredients[old];recipe.ingredients[newKey]=count;recipe.runeStructure=[newKey];}
@@ -135,7 +135,7 @@ Object.assign(RECIPES,{
  "gel-salve":r("alchemy","Soothing Salve",2,{gel:1,herb:1,vial:1},10,manual("Soothing Salve","Apply as an action to restore 1d4+1 hit points to a creature.","uncommon"),{talent:"0-0",restorative:true}),
  "reclaim-scrap":r("blacksmithing","Reforge Scrap Metal",1,{scrap:2,coal:1},30,mat("metal")),
  "reclaim-gears":r("blacksmithing","Reforge Precision Gears",4,{gear:2,coal:1},60,mat("alloy"),{talent:"2-1"}),
- "core-alloy":r("blacksmithing","Core-Forged Alloy",6,{core:1,metal:2,coal:1},60,mat("ingot-rare",2),{talent:"2-2"}),
+ "core-alloy":r("mining","Core-Forged Mithral",6,{core:1,metal:2,coal:1},60,mat("ingot-rare",2),{talent:"1-0"}),
  "restoration-record":r("archaeology","Relic Restoration Record",1,{relic:1,parchment:1,ink:1},30,result("Relic Restoration Record","A documented rubbing and study of a relic. The GM may reveal one fact about its provenance or purpose.")),
  "treasure-restoration":r("archaeology","Restored Sunken Treasure",4,{treasure:1,solvent:1,cloth:1},60,result("Restored Sunken Treasure","A cleaned and preserved find. The GM determines its identity and sale value."),{talent:"2-1"}),
  "fishing-bait":r("cooking","Prepare Fishing Bait",1,{"tag:food":1},10,mat("bait",3)),
@@ -198,6 +198,7 @@ specialMeal("celestial-banquet","Celestial Banquet",10,{"tag:food:epic":3,herb:2
 specialMeal("voidwalker-feast","Voidwalker Feast",10,{"tag:food:epic":3,fungus:2,sap:1},"legendary",5,[effect("resist:psychic",1,"Resistance to psychic damage",60),effect("resist:force",1,"Resistance to force damage",30)],["aberration","elemental"]);
 for(const r of Object.values(RECIPES))if(r.profession==="cooking"){delete r.talent;r.primaryIngredient=Object.keys(r.ingredients)[0];}
 
+for(const [tier,name] of Object.entries({common:"Quartz",uncommon:"Amethyst",rare:"Sapphire",epic:"Ruby",legendary:"Diamond",mythic:"Planar Diamond"})){const raw=tier==="uncommon"?"gem":"rawjewel-"+tier,cut="jewel-"+tier;if(MATERIALS[raw])MATERIALS[raw].name="Uncut "+name;if(MATERIALS[cut])MATERIALS[cut].name="Cut "+name;if(RECIPES["cut-"+tier])RECIPES["cut-"+tier].name="Cut "+name;}
 // Keep catalog previews and generated outputs aligned with actual inventory artwork.
 for(const [id,m] of Object.entries(MATERIALS))m.img=materialIcon(id,m);
 for(const r of Object.values(RECIPES))if(r.output)r.output.img=r.output.material?materialIcon(r.output.material,MATERIALS[r.output.material]):craftedIcon(r,r.output);

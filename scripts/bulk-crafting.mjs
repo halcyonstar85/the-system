@@ -1,5 +1,6 @@
 // Bulk crafting is a talent-gated alternative to individual skill challenges.
 export function bulkRules(record,recipe,rank){
+ if(recipe.profession==="mining")return record?.talents?.["1-3"]&&Number(rank)-Number(recipe.rank)>=2?{quality:5,duplicate:0}:null;
  if(recipe.profession!=="cooking"||!record?.talents?.["2-2"]||Number(rank)-Number(recipe.rank)<2)return null;
  const t=record.talents;
  return {quality:5,duplicate:0};

@@ -1,8 +1,9 @@
+import {miningRank} from "./mining-talents.mjs";
 import {NODE_ART} from "./resource-node-art.mjs";
 import {harvestRank} from "./harvesting-talents.mjs";
 const ID="the-system",FADE=800;
 export const exhausted=(node,used)=>Number(used??0)>=Number(node.uses??1);
-export function nodeRankVisible(node,state,isGM=false){return node.profession==="harvesting"&&(isGM||harvestRank(state?.learned?.harvesting?.talents,"2-0")>0);}
+export function nodeRankVisible(node,state,isGM=false){return node.profession==="harvesting"?(isGM||harvestRank(state?.learned?.harvesting?.talents,"2-0")>0):node.profession==="mining"&&(isGM||miningRank(state?.learned?.mining?.talents,"0-0")>0);}
 function selectedActor(){
  const actors=[...new Map((canvas.tokens?.controlled??[]).filter(t=>t.actor?.isOwner&&t.actor.type==="character"&&!t.document.hidden).map(t=>[t.actor.uuid,t.actor])).values()];
  if(actors.length===1)return actors[0];
