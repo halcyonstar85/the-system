@@ -686,19 +686,25 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-gm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--ccs-tone-8,#365a73)}.ts-gm-row span{min-width:0;overflow-wrap:anywhere}.ts-gm-row small{display:block;font-size:10px;opacity:.8}.ts-gm-row button{min-width:64px}.ts-gm-panel button:disabled{opacity:.38;cursor:default;box-shadow:none}
 .ts-gm-launch{margin:3px 5px;width:calc(100% - 10px)}
 
-/* Compact, live party HUD. Keep the same theme tokens as the System character sheet. */
-.ccs-cs.ts-party-frame{width:250px;min-width:200px;max-width:95vw;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;resize:none}
-.ts-party-frame>header{flex:none;font-size:10px;padding:4px 6px;gap:4px}
-.ts-party-frame>header>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ts-party-frame>header>div{flex:none;gap:1px}.ts-party-frame>header button{width:19px}
-.ts-party-frame>.ts-party-list{display:flex;flex-direction:column;gap:5px;overflow-y:auto;min-height:0;padding:5px 5px 10px}
-.ts-party-member{display:grid;grid-template-columns:43px minmax(0,1fr);gap:6px;padding:4px;border:1px solid var(--ccs-tone-8,#365a73);background:var(--ccs-tone-14,#132c3c99);border-radius:4px;min-height:52px;align-items:center}
-.ts-party-portrait{width:43px;height:43px;object-fit:cover;object-position:center 28%;border:1px solid var(--ccs-tone-13,#396d89);border-radius:3px}
-.ts-party-vitals{display:flex;flex-direction:column;gap:3px;min-width:0}.ts-party-name{font-size:11px;line-height:1.2;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.ts-party-bar{position:relative;height:13px;display:flex;align-items:center;justify-content:space-between;gap:4px;overflow:hidden;border:1px solid #ffffff32;border-radius:2px;background:#101820;isolation:isolate;padding:0 3px;color:#fff;font-size:8px;line-height:1;font-variant-numeric:tabular-nums}
-.ts-party-bar .ts-party-fill,.ts-party-bar .ts-party-shield{position:absolute;inset:0 auto 0 0;background:linear-gradient(0deg,#176839,#44b975);z-index:-1;transition:width .15s ease}
-.ts-party-bar.resource .ts-party-fill{background:linear-gradient(0deg,#986119,#e5ad48)}.ts-party-bar.mana .ts-party-fill{background:linear-gradient(0deg,#234ba5,#5c99e7)}
-.ts-party-bar .ts-party-shield{background:#5eb9f4aa;z-index:-1}.ts-party-bar span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ts-party-bar strong{flex:none;font-weight:600;text-shadow:0 1px 2px #000}.ts-party-bar em{color:#c1e8ff;font-style:normal}
-.ts-party-member.out-of-range{filter:grayscale(1);opacity:.52}.ts-party-absent{font-size:9px;letter-spacing:.08em;color:var(--ccs-tone-0,#cceaff)}.ts-party-empty{height:9px}
-.ts-party-frame .ts-party-scale{position:absolute;bottom:1px;right:1px;width:9px;height:9px;cursor:nwse-resize;border-bottom:2px solid var(--ccs-tone-7,#99dcf5);border-right:2px solid var(--ccs-tone-7,#99dcf5)}
-.ts-party-frame.collapsed .ts-party-scale,.ts-party-frame.ccs-locked .ts-party-scale{display:none}
+/* Free-floating party vitals. No shared panel or member card backgrounds. */
+.ts-party-overlay{position:fixed;inset:0;z-index:120;pointer-events:none;overflow:visible;font:11px/1.15 system-ui,sans-serif;color:#e4f4ff}
+.ts-party-overlay.ts-party-editing{z-index:10002}
+.ts-party-member{position:fixed;width:216px;min-height:42px;pointer-events:none;overflow:visible;isolation:isolate;filter:drop-shadow(0 2px 3px #000b)}
+.ts-party-member-content{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:5px}
+.ts-party-portrait{width:36px;height:36px;object-fit:cover;object-position:center 28%;border:1px solid #a8d6e7;clip-path:polygon(0 0,82% 0,100% 18%,100% 100%,18% 100%,0 82%);background:#0e1822;margin:0;padding:0}
+.ts-party-vitals{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ts-party-name{align-self:flex-start;max-width:100%;font-size:11px;font-weight:700;letter-spacing:.075em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000,0 0 5px #000;color:#e4f4ff;padding-left:3px}
+.ts-party-bar{position:relative;height:14px;display:flex;align-items:center;justify-content:space-between;gap:4px;overflow:hidden;isolation:isolate;padding:0 9px 0 5px;color:#f7fcff;font-size:9px;line-height:1;font-variant-numeric:tabular-nums;background:#0b141be6;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%);box-shadow:inset 0 1px #ffffff3b,inset 0 -1px #ffffff3b}
+.ts-party-bar.resource,.ts-party-bar.mana,.ts-party-empty-resource{height:11px;width:88%;font-size:8px}
+.ts-party-bar .ts-party-fill,.ts-party-bar .ts-party-shield{position:absolute;inset:0 auto 0 0;z-index:-1;transition:width .15s ease}
+.ts-party-bar .ts-party-fill{background:linear-gradient(180deg,#85e3aa 0%,#2caa68 24%,#137348 75%,#09502f 100%);box-shadow:inset 0 1px #ceffe4a0,1px 0 3px #96f0b5}
+.ts-party-bar.resource .ts-party-fill{background:linear-gradient(180deg,#ffe09a,#ce9139 30%,#8f5818);box-shadow:inset 0 1px #ffe9b8aa,1px 0 3px #eebf6a}
+.ts-party-bar.mana .ts-party-fill{background:linear-gradient(180deg,#a6dcff,#4d91e4 35%,#244c9c);box-shadow:inset 0 1px #c2e7ffaa,1px 0 3px #8bbfff}
+.ts-party-bar .ts-party-shield{background:#76ccffc9;box-shadow:inset 0 1px #c7f0ff}
+.ts-party-bar span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-shadow:0 1px 2px #000}.ts-party-bar strong{flex:none;font-weight:700;text-shadow:0 1px 2px #000,0 0 3px #000}.ts-party-bar em{color:#c1e8ff;font-style:normal}
+.ts-party-member.out-of-range .ts-party-member-content{filter:grayscale(1);opacity:.55}.ts-party-empty{color:#d1d1d1;letter-spacing:.06em;background:#262a2fbd}.ts-party-empty span{font-size:8px}
+.ts-party-edit-tools,.ts-party-scale{display:none}
+.ts-party-editing .ts-party-member{pointer-events:auto;cursor:move;touch-action:none;outline:1px dashed #9bd7ec;outline-offset:4px}
+.ts-party-editing .ts-party-scale{display:block;position:absolute;right:-5px;bottom:-5px;width:12px;height:12px;pointer-events:auto;cursor:nwse-resize}
+.ts-party-editing .ts-party-edit-tools{position:fixed;top:65px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid #5287a0;border-radius:4px;background:#101f2dee;pointer-events:auto;box-shadow:0 2px 8px #000a}
+.ts-party-edit-tools button{font-size:12px;line-height:1;min-width:22px;width:22px;height:22px;padding:2px;border:0;background:transparent;color:#cceaff;box-shadow:none}.ts-party-edit-tools small[hidden]{display:none}

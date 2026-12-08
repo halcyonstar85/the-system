@@ -1,3 +1,4 @@
+import {adaptPartyLayout} from "./party-layout.mjs";
 const ID="the-system";
 let applying=Promise.resolve();
 function capture(){
@@ -17,6 +18,7 @@ function adapt(snapshot){
  for(const [k,p] of Object.entries(copy.hud??{}))copy.hud[k]=geometry(p,true);
  for(const [k,p] of Object.entries(copy.sidebar??{}))copy.sidebar[k]=geometry(p,k==="toolbar");
  copy.chat=geometry(copy.chat);
+ if(copy.party)copy.party=adaptPartyLayout(copy.party,sx,sy);
  // Preserve a toolbar stacked directly above the chat window, including on a smaller display.
  const t=snapshot.sidebar?.toolbar,c=snapshot.chat;
  if(t?.width&&t.height&&c?.width&&Math.abs(t.top+t.height-c.top)<32&&Math.abs(t.left-c.left)<48){

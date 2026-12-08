@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {partyMemberLayout,movePartyMember,adaptPartyLayout} from "../scripts/party-layout.mjs";
+const old={left:120,top:80,scale:1.25};
+assert.deepEqual(partyMemberLayout(old,"a",0),{left:120,top:80,scale:1.25});
+assert.deepEqual(partyMemberLayout(old,"b",1),{left:120,top:160,scale:1.25});
+let layout=movePartyMember(old,"b",{left:800,top:250,scale:.8});
+assert.deepEqual(partyMemberLayout(layout,"b",0),{left:800,top:250,scale:.8});
+assert.deepEqual(partyMemberLayout(layout,"a",0),{left:120,top:80,scale:1.25});
+layout=movePartyMember(layout,"a",{left:30,top:20,scale:1.1});
+assert.deepEqual(partyMemberLayout(layout,"b",2),{left:800,top:250,scale:.8});
+assert.deepEqual(partyMemberLayout(adaptPartyLayout(layout,.5,.75),"b"),{left:400,top:187.5,scale:.55});
+assert.deepEqual(partyMemberLayout({}, "new",0),{left:90,top:130,scale:1});
+assert.equal(partyMemberLayout({members:{a:{scale:99}}},"a").scale,2.2);
