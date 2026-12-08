@@ -136,7 +136,7 @@ async function openCreator(){
  return data;
  }));
  phase="Creating draft actor";workflowStatus(el,phase,s.name.trim());
- draft=await Actor.create({name:s.name.trim(),type:"character",ownership:{default:0,[game.user.id]:3},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar"}}});
+ draft=await Actor.create({name:s.name.trim(),type:"character",prototypeToken:{actorLink:true},ownership:{default:0,[game.user.id]:3},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar"}}});
  if(!draft)throw Error("Actor creation canceled.");
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");

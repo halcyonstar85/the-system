@@ -1,3 +1,5 @@
+import {professionFlagDelta,sameProfessionState} from "./profession-persistence.mjs";
+import {currentProgressionActor,progressionValid,progressionMatchesActor,recoveryCandidates,extractProgression,reconstructionDraft} from "./progression-recovery.mjs";
 import {bookTier,cleanBookFeature,stripUnlockText} from "./progression-rarity.mjs";
 import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
 import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices,HIT_DICE,spellEntitlement,rankSpellMilestones,rankResourceMilestones,completeRankMagic,planRankMagic,skipPlannedSpellFlow,applyPlannedSpells} from "./advancement.mjs";
@@ -6,7 +8,7 @@ const locks=new Set(),windows=new Map();
 const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
 const rank=(a,k)=>Number(Object.values(a.classes??{}).find(c=>norm(c.system.identifier??c.name)===k)?.system.levels??0);
 const ranks=a=>Object.values(a.classes??{}).reduce((n,c)=>n+Number(c.system.levels),0);
-export function state(a){return foundry.utils.deepClone(a.getFlag(ID,"progression")??null);}
+export function state(a){const v=a?.getFlag(ID,"progression");return progressionValid(v)?foundry.utils.deepClone(v):null;}
 export function activeSkillLineName(a,k,ascension){
  // A reserved specialization is known by its own name before activation.
  // Mechanical subclass grants remain gated by ascensionReady.
@@ -57,24 +59,35 @@ function initialRankMissing(a,s=state(a)){const k=initialKey(s);return !!k&&rank
 export function availableAP(a){return Math.max(0,characterLevel(a)-ranks(a)-(initialRankMissing(a)?1:0));}
 export function bookCapacity(a){return characterLevel(a)+rank(a,"artificer");}
 export function levelReady(a){const s=state(a);return !!(a.isOwner&&s&&!a.getFlag(ID,"draft")&&s.level<20&&(s.approved||game.settings.get("dnd5e","levelingMode")!=="milestone"&&a.system.details.xp.value>=a.getLevelExp(s.level)));}
-export function respecReady(a){const s=state(a);return !!(a?.isOwner&&s&&!a.getFlag(ID,"draft")&&typeof s.respecAuthorization==="string"&&s.respecAuthorization.length);}
+export function respecReady(a){const s=state(a);return !!(a?.isOwner&&s&&!a.getFlag(ID,"draft")&&!s.recoveryIncomplete&&typeof s.respecAuthorization==="string"&&s.respecAuthorization.length);}
 export async function authorizeRespec(a,authorized=true){
  if(!game.user.isGM)throw Error("GM only");
  const s=state(a);if(!s||a.getFlag(ID,"draft"))throw Error("Character has no System progression.");
+ if(s.recoveryIncomplete)throw Error("Restore a complete progression backup before SIDE respecialization.");
  if(authorized){
  const plan=respecPlan(s);
  if(!plan.initial||rank(a,plan.initial)<1)throw Error("Restore the original Tower attunement before authorizing respecialization.");
  const legacy=plan.legacy.length?"<p>Older secondary skill lines without recorded acquisition sources will be erased: "+plan.legacy.map(k=>esc(skillLineName(k,s.lines[k].ascension))).join(", ")+". Review these before authorizing.</p>":"";
  if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Authorize SIDE Respecialization"},content:"<p>Authorize "+esc(a.name)+" to undergo respecialization at SIDE headquarters?</p>"+legacy}))return;
  }
- await a.update({["flags."+ID+".progression.respecAuthorization"]:authorized?foundry.utils.randomID():null});
+ s.respecAuthorization=authorized?foundry.utils.randomID():null;await saveProgression(a,s);
  refresh(a);
 }
-export async function approveLevel(a){if(!game.user.isGM)throw Error("GM only");const s=state(a);if(!s||s.level>=20)throw Error("No level available");s.approved=true;await a.setFlag(ID,"progression",s);}
-export async function levelUpFighter(a){if(!levelReady(a))throw Error("No level available");return exclusive(a,async()=>{const s=state(a);if(!levelReady(a))return;s.level++;s.approved=false;await a.setFlag(ID,"progression",s);openProgression(a);});}
+export async function approveLevel(a){if(!game.user.isGM)throw Error("GM only");const s=state(a);if(!s||s.level>=20)throw Error("No level available");s.approved=true;await saveProgression(a,s);}
+export async function levelUpFighter(a){if(!levelReady(a))throw Error("No level available");return exclusive(a,async()=>{const s=state(a);if(!levelReady(a))return;s.level++;s.approved=false;await saveProgression(a,s);openProgression(a);});}
 function exclusive(a,fn){if(!a?.isOwner)throw Error("Character ownership required");if(locks.has(a.uuid)||document.getElementById("ts-creator"))throw Error("A progression operation is already running");locks.add(a.uuid);return Promise.resolve().then(fn).finally(()=>{locks.delete(a.uuid);document.getElementById("ts-creator")?.remove();refresh(a);});}
 function stage(a){return a.clone({}, {keepId:true});}
-function writeState(clone,s){clone.updateSource({["flags."+ID+".progression"]:_replace(s)});}
+function progressionPatch(a,s){
+ const delta=k=>{const before=a.getFlag(ID,k);return before&&typeof before==="object"&&!Array.isArray(before)?professionFlagDelta(before,s):s;};
+ return {flags:{[ID]:{progression:delta("progression"),progressionBackup:delta("progressionBackup")}}};
+}
+function writeState(clone,s){clone.updateSource(progressionPatch(clone,s),{recursive:true});}
+async function saveProgression(a,s){
+ if(!progressionValid(s))throw Error("Invalid progression record; no data was changed.");
+ const other=foundry.utils.deepClone(a.getFlag(ID,"professions")??null);
+ await a.update(progressionPatch(a,s),{recursive:true});
+ if(!sameProfessionState(a.getFlag(ID,"progression"),s)||!sameProfessionState(a.getFlag(ID,"progressionBackup"),s)||!sameProfessionState(a.getFlag(ID,"professions")??null,other))throw Error("Progression save verification failed. Inspect the character before retrying.");
+}
 function acquisitionSource(s,k){
  const line=s.lines?.[k];
  if(!line)return null;
@@ -136,7 +149,7 @@ function sharedGrantRecords(actor,isRemoved,maxRank=()=>Infinity){
 function restoreSharedGrants(work,saved){
  for(const [id,data] of saved){
  const existing=work.items.get(id);
- if(existing)existing.updateSource({["flags."+ID]:_replace(data.flags[ID])});
+ if(existing)existing.updateSource({flags:{[ID]:professionFlagDelta(existing.flags?.[ID]??{},data.flags[ID])}},{recursive:true});
  else work.updateSource({items:[data]});
  work.reset();
  }
@@ -198,10 +211,10 @@ function initialFeatureSnapshot(a,s=state(a)){
 }
 export async function rememberInitialFeatures(a){
  const s=state(a),records=initialFeatureSnapshot(a,s);if(!records)return;
- s.initialFeatures=records;await a.setFlag(ID,"progression",s);
+ s.initialFeatures=records;await saveProgression(a,s);
 }
 
-export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin,baseOrigin:origin,acquiredVia:"initial"}},books:[],baseline:null};await a.setFlag(ID,"progression",s);}
+export async function initialize(a,key,origin=null){const s={level:1,approved:false,initial:key,lines:{[key]:{ascension:origin,baseOrigin:origin,acquiredVia:"initial"}},books:[],baseline:null};await saveProgression(a,s);}
 const sameOrigin=(a,b)=>!!a&&!!b&&norm(specialization(a))===norm(specialization(b));
 const originTitle=k=>k==="cleric"?"Divine Calling":k==="warlock"?"Otherworldly Patron":"Sorcerous Origin";
 async function standardOrigins(k){return (await subclasses(k)).filter(d=>standard(k,d.name));}
@@ -235,7 +248,7 @@ function subclassGrantIds(actor,sub){
  if(sub)visit(sub);return ids;
 }
 export async function applyInitialOrigin(a,key,name){if(!name)return;if(!ascensionReady(key,rank(a,key)))throw Error("Subclass features require "+title(key)+" rank "+ASC_RANK[key]+".");const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
-async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;await a.setFlag(ID,"progression",s);});}
+async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;await saveProgression(a,s);});}
 
 function prettyKey(key){return String(key).split(/[.:]/).at(-1).replace(/[-_]/g," ").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,s=>s.toUpperCase());}
 function localName(v,fallback){const name=v?.label??v?.name??v;return typeof name==="string"?game.i18n.localize(name):prettyKey(fallback);}
@@ -647,7 +660,7 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  cls.updateSource({"system.levels":n-1});work.reset();
  }
  for(const i of work.items.filter(i=>i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:"))){
- if(root(i)||protectedFeature(i)||shared.has(i.id)){const flags=foundry.utils.deepClone(i.flags?.[ID]??{});delete flags.bookKey;i.updateSource({["flags."+ID]:_replace(flags)});continue;}
+ if(root(i)||protectedFeature(i)||shared.has(i.id)){const flags=foundry.utils.deepClone(i.flags?.[ID]??{});delete flags.bookKey;i.updateSource({flags:{[ID]:professionFlagDelta(i.flags?.[ID]??{},flags)}},{recursive:true});continue;}
  if(i.hasAdvancement)await reverseTree(work,i,ranks(a));work.items.delete(i.id);work.reset();
  }
  for(const i of work.items.filter(removed))if(!shared.has(i.id))work.items.delete(i.id);
@@ -688,7 +701,7 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  if(JSON.stringify(a.toObject())!==originalActor)throw Error("Character changed during respecialization. Reopen the System and retry.");
  await commit(a,finished);
  const matches=record=>!!record&&Object.keys(record.lines??{}).sort().join("|")===Object.keys(s.lines).sort().join("|")&&Object.keys(s.lines).every(key=>record.lines[key].ascension===s.lines[key].ascension&&record.lines[key].acquiredVia===s.lines[key].acquiredVia)&&!record.books?.length&&record.initial===k&&record.respecAuthorization===null&&(!early||sameOrigin(record.lines[k].baseOrigin,chosen.name));
- if(!matches(state(a)))await a.update({["flags."+ID+".progression"]:_replace(s)});
+ if(!matches(state(a)))await saveProgression(a,s);
  if(!matches(state(a))||rank(a,k)!==1||ranks(a)!==1||!correctSubclass(a)||availableAP(a)!==refund)throw Error("Respecialization could not be verified; check actor data.");
  ui.notifications.info("Reconfiguration complete. "+original+" · Rank 1. "+refund+" AP available.");
  });}
@@ -699,11 +712,11 @@ export function learnedSkills(a){
 // Foundry merges object-valued flags by default. Replace the actual saved
 // progression object, including its lines map, rather than omitting a deleted key.
 async function saveRemovedLine(a,s,k){
- await a.update({["flags."+ID+".progression"]:_replace(s)});
+ await saveProgression(a,s);
  const saved=state(a);
  if(!saved||Object.hasOwn(saved.lines??{},k))throw Error("Skill line removal was not saved. Check the actor update permissions or console.");
 }
-async function removeLine(a,k){
+async function removeLine(a,k){if(state(a)?.recoveryIncomplete)throw Error("Restore a complete progression backup before removing a skill line.");
  if(!game.user.isGM)throw Error("GM only");
  return exclusive(a,async()=>{
  const s=state(a);if(!s?.lines[k])return;
@@ -734,7 +747,7 @@ async function removeLine(a,k){
  }
  if(cls&&work.system.details.originalClass===cls.id)work.updateSource({"system.details.originalClass":work.items.find(i=>i.type==="class")?.id??null});
  // Explicitly replace the staged flag too so bulk serialization cannot retain the old key.
- work.updateSource({["flags."+ID+".progression"]:_replace(s)});work.reset();
+ writeState(work,s);work.reset();
  await commit(a,work);
  if(rank(a,k)!==0||classItem(a,k)||a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k))throw Error("Class advancement removal did not complete; skill line removal was not verified.");
  await saveRemovedLine(a,s,k);
@@ -892,7 +905,8 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  }).join("");
 }
 export function openProgression(a){
- if(!a?.isOwner)return;const s=state(a);if(!s)return ui.notifications.warn("This character has no System progression. Create a new character.");
+ a=currentProgressionActor(a,game.actors);
+ if(!a?.isOwner)return;const s=state(a);if(!s){if(game.user.isGM)recoverProgression(a).catch(e=>{console.error(ID,"Progression recovery",e);ui.notifications.error(e.message);});else ui.notifications.warn("This character’s saved progression is missing. Ask the GM to open Progression and restore it. Do not recreate the character.");return;}
  let root=windows.get(a.uuid);
  if(!root?.isConnected){
  root=document.createElement("section");root.className="ccs-cs ts-progression";root.dataset.actor=a.uuid;document.body.append(root);windows.set(a.uuid,root);
@@ -900,6 +914,7 @@ export function openProgression(a){
  const b=e.target.closest("button[data-op]");if(!b||b.disabled)return;
  try{switch(b.dataset.op){
  case "close":root.remove();windows.delete(a.uuid);return;
+ case "recover":await recoverProgression(a);return;
  case "milestone":{
  const k=b.dataset.key,n=Number(b.dataset.rank),cost=rankTargetCost(a,k,n);
  if(cost>availableAP(a)||!state(a)?.lines[k])return;
@@ -916,7 +931,7 @@ export function openProgression(a){
  case "level":if(levelReady(a))await levelUpFighter(a);break;
  case "authorize":await approveLevel(a);break;
  case "unlock":await unlock(a);break;
- case "grant":if(!game.user.isGM)throw Error("GM only");{const s=state(a);if(s.level<20){s.level++;s.approved=false;await a.setFlag(ID,"progression",s);}}break;
+ case "grant":if(!game.user.isGM)throw Error("GM only");{const s=state(a);if(s.level<20){s.level++;s.approved=false;await saveProgression(a,s);}}break;
  case "authorizerespec":await authorizeRespec(a,true);break;
  case "revokerespec":await authorizeRespec(a,false);break;
  case "respec":await respec(a);break;
@@ -937,8 +952,8 @@ export function openProgression(a){
  if(!Number.isFinite(cost)||cost>availableAP(a)){delete root.dataset.pendingKey;delete root.dataset.pendingRank;}
  const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head">'+skillLineHeader(a,k,v.ascension,s)+'<small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div>'+renderSkillTrack(a,k,root,v.ascension)+'</section>').join("")||'<small>No skill lines unlocked.</small>';
  const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
- const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
- root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
+ const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.recoveryIncomplete?btn("recover","Restore Full Progression Record"):"")+(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(s.recoveryIncomplete?"":respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
+ root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+(s.recoveryIncomplete?'<p>Incomplete recovered progression. Restore the full record before SIDE respec or removing skill lines.</p>':'')+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
  if(!root.isConnected||root.dataset.revision!==revision)return;
  const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el){
@@ -955,11 +970,11 @@ export function openProgression(a){
  });
  const h=root.querySelector("header");h.addEventListener("pointerdown",e=>{if(e.target.closest("button")||e.button!==0)return;const b=root.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;h.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,e.clientX-x)+"px";root.style.top=Math.max(0,e.clientY-y)+"px";};h.addEventListener("pointermove",move);h.addEventListener("lostpointercapture",()=>h.removeEventListener("pointermove",move),{once:true});});
 }
-export function toggleProgression(a){const w=windows.get(a.uuid);if(w?.isConnected){w.remove();windows.delete(a.uuid);}else openProgression(a);}
+export function toggleProgression(a){a=currentProgressionActor(a,game.actors);if(!a)return;const w=windows.get(a.uuid);if(w?.isConnected){w.remove();windows.delete(a.uuid);}else openProgression(a);}
 function refresh(a){if(windows.get(a?.uuid)?.isConnected)openProgression(a);}
 Hooks.on("updateActor",refresh);for(const h of ["createItem","updateItem","deleteItem"])Hooks.on(h,i=>{if(i.actor)refresh(i.actor);});
 // A real user deletion is permanent. Internal staged advancement already writes its own book state.
-async function pruneDeletedBooks(a){const s=state(a);if(!s?.books?.length||!a.isOwner)return;const books=liveBooks(a,s);if(books.length!==s.books.length)await a.update({["flags."+ID+".progression.books"]:books});}
+async function pruneDeletedBooks(a){const s=state(a);if(!s?.books?.length||!a.isOwner)return;const books=liveBooks(a,s);if(books.length!==s.books.length){s.books=books;await saveProgression(a,s);}}
 Hooks.on("deleteItem",(item,options,userId)=>{const a=item.actor??item.parent;if(!a||a.documentName!=="Actor"||userId!==game.user.id||options?.isAdvancement||locks.has(a.uuid)||!item.getFlag(ID,"bookKey"))return;pruneDeletedBooks(a).catch(e=>{console.error(ID,e);ui.notifications.error("Unable to remove learned Skill Book record: "+e.message);});});
 Hooks.once("ready",async()=>{if(!game.user.isGM||game.users.activeGM?.id!==game.user.id&&game.users.activeGM)return;for(const a of game.actors.filter(a=>a.type==="character"&&a.getFlag(ID,"progression"))){try{await pruneDeletedBooks(a);}catch(e){console.error(ID,"Book record repair failed",a.name,e);}}});
 Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.remove();windows.delete(a.uuid);});
@@ -969,6 +984,32 @@ Hooks.once("init",()=>{
  const proto=CONFIG.Actor.dataModels.character?.prototype;if(proto?.prepareBaseData){const original=proto.prepareBaseData;proto.prepareBaseData=function(...args){const result=original.apply(this,args),a=this.parent,s=a?.getFlag(ID,"progression");if(s&&game.actors?.get(a.id)===a){this.details.level=s.level;this.attributes.prof=2+Math.floor((s.level-1)/4);const xp=this.details.xp;xp.min=a.getLevelExp(Math.max(0,s.level-1));xp.max=s.level>=20?Infinity:a.getLevelExp(s.level);xp.pct=s.level>=20?100:Math.max(0,Math.min(100,100*(xp.value-xp.min)/Math.max(1,xp.max-xp.min)));}return result;};}
  game.keybindings.register(ID,"progression",{name:"Open progression",editable:[{key:"KeyT",modifiers:["Alt"]}],onDown:()=>{const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)toggleProgression(a);return true;}});
 });
-Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openProgression,toggleProgression,openTalents:openProgression,toggleTalents:toggleProgression,levelUpFighter,approveLevel,authorizeRespec,respecReady,respec,useProgressionItem}));
+Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openProgression,toggleProgression,recoverProgression,openTalents:openProgression,toggleTalents:toggleProgression,levelUpFighter,approveLevel,authorizeRespec,respecReady,respec,useProgressionItem}));
 Hooks.on("dnd5e.preUseActivity",activity=>{const i=activity?.item;const b=i?.getFlag(ID,"bookKey");if(b&&i.actor){const record=state(i.actor)?.books.find(x=>x.key===b);if(record&&(record.cls&&!rank(i.actor,record.cls)||record.requires?.some(r=>!hasFeature(i.actor,r)))){ui.notifications.warn("This Skill Book ability is inactive until its requirements are restored.");return false;}}if(!i?.getFlag(ID,"consumable"))return;useProgressionItem(i).catch(e=>ui.notifications.error(e.message));return false;});
 Hooks.on("renderApplicationV2",app=>{const item=app.document;if(item?.documentName!=="Item"||!item.actor||!item.isOwner||!item.getFlag(ID,"consumable"))return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ts-learn"))return;const b=document.createElement("button");b.className="ts-learn header-control";b.title="Use progression item";b.innerHTML='<i class="fas fa-book-open"></i>';b.onclick=()=>useProgressionItem(item).catch(e=>ui.notifications.error(e.message));h.append(b);});
+
+const recoveryWindows=new Set();
+export async function recoverProgression(a){
+ if(!game.user.isGM)throw Error("GM only.");
+ a=currentProgressionActor(a,game.actors);
+ if(!a?.isOwner||a.type!=="character")throw Error("Select an owned character.");
+ if(state(a)&&!state(a).recoveryIncomplete)return openProgression(a);
+ if(recoveryWindows.has(a.uuid))return;
+ recoveryWindows.add(a.uuid);
+ try{
+  const existing=state(a),candidates=recoveryCandidates(a,game.scenes,norm,CLASSES).filter(c=>!c.record.recoveryIncomplete),draft=reconstructionDraft(a,norm,CLASSES),initial=candidates[0]?.record??existing??draft;
+  const sourceLabel=candidates.length?esc(candidates[0].label):initial?"No matching full backup was found. A draft based only on the existing class items is shown.":"No matching backup was found.";
+  const classText=a.items.filter(i=>i.type==="class").map(i=>esc(i.name)+" "+Number(i.system.levels??0)).join(", ")||"No class items";
+  const content='<p>The saved System progression for <b>'+esc(a.name)+'</b> is missing or invalid. Existing classes, inventory and profession data have not been changed.</p><p>Current class ranks: '+classText+'.</p><p>'+sourceLabel+' '+(candidates.length?'Review the recovered record before restoring.':'Paste a previous actor export for exact recovery. If none exists, review and edit the draft: level defaults to invested ranks, unspent AP and zero-rank lines must be restored manually, and book prerequisites or acquisition sources may be missing. Keep recoveryIncomplete true for a reconstruction. SIDE respec and skill-line removal remain disabled for incomplete records.')+'</p>'+(candidates.length>1?'<label>Available recovery records</label><select name="source"><option value="">Use pasted record</option>'+candidates.map((c,i)=>'<option value="'+i+'">'+esc(c.label)+'</option>').join("")+'</select>':'')+'<textarea name="record" rows="12" style="width:100%;font:12px monospace" spellcheck="false" placeholder="Paste saved progression JSON">'+esc(initial?JSON.stringify(initial,null,2):"")+'</textarea>';
+  const answer=await foundry.applications.api.DialogV2.wait({window:{title:"Restore System Progression"},position:{width:650},content,buttons:[{action:"restore",label:"Restore Progression",callback:(_event,button)=>({text:button.form.elements.record.value,source:button.form.elements.source?.value??""})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+  if(!answer)return;
+  const record=answer.source!==""?candidates[Number(answer.source)]?.record:extractProgression(JSON.parse(answer.text));
+  if(!progressionMatchesActor(record,a,norm,CLASSES))throw Error("The recovery record is invalid or does not match this character’s current class ranks. No data was changed.");
+  if(!sameProfessionState(state(a),existing))throw Error("Progression changed during recovery. Reopen the window.");
+  const summary=Object.keys(record.lines).map(k=>esc(skillLineName(k,record.lines[k].ascension))).join(", ");
+  if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Confirm Progression Recovery"},content:"<p>Restore "+esc(a.name)+" to System level "+record.level+" with skill lines "+summary+" and "+record.books.length+" recorded Skill Books? Only the progression record is restored. No class ranks, items, XP or professions are changed.</p>"+(record.recoveryIncomplete?"<p>Incomplete reconstruction: review level, original attunement, missing skill lines and Skill Book metadata. SIDE respec and line removal are disabled.</p>":"")}))return;
+  if(!sameProfessionState(state(a),existing))throw Error("Progression changed during recovery. Reopen the window.");
+  if(!progressionMatchesActor(record,a,norm,CLASSES))throw Error("Class ranks changed during recovery.");
+  await saveProgression(a,foundry.utils.deepClone(record));ui.notifications.info("System progression restored.");openProgression(a);
+ }finally{recoveryWindows.delete(a.uuid);}
+}
