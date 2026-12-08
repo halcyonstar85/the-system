@@ -205,6 +205,12 @@ export function createCorpseLoot(api){
   if(choice==="harvest")return api.harvest(a,corpse);
   if(choice==="loot"){const result=await request("search",a,corpse.uuid);if(result.chest)await openChest(a,result.chest,result.view);else ui.notifications.info("No usable loot found.");}
  }
+ function markerAvailable(doc,a){
+  if(!dead(doc))return false;
+  const state=flag(doc,CORPSE);
+  const loot=state?.status!=="complete"&&state?.status!=="pending"&&!findChest(doc.parent,doc.uuid);
+  return loot||api.harvestAccess(doc,a).allowed;
+ }
  function hit(a,point){
   const scene=canvas.scene,g=Number(scene.grid?.size)||100;
   // Never intercept selection of a living token.
@@ -226,5 +232,5 @@ export function createCorpseLoot(api){
   dialog("LOOT PROFILE · "+info.name,'<p>CR '+esc(info.cr??"?")+' · '+esc(p.key)+' · Investigation DC '+o.dc+' · Maximum rarity '+esc(cap(["common","uncommon","rare","epic","legendary"][o.band]))+'</p><p>Base chances on a successful check (separate from harvesting):</p><dl>'+Object.entries(o.odds).map(([k,n])=>'<dt>'+esc(cap(k))+'</dt><dd>'+n+'%</dd>').join("")+'</dl><h4>Standard treasure pool</h4><p>'+p.items.map(x=>esc(x.name)).join(", ")+'</p><h4>Preferred crafted items</h4><p>'+p.recipes.map(k=>esc(api.catalog().recipes[k]?.name??k)).join(", ")+'</p><h4>Occasional materials</h4><p>'+p.mats.map(k=>esc(api.catalog().materials[k]?.name??k)).join(", ")+'</p><h4>Rare recipe drops</h4><p>'+(themedRecipeDrops(info,api.catalog().recipes).map(k=>esc(api.catalog().recipes[k]?.name??k)).join(", ")||"None eligible")+'</p>');
  }
  function install(){if(installed)return;installed=true;game.socket.on(CHANNEL,socket);Hooks.on("canvasReady",cleanEmptyChests);Hooks.on("updateUser",cleanEmptyChests);cleanEmptyChests();}
- return {install,hit,interact,preview,openChest};
+ return {install,hit,interact,preview,openChest,markerAvailable};
 }

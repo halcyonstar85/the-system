@@ -7,7 +7,7 @@ export function botanicalDC(node,rank,talents={}){
 }
 export function botanicalYield(node,rank,talents={},total=null,rng=Math.random){
  const dc=botanicalDC(node,rank,talents),min=Number(node.minimum??node.quantity??1),max=Number(node.maximum??node.quantity??min);
- const bonus=harvestRank(talents,"2-0")+harvestRank(talents,"2-3")+(node.definition?harvestRank(talents,"capstone"):0);
+ const bonus=harvestRank(talents,"2-3")+(node.definition?harvestRank(talents,"capstone"):0);
  if(dc){if(total==null||!Number.isFinite(total))return {dc,quantity:0,cancelled:true};return {dc,total,quantity:total>=dc?Math.min(100,min+bonus):0};}
  return {dc:0,quantity:Math.min(100,min+Math.floor(rng()*(max-min+1))+bonus)};
 }
