@@ -1,3 +1,4 @@
+import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML,materialInfo} from "./material-knowledge.mjs";
 import {itemRarity,rarityAttribute} from "./item-rarity-frame.mjs";
 import {raiseWindow,registerWindow} from "./window-manager.mjs";
@@ -203,7 +204,8 @@ function installItemTips(w){
  const status=condition?CONFIG.statusEffects.find(e=>e.id===condition):null;
  const effectRules=effect?[...effect.statuses??[]].map(conditionRule).filter(Boolean):[];
  const conditionDescription=condition?(conditionRule(condition)||status?.description||"No condition description available."):null;
- const effectDescription=effect?([effect.description??effect.system?.description,...effectRules].filter(Boolean).join("\n\n")||conditionRule(effect.name)||"No effect description available."):null;
+ const runeEffectDescription=effect?.getFlag("the-system","shatterRune")?shatterEffectDescription(effect.getFlag("the-system","shatterRune"),effect.getFlag("the-system","shatterSeconds")):"";
+ const effectDescription=effect?([effect.description||effect.system?.description||runeEffectDescription,...effectRules].filter(Boolean).join("\n\n")||conditionRule(effect.name)||"No effect description available."):null;
  const exhaustionDescription=exhaustion?exhaustionEffects().slice(0,Number(exhaustion)).join("\n"):null;
  const item=["item","gearitem","useitem","activity","basicattack"].includes(op)?a.items.get(k):null;
  const rule=op==="rule"?actionText[k]:null;

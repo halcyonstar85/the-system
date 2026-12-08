@@ -54,7 +54,7 @@ function show(message){
  if(!actor||actor.uuid!==actorUuid||!sender||!actor.testUserPermission(sender,"OWNER"))return;
  // Only an actual, currently active Shatter Rune effect can trigger this display.
  const effect=actor.effects.get(effectId);
- if(!effect||effect.disabled||effect.getFlag(ID,"shatterRune")!==rune)return;
+ if(!effect||effect.disabled||effect.duration?.expired===true||effect.getFlag(ID,"shatterRune")!==rune)return;
  const key=actorUuid+":"+effectId;if(!remember(key))return;
  const el=document.createElement("div");el.className="ts-rune-fx";el.setAttribute("aria-hidden","true");el.style.setProperty("--rune-glow",colors[rune]);
  const ring=document.createElement("span");ring.className="ts-rune-fx-ring";el.append(ring);
