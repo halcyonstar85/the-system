@@ -12,7 +12,7 @@ import {resolveNativeLoot} from "./loot-variants.mjs";
 import {withinLootRange,recipeDropTier} from "./corpse-loot-tables.mjs";
 import {CAMPFIRE_WOOD,woodYield,isTinderbox,campfirePosition,isCampfireFuel,isWoodNode,incidentalFuelId} from "./campfire-placement.mjs";
 import {allocateIngredientSlots,ingredientSlots,installIngredientSlotPicker} from "./ingredient-slots.mjs";
-import {learnMaterialProperties,knowsMaterialProperties,materialInfo,materialInfoHTML} from "./material-knowledge.mjs";
+import {learnMaterialProperties,materialInfo,materialInfoHTML,materialPropertySummary} from "./material-knowledge.mjs";
 import {rarityAttribute,itemRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 import {installRecipeOutputTips} from "./recipe-output-tooltip.mjs";
 import {materialIcon,professionBookIcon,runeIcon,recipeIcon,kitIcon,craftedIcon} from "./item-icons.mjs";
@@ -700,7 +700,7 @@ async function craftingPrompt(a,id,bulk=false){
  const content='<p>Minimum material level: '+recipeMinimum(r)+' (basic supplies exempt).</p>'+(bulk?'<label>Recipe runs</label><input type="number" name="qty" value="2" min="2" max="20">':'<input type="hidden" name="qty" value="1">')+(gear?rows:"")+optional+'<section class="ts-ingredient-picker" data-ingredient-picker="'+marker+'"></section>';
  const setup=app=>{const host=app?.element?.querySelector?.('[data-ingredient-picker="'+marker+'"]');if(!host||host.dataset.installed)return;host.dataset.installed="1";installIngredientSlotPicker(host,{actor:a,
   slots:values=>ingredientSlots(ingredientCosts(state,r,cookingOptions(state,r,{supporting:values.supporting,fortify:values.fortify==="yes"},bulk)),r.ingredients),
-  candidates:(slot,values)=>a.items.map(item=>{const data=item.toObject(),material=materialDefinition(data,mats),materialId=data.flags?.[ID]?.material;if(!material||!eligibleIngredient(r,slot.key,data,material,values.quality)||Number(data.system.quantity??0)<1)return null;return {id:item.id,uuid:item.uuid,name:item.name,img:item.img,rarity:material.rarity,quantity:Number(data.system.quantity),detail:knowsMaterialProperties(state,materialId,material)?ingredientBonusText(material):"Properties unknown"};}).filter(Boolean),
+  candidates:(slot,values)=>a.items.map(item=>{const data=item.toObject(),material=materialDefinition(data,mats),materialId=data.flags?.[ID]?.material;if(!material||!eligibleIngredient(r,slot.key,data,material,values.quality)||Number(data.system.quantity??0)<1)return null;return {id:item.id,uuid:item.uuid,name:item.name,img:item.img,rarity:material.rarity,quantity:Number(data.system.quantity),detail:materialPropertySummary(materialInfo(materialId,material,state))};}).filter(Boolean),
   label:slot=>ingredientLabel(slot.key,mats),notify:message=>ui.notifications.warn(message)
  });};
  const hooks=[["renderDialogV2",Hooks.on("renderDialogV2",setup)],["renderApplicationV2",Hooks.on("renderApplicationV2",setup)]];

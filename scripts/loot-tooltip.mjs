@@ -1,3 +1,5 @@
+import {materialBonuses,componentDescription} from "./material-knowledge.mjs";
+import {enrichMaterial} from "./material-families.mjs";
 import {normalizeRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
 export function lootTooltipData(row){
@@ -9,7 +11,13 @@ export function lootTooltipData(row){
  if(s.attunement==="required")stats.push("Requires attunement");
  if(Number(s.uses?.max)>0)stats.push("Uses: "+Math.max(0,Number(s.uses.max)-Number(s.uses.spent??0))+"/"+s.uses.max);
  if(spell)stats.push(spell.level===0?"Cantrip":"Level "+spell.level+" spell");
- return {type:cap(item.type),stats,description:s.description?.value??"",spell:spell?{name:spell.name,description:spell.description}:null};
+ // Old chest snapshots can contain the obsolete generated description.
+ const material=item.flags?.["the-system"]?.materialDefinition;
+ let description=s.description?.value??"";
+ if(material&&!materialBonuses(enrichMaterial(material)).length){
+  description=description.replace(/<div class="ts-material-tip-properties"><span>Properties<\/span><div class="ts-material-tip-unknown">\? Unknown<\/div><small>Use this material in crafting to discover its properties\.<\/small><\/div>/g,'<div class="ts-material-tip-properties">'+componentDescription(material.rarity)+'</div>');
+ }
+ return {type:cap(item.type),stats,description,spell:spell?{name:spell.name,description:spell.description}:null};
 }
 export function cleanTooltipText(html){
  const doc=new DOMParser().parseFromString(String(html??""),"text/html");
