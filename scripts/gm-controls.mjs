@@ -1,3 +1,5 @@
+import {selectedMonsters,setEncounterRole} from "./encounter-roles.mjs";
+import {encounterRole} from "./progression-loot.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
 import {gmCharacterOptions,resolveGMCharacter} from "./gm-selection.mjs";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -14,6 +16,11 @@ const groups={
 const button=(domain,action,label,disabled=false,key="")=>'<button type="button" data-domain="'+esc(domain)+'" data-action="'+esc(action)+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
 const block=(title,body)=>'<section class="ts-gm-group"><h3>'+esc(title)+'</h3>'+body+'</section>';
 const grid=body=>'<div class="ts-gm-actions">'+body+'</div>';
+function encounterRoleControls(){
+ const tokens=selectedMonsters(),fresh=tokens.filter(t=>!t.getFlag(ID,"corpseLoot")?.status),roles=Object.fromEntries(["normal","boss","minion"].map(r=>[r,tokens.filter(t=>encounterRole(t)===r).length]));
+ const detail=tokens.length?tokens.length+" selected · "+roles.normal+" normal · "+roles.boss+" boss · "+roles.minion+" minion":"Select monster tokens on the scene.";
+ return block("Encounter designations",'<p class="ts-gm-meta">'+esc(detail)+'</p>'+grid(button("world","rolenormal","Normal",!fresh.length)+button("world","roleboss","Mark Boss",!fresh.length)+button("world","roleminion","Mark Minion",!fresh.length)));
+}
 function render(){
  if(!root?.isConnected||busy)return;if(!game.user.isGM){close();return;}
  const rows=options(),resolved=resolveGMCharacter(mode,rows,canvas?.tokens?.controlled??[]),a=resolved.actor;
@@ -31,8 +38,8 @@ function render(){
   html+=block("Recovery",grid(button("progression","recover","Restore Progression",!a||s?.exists&&!s.incomplete)+button("progression","restorefeats","Restore Feat Choices",!s?.missingFeats)+(s?.lines??[]).filter(l=>l.missingSpells||l.missingChoices).map(l=>(l.missingSpells?button("progression","restore","Restore "+l.name+" Spells",false,l.key):"")+(l.missingChoices?button("progression","restorechoices","Restore "+l.name+" Choices",false,l.key):"")).join("")));
  }else if(tab==="professions"){
   html=block("Character professions",grid(groups.profession.map(([k,n])=>button("profession",k,n,!a)).join("")));
-  html+=block("Encounter tools",'<p class="ts-gm-meta">Use Foundry’s target marker on the creature. The character above receives the rewards.</p>'+grid(groups.encounter.map(([k,n])=>button("world",k,n)).join("")));
- }else html=block("World & scene administration",'<p class="ts-gm-meta">These actions use the world or current scene, not the character selection.</p>'+grid(groups.world.map(([k,n])=>button("world",k,n)).join("")));
+  html+=block("Encounter tools",'<p class="ts-gm-meta">Use Foundry’s target marker on the creature. The character above receives the rewards.</p>'+grid(groups.encounter.map(([k,n])=>button("world",k,n)).join("")))+encounterRoleControls();
+ }else html=encounterRoleControls()+block("World & scene administration",'<p class="ts-gm-meta">These actions use the world or current scene, not the character selection.</p>'+grid(groups.world.map(([k,n])=>button("world",k,n)).join("")));
  root.querySelector("[data-body]").innerHTML=html;
 }
 export async function buildAllCompendiums(){
@@ -71,6 +78,7 @@ export function openGMControls(){
    gm();
    if(domain==="progression")await api().runGMProgression(actor,action,key);
    else if(domain==="profession")await api().gmAction(actor,action);
+   else if(["rolenormal","roleboss","roleminion"].includes(action))await setEncounterRole(action.slice(4));
    else if(action==="buildall")await buildAllCompendiums();
    else if(action==="publishlayout")await api().publishGMLayout();
    else if(action==="partyframe")await api().configurePartyFrame();

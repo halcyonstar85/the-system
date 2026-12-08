@@ -1,3 +1,4 @@
+import {progressionOdds,creatureProgressionTheme} from "./progression-loot.mjs";
 import {renderLootTable,readLootDraft,editLootAction} from "./loot-bestiary-editor.mjs";
 import {creatureKey} from "./harvest-bestiary.mjs";
 import {MATERIAL_TIERS} from "./harvesting-foundation.mjs";
@@ -24,10 +25,14 @@ export function openHarvestBestiary(api,initialTab="harvesting"){
  }
  function current(){return state.records[selected]?.info;}
  function choose(k){if(editing&&!confirm("Discard unsaved changes?"))return;selected=k;editing=false;draft=null;renderList();renderDetail();}
- function renderDetail(){for(const b of root.querySelectorAll("[data-best-tab]")){b.classList.toggle("active",b.dataset.bestTab===tab);b.setAttribute("aria-pressed",String(b.dataset.bestTab===tab));}const info=current(),host=$("[data-detail]");if(!info){host.innerHTML='<p>Select a creature, or scan your compendiums.</p>';return;}
+ function progressionPreview(info){
+ const format=n=>n.toFixed(3).replace(/0+$/,"").replace(/\.$/,"")+"%";
+ return '<details class="ts-loot-pool"><summary><b>Bonus progression loot</b><span>'+esc(creatureProgressionTheme(info).label)+'</span></summary>'+["normal","boss","minion"].map(role=>{const odds=progressionOdds(info,role);return '<p><b>'+esc(cap(role))+'</b> · Skill book '+format(odds.book)+' · Ascension crystal '+format(odds.crystal)+'</p>';}).join("")+'<small>Token designation determines this separate roll. One bonus reward at most; unaffected by Investigation or loot table overrides. Requires a matching installed reward.</small></details>';
+}
+function renderDetail(){for(const b of root.querySelectorAll("[data-best-tab]")){b.classList.toggle("active",b.dataset.bestTab===tab);b.setAttribute("aria-pressed",String(b.dataset.bestTab===tab));}const info=current(),host=$("[data-detail]");if(!info){host.innerHTML='<p>Select a creature, or scan your compendiums.</p>';return;}
   if(tab==="loot"){
    const resolved=api.resolveLoot(info),table=editing?draft:resolved.table;
-   host.innerHTML='<h2>'+esc(info.name)+'</h2><small>'+esc(info.type)+' · CR '+esc(info.cr??"?")+' · '+esc(resolved.kind)+'</small><p class="ts-best-sources">'+esc(state.records[selected].sources.join(" · "))+'</p>'+renderLootTable(table,api.catalog(),api.runes,editing,resolved.kind!=="GM override")+(editing?'<div class="ts-best-controls"><button type="button" data-save>Save loot table</button><button type="button" data-cancel>Cancel</button></div>':'<div class="ts-best-controls"><button type="button" data-edit>Edit loot table</button>'+(resolved.kind==="GM override"?'<button type="button" data-reset>Restore automatic loot table</button>':'')+'</div>');
+   host.innerHTML='<h2>'+esc(info.name)+'</h2><small>'+esc(info.type)+' · CR '+esc(info.cr??"?")+' · '+esc(resolved.kind)+'</small><p class="ts-best-sources">'+esc(state.records[selected].sources.join(" · "))+'</p>'+progressionPreview(info)+renderLootTable(table,api.catalog(),api.runes,editing,resolved.kind!=="GM override")+(editing?'<div class="ts-best-controls"><button type="button" data-save>Save loot table</button><button type="button" data-cancel>Cancel</button></div>':'<div class="ts-best-controls"><button type="button" data-edit>Edit loot table</button>'+(resolved.kind==="GM override"?'<button type="button" data-reset>Restore automatic loot table</button>':'')+'</div>');
    return;
   }
   const resolved=api.resolve(info),profile=editing?draft:resolved.profile,rows=api.preview(info,profile);

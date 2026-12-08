@@ -1,3 +1,4 @@
+import {encounterRole,rollProgressionKind,chooseProgressionReward} from "./progression-loot.mjs";
 import {resolveLootBestiary,rollBestiaryLoot} from "./loot-bestiary.mjs";
 import {lootProfile,lootOdds,lootTier,rollLootPlan,withinLootRange,chestPlacement,themedRecipeDrops} from "./corpse-loot-tables.mjs";
 import {readCreature} from "./material-origins.mjs";
@@ -68,7 +69,7 @@ export function createCorpseLoot(api){
  }
  function cleanEmptyChests(){if(gm()?.id!==game.user.id)return;for(const scene of game.scenes??[])for(const tile of scene.tiles??[])fadeEmptyChest(tile);}
 
- async function generate(info,total,bestiary=api.bestiary()){
+ async function generate(info,total,bestiary=api.bestiary(),role="normal"){
   const c=api.catalog(),plan=rollBestiaryLoot(info,total,{materials:c.materials,recipes:c.recipes,runes:api.runes},bestiary),out=[];
   for(const r of plan.rows){
    if(r.kind==="currency"){out.push({...r,id:uid()});continue;}
@@ -86,6 +87,12 @@ export function createCorpseLoot(api){
     if(item&&eligible(item)&&!needsLootVariant(item)){item=api.clean(item);out.push({id:uid(),kind:"item",quantity:r.quantity,item});}
    }catch(e){console.warn(ID,"Skipped invalid loot entry",r.kind,e.message);}
   }
+  // Bonus progression loot is separate from automatic or GM-customized treasure.
+  const reward=rollProgressionKind(info,role);
+  if(reward)try{
+   const item=await chooseProgressionReward(info,role,reward,{packs:game.packs,report:msg=>{console.warn(ID,msg);ui.notifications.warn(msg+" Check Build All Compendiums.");}});
+   if(item){const clean=api.clean(item);if(clean.flags?.[ID]?.consumable?.kind!==reward)throw Error("Progression reward metadata did not survive validation.");out.push({id:uid(),kind:"item",quantity:1,item:clean});}
+  }catch(e){console.warn(ID,"Progression reward skipped",e);ui.notifications.warn("Could not generate progression reward for "+info.name+": "+e.message);}
   return out;
  }
  async function spawn(corpse,state){
@@ -105,13 +112,13 @@ export function createCorpseLoot(api){
    if(state?.status==="complete")return {empty:true};
    if(state?.status==="pending")throw Error("An Investigation check was already started. The GM must review this corpse; it cannot be rolled again.");
    if(state?.status!=="ready"){
-    const info=readCreature(corpse),bestiary=clone(api.bestiary()),dc=resolveLootBestiary(info,api.catalog(),bestiary,api.runes).table.dc;
+    const info=readCreature(corpse),role=encounterRole(corpse),bestiary=clone(api.bestiary()),dc=resolveLootBestiary(info,api.catalog(),bestiary,api.runes).table.dc;
     await corpse.setFlag(ID,CORPSE,{version:1,status:"pending",actor:a.uuid,request:uid()});
     // GM rolls the searching actor's real Investigation skill, with the usual modifiers.
     const rolls=await a.rollSkill({skill:"inv",ability:"int"},{configure:false,options:{chooseAbility:false}},{data:{flavor:"Search "+corpse.name+" — Investigation DC "+dc}});
     const roll=Array.isArray(rolls)?rolls[0]:rolls,total=Number(roll?.total);
     if(!Number.isFinite(total))throw Error("Investigation did not return a result. Search is locked for GM review.");
-    const rows=await generate(info,total,bestiary);state={version:1,status:"ready",name:corpse.name,investigation:{total,dc},rows};await corpse.setFlag(ID,CORPSE,state);
+    const rows=await generate(info,total,bestiary,role);state={version:1,status:"ready",name:corpse.name,investigation:{total,dc},rows};await corpse.setFlag(ID,CORPSE,state);
    }
    tile=await spawn(corpse,state);
    await corpse.setFlag(ID,CORPSE,{version:1,status:"complete",name:state.name,investigation:state.investigation,chest:tile?.uuid??null});
