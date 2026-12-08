@@ -1,3 +1,4 @@
+import {materialIcon,craftedIcon} from "./item-icons.mjs";
 import {COOKING_BRANCHES,COOKING_CAPSTONE,mealDescription,cookingPoints,cookingTalentReady} from "./cooking-talents.mjs";
 import {JEWELS,JEWEL_RECIPES,runeMaterials,runeRecipes} from "./runes.mjs";
 export const THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
@@ -173,3 +174,7 @@ for(const r of Object.values(RECIPES))if(r.profession==="cooking"&&r.meal){r.out
 
 // Rank and known recipe are the cooking recipe gates; talents modify the craft itself.
 for(const r of Object.values(RECIPES))if(r.profession==="cooking"){delete r.talent;r.primaryIngredient=Object.keys(r.ingredients)[0];}
+
+// Keep catalog previews and generated outputs aligned with actual inventory artwork.
+for(const [id,m] of Object.entries(MATERIALS))m.img=materialIcon(id,m);
+for(const r of Object.values(RECIPES))if(r.output)r.output.img=r.output.material?materialIcon(r.output.material,MATERIALS[r.output.material]):craftedIcon(r,r.output);
