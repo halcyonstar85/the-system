@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {invocationEligible,advancementRank,spellChoiceWithinRank} from "../scripts/invocation-rules.mjs";
+const doc=(name,requirements="",level=0)=>({name,type:"feat",system:{source:{rules:"2014"},type:{subtype:"eldritchInvocation"},requirements,prerequisites:{level}}});
+const actor={items:[{name:"Eldritch Blast"},{name:"Pact of the Blade"}]};
+assert.equal(invocationEligible(doc("Visions of Distant Realms"),actor,2),false);
+assert.equal(invocationEligible(doc("Visions of Distant Realms"),actor,15),true);
+assert.equal(invocationEligible(doc("Agonizing Blast"),actor,2),true);
+assert.equal(invocationEligible(doc("Agonizing Blast"),{items:[]},2),false);
+assert.equal(invocationEligible(doc("Thirsting Blade"),actor,2),false);
+assert.equal(invocationEligible(doc("Thirsting Blade"),actor,5),true);
+assert.equal(invocationEligible(doc("Custom Invocation","13th-level warlock"),actor,2),false);
+assert.equal(invocationEligible(doc("Custom Invocation","13th-level warlock"),actor,13),true);
+assert.equal(advancementRank({key:"warlock",rank:2},13),2);
+assert.equal(spellChoiceWithinRank({level:4,rank:2,max:1,classKey:"warlock"}),false);
+assert.equal(spellChoiceWithinRank({level:1,rank:2,max:1,classKey:"warlock"}),true);
+assert.equal(spellChoiceWithinRank({level:7,rank:13,max:5,classKey:"warlock",title:"Mystic Arcanum"}),true);
+assert.equal(spellChoiceWithinRank({level:7,rank:2,max:1,classKey:"warlock",title:"Mystic Arcanum"}),false);

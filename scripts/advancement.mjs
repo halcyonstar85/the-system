@@ -1,3 +1,4 @@
+import {isInvocation,invocationEligible,invocationChoice,advancementRank,spellChoiceWithinRank} from "./invocation-rules.mjs";
 import {PHB_FEATS,coreFeatOptions,permitted,normalProgressionOption,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
 import {WORLDFISH_SPELLS} from "./fishing-ascensions.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
@@ -452,9 +453,9 @@ async function applyFlow(flow,options={}){
  const required=Number(c.choices[l]?.count??0);if(!required)return;
  const completed=Object.keys(a.value.added?.[l]??{}).filter(id=>a.actor.items.get(id)).length;
  const count=required-completed;if(count<=0)return;
- const choiceTitle=String(title),classKey=norm(flow.item.system?.identifier??flow.item.name);
+ const choiceTitle=String(title),classKey=norm(flow.item.system?.identifier??flow.item.name),context=options.flowContext??null,rank=advancementRank(context,l),invocations=invocationChoice(flow,choiceTitle);
  // Imported data must not expose Warlock invocation choices before the 2014 rank-2 milestone.
- if(flow.item.type==="class"&&classKey==="warlock"&&l<2&&(/eldritch.invocation/i.test(choiceTitle)||c.restriction?.subtype==="eldritchInvocation"))return;
+ if(invocations&&c.type==="feat"&&(context?.key==="warlock"||classKey==="warlock")&&rank<2)return;
  const racialFeat=["race","species"].includes(flow.item.type)&&c.type==="feat"&&(/feat/i.test(choiceTitle)||c.restriction?.type==="feat"||!c.restriction?.type);
  const spell=c.type==="spell",restriction=String(c.restriction?.level??"");
  const actor=a.actor,existing=new Set(Object.values(a.value.added??{}).flatMap(v=>Object.values(v??{})));
@@ -462,12 +463,14 @@ async function applyFlow(flow,options={}){
  const knownSelection=/signature spells|spell mastery/i.test(choiceTitle);
  const eligible=d=>{
  if(!normalProgressionOption(d))return false;
+ if(c.type==="feat"&&(invocations||isInvocation(d))){const warlockRank=context?.key==="warlock"?rank:Number(actor.items.find(i=>i.type==="class"&&norm(i.system.identifier??i.name)==="warlock")?.system.levels??0);if(!permitted(d)||!invocationEligible(d,actor,warlockRank))return false;}
+ if(spell&&context){const parent=flow.item.name,sub=actor.items.find(i=>i.type==="subclass"&&i.system.classIdentifier===context.key)?.name??"";if(!spellChoiceWithinRank({level:Number(d.system.level),rank,max:spellEntitlement(context.key,rank,sub).max,restriction,title:choiceTitle,parent,classKey:context.key}))return false;}
  if(spell&&!permitted(d))return false;
  if(spell&&/^\d+$/.test(restriction)&&Number(d.system.level)!==Number(restriction))return false;
  if(racialFeat&&!PHB_FEATS.some(n=>norm(n)===norm(specialization(d.name))))return false;
  try{
  if(a._validateItemType(d,{strict:false})!==true)return false;
- if(d.system.assertPrerequisites&&d.system.assertPrerequisites(actor,{level:l||actor.system.details.level})!==true)return false;
+ if(d.system.assertPrerequisites&&d.system.assertPrerequisites(actor,{level:context?rank:l||actor.system.details.level})!==true)return false;
  }catch(e){console.debug("the-system","Skipped ineligible advancement option",d.name,e.message);return false;}
  if(spell&&["available","availableNoCantrips"].includes(restriction)){
  const max=typeof flow._maxSpellSlotLevel==="function"?flow._maxSpellSlotLevel():Math.max(0,...Object.values(actor.system.spells??{}).filter(x=>x.max>0).map(x=>Number(x.level??0)));
@@ -564,7 +567,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  if(seen.has(key))return;seen.add(key);
  const prior=new Set(clone.items.map(i=>i.id));
  const overlay=document.getElementById("ts-creator");if(overlay)workflowStatus(overlay,"Applying "+flow.item.name,label(flow.advancement.name)||flow.advancement.toObject().type);
- await applyFlow(flow,options);clone.reset();
+ await applyFlow(flow,{...options,flowContext:context});clone.reset();
  for(const item of clone.items){
  if(prior.has(item.id)||!item.hasAdvancement)continue;
  const linked=classAdvanceContext(item,clone)??context;
