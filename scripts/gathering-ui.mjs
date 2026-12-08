@@ -73,6 +73,7 @@ export function gatheringSound(kind,rarity="common"){
   const tone=(time,duration,hz,amp,type="sine",end=hz)=>{
    const osc=audio.createOscillator(),gain=audio.createGain();osc.type=type;osc.frequency.setValueAtTime(hz,time);osc.frequency.exponentialRampToValueAtTime(end,time+duration);gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(amp,time+.008);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);osc.connect(gain);gain.connect(output);osc.start(time);osc.stop(time+duration);
   };
+  if(kind==="rune"){tone(now,1.65,659.25,.14,"sine");tone(now+.11,1.85,987.77,.085,"sine");tone(now+.28,1.65,1318.51,.045,"sine");tone(now+.52,1.25,1567.98,.025,"sine");setTimeout(()=>output.disconnect(),2500);return;}
   if(kind==="mining"){for(const t of [0,.19]){noise(now+t,.15,1450,1,.7,"bandpass",550);tone(now+t,.16,1020,.22,"triangle",720);tone(now+t,.12,215,.23,"sine",90);}}
   else if(kind==="fishing"){noise(now,.37,680,.65,.65,"lowpass",220);noise(now+.04,.2,2200,.8,.3,"bandpass",560);for(let i=0;i<4;i++)tone(now+.04+i*.035,.12,300+i*55,.08,"sine",105+i*22);}
   else if(kind==="corpse"){noise(now,.24,500,.7,.45,"lowpass",210);noise(now+.08,.19,1300,1,.18,"bandpass",800);}

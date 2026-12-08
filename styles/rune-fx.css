@@ -1,0 +1,7 @@
+/* Short-lived visual feedback only; the real Active Effect keeps its own duration. */
+.ts-rune-fx{position:fixed;z-index:65;pointer-events:none;transform:translate(-50%,-50%);isolation:isolate;overflow:visible;--rune-glow:#c3edff}
+.ts-rune-fx-ring{position:absolute;inset:3%;border-radius:50%;border:1px solid var(--rune-glow);box-shadow:0 0 10px var(--rune-glow),inset 0 0 15px var(--rune-glow);animation:ts-rune-ring 2.3s ease-out both}
+.ts-rune-fx-spark{position:absolute;left:var(--x);top:var(--y);width:var(--size);height:var(--size);background:#fff;clip-path:polygon(50% 0,60% 38%,100% 50%,60% 62%,50% 100%,40% 62%,0 50%,40% 38%);filter:drop-shadow(0 0 3px var(--rune-glow));opacity:0;animation:ts-rune-spark 1.9s var(--delay) ease-out both}
+@keyframes ts-rune-ring{0%{opacity:0;transform:scale(.72)}15%{opacity:.65}50%{opacity:.28}100%{opacity:0;transform:scale(1.2)}}
+@keyframes ts-rune-spark{0%{opacity:0;left:var(--x);top:var(--y);transform:translate(-50%,-50%) rotate(var(--rotation)) scale(.35)}17%{opacity:.94;transform:translate(-50%,-50%) rotate(var(--rotation)) scale(1.15)}42%{opacity:.75}100%{opacity:0;left:calc(var(--x) + var(--dx));top:calc(var(--y) + var(--dy));transform:translate(-50%,-50%) rotate(calc(var(--rotation) + 70deg)) scale(.25)}}
+@media(prefers-reduced-motion:reduce){.ts-rune-fx-ring{animation:ts-rune-ring 2s linear both}.ts-rune-fx-spark{animation:ts-rune-reduced 1.8s var(--delay) linear both}@keyframes ts-rune-reduced{0%,100%{opacity:0}25%{opacity:.7}70%{opacity:.4}}}
