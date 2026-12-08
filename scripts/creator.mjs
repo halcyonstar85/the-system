@@ -1,3 +1,5 @@
+import {backgroundTrainingText} from "./background-training.mjs";
+import {KIT_TYPES,STATION_TYPES} from "./crafting-stations.mjs";
 import {attunementIntro,preloadCreatorArt} from "./attunement-intro.mjs";
 import {classData,initialClassCatalog} from "./skill-catalogue.mjs";
 import {initialize,initialOrigin,applyInitialOrigin,rememberInitialFeatures} from "./progression.mjs";
@@ -25,7 +27,7 @@ function confirmCharacter(actor,selection,review){
  const scores=keys.map(k=>k.toUpperCase()+" "+actor.system.abilities[k].value).join(" / ");
  const names=type=>actor.items.filter(i=>i.type===type).map(i=>esc(i.name)).sort().join(", ")||"None";
  const spells=actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0||i.system.prepared>0||!i.system.canPrepare)).map(i=>esc(i.name)).sort().join(", ")||"None";
- const details='<h3>Specialization</h3><p>'+names("subclass")+'</p><h3>Features & Feats</h3><p>'+names("feat")+'</p><h3>Cantrips & Available Spells</h3><p>'+spells+'</p>';
+ const details='<h3>Occupational Training</h3><p>'+esc(backgroundTrainingText(selection.background.id))+(selection.kit?" · "+esc(STATION_TYPES[selection.kit]):"")+'</p><h3>Specialization</h3><p>'+names("subclass")+'</p><h3>Features & Feats</h3><p>'+names("feat")+'</p><h3>Cantrips & Available Spells</h3><p>'+spells+'</p>';
  workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(actor.name)+'</h1></header><main><aside><h3>'+esc(selection.race.name)+' · '+esc(selection.class.name)+' · '+esc(selection.background.name)+'</h3><p>'+esc(scores)+'</p><p>HP '+esc(actor.system.attributes.hp.max)+'</p><h3>Skill Proficiencies</h3><p>'+esc(skills.join(", "))+'</p>'+details+'</aside></main><footer><button data-final="discard">Discard Character</button><button data-final="back">Back</button><button data-final="create">Create Character</button></footer></div>');
  el.addEventListener("click",e=>{const action=e.target.closest("button")?.dataset.final;if(!action)return;controller.abort();workflowPending(el);resolve(action);},{signal:controller.signal});
  });
@@ -49,7 +51,7 @@ async function openCreator(){
  },workflowPage);
  const catalog={class:classes,background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
  const groups=[...ancestries.native,{name:"Extraplanar",img:"icons/svg/portal.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
- const s={step:"ancestry",group:null,extraGroup:null,extraVisited:false,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
+ const s={kit:null,step:"ancestry",group:null,extraGroup:null,extraVisited:false,race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
  const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
  el=workflowWindow();let busy=false,controller;
  const baseStages=["ancestry","class","attributes","background","identity"];
@@ -63,7 +65,7 @@ async function openCreator(){
  if(s.step==="ancestry")return s.group==="Extraplanar"?groups[4].variants.length>0:!!s.race;
  if(s.step==="extraplanar")return !!s.race;
  if(s.step==="class")return !!s.class;
- if(s.step==="background")return !!s.background;
+ if(s.step==="background")return !!s.background&&(!s.background.training?.kit||!!s.kit);
  if(s.step==="attributes")return spent()===27;
  return !!s.name.trim();
  }
@@ -79,7 +81,7 @@ async function openCreator(){
  }else if(step==="class"||step==="background"){
  body='<div class="ts-grid">'+catalog[step].map((e,i)=>card(e,'data-choice="'+i+'"',s[step]?.uuid===e.uuid)).join("")+'</div>';
  if(s[step]){body+='<aside><h3>'+esc(s[step].name)+'</h3>';
- if(step==="background")body+='<p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p>';
+ if(step==="background"){body+='<p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p><div class="ts-background-training"><h4><i class="fas fa-sparkles" aria-hidden="true"></i> Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+(s.background.training?.kit?'<label>Artisan’s Kit<select id="ts-background-kit"><option value="">Choose a kit</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div>';}
  else body+='<p>'+esc(s.class.description)+'</p>';
  body+='</aside>';}
  }else if(step==="attributes"){
@@ -88,6 +90,7 @@ async function openCreator(){
  const list=stages();
  workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div></header><main><h2>'+label[step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+(step!=="identity"?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
  const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;
+ el.querySelector("#ts-background-kit")?.addEventListener("change",e=>{s.kit=e.target.value||null;el.querySelector('[data-action="next"]').disabled=!valid();});
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
  }
  function fate(){
@@ -98,7 +101,7 @@ async function openCreator(){
  if(g.name==="Extraplanar"){s.extraGroup=ancestries.extra.find(x=>x.variants.some(v=>v.uuid===s.race.uuid))?.name??null;s.step="class";}
  }else if(s.step==="extraplanar"){
  const g=pick(ancestries.extra);if(!g)return;selectExtra(g);s.race=pick(g.variants);s.step="class";
- }else if(s.step==="class"||s.step==="background")s[s.step]=pick(catalog[s.step]);
+ }else if(s.step==="class"||s.step==="background"){s[s.step]=pick(catalog[s.step]);if(s.step==="background")s.kit=s.background.training?.kit?pick(KIT_TYPES):null;}
  else if(s.step==="attributes"){
  do{s.scores=keys.map(()=>8);while(spent()<27){const options=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!options.length)break;s.scores[pick(options)]++;}}while(spent()!==27);
  }
@@ -147,6 +150,7 @@ async function openCreator(){
  phase="Checking required class choices";if(missingClassChoices(draft,s.class.key,1,origin??""))await completeClassChoices(draft,s.class.key,1,origin??"",{managerClass:M,staged:false});
  phase="Finishing character";workflowStatus(el,phase,"Setting background feature and maximum HP.");
  if(s.background.id&&!draft.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){const [feature]=await draft.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);if(!feature)throw Error("Background feature could not be created.");}
+ const professionAPI=game.modules.get(ID)?.api;if(!professionAPI?.initializeBackgroundTraining)throw Error("Background profession training is unavailable.");await professionAPI.initializeBackgroundTraining(draft,s.background.id,s.kit);
  await draft.update({"system.attributes.hp.value":draft.system.attributes.hp.max});
  const decision=await confirmCharacter(draft,s,review);
  if(decision==="back")throw creatorBack(review.cursor);
@@ -174,7 +178,7 @@ async function openCreator(){
  if(b.dataset.group!==undefined)selectGroup(groups[Number(b.dataset.group)]);
  if(b.dataset.extra!==undefined)selectExtra(ancestries.extra[Number(b.dataset.extra)]);
  if(b.dataset.variant!==undefined){const g=s.step==="extraplanar"?ancestries.extra.find(g=>g.name===s.extraGroup):groups.find(g=>g.name===s.group);s.race=g?.variants[Number(b.dataset.variant)]??null;}
- if(b.dataset.choice!==undefined&&(s.step==="class"||s.step==="background"))s[s.step]=catalog[s.step][Number(b.dataset.choice)];
+ if(b.dataset.choice!==undefined&&(s.step==="class"||s.step==="background")){const choice=catalog[s.step][Number(b.dataset.choice)];if(s.step==="background"&&s.background?.id!==choice.id)s.kit=null;s[s.step]=choice;}
  if(b.dataset.stat!==undefined){const i=Number(b.dataset.stat),v=s.scores[i]+Number(b.dataset.delta);if(v>=8&&v<=15&&spent()-costs[s.scores[i]-8]+costs[v-8]<=27)s.scores[i]=v;}
  switch(b.dataset.action){
  case "close":controller.abort();el.remove();return;

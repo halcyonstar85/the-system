@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {BACKGROUND_TRAINING,applyStartingTraining,redeemStartingTraining} from "../scripts/background-training.mjs";
+import {cleanFoundryReferences,titleSpellNames} from "../scripts/rules-description.mjs";
+const entry=()=>({xp:0,talents:{},crafted:{},gathered:{}});
+let s={learned:{harvesting:entry()}};
+assert.equal(applyStartingTraining(s,"mining-corps-worker",null,entry),true);assert.equal(s.learned.mining.xp,30);assert.equal(applyStartingTraining(s,"mining-corps-worker",null,entry),false);assert.equal(s.learned.mining.xp,30);
+s={learned:{harvesting:entry()}};applyStartingTraining(s,"farmer",null,entry);assert.equal(s.learned.harvesting.xp,30);
+s={learned:{harvesting:entry()}};applyStartingTraining(s,"artisan","alchemy",entry);assert.equal(s.backgroundTraining.kit,"alchemy");assert.equal(s.learned.alchemy,undefined);
+s={learned:{harvesting:entry()}};applyStartingTraining(s,"student",null,entry);assert.equal(s.learned.alchemy,undefined);s.learned.alchemy=entry();assert.equal(redeemStartingTraining(s,"alchemy"),15);assert.equal(redeemStartingTraining(s,"alchemy"),0);assert.equal(s.learned.alchemy.xp,15);
+assert.equal(Object.keys(BACKGROUND_TRAINING).length,20);
+assert.equal(cleanFoundryReferences("a &Reference[invisible]{invisible} servant"),"a invisible servant");assert.equal(titleSpellNames("dissonant whispers, tasha's hideous laughter"),"Dissonant Whispers, Tasha's Hideous Laughter");
+assert.equal(cleanFoundryReferences("@classes.warlock.levels + @item.mod"),"warlock level + ability modifier");

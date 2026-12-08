@@ -1,3 +1,4 @@
+import {cleanFoundryReferences,formatRulesHTML} from "./rules-description.mjs";
 import {isInvocation,invocationEligible,invocationChoice,advancementRank,spellChoiceWithinRank} from "./invocation-rules.mjs";
 import {PHB_FEATS,coreFeatOptions,permitted,normalProgressionOption,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
 import {WORLDFISH_SPELLS} from "./fishing-ascensions.mjs";
@@ -111,7 +112,7 @@ function readableCommand(command,caption=""){
  return formula||action.replace(/([a-z])([A-Z])/g,"$1 $2");
 }
 export function readableRulesText(text){
- return String(text??"")
+ return cleanFoundryReferences(text)
  .replace(/\[\[([\s\S]*?)\]\](?:\{([^{}]*)\})?/g,(_,command,caption)=>readableCommand(command,caption??""))
  .replace(/@(?:UUID|Compendium|Item|Actor|JournalEntry|Reference|Embed)\[[^\]]*\](?:\{([^{}]*)\})?/gi,(_,caption)=>caption??"referenced entry")
  .replace(/@(?:save|check|damage|heal|attack)\[([^\]]*)\](?:\{([^{}]*)\})?/gi,(full,command,caption)=>readableCommand("/"+full.match(/^@([a-z]+)/i)[1]+" "+command,caption??""))
@@ -135,7 +136,7 @@ export function readableRulesText(text){
  return readableRulesText(parsed.body.textContent).replace(/\n[ \t]+/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
  }
  export function documentOption(doc,value=doc.uuid){
- return {...option(value,doc.name,doc.img),description:itemDescription(doc)};
+ return {...option(value,doc.name,doc.img),description:itemDescription(doc),descriptionHTML:formatRulesHTML(doc?.system?.description?.value,readableRulesText)};
  }
 
 const selectableOptions=options=>options.filter(o=>!o.disabled);
@@ -156,11 +157,11 @@ export function choose(title,options,count=1,{optional=false,initialValues=[],se
  function detail(){
  const o=options[preview];
  if(!hasDescriptions)return "";
- return '<aside class="ts-choice-description" aria-live="polite"><h3>'+esc(o?.label??"Details")+'</h3><div>'+esc(o?.description||"No description available in the installed compendium.")+'</div></aside>';
+ return '<aside class="ts-choice-description" aria-live="polite"><h3>'+esc(o?.label??"Details")+'</h3><div class="ts-rule-copy">'+(o?.descriptionHTML||esc(o?.description||"No description available in the installed compendium."))+'</div></aside>';
  }
  function render(){
  const scroll=el.querySelector(".ts-choice-grid")?.scrollTop??0;
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>'+esc(title)+'</h1><small>'+selected.size+' / '+count+(selectionHint?" · "+esc(selectionHint):"")+'</small></header><main class="'+(hasDescriptions?"ts-choice-workspace":"")+'"><div class="ts-grid ts-choice-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled||!canAdd(i)?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+'<span class="ts-choice-name">'+esc(o.label)+'</span>'+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div>'+detail()+'</main><footer><button data-act="cancel">Cancel</button>'+(step?'<button data-act="back">Back</button>':"")+'<button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)&&allowed([...selected])?"":"disabled")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header class="ts-choice-header"><div><small>THE SYSTEM · ATTUNEMENT</small><h1>'+esc(title)+'</h1></div><div class="ts-choice-counter"><small>Selections</small><strong>'+selected.size+' / '+count+'</strong>'+(selectionHint?'<small>'+esc(selectionHint)+'</small>':"")+'</div></header><main class="'+(hasDescriptions?"ts-choice-workspace":"")+'"><div class="ts-grid ts-choice-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled||!canAdd(i)?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+'<span class="ts-choice-name">'+esc(o.label)+'</span>'+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div>'+detail()+'</main><footer><button data-act="cancel">Cancel</button>'+(step?'<button data-act="back">Back</button>':"")+'<button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)&&allowed([...selected])?"":"disabled")+'>Continue</button></footer></div>');
  const grid=el.querySelector(".ts-choice-grid");if(grid)grid.scrollTop=scroll;
  }
  const controller=new AbortController();

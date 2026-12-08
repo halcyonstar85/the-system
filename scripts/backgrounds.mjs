@@ -1,3 +1,4 @@
+import {BACKGROUND_TRAINING,backgroundTrainingText} from "./background-training.mjs";
 // Tower Saga campaign backgrounds. Each entry has an independent occupational feature.
 const records=[
   [
@@ -142,11 +143,11 @@ const records=[
   ]
 ];
 export const towerBackgrounds=records.map(([name,feature,description,benefit,icon])=>({
- name,feature,description,benefit,img:"icons/svg/book.svg",id:name.toLowerCase().replace(/[^a-z0-9]+/g,"-")
+ name,feature,description,benefit,img:"modules/the-system/assets/backgrounds/"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-")+".svg",id:name.toLowerCase().replace(/[^a-z0-9]+/g,"-"),training:BACKGROUND_TRAINING[name.toLowerCase().replace(/[^a-z0-9]+/g,"-")]
 }));
 export function backgroundData(entry){
- return {name:entry.name,type:"background",img:entry.img,system:{identifier:entry.id,source:{rules:"2014",custom:"The Tower Saga"},description:{value:"<p>"+entry.description+"</p><h3>"+entry.feature+"</h3><p>"+entry.benefit+"</p>"},advancement:{}},flags:{"the-system":{backgroundId:entry.id}}};
+ return {name:entry.name,type:"background",img:entry.img,system:{identifier:entry.id,source:{rules:"2014",custom:"The Tower Saga"},description:{value:"<p>"+entry.description+"</p><h3>"+entry.feature+"</h3><p>"+entry.benefit+"</p><h3>Occupational Training</h3><p>"+backgroundTrainingText(entry.id)+"</p>"},advancement:{}},flags:{"the-system":{backgroundId:entry.id}}};
 }
 export function backgroundFeature(entry){
- return {name:entry.feature,type:"feat",img:entry.img,system:{description:{value:"<p>"+entry.benefit+"</p>"},source:{rules:"2014",custom:"The Tower Saga"},type:{value:"background",subtype:""},identifier:entry.id+"-feature"},flags:{"the-system":{backgroundId:entry.id}}};
+ return {name:entry.feature,type:"feat",img:entry.img,system:{description:{value:"<p>"+entry.benefit+"</p><h3>Occupational Training</h3><p>"+backgroundTrainingText(entry.id)+"</p>"},source:{rules:"2014",custom:"The Tower Saga"},type:{value:"background",subtype:""},identifier:entry.id+"-feature"},flags:{"the-system":{backgroundId:entry.id}}};
 }
