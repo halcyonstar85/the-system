@@ -1,0 +1,89 @@
+import {rarityAttribute,normalizeRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tiers=["common","uncommon","rare","epic","legendary","mythic"];
+const cap=x=>String(x??"").replace(/^./,c=>c.toUpperCase());
+const labels={harvesting:"Botanical Gathering",mining:"Mining",fishing:"Fishing",corpse:"Harvesting",archaeology:"Excavation"};
+let selector=null,audio=null,rewards=null;
+export function unlockGatheringAudio(){
+ try{const C=globalThis.AudioContext??globalThis.webkitAudioContext;if(!C)return;if(!audio)audio=new C();if(audio.state==="suspended")audio.resume().catch(()=>{});}catch{}
+}
+// Original local procedural Foley. No network assets or copyrighted recordings.
+export function gatheringSound(kind,rarity="common"){
+ try{
+  if(!audio||audio.state!=="running")return;
+  const now=audio.currentTime,volume=.24,output=audio.createGain();output.gain.value=volume;output.connect(audio.destination);
+  const noise=(time,duration,frequency,q,amp,mode="bandpass",end=frequency)=>{
+   const n=Math.ceil(audio.sampleRate*duration),buffer=audio.createBuffer(1,n,audio.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<n;i++)data[i]=Math.random()*2-1;
+   const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();src.buffer=buffer;filter.type=mode;filter.Q.value=q;filter.frequency.setValueAtTime(frequency,time);filter.frequency.exponentialRampToValueAtTime(Math.max(20,end),time+duration);gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(amp,time+.009);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);src.connect(filter);filter.connect(gain);gain.connect(output);src.start(time);src.stop(time+duration);
+  };
+  const tone=(time,duration,hz,amp,type="sine",end=hz)=>{
+   const osc=audio.createOscillator(),gain=audio.createGain();osc.type=type;osc.frequency.setValueAtTime(hz,time);osc.frequency.exponentialRampToValueAtTime(end,time+duration);gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(amp,time+.008);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);osc.connect(gain);gain.connect(output);osc.start(time);osc.stop(time+duration);
+  };
+  if(kind==="mining"){for(const t of [0,.19]){noise(now+t,.15,1450,1,.7,"bandpass",550);tone(now+t,.16,1020,.22,"triangle",720);tone(now+t,.12,215,.23,"sine",90);}}
+  else if(kind==="fishing"){noise(now,.37,680,.65,.65,"lowpass",220);noise(now+.04,.2,2200,.8,.3,"bandpass",560);for(let i=0;i<4;i++)tone(now+.04+i*.035,.12,300+i*55,.08,"sine",105+i*22);}
+  else if(kind==="corpse"){noise(now,.24,500,.7,.45,"lowpass",210);noise(now+.08,.19,1300,1,.18,"bandpass",800);}
+  else{for(let i=0;i<5;i++)noise(now+i*.055,.18,1800+i*290,.6,.24,"highpass",900+i*180);}
+  const tier=tiers.indexOf(normalizeRarity(rarity));
+  if(tier>=1){const notes=tier>=4?[523.25,659.25,783.99,1046.5]:tier>=2?[523.25,659.25,783.99]:[659.25,880];notes.forEach((hz,i)=>tone(now+.27+i*.095,.26,hz,.12+tier*.018,"sine"));}
+  setTimeout(()=>output.disconnect(),1600);
+ }catch(e){console.debug("The System gathering audio",e);}
+}
+export function rewardRow(id,material,quantity,img){return {id,name:material?.name??id,rarity:normalizeRarity(material?.rarity)||"common",quantity:Number(quantity)||0,img:img??material?.img};}
+export function showGatheringRewards(kind,rows,{note=""}={}){
+ const list=(rows??[]).filter(r=>r.quantity>0);if(!list.length)return;
+ const top=list.reduce((a,b)=>tiers.indexOf(b.rarity)>tiers.indexOf(a.rarity)?b:a,list[0]).rarity;
+ gatheringSound(kind,top);
+ if(!rewards?.isConnected){rewards=document.createElement("div");rewards.className="ts-gather-reward-stack";rewards.setAttribute("aria-live","polite");document.body.append(rewards);}
+ const card=document.createElement("section");card.className="ts-gather-reward";card.dataset.tier=top;card.style.setProperty("--gather-color",RARITY_COLORS[top]??RARITY_COLORS.common);
+ card.innerHTML='<div class="ts-gather-reward-head"><span>'+esc(labels[kind]??"Gathering")+' · SUCCESS</span><button type="button" aria-label="Dismiss reward">×</button></div>'+list.map(r=>'<div class="ts-gather-reward-row" style="--item-color:'+RARITY_COLORS[r.rarity]+'"><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(r.name)+'</b><small>'+esc(cap(r.rarity))+'</small></div><strong>×'+esc(r.quantity)+'</strong></div>').join("")+(note?'<div class="ts-gather-reward-note">'+esc(note)+'</div>':"");
+ const close=()=>{card.remove();if(rewards&&!rewards.childElementCount){rewards.remove();rewards=null;}};card.querySelector("button").onclick=close;rewards.prepend(card);
+ while(rewards.childElementCount>5)rewards.lastElementChild.remove();
+ const duration=tiers.indexOf(top)>=2?6500:4000;setTimeout(()=>{if(card.isConnected){card.classList.add("leaving");setTimeout(close,220);}},duration);
+}
+export function selectGatherNode(actor,rows){
+ if(selector?.isConnected)selector.close();
+ return new Promise(resolve=>{
+  let choice=null;const root=document.createElement("dialog");selector=root;root.className="ts-gather-selector";root.setAttribute("aria-label","Nearby resources");
+  root.innerHTML='<header><div><b>NEARBY RESOURCES</b><small>'+esc(actor.name)+'</small></div><button type="button" data-close aria-label="Close">×</button></header><div class="ts-gather-node-list">'+rows.map(r=>'<button type="button" class="ts-gather-node" data-node="'+esc(r.node.id)+'" '+(r.allowed?"":"disabled")+'><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img)+'" alt=""><span><b>'+esc(r.node.name)+'</b><small>'+esc(cap(r.rarity))+' · Rank '+esc(r.node.rank??1)+'</small><small>'+esc(r.allowed?r.remaining+" attempt"+(r.remaining===1?"":"s")+" · "+(r.dc?"Survival DC "+r.dc:"Guaranteed"):r.reason)+'</small></span><i class="fas fa-'+(r.allowed?"hand":"lock")+'"></i></button>').join("")+'</div>';
+  document.body.append(root);
+  root.addEventListener("click",e=>{const b=e.target.closest("button");if(!b||b.disabled)return;if(b.hasAttribute("data-close"))root.close();else if(b.dataset.node){choice=b.dataset.node;root.close();}});
+  root.addEventListener("close",()=>{root.remove();if(selector===root)selector=null;resolve(choice);},{once:true});root.showModal();
+ });
+}
+// Geometry is separate for deterministic regression tests. A tile is clicked on its
+// actual footprint, not its full gathering radius. Legacy positioned spots use a cell.
+export function hitGatherNode(point,nodes,tileFor,gridSize=100){
+ const hits=[];for(const n of nodes){if(!Number.isFinite(n.x)||!Number.isFinite(n.y)||n.hidden)continue;const tile=n.tileId?tileFor(n.tileId):null;if(n.tileId&&!tile||tile?.hidden)continue;
+  const w=Number(tile?.width??gridSize),h=Number(tile?.height??gridSize),angle=Number(tile?.rotation??0)*Math.PI/180,dx=point.x-n.x,dy=point.y-n.y,x=dx*Math.cos(angle)+dy*Math.sin(angle),y=-dx*Math.sin(angle)+dy*Math.cos(angle);
+  if(Math.abs(x)<=w/2&&Math.abs(y)<=h/2)hits.push({node:n,distance:Math.hypot(dx,dy)});
+ }return hits.sort((a,b)=>a.distance-b.distance)[0]?.node??null;
+}
+export function installGatherClicks(api){
+ let pressed=null,busy=false,board=null,oldCursor="";
+ function clearCursor(){if(board){board.style.cursor=oldCursor;board=null;}}
+ function candidate(e){
+  if(!canvas?.ready||!canvas.scene||!canvas.tokens?.active||game.paused&&!game.user.isGM||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return null;
+  const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view;if(!view||e.target!==view)return null;
+  const tokens=(canvas.tokens.controlled??[]).filter(t=>t.actor?.isOwner&&t.actor.type==="character"&&!t.document.hidden);
+  const actors=[...new Map(tokens.map(t=>[t.actor.uuid,t.actor])).values()];if(actors.length!==1)return null;
+  const point=canvas.canvasCoordinatesFromClient({x:e.clientX,y:e.clientY});if(!point)return null;
+  // Do not steal token selection, token dragging, or clicks through fog.
+  if((canvas.tokens.placeables??[]).some(t=>t.visible!==false&&(!t.document.hidden||game.user.isGM)&&point.x>=t.document.x&&point.x<=t.document.x+Number(t.w??t.document.width*(canvas.scene.grid?.size??100))&&point.y>=t.document.y&&point.y<=t.document.y+Number(t.h??t.document.height*(canvas.scene.grid?.size??100))))return null;
+  const n=hitGatherNode(point,api.nodes(),id=>canvas.scene.tiles.get(id),canvas.scene.grid?.size??100);if(!n||!["harvesting","mining","fishing","archaeology"].includes(n.profession))return null;
+  if(!game.user.isGM&&canvas.visibility?.tokenVision&&(!canvas.visibility.testVisibility({x:n.x,y:n.y},{tolerance:2})))return null;
+  const status=api.access(actors[0],n);if(!status.allowed)return null;
+  return {actor:actors[0],node:n,scene:canvas.scene.id,view};
+ }
+ document.addEventListener("pointerdown",e=>{
+  unlockGatheringAudio();if(e.button!==0||busy)return;let c;try{c=candidate(e);}catch{return;}if(!c)return;pressed={...c,pointer:e.pointerId,x:e.clientX,y:e.clientY};e.preventDefault();e.stopImmediatePropagation();
+ },true);
+ document.addEventListener("pointerup",e=>{
+  if(!pressed||pressed.pointer!==e.pointerId)return;const start=pressed;pressed=null;e.preventDefault();e.stopImmediatePropagation();
+  if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6||busy)return;let c;try{c=candidate(e);}catch{return;}
+  if(!c||c.scene!==start.scene||c.actor.uuid!==start.actor.uuid||c.node.id!==start.node.id)return;
+  busy=true;Promise.resolve(api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message)).finally(()=>busy=false);
+ },true);
+ document.addEventListener("pointercancel",()=>{pressed=null;clearCursor();},true);
+ document.addEventListener("pointermove",e=>{if(pressed||busy)return;let c;try{c=candidate(e);}catch{}if(c){if(board!==c.view){clearCursor();board=c.view;oldCursor=board.style.cursor;}board.style.cursor="pointer";}else clearCursor();},true);
+ window.addEventListener("blur",()=>{pressed=null;clearCursor();});
+}

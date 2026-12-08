@@ -1,7 +1,7 @@
 import {STATION_TYPES} from "./crafting-stations.mjs";
 import {materialIcon} from "./item-icons.mjs";
 import {materialLevel,rankForMaterialLevel} from "./harvesting-foundation.mjs";
-const ID="the-system",MINE="miningNode",STATION="craftingStation";
+const ID="the-system",MINE="miningNode",FISH="fishingNode",STATION="craftingStation";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const field=(label,html)=>'<div class="form-group"><label>'+esc(label)+'</label><div class="form-fields">'+html+'</div></div>';
 const input=(k,v,type="text")=>'<input type="'+type+'" name="'+k+'" value="'+esc(v)+'">';
@@ -25,4 +25,17 @@ export async function createStationTile(){
  const scene=currentScene(),pos=placement(scene),v=await ask("Create Crafting Station",field("Station type",sel("type",Object.entries(STATION_TYPES),"blacksmithing"))+field("Display name (optional)",input("name",""))+field("Interaction distance (scene units)",input("range",5,"number"))+locationFields(pos,""),["type","name","range","x","y","image","hidden"]);if(!v)return;
  if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");const range=Number(v.range);if(!STATION_TYPES[v.type]||!Number.isFinite(range)||range<0||range>30)throw Error("Invalid station type or range.");
  const name=v.name.trim()||STATION_TYPES[v.type],data=tileData(scene,v,pos.size,"modules/the-system/assets/stations/"+v.type+".svg");await scene.createEmbeddedDocuments("Tile",[{...data,flags:{[ID]:{[STATION]:{type:v.type,name,range}}}}]);ui.notifications.info("Crafting station created: "+name);
+}
+
+export function sceneFishingNodes(scene,{includeHidden=false}={}){if(!scene)return [];const size=Number(scene.grid?.size)||100;return [...(scene.tiles??[])].flatMap(t=>{const n=t.getFlag(ID,FISH);return !n||t.hidden&&!includeHidden?[]:[{...n,id:"fish-tile-"+t.id,tileId:t.id,profession:"fishing",x:Number(t.x)+Number(t.width)/2,y:Number(t.y)+Number(t.height)/2,radius:n.radiusGrids*size}];});}
+export async function editFishingNodes(tables){
+ const scene=currentScene(),nodes=sceneFishingNodes(scene,{includeHidden:true}),choice=await ask("Fishing Resource Nodes",field("Node",sel("node",[["new","Create new fishing spot"],...nodes.map(n=>[n.tileId,n.name])],"new"))+field("Action",sel("action",[["edit","Create / edit"],["delete","Delete"]],"edit")),["node","action"]);if(!choice)return;
+ const tile=choice.node==="new"?null:scene.tiles.get(choice.node);if(choice.node!=="new"&&!tile)throw Error("Node no longer exists.");
+ if(choice.action==="delete"){if(!tile)throw Error("Select a fishing spot.");if(await foundry.applications.api.DialogV2.confirm({window:{title:"Delete fishing spot"},content:"<p>Delete this fishing node?</p>"}))await tile.delete();return;}
+ const old=tile?.getFlag(ID,FISH)??{},pos=placement(scene,tile),env=Object.keys(tables).map(k=>[k,k.replace(/^./,s=>s.toUpperCase())]);
+ const yn=(k,v)=>sel(k,[["yes","Yes"],["no","No"]],v?"yes":"no");
+ const v=await ask("Configure Fishing Spot",field("Name",input("name",old.name??"Fishing Spot"))+field("Environment",sel("environment",env,old.environment??"freshwater"))+field("Required rank",input("rank",old.rank??1,"number"))+field("Fishing DC",input("dc",old.dc??10,"number"))+field("Attempts per character",input("uses",old.uses??3,"number"))+field("Replenishment",sel("renew",[["daily","Daily"],["once","Once per character"]],old.renew??"daily"))+field("Range (grid squares)",input("radiusGrids",old.radiusGrids??2,"number"))+field("Requires bait",yn("bait",old.bait!==false))+field("Treasure possible",yn("treasure",!!old.treasure))+field("Lunker possible",yn("lunker",!!old.lunker))+field("Worldfish possible",yn("worldfish",!!old.worldfish))+locationFields(pos,tile?.texture?.src,tile?.hidden),["name","environment","rank","dc","uses","renew","radiusGrids","bait","treasure","lunker","worldfish","x","y","image","hidden"]);if(!v)return;
+ if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");if(!tables[v.environment]?.length)throw Error("Invalid fishing environment.");
+ const n={name:v.name.trim()||"Fishing Spot",environment:v.environment,rank:integer(v.rank,1,10),dc:integer(v.dc,1,40),uses:integer(v.uses,1,100),renew:v.renew==="once"?"once":"daily",radiusGrids:integer(v.radiusGrids,1,20),bait:v.bait==="yes",treasure:v.treasure==="yes",lunker:v.lunker==="yes",worldfish:v.worldfish==="yes"};
+ const data=tileData(scene,v,pos.size,"modules/the-system/assets/illustrated/material-fish.svg");if(tile){delete data.width;delete data.height;await tile.update({...data,flags:{[ID]:{[FISH]:n}}});}else await scene.createEmbeddedDocuments("Tile",[{...data,flags:{[ID]:{[FISH]:n}}}]);ui.notifications.info("Fishing spot saved: "+n.name);
 }

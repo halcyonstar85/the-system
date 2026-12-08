@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {hitGatherNode,rewardRow} from "../scripts/gathering-ui.mjs";
+const nodes=[{id:"plant",x:100,y:100,tileId:"a"},{id:"mine",x:300,y:100,tileId:"b"},{id:"legacy",x:500,y:100}];
+const tile=id=>({width:100,height:60,rotation:0,hidden:id==="b"});
+assert.equal(hitGatherNode({x:120,y:100},nodes,tile).id,"plant");
+assert.equal(hitGatherNode({x:100,y:140},nodes,tile),null);
+assert.equal(hitGatherNode({x:300,y:100},nodes,tile),null);
+assert.equal(hitGatherNode({x:500,y:100},nodes,tile).id,"legacy");
+assert.equal(hitGatherNode({x:100,y:145},nodes,id=>({width:100,height:60,rotation:90})).id,"plant");
+assert.equal(rewardRow("test",{name:"Gem",rarity:"veryRare"},2).rarity,"epic");
