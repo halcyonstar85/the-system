@@ -48,6 +48,7 @@ export function materialTheme(id,m={}){
 const runeCategories=["weapon","armor","accessory","consumable"];
 export function runeIcon(category=""){return runeCategories.includes(category)?icon("crafted","rune-"+category):icon("material","rune");}
 export function materialIcon(id,m={}){
+ const fuelKey=String(m.baseId??id??"");if(fuelKey==="twigs")return icon("material","twigs");if(fuelKey==="mushroom-fibers")return icon("material","mushroom-fibers");
  if(m.rune||(m.tags??[]).includes("rune"))return runeIcon(runeCategories.find(k=>(m.tags??[]).includes("rune-"+k)));
  return icon("material",materialTheme(id,m));
 }

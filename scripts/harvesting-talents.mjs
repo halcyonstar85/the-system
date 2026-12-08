@@ -6,7 +6,7 @@ export const HARVEST_BRANCHES=[
  {name:"Botany",nodes:[node("Plant Lore",2,1,"+1 material on successful botanical gathering.","leaf"),node("Rare Flora",3,5,"Reduce Survival DC for higher-rank plants by 1 per point (up to 5).","seedling"),node("Careful Gathering",3,5,"+5% chance per point to preserve a successful botanical gathering attempt (up to 25%).","hand-holding"),node("Master Botanist",8,1,"+1 minimum and maximum botanical yield.","award")]}
 ];
 export const HARVEST_NEUTRALS={
- woodcraft:node("Woodcraft",4,1,"Gather one additional Wood from every completed botanical harvest, including failed Survival checks.","tree"),
+ woodcraft:node("Woodcraft",4,1,"Recover one additional material on successful harvests of dedicated Wood nodes. Ordinary plants and mushrooms always yield exactly one incidental fuel material.","tree"),
  resourceful:node("Resourceful",3,1,"15% chance per creature harvest to recover one extra randomly selected non-unique material from a successful recovery.","hand-holding"),
  appraisal:node("Material Appraisal",5,1,"Discover the inherent properties of materials you successfully harvest, without crafting with them.","magnifying-glass"),
  secondchance:node("Second Chance",7,1,"Reroll one randomly selected failed material recovery check per creature harvest.","dice")

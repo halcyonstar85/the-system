@@ -1,5 +1,17 @@
 export const CAMPFIRE_WOOD=2;
-export const woodYield=(success,talents={})=>(success?2:1)+(talents.woodcraft?1:0);
+export const FUEL_IDS=Object.freeze(["wood","twigs","mushroom-fibers"]);
+export function isWoodNode(spot,material=spot?.definition){
+ return spot?.material==="wood"||material?.baseId==="wood"||material?.plantType==="wood"||spot?.settings?.type==="wood";
+}
+export function incidentalFuelId(spot,material=spot?.definition){
+ const type=String(material?.plantType??spot?.settings?.type??"").toLowerCase(),name=String(material?.name??spot?.name??"");
+ return type.includes("fungus")||type==="spore"||spot?.material==="fungus"||spot?.material==="spore"||(material?.tags??[]).some(t=>t==="fungus"||t==="spore")||/mushroom|fungus|fungal|toadstool|mycelium/i.test(name)?"mushroom-fibers":"twigs";
+}
+// Incidental fuel is always exactly one. Woodcraft applies only to a successful wood-node yield.
+export const woodYield=(success,talents={},dedicated=false,quantity=0)=>dedicated&&success?Math.min(100,Math.max(1,Number(quantity)||1)+(Number(talents.woodcraft)>0?1:0)):1;
+export function isCampfireFuel(id,material){
+ return FUEL_IDS.includes(id)||FUEL_IDS.includes(material?.baseId)||material?.plantType==="wood"||(material?.tags??[]).includes("campfire-fuel");
+}
 export function isTinderbox(item){return /^tinderbox(?:\s*\([^)]*\))?$/i.test(String(item?.name??"").trim())&&Number(item?.system?.quantity??1)>0;}
 const inside=(x,y,r)=>x>=r.x&&y>=r.y&&x<=r.x+r.width&&y<=r.y+r.height;
 const overlaps=(a,b)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
