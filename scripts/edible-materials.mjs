@@ -10,14 +10,14 @@ export function edibleProfile(info,profile={}){
  const inorganic=["construct","elemental"].includes(type)||/\b(?:ghost|specter|wraith|will-o'-wisp|shadow|banshee|flameskull|skeleton|demilich|poltergeist|helmed horror|animated armor|flying sword)\b/i.test(name);
  if(inorganic){for(const k of ["meat","liver","organ","blood"])delete p[k];return p;}
  if(type&&primary[type]&&!Object.prototype.hasOwnProperty.call(p,"meat"))p.meat={quantity:type==="giant"||type==="dragon"?4:type==="beast"?2:1};
- if(["beast","dragon","giant","monstrosity","fiend","humanoid","celestial"].includes(type)&&!Object.hasOwn(p,"liver"))p.liver={quantity:1,chance:45};
+ if(["beast","dragon","giant","monstrosity","fiend","humanoid","celestial"].includes(type)&&!/\b(spider|drider|scorpion|centipede|insect|beetle|swarm)\b/i.test(name)&&!Object.hasOwn(p,"liver"))p.liver={quantity:1,chance:45};
  return p;
 }
 export function edibleMaterial(material){
  if(!material?.origin||!(material.tags??[]).some(t=>t==="meat"||t==="edible"||t==="food"))return material;
  const type=material.creatureType,name=material.origin,tier=Math.max(0,TIERS.indexOf(material.rarity));
  const m={...material,tags:[...new Set([...material.tags,"food","organic","edible"])]};
- if(edibleNames[type]&&m.baseId==="meat")m.name=name+" "+edibleNames[type];
+ if(edibleNames[type]&&(m.baseId==="meat"||!m.baseId)){m.name=name+" "+edibleNames[type];if(type==="plant")m.tags=[...new Set([...m.tags,"botanical","plant"])];if(type==="ooze")m.tags=[...new Set([...m.tags,"gel","reagent"])];}
  if(!tier){delete m.foodBonuses;return m;}
  let stat=primary[type]??"con",damage=resistance[type],secondary="speed";
  if(type==="dragon"){

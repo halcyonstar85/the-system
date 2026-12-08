@@ -127,7 +127,8 @@ const harvestLocks=new Set(), harvestingActors=new Set(), pendingHarvest=new Map
 function activeGM(){return game.users.activeGM??game.users.find(u=>u.active&&u.isGM);}
 function tokenDoc(t){return t?.document??t;}
 function creatureInfo(t){return readCreature(tokenDoc(t));}
-function creatureProfile(t){const doc=tokenDoc(t),a=doc?.actor??doc,info=creatureInfo(t),n=norm(info.name),c=catalog();const override=doc.getFlag?.(ID,"harvestProfile")??a.getFlag?.(ID,"harvestProfile");if(override&&typeof override==="object")return info.type==="dragon"?{...PROFILES.dragon,...override}:override;const key=info.type==="dragon"?"dragon":n.includes("drider")?"drider":n.includes("spider")?"spider":info.type;return key==="dragon"?{...PROFILES.dragon,...c.profiles.dragon}:c.profiles[key]??{};}
+function defaultCreatureProfile(info,c){const n=norm(info.name),key=info.type==="dragon"?"dragon":n.includes("drider")?"drider":n.includes("spider")?"spider":info.type;const profile={...(key==="dragon"?{...PROFILES.dragon,...c.profiles.dragon}:c.profiles[key]??{})};const add=(k,v)=>{if(!Object.hasOwn(profile,k))profile[k]=v;};if(info.type==="dragon"){add("horn",2);add("claw",2);add("blood",2);add("gland",{quantity:1,chance:35});}if(/auroch|bull|goat|minotaur|ram/.test(n))add("horn",2);if(/owlbear|bear|wolf|fox|cat|lion|tiger/.test(n)){add("fur",2);add("claw",2);}if(/owlbear|eagle|hawk|roc|griffon|raven/.test(n))add("feather",2);if(key==="spider"){add("tooth",2);add("gland",{quantity:1,chance:35});}if(/owlbear/.test(n)){delete profile.chitin;add("hide",2);}return profile;}
+function creatureProfile(t){const doc=tokenDoc(t),a=doc?.actor??doc,info=creatureInfo(t),n=norm(info.name),c=catalog();const override=doc.getFlag?.(ID,"harvestProfile")??a.getFlag?.(ID,"harvestProfile");if(override&&typeof override==="object")return info.type==="dragon"?{...PROFILES.dragon,...override}:override;return defaultCreatureProfile(info,c);}
 function creatureMaterials(t){const c=catalog(),info=creatureInfo(t);return Object.entries(edibleProfile(info,creatureProfile(t))).flatMap(([k,raw])=>{const rule=typeof raw==="number"?{quantity:raw}:raw;if(!c.materials[k]||!rule||Number(rule.quantity??0)<=0)return [];const {id,material}=sourceMaterial(k,c.materials[k],info,rule);return [{id,material,rule}];});}
 function defeated(t){const doc=tokenDoc(t),a=doc?.actor;return a?.type==="npc"&&Number(a.system.attributes?.hp?.value??1)<=0;}
 export function harvestingAbility(){const id="tsHarvestAction1";return {name:"Harvest",type:"feat",img:"icons/skills/trades/woodcutting-axe-log-brown.webp",system:{type:{value:""},source:{rules:"2014"},description:{value:"<p>Target one defeated creature and use this ability to attempt to recover its materials. Each component has a separate chance to drop. Higher Harvesting ranks and talents improve odds and yields. Tiny, Small and Medium creatures allow one harvest; Large creatures allow two different harvesters; Huge and Gargantuan creatures allow each character one harvest. Failed rolls still use the attempt.</p>"},activities:{[id]:{_id:id,type:"utility",name:"Harvest",activation:{type:"action",value:1},consumption:{targets:[]},target:{affects:{type:"creature",count:"1"},template:{type:""}},range:{units:"any"}}}},flags:{[ID]:{professionAbility:"harvest"}}};}
@@ -141,13 +142,13 @@ async function resolveHarvest(a,t,requestId,userId){
  if(!doc.parent?.tokens.some(x=>x.actor?.uuid===a.uuid))throw Error("Your character must be present on the enemy's scene.");
  if(doc.hidden&&!requester.isGM)throw Error("Cannot harvest a hidden enemy.");
  if(harvestLocks.has(id))throw Error("Another harvest is being resolved. Try again.");if(!defeated(doc))throw Error("This enemy is not defeated.");
- const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.uuid);if(!access.allowed)throw Error(access.reason);
+ const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.baseActor?.uuid??a.uuid);if(!access.allowed)throw Error(access.reason);
  if(locks.has(a.uuid)||harvestingActors.has(a.uuid))throw Error("This character already has a profession operation in progress.");
  const info=creatureInfo(doc),rows=creatureMaterials(doc),mats=Object.fromEntries(rows.map(r=>[r.id,r.material]));if(!rows.length)throw Error("No harvesting profile for this creature. Ask the GM to configure it.");
  harvestLocks.add(id);harvestingActors.add(a.uuid);let marked=false;
  try{
   // Mark before awarding. On interruption the claim remains locked for GM review.
-  const claim=startHarvestClaim(access.state,a.uuid,requestId);await doc.setFlag(ID,"harvested",claim);marked=true;
+  const claim=startHarvestClaim(access.state,a.baseActor?.uuid??a.uuid,requestId);await doc.setFlag(ID,"harvested",claim);marked=true;
   const result=await atomic(a,tx=>{
    if(tx.s.claims[id])throw Error("This corpse has already been harvested.");
    const p=tx.s.learned.harvesting,rank=rankOf(p.xp),counts={},rolls=[],before=p.xp;
@@ -162,7 +163,7 @@ async function resolveHarvest(a,t,requestId,userId){
 }
 export async function harvestTarget(a){
  ensure(a);const targets=[...game.user.targets];if(targets.length!==1)throw Error("Target exactly one defeated enemy, then use Harvest.");
- const doc=targets[0].document;if(!defeated(doc))throw Error("This enemy is not defeated.");const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.uuid);if(!access.allowed)throw Error(access.reason);
+ const doc=targets[0].document;if(!defeated(doc))throw Error("This enemy is not defeated.");const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.baseActor?.uuid??a.uuid);if(!access.allowed)throw Error(access.reason);
  const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required to resolve shared corpse loot.");
  const id=foundry.utils.randomID(24),msg={type:"harvestRequest",id,actor:a.uuid,target:doc.uuid,user:game.user.id};
  if(game.user.id===gmUser.id)return resolveHarvest(a,doc,id,game.user.id);
@@ -286,7 +287,7 @@ export async function fullMaterialCatalog(){
  if(pack)try{for(const item of await pack.getDocuments()){const id=item.getFlag(ID,"material"),m=item.getFlag(ID,"materialDefinition");if(id&&m)all[id]=m;}}catch(error){console.warn(ID,"Material catalog pack read failed",error);ui.notifications.warn("Material compendium could not be read; showing other material sources.");}
  for(const actor of game.actors.filter(a=>a.type==="npc"))for(const {id,material} of creatureMaterials(actor))all[id]=material;
  for(const target of game.user.targets??[])if(target.actor?.type==="npc")for(const {id,material} of creatureMaterials(target))all[id]=material;
- for(const info of catalogExamples)for(const [k,raw] of Object.entries(edibleProfile(info,c.profiles[info.type]??{}))){if(!c.materials[k])continue;const {id,material}=sourceMaterial(k,c.materials[k],info,typeof raw==="number"?{quantity:raw}:raw);all[id]??=material;}
+ for(const info of catalogExamples)for(const [k,raw] of Object.entries(edibleProfile(info,defaultCreatureProfile(info,c)))){if(!c.materials[k])continue;const {id,material}=sourceMaterial(k,c.materials[k],info,typeof raw==="number"?{quantity:raw}:raw);all[id]??=material;}
  return Object.fromEntries(Object.entries(all).map(([id,m])=>[id,enrichMaterial(edibleMaterial(m))]));
 }
 export async function showCentralCatalog(a){
