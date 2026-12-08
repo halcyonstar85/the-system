@@ -1,3 +1,4 @@
+import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML,materialInfo} from "./material-knowledge.mjs";
 import {itemRarity,rarityAttribute} from "./item-rarity-frame.mjs";
@@ -61,6 +62,7 @@ async function useItemOptions(item,event,w){
  if(item?.getFlag(ID,"professionAbility")==="harvest")return game.modules.get(ID).api.harvestTarget(item.actor);
 
  if(!item?.isOwner)return;
+ if(isSpellScroll(item))return castSpellScroll(item,event);
  const api=game.modules.get(ID)?.api;if(api?.isRawFood?.(item))return api.eatRawMaterial(item);if(api?.isMeal?.(item))return api.useMeal(item);
  if(item.type==="consumable"&&item.getFlag(ID,"craftedRecipe")&&!item.system.activities?.size){const data=prepareCraftedConsumable(item.toObject(),!!item.getFlag(ID,"meal")||/food\/|stew|meal|feast|banquet|ramen|broth/i.test(item.img+" "+item.name));if(Object.keys(data.system.activities??{}).length)await item.update({"system.activities":data.system.activities,"system.type":data.system.type,"system.uses":data.system.uses});}
  const choices=item.system.activities?.filter(a=>a.canUse)??[];
@@ -184,9 +186,11 @@ async function gearMenu(item,event){
  const visible=game.user.isGM||item.system.identified!==false;
  const name=visible?item.name:item.system.unidentified?.name||"Unidentified item";
  const buttons=[{action:"chat",label:"Display in Chat",icon:"fas fa-comment"},{action:"description",label:"Item Description",icon:"fas fa-book-open"}];
- if(item.system.activities?.size||item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))buttons.push({action:"use",label:rawFoodItem(item)?"Eat Raw":"Use Item",icon:"fas fa-dice-d20"});
+ if(item.system.activities?.size||item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))buttons.push({action:"use",label:rawFoodItem(item)?"Eat Raw":isSpellScroll(item)?"Cast Spell Scroll":"Use Item",icon:"fas fa-dice-d20"});
+ if(visible&&canOfferCopy(item))buttons.push({action:"copyspell",label:"Copy to Spellbook",icon:"fas fa-book-open"});
  const choice=await foundry.applications.api.DialogV2.wait({window:{title:name},content:"",buttons,close:()=>null});
- if(choice==="chat")await item.displayCard();
+ if(choice==="copyspell")await copyScrollToSpellbook(item);
+ else if(choice==="chat")await item.displayCard();
  else if(choice==="description")item.sheet.render(true);
  else if(choice==="use")await useItemOptions(item,event,windows.get(item.actor?.uuid));
 }
@@ -214,7 +218,7 @@ function installItemTips(w){
  const visible=item&&(game.user.isGM||item.system.identified!==false);
  const title=item?(visible?item.name:item.system.unidentified?.name||"Unidentified item"):effect?effect.name:condition?label(status?.name??condition):exhaustion?"Exhaustion — Level "+exhaustion:k;
  const activity=visible&&i?item.system.activities?.get(i):null;
- const desc=item?(visible?item.system.description?.value:item.system.unidentified?.description):conditionDescription??effectDescription??exhaustionDescription??rule;
+ const desc=item?(visible?(item.getFlag(ID,"lootSpell")?.description||item.system.description?.value):item.system.unidentified?.description):conditionDescription??effectDescription??exhaustionDescription??rule;
  const el=document.createElement("aside");el.className="ccs-item-tooltip";
  const material=visible?materialView(item,a):null;if(material){el.classList.add("ts-material-tooltip");el.innerHTML=materialInfoHTML({...material,name:title});}else{
  const h=document.createElement("strong");h.textContent=title+(activity?.name&&activity.name!==title?" — "+activity.name:"");el.append(h);
@@ -407,7 +411,11 @@ function installItemContext(w){
  add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&item.canDelete!==false);
  add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info)}):item.displayCard();});
  if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
-  else if(item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))add(rawFoodItem(item)?"Eat Raw":"Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
+  else if(isSpellScroll(item)&&identified){
+ add("Cast Spell Scroll","scroll",(e)=>castSpellScroll(item,e),owned,"action");
+ add("Copy to Spellbook","book-open",()=>copyScrollToSpellbook(item),owned&&canOfferCopy(item),"action");
+ }
+ else if(item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))add(rawFoodItem(item)?"Eat Raw":"Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
  if(item.type==="spell"&&!item.getFlag("dnd5e","cachedFor"))add("Create Scroll","scroll",async()=>{const data=await Item.implementation.createScrollFromSpell(item);if(data)await Item.implementation.create(data,{parent:a});},owned,"action");
  if(t.quantity>1&&typeof t.split==="function")add("Split Stack","arrows-split-up-and-left",async()=>{
  if(t.quantity===2)return t.split();

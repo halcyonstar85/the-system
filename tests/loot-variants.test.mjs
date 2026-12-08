@@ -7,3 +7,5 @@ const spell={type:"spell",name:"Fire Bolt",uuid:"Compendium.test.Item.firebolt",
 const pack={collection:"test.spells",documentName:"Item",getIndex:async()=>[{type:"spell",name:"Fire Bolt",_id:"firebolt",system:{level:0}}],getDocument:async()=>spell};
 const scroll=await resolveNativeLoot("Spell Scroll (Cantrip)","consumable",{packs:[pack],lookup:async()=>{throw Error("Blank scroll lookup forbidden");},createScroll:async()=>({type:"consumable",name:"Scroll",system:{activities:{a:{type:"cast",spell:{uuid:spell.uuid}}},source:{rules:"2014"}}}),normalize:x=>x,rng:()=>0});
 assert.equal(scroll.name,"Spell Scroll: Fire Bolt");assert.equal(scroll.system.rarity,"common");assert.equal(scroll.flags["the-system"].lootSpell.level,0);
+
+assert.equal(scroll.system.description.value,"Fire damage");assert.equal(scroll.system.activities.a.spell.spellbook,false);assert.equal(scroll.system.activities.a.consumption.targets[0].type,"itemUses");assert.equal(scroll.system.uses.autoDestroy,true);
