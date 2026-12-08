@@ -4,7 +4,8 @@ import {learnMaterialProperties,knowsMaterialProperties,materialInfo,materialInf
 import {rarityAttribute,itemRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 import {installRecipeOutputTips} from "./recipe-output-tooltip.mjs";
 import {materialIcon,professionBookIcon,runeIcon,recipeIcon,kitIcon,craftedIcon} from "./item-icons.mjs";
-import {botanicalDC,botanicalYield} from "./botanical-gathering.mjs";
+import {botanicalDC,botanicalYield,preserveBotanicalAttempt} from "./botanical-gathering.mjs";
+import {HARVEST_BRANCHES,HARVEST_NEUTRALS,HARVEST_CAPSTONE,harvestRank,harvestTalentDescription,purchaseHarvestRank,forkSpent,harvestXP} from "./harvesting-talents.mjs";
 import {applyInherentGear} from "./inherent-properties.mjs";
 import {gatheringDistance,gatheringAccess,nearbyHarvestNodes} from "./resource-access.mjs";
 import {migrateHarvesting,legacyBotanyTalent,qualityEligible,recipeMinimum,materialLevel} from "./harvesting-foundation.mjs";
@@ -31,7 +32,7 @@ import {normalizeProfessionItem as normalizePackData,professionItemPatch,findNat
 import {RETIRED,OLD_RECIPES,RUNES,runeMaterialId,outputCategory,runeEligible,imbueCraftedOutput,migrateProfessionState,runeCapacity,validateRuneSet} from "./runes.mjs";
 import {STATION_TYPES,KIT_TYPES,distanceBetween,matchingStation,sameStation,craftingAccess,sameCraftingAccess} from "./crafting-stations.mjs";
 import {sourceMaterial,readCreature,tierIndex,ingredientMatches,ingredientLabel,MATERIAL_TIERS} from "./material-origins.mjs";
-import {rollHarvest,harvestStats} from "./harvesting-rules.mjs";
+import {resolveHarvestRolls,harvestStats} from "./harvesting-rules.mjs";
 import {BESTIARY_SETTING,creatureKey,resolveBestiary,bestiaryRows,scanBestiary,validateBestiaryProfile} from "./harvest-bestiary.mjs";
 import {openHarvestBestiary} from "./harvest-bestiary-window.mjs";
 import {thresholdsFor,professionTitle,normalizeProfessionXP,rankOf,pointsOf,talentReady,talentId,PROFESSIONS,MATERIALS,PROFILES,RECIPES,FISH_TABLES,CONTRACTS} from "./profession-data.mjs";
@@ -120,7 +121,7 @@ async function editTalentFlags(a,edit){
 export async function buyProfessionTalent(a,k,t){
  return editTalentFlags(a,s=>{const p=s.learned[k],d=catalog().professions[k];if(!p||!d||!talentReady(p,d,t))throw Error("Talent prerequisites not met.");
   const before=k==="cooking"?cookingRankMap(p):{...p.talents};
-  const talents=k==="cooking"?purchaseCookingRank(p,t,rankOf(p.xp,k)):{...before,[t]:true};
+  const talents=k==="cooking"?purchaseCookingRank(p,t,rankOf(p.xp,k)):k==="harvesting"?purchaseHarvestRank(p,t,rankOf(p.xp,k)):{...before,[t]:true};
   if(Object.keys(talents).some(key=>key!==t&&Number(talents[key])!==Number(before[key]??0)))throw Error("Unexpected talent assignment.");
   p.talents=talents;return {profession:k,talents};
  });
@@ -208,9 +209,9 @@ async function resolveHarvest(a,t,requestId,userId){
   const claim=startHarvestClaim(access.state,a.baseActor?.uuid??a.uuid,requestId,a.uuid);await doc.setFlag(ID,"harvested",claim);marked=true;
   const result=await atomic(a,tx=>{
    if(harvestReceipt(tx.s.claims,id))throw Error("This corpse has already been harvested by this character.");
-   const p=tx.s.learned.harvesting,rank=rankOf(p.xp),counts={},rolls=[],before=p.xp;
-   const previousUnique=new Set(access.state.claims.flatMap(c=>c.unique??[])),unique=[];for(const {id:k,material,rule} of rows){if(previousUnique.has(k))continue;const roll=rollHarvest(material,rank,p.talents??{},rule);rolls.push({id:k,...roll});if(!roll.quantity)continue;if(roll.unique)unique.push(k);counts[k]=(counts[k]??0)+roll.quantity;grantMaterial(tx,k,roll.quantity,material);discover(tx.s,"harvesting",k,material); }
-   earned(tx.s,"harvesting",5);const xp=p.xp-before;tx.s.claims[harvestClaimKey(id)]={requestId,counts,unique,xp};return {counts,rolls,rank,xp,unique};
+   const p=tx.s.learned.harvesting,rank=rankOf(p.xp,"harvesting"),counts={},rolls=[],before=p.xp;
+   const previousUnique=new Set(access.state.claims.flatMap(c=>c.unique??[])),unique=[];for(const {id:k,material,result:roll} of resolveHarvestRolls(rows.filter(row=>!previousUnique.has(row.id)),rank,p.talents??{})){rolls.push({id:k,...roll});if(!roll.quantity)continue;if(roll.unique)unique.push(k);counts[k]=(counts[k]??0)+roll.quantity;grantMaterial(tx,k,roll.quantity,material);discover(tx.s,"harvesting",k,material);if(harvestRank(p.talents,"appraisal"))learnMaterialProperties(tx.s,k,material); }
+   earned(tx.s,"harvesting",harvestXP(rank,info.cr));const xp=p.xp-before;tx.s.claims[harvestClaimKey(id)]={requestId,counts,unique,xp};return {counts,rolls,rank,xp,unique};
   });
   await doc.setFlag(ID,"harvested",finishHarvestClaim(claim,requestId,result.unique));
   const loot=Object.entries(result.counts).map(([k,n])=>"<li>"+esc(mats[k].name)+" ("+esc(mats[k].rarity)+") ×"+n+"</li>").join("");
@@ -309,11 +310,11 @@ export async function gather(a,id,k){
    }
    quantity=botanicalYield(spot,rank,p.talents??{},total).quantity;
   }else {const min=positive(spot.minimum??spot.quantity??1,100),max=positive(spot.maximum??min,100);quantity=min+Math.floor(Math.random()*(Math.max(min,max)-min+1))+(has(tx.s,k,"0-0")?1:0)+(has(tx.s,k,"0-3")?1:0);}
-  spotClaim(tx.s,spot);
-  if(quantity){grantMaterial(tx,spot.material,quantity,spot.definition??null);discover(tx.s,k,spot.material,spot.definition);earned(tx.s,k,5,spot.rank??1);}
-  return {quantity,dc,total,name:spot.definition?.name??catalog().materials[spot.material]?.name??spot.name};
+  const preserved=k==="harvesting"&&preserveBotanicalAttempt(p.talents,quantity);if(!preserved)spotClaim(tx.s,spot);
+  if(quantity){const definition=spot.definition??catalog().materials[spot.material];grantMaterial(tx,spot.material,quantity,definition??null);discover(tx.s,k,spot.material,definition);if(k==="harvesting"){if(harvestRank(p.talents,"appraisal")&&definition)learnMaterialProperties(tx.s,spot.material,definition);earned(tx.s,k,harvestXP(rank,materialLevel(definition)));}else earned(tx.s,k,5,spot.rank??1);}
+  return {quantity,dc,total,preserved,name:spot.definition?.name??catalog().materials[spot.material]?.name??spot.name};
  });
- ui.notifications.info((result.dc?"Survival "+result.total+" / DC "+result.dc+" — ":"")+(result.quantity?"Gathered "+result.quantity+" × "+result.name+".":"No materials recovered."));
+ ui.notifications.info((result.dc?"Survival "+result.total+" / DC "+result.dc+" — ":"")+(result.quantity?"Gathered "+result.quantity+" × "+result.name+"."+(result.preserved?" Gathering attempt preserved.":""):"No materials recovered."));
  return result.quantity;
 }
 function pick(xs){return xs[Math.floor(Math.random()*xs.length)];}
@@ -354,7 +355,7 @@ function materialPresentation(id,m,state){const c=catalog(),uses=materialUses(id
 export function materialTooltip(item,a){const id=item?.getFlag(ID,"material");if(!id)return null;const m=materialDefinition(item)??{name:item.name,rarity:item.system?.rarity,tags:[]};return materialPresentation(id,m,a?.getFlag(ID,KEY));}
 function materialUseHTML(id,m,c){const uses=materialUses(id,m);return '<details class="ts-prof-uses"><summary>Used in '+uses.length+' '+(uses.length===1?'recipe or activity':'recipes or activities')+'</summary>'+uses.map(u=>'<div><b>'+esc(u.name)+'</b> <small>'+esc(c.professions[u.profession]?.name??u.profession)+(u.rank?' · Rank '+u.rank:'')+'</small></div>').join("")+'</details>';}
 function professionTabs(key){const c=catalog(),category=c.professions[key]?.category,recipes=category!=="gather"&&(category==="craft"||Object.values(c.recipes).some(r=>r.profession===key));return [...(recipes?["Recipes"]:[]),"Talents","Resources","Projects","Collection"];}
-function defaultProfessionTab(key){return professionTabs(key).includes("Recipes")?"Recipes":"Resources";}
+function defaultProfessionTab(key){return key==="harvesting"?"Talents":professionTabs(key).includes("Recipes")?"Recipes":"Resources";}
 function recipeCard(k,r,s,p,n,c,inventory,ctx){
  const reason=recipeReason(s,k,r),loc=craftingAccess(r,ctx);let missing="";
  try{allocations(inventory,s,r,1);}catch(e){missing=e.message;
@@ -384,7 +385,7 @@ function recipeCard(k,r,s,p,n,c,inventory,ctx){
 function renderProf(w){const a=w.actor,s=professionState(a),c=catalog(),d=c.professions[w.selected],p=s.learned[w.selected],tabs=professionTabs(w.selected);if(!tabs.includes(w.tab))w.tab=defaultProfessionTab(w.selected);
  const nav=["craft","gather","secondary"].map(cat=>'<h4>'+({craft:"Crafting",gather:"Gathering",secondary:"Secondary"}[cat])+'</h4>'+Object.entries(c.professions).filter(([k,d])=>d.category===cat).map(([k,d])=>'<button type="button" data-action="select:'+esc(k)+'" class="'+(w.selected===k?"active":"")+'">'+glyph(d.icon)+'<span>'+esc(d.name)+'</span><small>'+(s.learned[k]?rankOf(s.learned[k].xp,k):"—")+'</small></button>').join("")).join("");
  let main="";if(!d)main="<p>Select a profession.</p>";else if(!p)main='<h2>'+esc(d.name)+'</h2><p>Not learned · Requires training or a Profession Skill Book.</p>';
- else{const n=rankOf(p.xp,w.selected),thresholds=thresholdsFor(w.selected),next=thresholds[n],previous=thresholds[n-1],pct=next===undefined?100:Math.max(0,Math.min(100,100*(p.xp-previous)/(next-previous)));main='<div class="ts-prof-summary"><h2>'+glyph(d.icon)+' '+esc(d.name)+'</h2><span>Rank '+n+' · '+professionTitle(n)+'</span><span>'+p.xp+(next===undefined?"":"/"+next)+' PXP · '+pointsOf(p,d)+' PTP</span><div class="ts-prof-progress"><b style="width:'+pct+'%"></b></div></div><nav class="ts-prof-tabs">'+tabs.map(tab=>button("tab:"+tab,tab,false,w.tab===tab?"active":"")).join("")+'</nav>';
+ else{const n=rankOf(p.xp,w.selected),thresholds=thresholdsFor(w.selected),next=thresholds[n],previous=thresholds[n-1],pct=next===undefined?100:Math.max(0,Math.min(100,100*(p.xp-previous)/(next-previous)));main='<div class="ts-prof-summary"><h2>'+glyph(d.icon)+' '+esc(d.name)+'</h2><span>Rank '+n+' · '+professionTitle(n,w.selected)+'</span><span>'+p.xp+(next===undefined?"":"/"+next)+' PXP · '+pointsOf(p,d)+' PTP</span><div class="ts-prof-progress"><b style="width:'+pct+'%"></b></div></div><nav class="ts-prof-tabs">'+tabs.map(tab=>button("tab:"+tab,tab,false,w.tab===tab?"active":"")).join("")+'</nav>';
  if(w.selected==="harvesting")main+='<div class="ts-prof-resource"><b>Harvest</b><small>Target a defeated enemy, or clear your targets to gather nearby plants. Move within gathering range first.</small>'+button("harvest","Harvest")+'</div>';
  if(w.tab==="Talents"){main+=renderTalentTree(p,d);}
  if(w.tab==="Recipes"){const inventory=a.items.map(i=>i.toObject()),ctx=sceneContext(a);const rows=Object.entries(c.recipes).filter(([k,r])=>r.profession===w.selected&&knowsRecipe(s,k,r)&&(!w.runeFilter||w.runeFilter==="all"||w.selected!=="enchanting"||r.runeCategory===w.runeFilter));if(w.selected==="enchanting")main+='<nav class="ts-prof-tabs">'+[["all","All"],["weapon","Weapon"],["armor","Armor"],["accessory","Accessory"],["consumable","Consumable"]].map(([k,n])=>button("runefilter:"+k,n,false,(w.runeFilter??"all")===k?"active":"")).join("")+'</nav>';main+=rows.length?'<div class="ts-prof-recipes">'+rows.map(([k,r])=>recipeCard(k,r,s,p,n,c,inventory,ctx)).join("")+'</div>':"<p>No known recipes.</p>";}
@@ -475,7 +476,7 @@ export async function showCentralCatalog(a){
 let buildingProfPacks=false;
 export async function buildProfessionPacks(){gm();if(buildingProfPacks)throw Error("Profession compendiums are already being built.");buildingProfPacks=true;try{const c=catalog(),missing=[],rows=PROF_PACKS.map(()=>[]);const all=await fullMaterialCatalog();
  for(const [k,m] of Object.entries(all))rows[0].push(packKey(materialData(k,m),"material:"+k));for(const [k,d] of Object.entries(c.professions))if(k!=="harvesting")rows[1].push(professionBook(k,d));for(const [k,r] of Object.entries(c.recipes)){const book=recipeBook(k,r,c);rows[2].push(book);if(recipeSource(r)!=="starter")rows[recipeSource(r)==="trainer"?11:12].push(copy(book));try{const out=await outputData(r);if(r.output.material)continue;out.data.flags??={};out.data.flags[ID]??={};out.data.flags[ID].craftedRecipe=k;out.data.system.quantity=1;rows[3].push(packKey(out.data,"crafted:"+k));}catch(e){missing.push("Crafted Items / "+r.name+": "+(e?.message??String(e)));}}
- rows[4].push(packKey(harvestingAbility(),"ability:harvest"));for(const [k,d] of Object.entries(c.professions)){for(const [i,b] of d.branches.entries())for(const [j,n] of b.nodes.entries())rows[4].push(packKey({name:d.name+": "+n.name,type:"feat",img:professionBookIcon(k),system:{description:{value:"<p>"+(k==="cooking"?"Tier "+n.rank+" · "+n.max+" ranks":"Rank "+n.rank)+" · "+esc(b.name)+" · 1 PTP</p><p>"+esc(n.description)+"</p><p>Reference item. Learn this talent in the Professions window.</p>"}},flags:{[ID]:{professionTalentReference:{profession:k,talent:talentId(i,j)}}}},"talent:"+k+":"+talentId(i,j)));rows[4].push(packKey({name:d.name+": "+d.capstone,type:"feat",img:professionBookIcon(k),system:{description:{value:"<p>Rank "+(k==="cooking"?13:10)+" · 1 PTP · "+(k==="cooking"?"Learn one Tier 3 talent.":"Complete one branch.")+"</p><p>"+esc(d.capstoneDescription??"")+"</p><p>Reference item. Learn this talent in the Professions window.</p>"}},flags:{[ID]:{professionTalentReference:{profession:k,talent:"capstone"}}}},"talent:"+k+":capstone"));}
+ rows[4].push(packKey(harvestingAbility(),"ability:harvest"));for(const [k,d] of Object.entries(c.professions)){for(const [i,b] of d.branches.entries())for(const [j,n] of b.nodes.entries())rows[4].push(packKey({name:d.name+": "+n.name,type:"feat",img:professionBookIcon(k),system:{description:{value:"<p>"+(k==="cooking"?"Tier "+n.rank+" · "+n.max+" ranks":"Rank "+n.rank+(n.max>1?" · "+n.max+" ranks":""))+" · "+esc(b.name)+" · 1 PTP</p><p>"+esc(n.description)+"</p><p>Reference item. Learn this talent in the Professions window.</p>"}},flags:{[ID]:{professionTalentReference:{profession:k,talent:talentId(i,j)}}}},"talent:"+k+":"+talentId(i,j)));if(k==="harvesting")for(const [key,node] of Object.entries(HARVEST_NEUTRALS))rows[4].push(packKey({name:d.name+": "+node.name,type:"feat",img:professionBookIcon(k),system:{description:{value:"<p>Rank "+node.rank+" · 1 PTP</p><p>"+esc(node.description)+"</p>"}},flags:{[ID]:{professionTalentReference:{profession:k,talent:key}}}},"talent:"+k+":"+key));rows[4].push(packKey({name:d.name+": "+d.capstone,type:"feat",img:professionBookIcon(k),system:{description:{value:"<p>Rank "+(k==="cooking"?13:10)+" · 1 PTP · "+(k==="cooking"?"Learn one Tier 3 talent.":"Complete one branch.")+"</p><p>"+esc(d.capstoneDescription??"")+"</p><p>Reference item. Learn this talent in the Professions window.</p>"}},flags:{[ID]:{professionTalentReference:{profession:k,talent:"capstone"}}}},"talent:"+k+":capstone"));}
  for(const k of KIT_TYPES)rows[5].push(packKey(kitData(k),"artisan:"+k));for(const [id,r] of Object.entries(RUNES)){const data=r.category==="consumable"?copy(c.recipes["create-rune-"+id].output):materialData(runeMaterialId(id));data.img=runeIcon(r.category);rows[6+["weapon","armor","accessory","consumable"].indexOf(r.category)].push(packKey(data,"rune:"+id));if(r.ancient)rows[10].push(packKey(copy(data),"ancient:"+id));}
  for(let i=0;i<PROF_PACKS.length;i++){try{await syncProfessionPack(...PROF_PACKS[i],rows[i],missing,true);}catch(e){missing.push(PROF_PACKS[i][1]+": "+e.message);console.error(ID,"Profession pack write failed",PROF_PACKS[i][0],e);}}if(missing.length){console.warn(ID,"Profession compendium build report",missing);ui.notifications.warn("Profession compendiums: "+missing.length+" entries or packs need attention. Open the build report for details.");}else ui.notifications.info("Profession compendiums built: "+rows.map(x=>x.length).join(" / ")+".");return {counts:rows.map(x=>x.length),missing};
  }finally{buildingProfPacks=false;}}
@@ -590,7 +591,7 @@ function talentCard({key,name,n,max,ready,description,requirements="",art="",ico
  const learned=n>=max,meta=foundation?"Rank 1 · Learned":n+"/"+max,tip=description+(requirements?"\n\n"+requirements:"");
  return '<div class="ts-prof-node ts-prof-icon-node '+(learned?"owned":ready?"ready":"locked")+'" tabindex="0" data-talent-name="'+esc(name)+'" data-talent-meta="'+esc(meta)+'" data-talent-tip="'+esc(tip)+'"><button type="button" '+(foundation?'disabled':'data-action="talent:'+esc(key)+'" '+(!ready?'disabled':''))+' aria-label="'+esc(name+" "+meta)+'"><span class="ts-prof-talent-art">'+(art?'<img src="modules/the-system/assets/professions/'+esc(art)+'.svg" alt="">':glyph(icon))+'<span class="ts-prof-rank-badge">'+esc(foundation?"✓":meta)+'</span></span><b>'+esc(name)+'</b></button></div>';
 }
-function renderTalentTree(p,d){if(d.name==="Cooking")return renderCookingTree(p,d);
+function renderTalentTree(p,d){if(d.name==="Harvesting")return renderHarvestTree(p,d);if(d.name==="Cooking")return renderCookingTree(p,d);
  const icon=professionIcons[Object.keys(PROFESSIONS).find(k=>PROFESSIONS[k].name===d.name)]??d.icon;
  const branches=d.branches.map((b,i)=>'<section><h4>'+esc(b.name)+'</h4>'+b.nodes.map((node,j)=>{const k=talentId(i,j);return talentCard({key:k,name:node.name,n:p.talents[k]?1:0,max:1,ready:talentReady(p,d,k),description:node.description,requirements:"Requires profession rank "+node.rank+(j?" and "+b.nodes[j-1].name:"")+".",icon});}).join("")+'</section>').join("");
  return '<div class="ts-prof-tree ts-prof-tree-connected ts-prof-icon-tree"><div class="ts-prof-foundation">'+talentCard({name:d.name,n:1,max:1,ready:false,description:"Basic profession training.",icon,foundation:true})+'</div><div class="ts-prof-branches" style="--branch-count:'+d.branches.length+'">'+branches+'</div><div class="ts-prof-capstone">'+talentCard({key:"capstone",name:d.capstone,n:p.talents.capstone?1:0,max:1,ready:talentReady(p,d,"capstone"),description:d.capstoneDescription??"Profession capstone.",requirements:"Requires rank 10 and any completed branch.",icon:"crown"})+'</div></div>';
@@ -614,6 +615,12 @@ function bulkOutputs(template,r,use,state,rules,q,id,rng=Math.random){
 
 const craftOptions=v=>({supporting:v.supporting??"",fortify:v.fortify==="yes",slots:v.slots??{}});
 function consumeCraftMaterials(tx,r,use,q){const saved=cookingRefunds(tx.s,r,use.records??[],q);for(const [id,n] of use){const item=tx.items.find(x=>x._id===id),material=materialDefinition(item),materialId=item?.flags?.[ID]?.material;if(n>0&&material&&materialId)learnMaterialProperties(tx.s,materialId,material);const count=n-(saved.get(id)??0);if(count>0)tx.take(item,count);}return saved;}
+function renderHarvestTree(p,d){
+ const card=(key,node,requirements)=>talentCard({key,name:node.name,n:harvestRank(p.talents,key),max:node.max,ready:talentReady(p,d,key),description:harvestTalentDescription(p,key),requirements,icon:node.icon});
+ const branches=HARVEST_BRANCHES.map((branch,i)=>{const [first,left,right,master]=branch.nodes,spent=forkSpent(p,i);return '<section class="ts-harvest-branch"><h4>'+esc(branch.name)+'</h4>'+card(i+"-0",first,"Requires Harvesting rank 2.")+'<div class="ts-harvest-fork">'+card(i+"-1",left,"Requires rank 3 and "+first.name+".")+card(i+"-2",right,"Requires rank 3 and "+first.name+".")+'</div><small class="ts-harvest-fork-spent">'+Math.min(5,spent)+'/5 fork points</small>'+card(i+"-3",master,"Requires rank 8 and 5 total points in either fork talent.")+'</section>';}).join("");
+ const neutral=Object.entries(HARVEST_NEUTRALS).map(([key,n])=>card(key,n,"Requires Harvesting rank "+n.rank+". No specialization prerequisite.")).join("");
+ return '<div class="ts-prof-tree ts-prof-icon-tree ts-harvest-tree"><div class="ts-harvest-foundation">'+talentCard({name:"Harvesting",n:1,max:1,ready:false,description:"Basic harvesting training.",icon:"knife",foundation:true})+'</div><div class="ts-harvest-branches">'+branches+'</div><div class="ts-harvest-capstone">'+card("capstone",HARVEST_CAPSTONE,"Requires rank 10 and any master specialization talent.")+'</div><h3>General Talents</h3><div class="ts-harvest-neutrals">'+neutral+'</div></div>';
+}
 function renderCookingTree(p,d){
  const branches=d.branches.map((b,i)=>'<section><h4>'+esc(b.name)+'</h4>'+b.nodes.map((node,j)=>{const k=talentId(i,j);return talentCard({key:k,name:node.name,n:cookingRank(p,k),max:node.max,ready:talentReady(p,d,k),description:cookingTalentDescription(p,k),requirements:j?"Requires "+b.nodes[j-1].name+" (at least 1 point) and 5 total Tier "+j+" points ("+tierSpent(p,j-1)+"/5).":"Costs 1 PTP per rank.",art:cookingArt[k]});}).join("")+'</section>').join("");
  return '<div class="ts-prof-tree ts-prof-tree-connected ts-prof-icon-tree ts-cooking-tree"><div class="ts-prof-foundation">'+talentCard({name:"Camp Cook",n:1,max:1,ready:false,description:"Basic Cooking training and starter recipes.",art:cookingArt.foundation,foundation:true})+'</div><div class="ts-prof-branches" style="--branch-count:3">'+branches+'</div><div class="ts-prof-capstone">'+talentCard({key:"capstone",name:d.capstone,n:cookingRank(p,"capstone"),max:1,ready:talentReady(p,d,"capstone"),description:d.capstoneDescription,requirements:"Requires rank 13 and any Tier 3 talent.",art:cookingArt.capstone})+'</div></div>';

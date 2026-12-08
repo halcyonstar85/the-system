@@ -1,9 +1,8 @@
 export function migrateHarvesting(s){
- const p=s.learned?.harvesting;if(!p||p.harvestingRevision===1)return s;
- const old=p.talents??{},next={};
- for(const [from,to] of [[1,0],[4,1],[3,2]])for(let i=0;i<4;i++)if(old[from+"-"+i])next[to+"-"+i]=true;
- if(old.capstone&&[0,1,2].some(b=>[0,1,2,3].every(i=>next[b+"-"+i])))next.capstone=true;
- p.talents=next;p.harvestingRevision=1;return s;
+ const p=s.learned?.harvesting;if(!p||p.harvestingRevision===2)return s;
+ // Old boolean talents do not map one-to-one to the new forked tree. Refund all points.
+ if(Object.values(p.talents??{}).some(Boolean))p.legacyHarvestingTalents={...p.talents};
+ p.talents={};p.harvestingRevision=2;return s;
 }
 export function legacyBotanyTalent(key){return /^3-[0-3]$/.test(key??"")?"2-"+key.slice(2):undefined;}
 export const MATERIAL_LEVELS={common:0,uncommon:3,rare:6,epic:10,legendary:16,mythic:24};

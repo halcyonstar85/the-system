@@ -5,9 +5,9 @@ for(const [rank,dc] of [[7,0],[6,0],[5,15],[4,20],[3,25],[2,35],[1,40]])assert.e
 assert.equal(botanicalYield(plant,6,{},null,()=>0).quantity,2);
 assert.equal(botanicalYield(plant,6,{},null,()=>.999).quantity,5);
 assert.equal(botanicalYield(plant,6,{"2-0":true,"2-3":true,capstone:true},null,()=>.999).quantity,8);
-assert.equal(botanicalYield(plant,5,{"2-0":true,"2-3":true,capstone:true},15).quantity,2);
+assert.equal(botanicalYield(plant,5,{"2-0":true,"2-3":true,capstone:true},15).quantity,5);
 assert.equal(botanicalYield(plant,5,{},14).quantity,0);
 assert.equal(botanicalYield(plant,5,{},null).cancelled,true);
-assert.equal(botanicalDC(plant,5,{"2-1":true,"2-2":true}),10);
+assert.equal(botanicalDC(plant,5,{"2-1":5,"2-2":5}),10);
 assert.equal(botanicalDC({...plant,definition:{rarity:"common"}},5,{"2-2":true}),15);
 assert.equal(botanicalYield({rank:1,quantity:3},1,{},null,()=>0).quantity,3);
