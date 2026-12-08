@@ -170,7 +170,7 @@ food("banquet-platter","Banquet Platter",4,{"tag:food":3,egg:2,herb:1},"2-1","un
 food("guild-feast","Guild Feast",6,{"tag:food:rare":3,herb:2,flour:2},"2-2","rare",meal(4,8,{feast:true,buff:"Each recipient has advantage on Wisdom saving throws against fear",minutes:30}),"drop");
 food("grand-banquet","Grand Banquet",8,{"tag:food:epic":3,herb:2,egg:2},"2-3","veryRare",meal(5,12,{feast:true,buff:"Each recipient has advantage on Wisdom saving throws against fear",minutes:60}),"drop");
 food("legendary-table","Legend of the Hearth",10,{"tag:food:legendary":3,herb:2,egg:2,sap:1},"capstone","legendary",meal(5,18,{feast:true,buff:"Each recipient has advantage on Constitution saving throws",minutes:60}),"drop");
-for(const r of Object.values(RECIPES))if(r.profession==="cooking"&&r.meal){r.output.system.description.value="<p>"+mealDescription(r.meal)+"</p>";r.output.img="icons/consumables/food/bowl-stew-brown.webp";}
+for(const r of Object.values(RECIPES))if(r.profession==="cooking"&&r.meal){r.output.system.description.value="<p>"+mealDescription(r.meal)+"</p>";r.output.img=craftedIcon(r,r.output);}
 
 // Rank and known recipe are the cooking recipe gates; talents modify the craft itself.
 for(const r of Object.values(RECIPES))if(r.profession==="cooking"){delete r.talent;r.primaryIngredient=Object.keys(r.ingredients)[0];}

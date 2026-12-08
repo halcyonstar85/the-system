@@ -64,7 +64,7 @@ export function craftedIcon(recipe={},data={}){
  if(recipe.profession==="cooking"){
   if(/bread|loaf/.test(n))return art("meal-bread");
   if(/fish|seafood/.test(n))return art("meal-fish");
-  if(/skewer|dragonfire|steak|roast/.test(n))return art("meal-steak");
+  if(/camp meal|skewer|dragonfire|steak|roast/.test(n))return art("meal-steak");
   if(/broth|ramen|soup/.test(n))return art("meal-soup");
   return art("meal-stew");
  }

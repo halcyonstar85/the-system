@@ -67,3 +67,18 @@
 @media(max-height:550px){.ts-botanical-editor{max-height:55vh}}
 
 .ts-inherent-row{padding:6px 0;border-bottom:1px solid var(--color-border-light-tertiary,#607484);display:grid;gap:4px}.ts-inherent-row select{width:100%}.ts-inherent-values{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ts-inherent-values label{display:flex;align-items:center;gap:5px;font-size:11px}.ts-inherent-values input{flex:1;width:0;min-width:0}
+
+/* Compact recipe browser; output artwork is shared with actual crafted items. */
+.ts-prof-window .ts-prof-recipes{grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:6px;align-items:stretch}
+.ccs-cs.ts-prof-window .ts-prof-recipes .ts-recipe-card{min-width:0;margin:0;padding:6px;display:flex;flex-direction:column;gap:5px}
+.ts-recipe-heading{display:flex;align-items:center;gap:7px;min-width:0}
+.ts-recipe-heading>img{width:42px;height:42px;flex:0 0 42px;object-fit:contain;border:0}
+.ts-recipe-heading>div{min-width:0}
+.ccs-cs.ts-prof-window .ts-recipe-heading h4{margin:0;font:600 13px/1.15 system-ui,sans-serif;overflow-wrap:anywhere}
+.ts-recipe-heading small{display:block;font-size:10px;line-height:1.2;opacity:.78;margin-top:3px}
+.ts-recipe-ingredients{font-size:11px;line-height:1.25;overflow-wrap:anywhere}
+.ts-recipe-actions{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin-top:auto}
+.ts-recipe-actions>div{display:flex;gap:3px;margin-left:auto}
+.ts-recipe-actions .ts-recipe-status{font-size:10px;line-height:1.2;flex:1 1 65px;min-width:0;overflow-wrap:anywhere}
+.ts-recipe-status.ready{color:#a0cdb8}.ts-recipe-status.blocked{color:#e2ae9a}
+.ccs-cs.ts-prof-window .ts-recipe-actions button{padding:3px 7px;font-size:11px;line-height:1.2}

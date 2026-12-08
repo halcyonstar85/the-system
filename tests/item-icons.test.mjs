@@ -23,3 +23,6 @@ assert.match(craftedIcon({name:"Fang Dagger",output:{type:"weapon",name:"Fang Da
 assert.match(craftedIcon({name:"Hearth Bread",profession:"cooking",output:{type:"consumable"}}),/crafted-meal-bread\.svg$/);
 assert.match(craftedIcon({name:"Healing Potion",profession:"alchemy",output:{type:"consumable"}}),/crafted-potion-red\.svg$/);
 assert.match(recipeIcon("enchanting"),/recipe-enchanting\.svg$/);
+
+assert.match(craftedIcon(RECIPES.meal,RECIPES.meal.output),/crafted-meal-steak\.svg$/);
+assert.match(craftedIcon(RECIPES["mushroom-broth"],RECIPES["mushroom-broth"].output),/crafted-meal-soup\.svg$/);
