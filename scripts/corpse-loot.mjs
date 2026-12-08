@@ -1,3 +1,4 @@
+import {anchorPartySearch} from "./party-search-position.mjs";
 import {searchIdentity,searchMember,searchMemberKey,joinSearch,leaveSearch,partyInvestigation} from "./party-investigation.mjs";
 import {encounterRole,rollProgressionKind,chooseProgressionReward} from "./progression-loot.mjs";
 import {resolveLootBestiary,rollBestiaryLoot} from "./loot-bestiary.mjs";
@@ -267,7 +268,7 @@ export function createCorpseLoot(api){
   const key=corpse.uuid+":"+a.uuid,existing=searchWindows.get(key);
   if(existing?.isConnected){existing.focus();return;}
   const el=dialog("PARTY SEARCH · "+corpse.name,'<div data-search-lobby></div>',false);el.classList.add("ts-party-search");
-  searchWindows.set(key,el);const session=state.session;let busy=false,current=state,settled=false;
+  searchWindows.set(key,el);el.style.visibility="hidden";const session=state.session;let busy=false,current=state,settled=false,stopAnchor=()=>{};
   const canLead=()=>searchLeader(current,a,game.user.id);
   const joined=()=>current.helpers?.some(h=>searchMemberKey(h)===searchIdentity(a));
   function render(next){
@@ -283,7 +284,7 @@ export function createCorpseLoot(api){
   const hook=Hooks.on("updateToken",doc=>{if(doc.uuid===corpse.uuid)render(flag(doc,CORPSE));});
   const del=Hooks.on("deleteToken",doc=>{if(doc.uuid===corpse.uuid&&el.open)el.close();});
   const tear=Hooks.on("canvasTearDown",()=>{if(el.open)el.close();});
-  el.addEventListener("close",()=>{Hooks.off("updateToken",hook);Hooks.off("deleteToken",del);Hooks.off("canvasTearDown",tear);searchWindows.delete(key);},{once:true});
+  el.addEventListener("close",()=>{stopAnchor();Hooks.off("updateToken",hook);Hooks.off("deleteToken",del);Hooks.off("canvasTearDown",tear);searchWindows.delete(key);},{once:true});
   el.addEventListener("click",async ev=>{
    if(ev.target.closest("[data-search-dismiss]")){el.close();return;}
    const btn=ev.target.closest("[data-search-action]");if(!btn||busy||settled)return;
@@ -294,7 +295,7 @@ export function createCorpseLoot(api){
    }catch(err){notify(err.message);}
    finally{busy=false;if(el.isConnected&&!settled)render(flag(corpse,CORPSE));}
   });
-  render(state);
+  render(state);if(el.open)stopAnchor=anchorPartySearch(el,corpse);
  }
  function inviteNearby(corpse){
   const state=flag(corpse,CORPSE);
