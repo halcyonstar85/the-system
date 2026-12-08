@@ -82,3 +82,13 @@
 .ts-recipe-actions .ts-recipe-status{font-size:10px;line-height:1.2;flex:1 1 65px;min-width:0;overflow-wrap:anywhere}
 .ts-recipe-status.ready{color:#a0cdb8}.ts-recipe-status.blocked{color:#e2ae9a}
 .ccs-cs.ts-prof-window .ts-recipe-actions button{padding:3px 7px;font-size:11px;line-height:1.2}
+
+/* Finished-item previews use the same visual language as inventory tooltips. */
+.ts-recipe-output-tooltip{width:290px;max-height:min(65vh,480px);overflow:hidden;gap:7px}
+.ts-recipe-tip-head{display:flex;align-items:center;gap:9px;border-bottom:1px solid #78b5d044;padding-bottom:7px}
+.ts-recipe-tip-head img{width:42px;height:42px;flex:0 0 42px;object-fit:contain}
+.ts-recipe-tip-head strong,.ts-recipe-tip-head small{display:block}
+.ts-recipe-tip-head small{margin-top:3px}
+.ts-recipe-tip-stats{font-weight:600}
+.ts-recipe-output-tooltip .ts-recipe-tip-note{text-transform:none;border-top:1px solid #78b5d044;padding-top:6px;font-size:10px}
+.ts-recipe-card:focus-visible{outline:1px solid var(--ccs-tone-11,#7cdbff);outline-offset:1px}
