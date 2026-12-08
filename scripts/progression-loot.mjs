@@ -2,7 +2,28 @@ import {normalizeRarity} from "./item-rarity-frame.mjs";
 const ID="the-system";
 export const ROLE_FLAG="encounterRole";
 export const ROLES=["normal","boss","minion"];
-export const encounterRole=token=>{const role=token?.getFlag?.(ID,ROLE_FLAG);return ROLES.includes(role)?role:"normal";};
+export const ROLE_MODES=["auto","boss","minion","normal"];
+export function hasLegendaryActions(actor){
+ if(!actor||actor.type!=="npc")return false;
+ // Use capacity rather than remaining actions: spent actions never demote a boss.
+ if(Number(actor.system?.resources?.legact?.max)>0)return true;
+ // Imported/custom NPCs may have legendary activities but no populated counter.
+ for(const item of actor.items??[]){
+  if(item.system?.activation?.type==="legendary")return true;
+  const activities=item.system?.activities;
+  const rows=activities?.values?activities.values():Object.values(activities??{});
+  for(const activity of rows)if(activity?.activation?.type==="legendary")return true;
+ }
+ return false;
+}
+export function encounterRoleMode(token){
+ const role=token?.getFlag?.(ID,ROLE_FLAG);
+ return ROLES.includes(role)?role:"auto";
+}
+export function encounterRole(token){
+ const mode=encounterRoleMode(token);
+ return mode==="auto"?(hasLegendaryActions(token?.actor)?"boss":"normal"):mode;
+}
 const tiers=["common","uncommon","rare","epic","legendary","mythic"];
 const band=cr=>cr>=23?4:cr>=15?3:cr>=7?2:cr>=2?1:0;
 export function progressionOdds(info,role="normal"){

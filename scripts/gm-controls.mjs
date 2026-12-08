@@ -1,5 +1,5 @@
 import {selectedMonsters,setEncounterRole} from "./encounter-roles.mjs";
-import {encounterRole} from "./progression-loot.mjs";
+import {encounterRole,encounterRoleMode} from "./progression-loot.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
 import {gmCharacterOptions,resolveGMCharacter} from "./gm-selection.mjs";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -18,8 +18,8 @@ const block=(title,body)=>'<section class="ts-gm-group"><h3>'+esc(title)+'</h3>'
 const grid=body=>'<div class="ts-gm-actions">'+body+'</div>';
 function encounterRoleControls(){
  const tokens=selectedMonsters(),fresh=tokens.filter(t=>!t.getFlag(ID,"corpseLoot")?.status),roles=Object.fromEntries(["normal","boss","minion"].map(r=>[r,tokens.filter(t=>encounterRole(t)===r).length]));
- const detail=tokens.length?tokens.length+" selected · "+roles.normal+" normal · "+roles.boss+" boss · "+roles.minion+" minion":"Select monster tokens on the scene.";
- return block("Encounter designations",'<p class="ts-gm-meta">'+esc(detail)+'</p>'+grid(button("world","rolenormal","Normal",!fresh.length)+button("world","roleboss","Mark Boss",!fresh.length)+button("world","roleminion","Mark Minion",!fresh.length)));
+ const detail=tokens.length?tokens.length+" selected · "+roles.normal+" normal · "+roles.boss+" boss · "+roles.minion+" minion · "+tokens.filter(t=>encounterRoleMode(t)==="auto").length+" automatic":"Select monster tokens on the scene.";
+ return block("Encounter designations",'<p class="ts-gm-meta">'+esc(detail)+'</p>'+grid(button("world","roleauto","Automatic",!fresh.length)+button("world","rolenormal","Normal",!fresh.length)+button("world","roleboss","Mark Boss",!fresh.length)+button("world","roleminion","Mark Minion",!fresh.length)));
 }
 function render(){
  if(!root?.isConnected||busy)return;if(!game.user.isGM){close();return;}
@@ -78,7 +78,7 @@ export function openGMControls(){
    gm();
    if(domain==="progression")await api().runGMProgression(actor,action,key);
    else if(domain==="profession")await api().gmAction(actor,action);
-   else if(["rolenormal","roleboss","roleminion"].includes(action))await setEncounterRole(action.slice(4));
+   else if(["roleauto","rolenormal","roleboss","roleminion"].includes(action))await setEncounterRole(action.slice(4));
    else if(action==="buildall")await buildAllCompendiums();
    else if(action==="publishlayout")await api().publishGMLayout();
    else if(action==="partyframe")await api().configurePartyFrame();
