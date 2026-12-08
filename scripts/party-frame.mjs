@@ -23,7 +23,7 @@ export async function configurePartyFrame(){
 }
 function model(){
  const id=folderSetting(),folder=game.folders.get(id),actors=partyMembers(game.actors,game.folders,id),tokens=canvas?.ready?canvas.tokens?.placeables??[]:[],users=[...game.users],scene=canvas?.ready?canvas.scene?.id:null;
- const rows=actors.map(a=>{const presence=partyPresence(a,tokens,users,scene),live=presence.actor;return {id:a.id,name:a.name,img:a.img||"icons/svg/mystery-man.svg",inRange:presence.inRange,hp:presence.inRange?partyHealth(live):null,resource:presence.inRange?partyResource(live):null};});
+ const rows=actors.map(a=>{const presence=partyPresence(a,tokens,users,scene),live=presence.actor;return {id:a.id,name:a.name,inRange:presence.inRange,hp:presence.inRange?partyHealth(live):null,resource:presence.inRange?partyResource(live):null};});
  return {name:folder?.name??"Party",rows,missing:!folder};
 }
 function bar(label,value,max,kind,temp=0){
@@ -31,7 +31,7 @@ function bar(label,value,max,kind,temp=0){
  return '<div class="ts-party-bar '+kind+'" role="img" aria-label="'+esc(label+" "+value+" / "+max+(temp?" plus "+temp+" temporary HP":""))+'" title="'+esc(label+" "+value+" / "+max+(temp?" (+"+temp+" temporary HP)":""))+'"><i class="ts-party-fill" style="width:'+fill+'%"></i>'+(shield?.width?'<i class="ts-party-shield" style="left:'+shield.left+'%;width:'+shield.width+'%"></i>':"")+'<span>'+esc(label)+'</span><strong>'+esc(value)+' / '+esc(max)+(temp?' <em>+'+esc(temp)+'</em>':"")+'</strong></div>';
 }
 function rowContent(row){
- return '<img class="ts-party-portrait" src="'+esc(row.img)+'" alt=""><div class="ts-party-vitals"><b class="ts-party-name">'+esc(row.name)+'</b>'+(row.inRange?bar("HP",row.hp.value,row.hp.max,"hp",row.hp.temp)+(row.resource?bar(row.resource.label,row.resource.value,row.resource.max,row.resource.kind):""):'<div class="ts-party-bar ts-party-empty"><span>OUT-OF-RANGE</span></div><div class="ts-party-bar ts-party-empty ts-party-empty-resource"></div>')+'</div>';
+ return '<div class="ts-party-vitals"><b class="ts-party-name">'+esc(row.name)+'</b>'+(row.inRange?bar("HP",row.hp.value,row.hp.max,"hp",row.hp.temp)+(row.resource?bar(row.resource.label,row.resource.value,row.resource.max,row.resource.kind):""):'<div class="ts-party-bar ts-party-empty"><span>OUT-OF-RANGE</span></div><div class="ts-party-bar ts-party-empty ts-party-empty-resource"></div>')+'</div>';
 }
 function place(el,pos){
  el.style.zoom=String(pos.scale);el.style.left=pos.left/pos.scale+"px";el.style.top=pos.top/pos.scale+"px";clamp(el);

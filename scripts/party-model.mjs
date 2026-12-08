@@ -25,8 +25,8 @@ export function partyResource(actor){
  const items=[...(actor?.items??[])].filter(i=>i.type==="feat"||i.type==="class"||i.type==="subclass");
  for(const match of preferredResources){for(const i of items){if(!match.test(i.name??""))continue;const u=i.system?.uses;if(!u||!finite(u.max)||Number(u.max)<=0)continue;const max=Number(u.max),value=finite(u.value)?Number(u.value):max-count(u.spent);const p=pool(i.name,value,max,"resource");if(p)return p;}}
  const spells=sys.spells??{},slots=Object.entries(spells).filter(([k,v])=>/^spell[1-9]$/.test(k)&&count(v?.max)>0);
- if(slots.length){const max=slots.reduce((n,[,v])=>n+count(v.max),0),value=slots.reduce((n,[,v])=>n+Math.min(count(v.value),count(v.max)),0);return pool("Spell Slots",value,max,"mana");}
- if(count(spells.pact?.max))return pool("Pact Slots",spells.pact.value,spells.pact.max,"mana");
+ if(slots.length){const max=slots.reduce((n,[,v])=>n+count(v.max),0),value=slots.reduce((n,[,v])=>n+Math.min(count(v.value),count(v.max)),0);return pool("Mana",value,max,"mana");}
+ if(count(spells.pact?.max))return pool("Mana",spells.pact.value,spells.pact.max,"mana");
  return null;
 }
 export function partyHealth(actor){const h=actor?.system?.attributes?.hp??{};return {value:Math.min(count(h.value),count(h.max)),max:count(h.max),temp:count(h.temp)};}

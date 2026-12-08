@@ -15,6 +15,6 @@ const synthetic={...a,id:"synthetic",baseActor:a};assert.equal(partyPresence(a,[
 assert.deepEqual(partyHealth(a),{value:19,max:28,temp:4});
 assert.deepEqual(partyResource(a),{label:"Ki",value:2,max:4,kind:"resource"});
 assert.deepEqual(partyResource({system:{},items:[{name:"Rage",type:"feat",system:{uses:{max:3,spent:1}}}]}),{label:"Rage",value:2,max:3,kind:"resource"});
-assert.deepEqual(partyResource({system:{spells:{spell1:{value:2,max:4},spell2:{value:1,max:2}}}}),{label:"Spell Slots",value:3,max:6,kind:"mana"});
-assert.deepEqual(partyResource({system:{spells:{pact:{value:1,max:2}}}}),{label:"Pact Slots",value:1,max:2,kind:"mana"});
+assert.deepEqual(partyResource({system:{spells:{spell1:{value:2,max:4},spell2:{value:1,max:2}}}}),{label:"Mana",value:3,max:6,kind:"mana"});
+assert.deepEqual(partyResource({system:{spells:{pact:{value:1,max:2}}}}),{label:"Mana",value:1,max:2,kind:"mana"});
 assert.equal(partyResource({system:{}}),null);assert.equal(percent(1,4),25);assert.equal(percent(2,0),0);
