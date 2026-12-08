@@ -1,6 +1,6 @@
 // Match only reviewed names and explicit aliases. Never import 2024 mechanics as 2014.
 const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
-const tags=/\s*\((?:PHB|SRD|2014|2024|XGtE|TCoE|SCAG|MPMM|DMG|Legacy|EGtW|BPGotG|SCC|DSotDQ|FToD|Optional(?: Class Feature)?|Optional Feature|Tasha(?:'s|’s) Cauldron of Everything)\)\s*$/i;
+const tags=/\s*\((?:PHB|SRD|2014|2024|XGtE|TCoE|SCAG|MPMM|DMG|Legacy|EGtW|BPGotG|SCC|DSotDQ|SotDQ|FToD|VRGtR|Optional(?: Class Feature)?|Optional Feature|Tasha(?:'s|’s) Cauldron of Everything)\)\s*$/i;
 export function sourceName(name){
  let value=String(name??"").trim(),prev;
  do{prev=value;value=value.replace(tags,"").trim();}while(value!==prev);
@@ -43,4 +43,20 @@ export function matchingFeature(doc,name){
 export function explainMissing(candidates,errors=[]){
  if(!candidates.length)return errors.length?"Not found in readable indexes; some packs could not be read":"Not found in installed Item compendium indexes";
  return candidates.map(c=>c.name+" ["+c.pack+"] — "+c.reason).join("; ");
+}
+
+export const HIGH_SORCERY="Initiate of High Sorcery";
+export const HIGH_SORCERY_VARIANTS=["Nuitari","Lunitari","Solinari"].map(x=>HIGH_SORCERY+" ("+x+")");
+export function isHighSorcery(name){return [HIGH_SORCERY,...HIGH_SORCERY_VARIANTS].some(x=>norm(x)===norm(sourceName(name)));}
+export function reviewedBookRequests(books){
+ return books.flatMap(b=>b.name===HIGH_SORCERY?[b,...HIGH_SORCERY_VARIANTS.map(name=>({...b,name}))]:[b]);
+}
+export function includeBookRequest(b,features){
+ if(!isHighSorcery(b.name))return true;
+ const variants=HIGH_SORCERY_VARIANTS.some(n=>features.has(norm(n)));
+ return variants?b.name!==HIGH_SORCERY:b.name===HIGH_SORCERY;
+}
+export function conflictingHighSorcery(name,books,items=[]){
+ if(!isHighSorcery(name))return false;
+ return books.some(b=>isHighSorcery(b.name))||items.some(i=>i.type==="feat"&&isHighSorcery(i.name)&&norm(sourceName(i.name))!==norm(name));
 }

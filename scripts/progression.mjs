@@ -1,3 +1,4 @@
+import {conflictingHighSorcery} from "./progression-source-model.mjs";
 import {raiseWindow,registerWindow} from "./window-manager.mjs";
 import {professionFlagDelta,sameProfessionState} from "./profession-persistence.mjs";
 import {currentProgressionActor,progressionValid,progressionMatchesActor,recoveryCandidates,extractProgression,reconstructionDraft} from "./progression-recovery.mjs";
@@ -166,7 +167,7 @@ function hasFeature(a,expression){
  });
 }
 function liveBooks(a,s=state(a)){const keys=new Set(a.items.map(i=>i.getFlag(ID,"bookKey")).filter(Boolean));return (s?.books??[]).filter(b=>keys.has(b.key));}
-function bookReason(a,b){const s=state(a);if(!s)return "Initialize a System character first.";const books=liveBooks(a,s);if(books.length>=bookCapacity(a))return "Skill Book capacity reached.";if(books.some(x=>x.key===b.key))return "Already learned.";if(b.cls&&!rank(a,b.cls))return "Requires "+title(b.cls)+" ranks.";for(const req of b.requires??[])if(!hasFeature(a,req))return "Requires "+req.replaceAll("|"," or ")+".";
+function bookReason(a,b){const s=state(a);if(!s)return "Initialize a System character first.";const books=liveBooks(a,s);if(books.length>=bookCapacity(a))return "Skill Book capacity reached.";if(books.some(x=>x.key===b.key))return "Already learned.";if(conflictingHighSorcery(b.name,books,a.items))return "Already learned a different Initiate of High Sorcery option.";if(b.cls&&!rank(a,b.cls))return "Requires "+title(b.cls)+" ranks.";for(const req of b.requires??[])if(!hasFeature(a,req))return "Requires "+req.replaceAll("|"," or ")+".";
  if(b.replace&&!matching(a,b.replace).length)return "Replacement feature is missing.";
  return null;}
 function tagNew(clone,prior,source,earnedRank=null){for(const i of clone.items)if(!prior.has(i.id))i.updateSource({["flags."+ID+".progressionSource"]:source,...(earnedRank==null?{}:{["flags."+ID+".progressionRank"]:earnedRank})});}

@@ -25,7 +25,7 @@ export const nativeRarity=t=>({epic:"veryRare",mythic:"artifact"}[t]??t);
 export function originalLevel(name,feature){
  const sys=feature?.system??{},raw=Number(sys.prerequisites?.level??sys.requirements?.level??0);
  if(Number.isInteger(raw)&&raw>=1&&raw<=20)return raw;
- const known=levels.get(norm(name));if(known)return known;
+ const known=levels.get(norm(name))??(/^Initiate of High Sorcery\s*\((?:Nuitari|Lunitari|Solinari)\)$/i.test(name)?1:undefined);if(known)return known;
  const text=String(sys.description?.value??"").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ");
  const match=text.match(/(?:^|[.!?]\s+|\s{2,})(?:starting\s+|beginning\s+)?at\s+(\d+)(?:st|nd|rd|th)\s+level\b/i)||text.match(/\b(?:starting|beginning)\s+at\s+(\d+)(?:st|nd|rd|th)\s+level\b/i);
  const n=Number(match?.[1]);return n>=1&&n<=20?n:4;

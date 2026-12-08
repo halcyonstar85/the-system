@@ -1,4 +1,5 @@
-import {featureKeys,subclassKey,sourceRules,matchingSubclass,matchingFeature,explainMissing} from "./progression-source-model.mjs";
+import {bundledCandidates,isolateBundledFeature} from "./bundled-progression-features.mjs";
+import {featureKeys,subclassKey,sourceRules,matchingSubclass,matchingFeature,explainMissing,reviewedBookRequests,includeBookRequest} from "./progression-source-model.mjs";
 import {bookTier,cleanBookFeature,crystalTier,nativeRarity,stripUnlockText} from "./progression-rarity.mjs";
 import {ID,CLASSES,EXTENDED,BOOKS,isLuckyFeat,standard,specialization,norm,title,cloneData,ASC_RANK} from "./skill-catalogue.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -40,7 +41,7 @@ async function audit(data,missingDetails=[],errors=[]){
 }
 // A single index scan for the builder. Load only reviewed candidate documents.
 async function scanProgressionSources(){
- const features=new Map(),subclasses=new Map(),errors=[],rejections=new Map(),requests=new Map(BOOKS.map(b=>[norm(b.name),b]));
+ const features=new Map(),subclasses=new Map(),errors=[],rejections=new Map(),requests=new Map(reviewedBookRequests(BOOKS).map(b=>[norm(b.name),b])),bundled=new Map();
  let readablePacks=0;
  const wantedClasses=new Map(Object.entries(CLASSES).map(([k,names])=>[k,new Set([...names,...EXTENDED[k]??[]].map(name=>subclassKey(k,name)))]));
  const allowUntagged=game.settings.get(ID,"untagged");
@@ -58,12 +59,19 @@ async function scanProgressionSources(){
    const ids=row.type==="feat"?featureKeys(row.name).filter(k=>requests.has(k)).map(k=>"book:"+k):row.type==="subclass"&&wantedClasses.get(cls)?.has(subKey)?["ascension:"+cls+":"+subKey]:[];
    // Detect a familiar subclass name even when the imported class identifier is missing or wrong.
    if(row.type==="subclass"&&!ids.length)for(const [k,wanted] of wantedClasses){const alias=subclassKey(k,row.name);if(wanted.has(alias))note("ascension:"+k+":"+alias,row,pack.collection,"class identifier is "+(cls||"missing"));}
-   if(!ids.length)continue;
+   const components=row.type==="feat"?bundledCandidates(row.name).filter(r=>requests.has(norm(r.name))):[];
+   if(!ids.length&&!components.length)continue;
    let doc;
    try{doc=await pack.getDocument(row._id??row.id);}
    catch(error){for(const id of ids)note(id,row,pack.collection,"could not load document: "+error.message);continue;}
    if(!doc){for(const id of ids)note(id,row,pack.collection,"document unavailable");continue;}
    const reason=sourceRules(doc,pack.collection,allowUntagged);
+   if(!reason)for(const rule of components){
+    const key=norm(rule.name);if(features.has(key)||bundled.has(key))continue;
+    const result=isolateBundledFeature(doc,rule);
+    if(result.feature){const data=result.feature;bundled.set(key,{...data,uuid:doc.uuid,pack:doc.pack,bundledParent:doc.name,toObject:()=>foundry.utils.deepClone(data)});}
+    else if(result.reason!=="no exact matching activity")note("book:"+key,doc,pack.collection,"bundled component: "+result.reason);
+   }
    for(const id of ids){
     if(reason){note(id,doc,pack.collection,reason);continue;}
     if(id.startsWith("book:")){
@@ -77,6 +85,7 @@ async function scanProgressionSources(){
    }
   }
  }
+ for(const [key,doc] of bundled)if(!features.has(key))features.set(key,doc);
  return {features,subclasses,rejections,errors,packs:packs.length,readablePacks};
 }
 
@@ -91,7 +100,7 @@ export async function buildProgressionPacks(){
  }
  const rows=[[],[],[],[]],sources=[],missing=[],missingDetails=[],seenAscensions=new Set(),seenBooks=new Set();
  const miss=(name,key)=>{missing.push(name);missingDetails.push({name,reason:explainMissing(c.rejections.get(key)??[],c.errors)});};
- const record=(name,doc)=>sources.push({name,uuid:doc.uuid,source:JSON.stringify(doc.system.source??{})});
+ const record=(name,doc)=>sources.push({name,uuid:doc.uuid,source:JSON.stringify(doc.system.source??{})+(doc.bundledParent?" · Isolated from "+doc.bundledParent:"")});
  for(const [k,names] of Object.entries(CLASSES)){
  for(const [group,list] of [[0,names],[1,EXTENDED[k]??[]]]){
  for(const name of list){
@@ -106,7 +115,8 @@ export async function buildProgressionPacks(){
  record(display,doc);
  }}
  }
- for(const b of BOOKS){
+ for(const b of reviewedBookRequests(BOOKS)){
+ if(!includeBookRequest(b,c.features))continue;
  const bookKey=norm(b.name);if(seenBooks.has(bookKey))continue;seenBooks.add(bookKey);
  const doc=c.features.get(bookKey);
  if(!doc){miss("Skill Book: "+b.name,"book:"+bookKey);continue;}
