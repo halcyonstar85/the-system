@@ -1,3 +1,4 @@
+import {materialInfoHTML,materialInfo} from "./material-knowledge.mjs";
 import {itemRarity,rarityAttribute} from "./item-rarity-frame.mjs";
 import {raiseWindow,registerWindow} from "./window-manager.mjs";
 import {hpShield,heartShield} from "./hp-shield.mjs";
@@ -161,7 +162,7 @@ function openBag(a,filter="all"){
  let w=bags.get(a.uuid);if(w){w.filter=filter;raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
  const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,"inventory");
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "newitem":await createInventoryItem(a);break;case "item":i?.sheet.render(true);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "newitem":await createInventoryItem(a);break;case "item":await showItemDescription(a,i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 async function createInventoryItem(a){
  if(!a.isOwner)return;
@@ -188,6 +189,8 @@ async function gearMenu(item,event){
  else if(choice==="description")item.sheet.render(true);
  else if(choice==="use")await useItemOptions(item,event,windows.get(item.actor?.uuid));
 }
+function materialView(item,a){if(!item?.getFlag(ID,"material"))return null;return game.modules.get(ID)?.api?.materialTooltip?.(item,a)??materialInfo(item.getFlag(ID,"material"),item.getFlag(ID,"materialDefinition")??{name:item.name,rarity:item.system?.rarity},a?.getFlag(ID,"professions"));}
+function showItemDescription(a,item){if(!item)return;const info=materialView(item,a);if(info&&!game.user.isGM)return foundry.applications.api.DialogV2.prompt({window:{title:item.name},content:materialInfoHTML(info,{heading:false}),ok:{label:"Close",callback:()=>true},rejectClose:false});return item.sheet.render(true);}
 let activeTooltip=null;
 function installItemTips(w){
  const root=w.root,a=w.actor;
@@ -210,18 +213,19 @@ function installItemTips(w){
  const activity=visible&&i?item.system.activities?.get(i):null;
  const desc=item?(visible?item.system.description?.value:item.system.unidentified?.description):conditionDescription??effectDescription??exhaustionDescription??rule;
  const el=document.createElement("aside");el.className="ccs-item-tooltip";
+ const material=visible?materialView(item,a):null;if(material){el.classList.add("ts-material-tooltip");el.innerHTML=materialInfoHTML({...material,name:title});}else{
  const h=document.createElement("strong");h.textContent=title+(activity?.name&&activity.name!==title?" — "+activity.name:"");el.append(h);
  const meta=document.createElement("small");meta.textContent=[item?.type,visible?item?.system.rarity:null,activity?.activation?.type,effect?(effect.disabled?"Disabled effect":"Active effect"):condition||exhaustion?"Condition · 2014":null].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
  const d=document.createElement("div");d.className="ccs-tip-description";
  // Render the permitted description as text; strip embedded markup and secrets.
  if(desc){const parsed=new DOMParser().parseFromString(String(desc),"text/html");parsed.querySelectorAll("section.secret, .secret, script, style").forEach(n=>n.remove());d.textContent=readableRulesText(parsed.body.textContent).trim();}
- if(d.textContent)el.append(d);
+ if(d.textContent)el.append(d);}
  if(activeTooltip)activeTooltip.el.remove();document.body.append(el);activeTooltip={el,owner:root};
  const r=b.getBoundingClientRect(),t=el.getBoundingClientRect();el.style.left=Math.max(6,Math.min(innerWidth-t.width-6,r.right+8))+"px";el.style.top=Math.max(6,Math.min(innerHeight-t.height-6,r.top))+"px";
  if(r.right+t.width+8>innerWidth&&r.left>t.width+8)el.style.left=(r.left-t.width-8)+"px";
  }
  const tipSelector="[data-condition],[data-condition-effect],[data-exhaustion-level],button[data-do]";
- root.addEventListener("pointerover",e=>{const b=e.target.closest("[data-condition-effect]")??e.target.closest(tipSelector);if(!b||b===hover)return;hide();hover=b;const s=serial;timer=setTimeout(()=>{if(serial===s&&b.isConnected)show(b);},350);});
+ root.addEventListener("pointerover",e=>{const b=e.target.closest("[data-condition-effect]")??e.target.closest(tipSelector);if(!b||b===hover)return;const [op,id]=(b.dataset.do??"").split(":");if(["item","gearitem","useitem"].includes(op)&&a.items.get(id)?.getFlag(ID,"material"))b.removeAttribute("title");hide();hover=b;const s=serial;timer=setTimeout(()=>{if(serial===s&&b.isConnected)show(b);},350);});
  root.addEventListener("pointerout",e=>{if(hover&&!hover.contains(e.relatedTarget))hide();});
  root.addEventListener("focusin",e=>{const b=e.target.closest(tipSelector);if(b){hide();hover=b;show(b);}});
  root.addEventListener("focusout",hide);root.addEventListener("pointerdown",hide);root.addEventListener("dragstart",hide);root.addEventListener("scroll",hide,true);
@@ -268,7 +272,7 @@ function openSpellbook(a){
  break;
  }
  case "useitem":await useItemOptions(i,e,w);break;
- case "item":i?.sheet.render(true);break;
+ case "item":await showItemDescription(a,i);break;
  case "spellchat":await i?.displayCard();break;
  case "prepare":if(i?.system.canPrepare&&i.system.level>0&&i.system.prepared!==2)await i.update({"system.prepared":i.system.prepared?0:1});break;
  case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;
@@ -369,6 +373,7 @@ function itemContextTarget(a,target){
  const item=a.items.get(id);if(!item)return null;return {item,button};
 }
 function openItemSheet(a,item,edit=false){
+ if(!game.user.isGM&&materialView(item,a))return showItemDescription(a,item);
  const native=getNativeSheet(a),mode=item.sheet.constructor.MODES?.[edit?"EDIT":"PLAY"]??(edit?1:0);
  return typeof native._openDocumentSheet==="function"?native._openDocumentSheet(item,{mode}):item.sheet.render({force:true});
 }
@@ -378,6 +383,7 @@ function toggleInlineItem(w,item,button){
  if(previous){previous.remove();return;}
  const description=(game.user.isGM||item.system.identified!==false)?item.system.description?.value:item.system.unidentified?.description;
  const el=document.createElement("div");el.className="ccs-inline-description";el.dataset.itemId=item.id;
+ const info=materialView(item,w.actor);if(info){el.innerHTML=materialInfoHTML(info,{heading:false});host.append(el);return;}
  const parsed=new DOMParser().parseFromString(String(description??""),"text/html");
  parsed.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());
  el.textContent=parsed.body.textContent.trim()||"No description.";host.append(el);
@@ -393,10 +399,10 @@ function installItemContext(w){
  const options=[];
  const add=(label,iconName,onClick,visible=true,group="standard")=>options.push({label,icon:"fa-solid fa-"+iconName,onClick,visible:()=>visible,group});
  add("View Item","eye",()=>openItemSheet(a,item));
- add("Edit","edit",()=>openItemSheet(a,item,true),owned);
+ add("Edit","edit",()=>openItemSheet(a,item,true),owned&&(game.user.isGM||!item.getFlag(ID,"material")));
  add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&item.canDuplicate!==false);
  add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&item.canDelete!==false);
- add("Display in Chat","message",()=>item.displayCard());
+ add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info)}):item.displayCard();});
  if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
   else if(item.type==="consumable"||item.getFlag(ID,"consumable"))add("Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
  if(item.type==="spell"&&!item.getFlag("dnd5e","cachedFor"))add("Create Scroll","scroll",async()=>{const data=await Item.implementation.createScrollFromSpell(item);if(data)await Item.implementation.create(data,{parent:a});},owned,"action");
@@ -710,7 +716,7 @@ export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(
 
 
 
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "sheetoptions":await sheetOptions(a);break;case "inspiration":await a.update({"system.attributes.inspiration":!a.system.attributes.inspiration});break;case "effecttoggle":{const effect=[...a.allApplicableEffects()].find(e=>e.uuid===decodeURIComponent(k));if(effect?.isOwner)await effect.update({disabled:!effect.disabled});break;}case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "learnedskills":toggleLearnedSkills(a);break;case "talents":await game.modules.get(ID).api.toggleTalents(a);break;case "professions":{const api=game.modules.get(ID).api;if(typeof api?.toggleProfessions!=="function"){const professions=await import("./professions.mjs");professions.toggleProfessions(a);}else api.toggleProfessions(a);break;}case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const source=a.items.get(k);if(source?.getFlag(ID,"professionAbility")==="harvest"){await game.modules.get(ID).api.harvestTarget(a);break;}const activity=source?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "sheetoptions":await sheetOptions(a);break;case "inspiration":await a.update({"system.attributes.inspiration":!a.system.attributes.inspiration});break;case "effecttoggle":{const effect=[...a.allApplicableEffects()].find(e=>e.uuid===decodeURIComponent(k));if(effect?.isOwner)await effect.update({disabled:!effect.disabled});break;}case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "learnedskills":toggleLearnedSkills(a);break;case "talents":await game.modules.get(ID).api.toggleTalents(a);break;case "professions":{const api=game.modules.get(ID).api;if(typeof api?.toggleProfessions!=="function"){const professions=await import("./professions.mjs");professions.toggleProfessions(a);}else api.toggleProfessions(a);break;}case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":await showItemDescription(a,a.items.get(k));break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const source=a.items.get(k);if(source?.getFlag(ID,"professionAbility")==="harvest"){await game.modules.get(ID).api.harvestTarget(a);break;}const activity=source?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  try{installDragDrop(w);installWindowLock(root);installCharacterScaling(root);}catch(err){console.error(ID,"Character controls setup failed",err);root.classList.remove("ccs-locked");}
  paint(w);registerWindow(root,"character");
 }

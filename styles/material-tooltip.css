@@ -1,0 +1,14 @@
+.ts-material-tooltip{width:285px;gap:0}
+.ts-material-tip{display:flex;flex-direction:column;gap:8px;font:12px/1.45 system-ui,sans-serif}
+.ts-material-tip-name{font-size:15px!important;line-height:1.2;color:var(--material-rarity)!important}
+.ts-material-tip-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #78b5d044;padding-bottom:7px}
+.ts-material-tip-meta b{color:var(--material-rarity);font-weight:600}
+.ts-material-tip-meta span{font-size:11px;opacity:.8}
+.ts-material-tip-row{display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px}
+.ts-material-tip-row>span,.ts-material-tip-properties>span{font-size:10px;text-transform:uppercase;letter-spacing:.65px;opacity:.75}
+.ts-material-tip-properties{border-top:1px solid #78b5d044;padding-top:7px;display:flex;flex-direction:column;gap:4px}
+.ts-material-tip-unknown{color:#a9bed0;font-weight:600}
+.ts-material-tip-properties small{font-size:10px;line-height:1.4;text-transform:none!important;opacity:.8}
+.ts-material-tip-bonus{display:flex;flex-direction:column;gap:1px;padding:4px 0}
+.ts-material-tip-bonus b{font-size:10px;color:var(--material-rarity)}
+.ts-prof-material+.ts-material-tip{padding:8px 10px;border-bottom:1px solid #78b5d044}
