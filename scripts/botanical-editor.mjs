@@ -1,4 +1,4 @@
-import {botanicalTileArt} from "./resource-node-art.mjs";
+import {botanicalTileArt,markerTileDefaults} from "./resource-node-art.mjs";
 import {MATERIAL_LEVELS,rankForMaterialLevel,normalizeBotanicalRank,materialLevelLabel} from "./harvesting-foundation.mjs";
 import {INHERENT_PROPERTIES,existingProperties} from "./inherent-properties.mjs";
 import {TYPES,FAMILIES,IMAGE,makeNode} from "./botanical-nodes.mjs";
@@ -35,5 +35,6 @@ export async function editBotanicalNodes(){
  const keys=["name","materialLevel","minimum","maximum","rank","uses","renew","radiusGrids","talent","propertyMode","preserveLegacy",...propertyKeys,"x","y","image","hidden",...familyKeys.map(k=>"f_"+k)];
  const answer=await ask("Configure Botanical Resource",content,keys,"Save Resource");if(!answer)return;
  const selected=Array.from({length:slots},(_,i)=>({id:answer["prop"+i],value:answer["prop"+i+"Value"],minutes:answer["prop"+i+"Minutes"]})).filter(p=>p.id);const n=makeNode({...answer,type,families:familyKeys.filter(k=>answer["f_"+k]),properties:selected,legacyProperties:prior.legacy}),px=Number(answer.x),py=Number(answer.y);if(!Number.isFinite(px)||!Number.isFinite(py)||px<0||py<0||px>scene.width-size||py>scene.height-size)throw Error("Placement is outside the scene.");
- const data={x:px,y:py,hidden:answer.hidden,texture:{src:botanicalTileArt(answer.image,type)},flags:{[ID]:{[FLAG]:n}}};if(tile)await tile.update(data);else await scene.createEmbeddedDocuments("Tile",[{...data,width:size,height:size}]);ui.notifications.info("Resource saved: "+n.name);
+ const src=botanicalTileArt(answer.image,type);
+ const data={x:px,y:py,hidden:answer.hidden,texture:{src},...markerTileDefaults(src,tile),flags:{[ID]:{[FLAG]:n}}};if(tile)await tile.update(data);else await scene.createEmbeddedDocuments("Tile",[{...data,width:size,height:size}]);ui.notifications.info("Resource saved: "+n.name);
 }
