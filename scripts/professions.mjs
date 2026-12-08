@@ -1,3 +1,4 @@
+import {resourceRecord,resourceUsed,receiptKey,writeResourceRecord,reserveRecord,completeRecord,sceneActors,migrateSceneUses,nodePeriod} from "./shared-resource-uses.mjs";
 import {installResourceMarkers} from "./resource-markers.mjs";
 import {migrateDefaultNodeArt} from "./resource-node-art.mjs";
 import {editMiningNodes,sceneMiningNodes,createStationTile,editFishingNodes,sceneFishingNodes} from "./scene-crafting-tiles.mjs";
@@ -18,7 +19,6 @@ import {HARVEST_BRANCHES,HARVEST_NEUTRALS,HARVEST_CAPSTONE,harvestRank,harvestTa
 import {applyInherentGear} from "./inherent-properties.mjs";
 import {gatheringDistance,gatheringAccess,nearbyHarvestNodes} from "./resource-access.mjs";
 import {migrateHarvesting,legacyBotanyTalent,qualityEligible,recipeMinimum,materialLevel} from "./harvesting-foundation.mjs";
-import {botanicalAttemptKey} from "./botanical-nodes.mjs";
 import {sceneBotanicalNodes,editBotanicalNodes} from "./botanical-editor.mjs";
 import {registerWindow} from "./window-manager.mjs";
 import {applyStartingTraining,redeemStartingTraining,BACKGROUND_TRAINING} from "./background-training.mjs";
@@ -318,22 +318,103 @@ export async function placeCookingFire(a){
 async function professionSocket(message){
  if(!message||typeof message!=="object"||typeof message.id!=="string")return;
  if(message.type==="harvestResult"&&message.user===game.user.id){const p=pendingHarvest.get(message.id);if(!p)return;pendingHarvest.delete(message.id);clearTimeout(p.timer);if(message.error)p.reject(Error(message.error));else p.resolve(message.result);return;}
- if(!["harvestRequest","campfireRequest"].includes(message.type)||!game.user.isGM||activeGM()?.id!==game.user.id)return;
+ if(!["harvestRequest","campfireRequest","resourceRequest"].includes(message.type)||!game.user.isGM||activeGM()?.id!==game.user.id)return;
  const answer={type:"harvestResult",id:message.id,user:message.user};
- try{const a=await fromUuid(message.actor),target=await fromUuid(message.target);answer.result=message.type==="campfireRequest"?await resolveCampfire(a,target,message.token,message.user,message.id):await resolveHarvest(a,target,message.id,message.user,message.direct===true);}catch(e){answer.error=e.message;}game.socket.emit(CHANNEL,answer);
+ try{const a=await fromUuid(message.actor),target=await fromUuid(message.target);answer.result=message.type==="resourceRequest"?await resolveResource(a,target,message.node,message.profession,message.user,message.id,true):message.type==="campfireRequest"?await resolveCampfire(a,target,message.token,message.user,message.id):await resolveHarvest(a,target,message.id,message.user,message.direct===true);}catch(e){answer.error=e.message;}game.socket.emit(CHANNEL,answer);
 }
-function legacySpots(){return (canvas.scene?.getFlag(ID,SPOTS)??[]).filter(n=>!["salvaging","engineering","inscription"].includes(n.profession)).map(n=>n.profession==="herbalism"?{...n,profession:"harvesting",talent:n.talent==="0-1"?"2-1":n.talent==="0-2"?"2-2":undefined}:n.profession==="harvesting"?{...n,talent:legacyBotanyTalent(n.talent)??n.talent}:n);}
-function spots(){return [...legacySpots().filter(n=>!n.hidden),...sceneBotanicalNodes(canvas.scene),...sceneMiningNodes(canvas.scene),...sceneFishingNodes(canvas.scene)];}
+function legacySpots(scene=canvas.scene){return (scene?.getFlag(ID,SPOTS)??[]).filter(n=>!["salvaging","engineering","inscription"].includes(n.profession)).map(n=>n.profession==="herbalism"?{...n,profession:"harvesting",talent:n.talent==="0-1"?"2-1":n.talent==="0-2"?"2-2":undefined}:n.profession==="harvesting"?{...n,talent:legacyBotanyTalent(n.talent)??n.talent}:n);}
+function spots(scene=canvas.scene,includeHidden=false){return [...legacySpots(scene).filter(n=>includeHidden||!n.hidden),...sceneBotanicalNodes(scene,{includeHidden}),...sceneMiningNodes(scene,{includeHidden}),...sceneFishingNodes(scene,{includeHidden})];}
 function gatheringCenters(a){
  const tokens=(canvas?.tokens?.placeables??[]).filter(t=>t.actor?.uuid===a.uuid&&(!t.document.hidden||game.user.isGM));
  const controlled=tokens.filter(t=>t.controlled);return (controlled.length?controlled:tokens).map(t=>t.center).filter(c=>Number.isFinite(c?.x)&&Number.isFinite(c?.y));
 }
-function spotKey(spot){return spot.definition||spot.tileId?botanicalAttemptKey(canvas.scene.id,spot,day()):"node:"+canvas.scene.id+":"+spot.id+":"+day();}
-function gatheringContext(a,s,k,spot,centers=gatheringCenters(a)){
- const p=s.learned[k];return {centers,radius:(canvas?.grid?.size??canvas?.scene?.grid?.size??100)*2,rank:p?rankOf(p.xp,k):0,talents:p?.talents??{},used:s.claims[spotKey(spot)]??0};
+const sharedNodeLocks=new Set();
+let resourceMigration=null;
+function usedNode(spot,scene=canvas.scene){return resourceUsed(scene,spot,day());}
+function gatheringContext(a,s,k,spot,centers=gatheringCenters(a),scene=canvas.scene,ignorePending=false){
+ const p=s.learned[k],record=resourceRecord(scene,spot,day());return {centers,radius:(scene?.grid?.size??100)*2,rank:p?rankOf(p.xp,k):0,talents:p?.talents??{},used:record.used,pending:!ignorePending&&!!record.pending};
 }
-function checkSpot(a,id,k){const spot=spots().find(x=>x.id===id&&x.profession===k);if(!spot)throw Error("Gathering spot not available in this scene.");const centers=gatheringCenters(a);if(!centers.length)throw Error("Character must be on the current scene.");if(gatheringDistance(spot,centers)>Number(spot.radius??(canvas?.grid?.size??canvas?.scene?.grid?.size??100)*2))throw Error("Move closer to the resource.");return spot;}
-function spotClaim(s,spot){const key=spotKey(spot);if(Number(s.claims[key]??0)>=Number(spot.uses??1))throw Error(spot.renew==="once"?"This resource has already been harvested.":"No attempts remaining at this spot today.");s.claims[key]=Number(s.claims[key]??0)+1;return key;}
+function checkSpot(a,id,k,scene,requester){
+ const spot=spots(scene).find(x=>x.id===id&&x.profession===k);if(!spot)throw Error("Gathering spot not available in this scene.");
+ const grid=Number(scene.grid?.size)||100,centers=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden&&(requester.isGM||Number(t.disposition)===1)).map(t=>({x:Number(t.x)+Number(t.width)*grid/2,y:Number(t.y)+Number(t.height)*grid/2}));
+ if(!centers.length)throw Error("Character must be on the resource's scene.");
+ if(gatheringDistance(spot,centers)>Number(spot.radius??grid*2))throw Error("Move closer to the resource.");
+ return {spot,centers};
+}
+async function recoverResource(scene,spot,record){
+ if(!record.pending)return record;
+ const actor=await fromUuid(record.pending.actor);
+ const receipt=actor?.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
+ if(receipt?.id!==record.pending.id)return record;
+ // A completed reward is never granted twice even if finalizing the scene write failed.
+ const old=scene.getFlag(ID,"resourceUses")?.["n-"+encodeURIComponent(String(spot.id)).replaceAll(".","%2E")];
+ const completed=completeRecord({period:old.period,used:Number(old.used)||0,pending:old.pending},receipt);
+ await writeResourceRecord(scene,spot,completed);
+ return resourceRecord(scene,spot,day());
+}
+function prepareSharedResources(){
+ if(activeGM()?.id!==game.user.id)return Promise.resolve();
+ if(!resourceMigration)resourceMigration=(async()=>{
+  for(const scene of game.scenes){
+   const nodes=spots(scene,true);if(!nodes.length)continue;
+   await migrateSceneUses(scene,nodes,day(),sceneActors(scene,game.actors));
+   for(const spot of nodes)if(!sharedNodeLocks.has(scene.id+":"+spot.id)&&resourceRecord(scene,spot,day()).pending)try{await recoverResource(scene,spot,resourceRecord(scene,spot,day()));}catch(e){console.warn(ID,"Resource claim recovery",spot.name,e);}
+  }
+ })().finally(()=>{resourceMigration=null;});
+ return resourceMigration;
+}
+async function resolveResource(a,scene,id,k,userId,requestId,direct=false){
+ gm();const requester=game.users.get(userId);
+ if(activeGM()?.id!==game.user.id||!requester?.active||a?.type!=="character"||!a.testUserPermission(requester,"OWNER")||scene?.documentName!=="Scene"||!["harvesting","mining","fishing","archaeology"].includes(k))throw Error("An owned character and valid resource are required.");
+ if(locks.has(a.uuid))throw Error("This character already has a profession operation in progress.");
+ if(resourceMigration)await resourceMigration;
+ const key=scene.id+":"+id;
+ if(sharedNodeLocks.has(key))throw Error("Someone is already gathering at this node.");
+ sharedNodeLocks.add(key);
+ let record=null,spot=null,snapshot=null,reserved=false,result=null;
+ try{
+  const access=checkSpot(a,id,k,scene,requester);spot=access.spot;
+  record=await recoverResource(scene,spot,resourceRecord(scene,spot,day()));
+  const status=gatheringAccess(spot,gatheringContext(a,professionState(a),k,spot,access.centers,scene));
+  if(!status.allowed)throw Error(status.reason);
+  // Old character-based counters are migrated on GM startup. One scene-wide
+  // reservation per node protects the final attempt across clients.
+  snapshot=JSON.stringify(a.toObject());
+  record=reserveRecord(record,requestId,a.uuid);await writeResourceRecord(scene,spot,record);reserved=true;
+  if(activeGM()?.id!==game.user.id)throw Error("GM authority changed. Retry.");
+  result=k==="fishing"?await resolveFishingReward(a,scene,id,requester,requestId,record.period):await resolveGatherReward(a,scene,id,k,requester,requestId,record.period,direct);
+  const receipt=a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
+  await writeResourceRecord(scene,spot,completeRecord(record,receipt));
+  return result;
+ }catch(e){
+  if(reserved){
+   const receipt=a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
+   try{
+    if(receipt?.id===requestId){await writeResourceRecord(scene,spot,completeRecord(record,receipt));if(result)return result;throw Error("Reward already committed; check your inventory.");}
+    else if(snapshot===JSON.stringify(a.toObject()))await writeResourceRecord(scene,spot,{...record,pending:null});
+    else throw Error("Character changed during the reserved attempt.");
+   }catch(recovery){console.warn(ID,"Shared node claim requires review",scene.name,spot?.name,recovery);throw Error(e.message+" The node may be locked pending GM review; check the inventory before retrying.");}
+  }
+  throw e;
+ }finally{sharedNodeLocks.delete(key);}
+}
+async function requestResource(a,id,k,direct=false){
+ ensure(a);const scene=canvas.scene;if(!scene)throw Error("Open the resource scene.");
+ const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required to resolve shared gathering.");
+ const request=foundry.utils.randomID(24);
+ if(game.user.id===gmUser.id)return resolveResource(a,scene,id,k,game.user.id,request,direct);
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{pendingHarvest.delete(request);reject(Error("No GM response. Check the resource and inventory before trying again."));},60000);
+  pendingHarvest.set(request,{resolve,reject,timer});
+  game.socket.emit(CHANNEL,{type:"resourceRequest",id:request,user:game.user.id,actor:a.uuid,target:scene.uuid,node:id,profession:k});
+ });
+}
+function verifyReservedResource(a,scene,id,k,requester,requestId,period,original){
+ if(activeGM()?.id!==game.user.id)throw Error("GM authority changed.");
+ const access=checkSpot(a,id,k,scene,requester),current=access.spot,record=resourceRecord(scene,current,day());
+ if(nodePeriod(current,day())!==period||record.pending?.id!==requestId||JSON.stringify(current)!==JSON.stringify(original))throw Error("Resource or day changed during gathering. Retry.");
+ return current;
+}
 export async function harvestNearbyPlant(a){
  ensure(a);if(!canvas?.scene)throw Error("Open a scene with your character.");
  const scene=canvas.scene.id,s=professionState(a),centers=gatheringCenters(a);if(!centers.length)throw Error("Your character must be on the current scene.");
@@ -344,12 +425,11 @@ export async function harvestNearbyPlant(a){
  if(!rows.some(n=>n.node.id===choice&&n.allowed))throw Error("Invalid resource selection.");
  return gather(a,choice,"harvesting",{direct:true});
 }
-export async function gather(a,id,k,{direct=false}={}){
- const anchor=gatheringRewardAnchor(a,spots().find(n=>n.id===id&&n.profession===k));
- const result=await atomic(a,async tx=>{
-  const spot=checkSpot(a,id,k),p=tx.s.learned[k],access=gatheringAccess(spot,gatheringContext(a,tx.s,k,spot));
+async function resolveGatherReward(a,scene,id,k,requester,requestId,period,direct){
+ return atomic(a,async tx=>{
+  const {spot,centers}=checkSpot(a,id,k,scene,requester),p=tx.s.learned[k],access=gatheringAccess(spot,gatheringContext(a,tx.s,k,spot,centers,scene,true));
   if(!p||!access.allowed)throw Error(access.reason||"Profession not learned.");
-  const rank=rankOf(p.xp,k),scene=canvas.scene.id;
+  const rank=rankOf(p.xp,k);
   let quantity,dc=0,total=null;
   if(k==="harvesting"){
    dc=botanicalDC(spot,rank,p.talents??{});
@@ -358,35 +438,41 @@ export async function gather(a,id,k,{direct=false}={}){
     const roll=Array.isArray(rolls)?rolls[0]:rolls;
     if(!roll||!Number.isFinite(roll.total))throw Error("Harvest cancelled. No attempt spent.");
     total=roll.total;
-    if(canvas.scene?.id!==scene)throw Error("Scene changed; harvest cancelled.");
-    const current=checkSpot(a,id,k);
-    if(JSON.stringify(current)!==JSON.stringify(spot))throw Error("Resource changed during the check. Retry.");
+    verifyReservedResource(a,scene,id,k,requester,requestId,period,spot);
    }
    quantity=botanicalYield(spot,rank,p.talents??{},total).quantity;
    if(quantity>0&&isWoodNode(spot,spot.definition??catalog().materials[spot.material]))quantity=woodYield(true,p.talents,true,quantity);
   }else {const min=positive(spot.minimum??spot.quantity??1,100),max=positive(spot.maximum??min,100);quantity=min+Math.floor(Math.random()*(Math.max(min,max)-min+1))+(has(tx.s,k,"0-0")?1:0)+(has(tx.s,k,"0-3")?1:0);}
-  const preserved=k==="harvesting"&&preserveBotanicalAttempt(p.talents,quantity);if(!preserved)spotClaim(tx.s,spot);
+  const preserved=k==="harvesting"&&preserveBotanicalAttempt(p.talents,quantity);
   if(quantity){const definition=spot.definition??catalog().materials[spot.material];grantMaterial(tx,spot.material,quantity,definition??null);discover(tx.s,k,spot.material,definition);if(k==="harvesting"){if(harvestRank(p.talents,"appraisal")&&definition)learnMaterialProperties(tx.s,spot.material,definition);earned(tx.s,k,harvestXP(rank,materialLevel(definition)));}else earned(tx.s,k,5,spot.rank??1);}
   const m=spot.definition??catalog().materials[spot.material],rewards=quantity?[rewardRow(spot.material,m,quantity,materialIcon(spot.material,m??{}))]:[];
   if(k==="harvesting"){const dedicated=isWoodNode(spot,m);if(!dedicated||!quantity){const fuelId=dedicated?"wood":incidentalFuelId(spot,m),fuel=catalog().materials[fuelId],n=woodYield(!!quantity,p.talents);grantMaterial(tx,fuelId,n,fuel);rewards.push(rewardRow(fuelId,fuel,n,materialIcon(fuelId,fuel)));}}
+  verifyReservedResource(a,scene,id,k,requester,requestId,period,spot);
+  tx.s.claims[receiptKey(scene,spot)]={id:requestId,spent:!preserved};
   return {quantity,dc,total,preserved,name:m?.name??spot.name,rewards};
  });
+}
+export async function gather(a,id,k,{direct=false}={}){
+ const anchor=gatheringRewardAnchor(a,spots().find(n=>n.id===id&&n.profession===k));
+ const result=await requestResource(a,id,k,direct);
  if(result.rewards.length){try{showGatheringRewards(k,result.rewards,{anchor,note:[result.dc?"Survival "+result.total+" / DC "+result.dc:"",!result.quantity?"Primary material not recovered":"",result.preserved?"Gathering attempt preserved":""].filter(Boolean).join(" · ")});}catch(e){console.warn(ID,"Gathering reward display",e);}}else ui.notifications.info((result.dc?"Survival "+result.total+" / DC "+result.dc+" — ":"")+"No materials recovered.");
  return result.quantity;
 }
 function pick(xs){return xs[Math.floor(Math.random()*xs.length)];}
-export async function fish(a,id){const anchor=gatheringRewardAnchor(a,spots().find(n=>n.id===id&&n.profession==="fishing"));let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,spot=checkSpot(a,id,"fishing");const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");spotClaim(s,spot);const bait=tx.items.find(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0);if(spot.bait!==false&&!bait)throw Error("Fishing bait required.");
+async function resolveFishingReward(a,scene,id,requester,requestId,period){let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const bait=tx.items.find(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0);if(spot.bait!==false&&!bait)throw Error("Fishing bait required.");
  const mod=Number(a.system.abilities.wis.mod??0)+(has(s,"fishing","0-0")?2:0)+(materialDefinition(bait)?.masterwork?1:0);roll=await new Roll("1d20 + @mod",{mod}).evaluate();let success=roll.total>=Number(spot.dc??10);
  const reroll="fish-reroll:"+day();if(!success&&has(s,"fishing","0-3")&&!s.claims[reroll]){s.claims[reroll]=true;roll=await new Roll("1d20 + @mod",{mod}).evaluate();success=roll.total>=Number(spot.dc??10);}
+ verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
  if(bait&&(success||!has(s,"fishing","0-1")))tx.take(bait,1);if(!success)return {message:"Nothing bites.",success};
  const table=catalog().fishTables[spot.environment??"freshwater"];if(!table?.length)throw Error("Missing fish table.");const material=pick(table),qty=1+(has(s,"fishing","0-2")&&Math.random()<.25?1:0);grantMaterial(tx,material,qty);discover(s,"fishing",material);earned(s,"fishing",5,spot.rank??1);
  const log=s.fishLog[material]??={count:0,largest:0,environments:[]};log.count+=qty;log.largest=Math.max(log.largest,Math.round((.5+Math.random()*9.5)*10)/10);if(!log.environments.includes(spot.environment??"freshwater"))log.environments.push(spot.environment??"freshwater");
  let message=catalog().materials[material].name+" ×"+qty;const rewards=[rewardRow(material,catalog().materials[material],qty,materialIcon(material,catalog().materials[material]))];
  const chance=(has(s,"fishing","2-0")?.05:0)+(has(s,"fishing","2-2")?.05:0);
  if(spot.treasure&&Math.random()<chance){grantMaterial(tx,"treasure",1);rewards.push(rewardRow("treasure",catalog().materials.treasure,1,materialIcon("treasure",catalog().materials.treasure)));message+="; Waterlogged Treasure";}
- if(spot.lunker&&has(s,"fishing","1-0")&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker sighted! GM resolves the encounter.";s.claims["lunker:"+canvas.scene.id+":"+spot.id]=true;}
+ if(spot.lunker&&has(s,"fishing","1-0")&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker sighted! GM resolves the encounter.";s.claims["lunker:"+scene.id+":"+spot.id]=true;}
  if(spot.worldfish&&has(s,"fishing","2-3")&&rankOf(p.xp)>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
- return {message,success,rewards};});if(result.success)try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}else ui.notifications.info(result.message);try{await roll?.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Fishing"});await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
+ return {message,success,rewards};});try{await roll?.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Fishing"});await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
+export async function fish(a,id){const anchor=gatheringRewardAnchor(a,spots().find(n=>n.id===id&&n.profession==="fishing"));const result=await requestResource(a,id,"fishing",true);if(result.success)try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}else ui.notifications.info(result.message);return result;}
 export async function rewardLunker(a){gm();return atomic(a,tx=>{if(!tx.s.learned.fishing)throw Error("Learn Fishing first.");if(tx.s.claims["harpooner-crystal"])throw Error("Legendary lunker reward already claimed.");tx.add(crystalData("fighter"),1);earned(tx.s,"fishing",25);tx.s.claims["harpooner-crystal"]=true;});}
 export async function finishContract(a,id){gm();return atomic(a,tx=>{const c=catalog().contracts[id];if(!c||!tx.s.learned[c.profession])throw Error("Profession not learned.");if(tx.s.contracts[id])throw Error("Contract already completed.");let need=positive(c.quantity);const items=tx.items.filter(i=>c.material?ingredientMatches(c.material,i.flags?.[ID]?.material,materialDefinition(i)):i.flags?.[ID]?.craftedRecipe===c.recipe);for(const i of items){const n=Math.min(need,Number(i.system.quantity??0));if(n>0){tx.take(i,n);need-=n;}if(!need)break;}if(need)throw Error("Contract supplies missing.");tx.s.contracts[id]=true;earned(tx.s,c.profession,c.xp??20);});}
 const opt=(v,n)=>'<option value="'+esc(v)+'">'+esc(n)+'</option>';
@@ -447,7 +533,7 @@ function renderProf(w){const a=w.actor,s=professionState(a),c=catalog(),d=c.prof
  if(w.selected==="cooking"){const fire=campfireStatus(a);main+='<div class="ts-prof-resource ts-campfire-action"><img src="modules/the-system/assets/professions/cooking-fire.svg" alt=""><div><b>Cooking Fire</b><small>2 fuel materials · reusable Tinderbox · '+esc(fire.quantity)+' fuel available</small><small>'+esc(fire.reason)+'</small></div>'+button("campfire","Place Fire",!fire.allowed)+'</div>';}
  if(w.tab==="Talents"){main+=renderTalentTree(p,d);}
  if(w.tab==="Recipes"){const inventory=a.items.map(i=>i.toObject()),ctx=sceneContext(a);const rows=Object.entries(c.recipes).filter(([k,r])=>r.profession===w.selected&&knowsRecipe(s,k,r)&&(!w.runeFilter||w.runeFilter==="all"||w.selected!=="enchanting"||r.runeCategory===w.runeFilter));if(w.selected==="enchanting")main+='<nav class="ts-prof-tabs">'+[["all","All"],["weapon","Weapon"],["armor","Armor"],["accessory","Accessory"],["consumable","Consumable"]].map(([k,n])=>button("runefilter:"+k,n,false,(w.runeFilter??"all")===k?"active":"")).join("")+'</nav>';main+=rows.length?'<div class="ts-prof-recipes">'+rows.map(([k,r])=>recipeCard(k,r,s,p,n,c,inventory,ctx)).join("")+'</div>':"<p>No known recipes.</p>";}
- if(w.tab==="Resources"){const counts=materialCounts(a.items);const nodes=spots().filter(n=>n.profession===w.selected&&Number(s.claims[spotKey(n)]??0)<Number(n.uses??1)),centers=gatheringCenters(a);main+='<h3>Scene Resources</h3>'+(nodes.length?nodes.map(n=>{const access=gatheringAccess(n,gatheringContext(a,s,w.selected,n,centers));return '<article class="ts-prof-resource"><b>'+esc(n.name)+'</b><small>'+((w.selected!=="harvesting"||game.user.isGM||harvestRank(s.learned.harvesting?.talents,"2-0")>0)?'Rank '+(n.rank??1)+' · ':'')+esc(n.definition?n.definition.rarity+" · "+n.minimum+"–"+n.maximum+" yield":n.environment??c.materials[n.material]?.name??"")+'</small><small>'+esc(access.allowed?access.remaining+" attempt(s) left"+(w.selected==="harvesting"?(access.dc?" · Survival DC "+access.dc+" · minimum yield":" · Guaranteed"):""):access.reason.replace("Harvesting rank","profession rank"))+'</small>'+button("node:"+n.id,w.selected==="fishing"?"Cast Line":"Gather",!access.allowed)+'</article>';}).join(""):"<p>No resources configured on this scene.</p>")+'<h3>Materials</h3>'+Object.entries(knownMaterials(a)).filter(([id])=>(counts.get(id)??0)>0).map(([id,m])=>'<div class="ts-prof-material"><img'+rarityAttribute(m.rarity)+' src="'+esc(m.img)+'"><span>'+esc(m.name)+'</span><small>'+esc(m.rarity)+'</small><b>×'+counts.get(id)+'</b></div>'+materialInfoHTML(materialPresentation(id,enrichMaterial(edibleMaterial(m)),s),{heading:false})+materialUseHTML(id,m,c)).join("");}
+ if(w.tab==="Resources"){const counts=materialCounts(a.items);const nodes=spots().filter(n=>n.profession===w.selected&&usedNode(n)<Number(n.uses??1)),centers=gatheringCenters(a);main+='<h3>Scene Resources</h3>'+(nodes.length?nodes.map(n=>{const access=gatheringAccess(n,gatheringContext(a,s,w.selected,n,centers));return '<article class="ts-prof-resource"><b>'+esc(n.name)+'</b><small>'+((w.selected!=="harvesting"||game.user.isGM||harvestRank(s.learned.harvesting?.talents,"2-0")>0)?'Rank '+(n.rank??1)+' · ':'')+esc(n.definition?n.definition.rarity+" · "+n.minimum+"–"+n.maximum+" yield":n.environment??c.materials[n.material]?.name??"")+'</small><small>'+esc(access.allowed?access.remaining+" attempt(s) left"+(w.selected==="harvesting"?(access.dc?" · Survival DC "+access.dc+" · minimum yield":" · Guaranteed"):""):access.reason.replace("Harvesting rank","profession rank"))+'</small>'+button("node:"+n.id,w.selected==="fishing"?"Cast Line":"Gather",!access.allowed)+'</article>';}).join(""):"<p>No resources configured on this scene.</p>")+'<h3>Materials</h3>'+Object.entries(knownMaterials(a)).filter(([id])=>(counts.get(id)??0)>0).map(([id,m])=>'<div class="ts-prof-material"><img'+rarityAttribute(m.rarity)+' src="'+esc(m.img)+'"><span>'+esc(m.name)+'</span><small>'+esc(m.rarity)+'</small><b>×'+counts.get(id)+'</b></div>'+materialInfoHTML(materialPresentation(id,enrichMaterial(edibleMaterial(m)),s),{heading:false})+materialUseHTML(id,m,c)).join("");}
  if(w.tab==="Projects"){main+='<h3>Crafting Queue</h3>'+(s.projects.length?s.projects.map(q=>'<article class="ts-prof-resource"><b>'+esc(q.name)+' ×'+q.quantity+'</b><small>'+(q.ready<=now()?"Ready":Math.ceil((q.ready-now())/60)+" min remaining")+'</small><small>'+esc(showCraftResult(q.challenge))+'</small>'+button("claim:"+q.id,"Collect",q.ready>now()||!projectStation(a,q))+(q.ready<=now()&&!projectStation(a,q)?'<small>Return to '+esc(q.station?.name??STATION_TYPES[q.profession])+'</small>':"")+'</article>').join(""):"<p>No active projects.</p>");}
  if(w.tab==="Collection"){main+='<h3>Discoveries</h3>'+Object.keys(s.discoveries).filter(k=>k.startsWith(w.selected+":")).map(k=>{const v=s.discoveries[k];if(v?.kind==="recipe")return '<article class="ts-prof-resource"><b>'+esc(v.name)+'</b><small>'+(v.masterwork?"Masterwork discovered":"Discovered")+' · '+v.crafted+' crafted</small></article>';return '<p>'+esc((typeof v==="object"?v.name:null)??c.materials[k.split(":")[1]]?.name??k)+'</p>';}).join("");if(w.selected==="fishing")main+='<h3>Fishing Journal</h3>'+Object.entries(s.fishLog).map(([k,v])=>'<article class="ts-prof-resource"><b>'+esc(c.materials[k]?.name??k)+'</b><small>'+v.count+' caught · Largest '+v.largest+' lb · '+esc(v.environments.join(", "))+'</small></article>').join("");main+='<h3>Contracts</h3>'+Object.entries(c.contracts).filter(([k,v])=>v.profession===w.selected).map(([k,v])=>'<p>'+esc(v.name)+' · '+(s.contracts[k]?"Complete":v.quantity+" supplies · "+v.xp+" PXP")+'</p>').join("");}
  }
@@ -485,12 +571,12 @@ const corpseLoot=createCorpseLoot({
 function registerProfessionAPI(){const module=game.modules.get(ID);Object.assign(module.api??={},{useMeal:item=>{const meal=isMeal(item,catalog().recipes);return meal?eatMeal(item,meal):false;},isMeal:item=>!!isMeal(item,catalog().recipes),openProfessions,toggleProfessions,gmAction,fullMaterialCatalog,showCentralCatalog,professionState,initializeProfessions,initializeBackgroundTraining,installHarvestAbility,learnProfession,useProfessionBook,buyProfessionTalent,resetCookingTalents,awardProfessionXP,setProfessionXP,teachRecipe,giveMaterial,craftRecipe,claimProject,harvestEncounter,harvestTarget,harvestNearbyPlant,reviewHarvestClaim,placeCookingFire,gather,fish,rewardLunker,finishContract,buildFishingAscensions,buildProfessionPacks,exportCreatureMaterials,inspectHarvestTarget,showHarvestBestiary,materialUses,materialTooltip,configureCraftingStation,configureSafeArea,createStationTile,editMiningNodes:()=>editMiningNodes(catalog().materials),shatterRune});}
 registerMealHooks(()=>catalog().recipes);
 Hooks.once("init",()=>{game.settings.register(ID,BESTIARY_SETTING,{scope:"world",config:false,type:Object,default:{records:{},overrides:{}}});game.settings.register(ID,CFG,{scope:"world",config:false,type:Object,default:{},onChange:()=>{catalogCache=undefined;for(const w of windows.values())queueProfRender(w);}});registerProfessionAPI();});
-Hooks.once("ready",()=>{registerProfessionAPI();corpseLoot.install();installResourceMarkers({nodes:spots,state:professionState,key:spotKey,corpseAvailable:corpseLoot.markerAvailable});installRuneFX();migrateDefaultNodeArt(catalog().materials).catch(e=>console.warn(ID,"Resource marker migration",e));repairExistingShatterEffects().catch(e=>console.warn(ID,"Shatter Rune effect repair",e));installGatherClicks({specialAt:corpseLoot.hit,special:corpseLoot.interact,nodes:spots,access:(a,n)=>gatheringAccess(n,gatheringContext(a,professionState(a),n.profession,n)),gather:(a,n)=>n.profession==="fishing"?fish(a,n.id):gather(a,n.id,n.profession,{direct:true})});try{game.socket?.on(CHANNEL,professionSocket);}catch(e){console.error(ID,"Profession socket setup failed",e);}if(game.user.id===activeGM()?.id&&PROF_PACKS.some(([name])=>!game.packs.get("world."+name)))ui.notifications.info("The System: use Build Profession Compendiums in GM Controls to create any missing profession packs.");});
+Hooks.once("ready",()=>{registerProfessionAPI();corpseLoot.install();installResourceMarkers({nodes:spots,state:professionState,used:usedNode,corpseAvailable:corpseLoot.markerAvailable});installRuneFX();prepareSharedResources().catch(e=>console.warn(ID,"Shared resource migration",e));migrateDefaultNodeArt(catalog().materials).catch(e=>console.warn(ID,"Resource marker migration",e));repairExistingShatterEffects().catch(e=>console.warn(ID,"Shatter Rune effect repair",e));installGatherClicks({specialAt:corpseLoot.hit,special:corpseLoot.interact,nodes:spots,access:(a,n)=>gatheringAccess(n,gatheringContext(a,professionState(a),n.profession,n)),gather:(a,n)=>n.profession==="fishing"?fish(a,n.id):gather(a,n.id,n.profession,{direct:true})});try{game.socket?.on(CHANNEL,professionSocket);}catch(e){console.error(ID,"Profession socket setup failed",e);}if(game.user.id===activeGM()?.id&&PROF_PACKS.some(([name])=>!game.packs.get("world."+name)))ui.notifications.info("The System: use Build Profession Compendiums in GM Controls to create any missing profession packs.");});
 Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item?.getFlag(ID,"professionAbility")!=="harvest"||!item.actor)return;harvestTarget(item.actor).catch(e=>ui.notifications.error(e.message));return false;});
 Hooks.on("renderApplicationV2",app=>{const i=app.document;if(i?.getFlag?.(ID,"professionAbility")!=="harvest"||!i.actor||!i.isOwner)return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ts-harvest-action"))return;const b=document.createElement("button");b.type="button";b.className="ts-harvest-action header-control";b.title="Harvest targeted enemy";b.innerHTML='<i class="fas fa-hand"></i>';b.onclick=()=>harvestTarget(i.actor).catch(e=>ui.notifications.error(e.message));h.append(b);});
 function queueProfRender(w){if(!w||w.busy||w.renderQueued||!w.root.isConnected)return;w.renderQueued=true;requestAnimationFrame(()=>{w.renderQueued=false;if(w.root.isConnected&&!w.busy)renderProf(w);});}
 Hooks.on("updateActor",a=>queueProfRender(windows.get(a.uuid)));
-Hooks.on("updateWorldTime",()=>{for(const w of windows.values())if(w.tab==="Projects")queueProfRender(w);});
+Hooks.on("updateWorldTime",()=>{for(const w of windows.values())if(["Projects","Resources"].includes(w.tab))queueProfRender(w);});
 for(const hook of ["canvasReady","updateToken","updateTile","updateScene","createTile","deleteTile","updateCombat","deleteCombat"])Hooks.on(hook,()=>{for(const w of windows.values())if(["Recipes","Resources","Projects"].includes(w.tab))queueProfRender(w);});
 for(const hook of ["createItem","updateItem","deleteItem"])Hooks.on(hook,item=>queueProfRender(windows.get(item.parent?.uuid)));
 Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);});
@@ -728,3 +814,5 @@ async function showProfessionPackReport(result){
  const report="The System "+game.modules.get(ID).version+" — Profession Compendiums\n"+lines.map((line,i)=>(i+1)+". "+line).join("\n");
  return foundry.applications.api.DialogV2.wait({window:{title:"Profession Compendium Build Report"},position:{width:620},content:'<p>'+lines.length+' entries or packs need attention. Other entries were processed where possible.</p><textarea readonly style="width:100%;min-height:220px;resize:vertical;font:12px monospace" aria-label="Build report">'+esc(report)+'</textarea>',buttons:[{action:"copy",label:"Copy Report",callback:async()=>{try{await navigator.clipboard.writeText(report);ui.notifications.info("Build report copied.");}catch(e){console.warn(ID,"Could not copy report",e);ui.notifications.warn("Select the report text and copy it manually.");return false;}}},{action:"close",label:"Close"}],close:()=>null});
 }
+
+Hooks.on("updateUser",()=>{if(activeGM()?.id===game.user.id)prepareSharedResources().catch(e=>console.warn(ID,"Shared resource recovery",e));});

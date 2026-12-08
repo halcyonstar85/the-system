@@ -5,7 +5,7 @@ export function gatheringDistance(node,centers){
  if(!Number.isFinite(node.x)||!Number.isFinite(node.y))return 0;
  return Math.min(...centers.map(c=>Math.hypot(c.x-node.x,c.y-node.y)));
 }
-export function gatheringAccess(node,{centers=[],radius=200,rank=1,talents={},used=0}={}){
+export function gatheringAccess(node,{centers=[],radius=200,rank=1,talents={},used=0,pending=false}={}){
  const distance=gatheringDistance(node,centers),limit=Number(node.radius??radius);
  const remaining=Math.max(0,Number(node.uses??1)-Number(used||0));
  let reason="";
@@ -14,6 +14,7 @@ export function gatheringAccess(node,{centers=[],radius=200,rank=1,talents={},us
  else if(rank<1||node.profession!=="harvesting"&&rank<Number(node.rank??1))reason="Requires "+(node.profession==="mining"?"Mining":"Harvesting")+" rank "+Number(node.rank??1)+".";
  else if(node.talent&&!talents[node.talent])reason="Required talent not unlocked.";
  else if(!remaining)reason=node.renew==="once"?"Already harvested.":"No attempts remaining today.";
+ else if(pending)reason="Another gathering attempt is in progress or awaiting GM review.";
  return {allowed:!reason,reason,distance,remaining,nearby:centers.length>0&&distance<=limit,dc:node.profession==="harvesting"&&rank>=1?botanicalDC(node,rank,talents):0};
 }
 export function nearbyHarvestNodes(nodes,contextFor){

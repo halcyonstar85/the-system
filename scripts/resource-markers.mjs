@@ -57,7 +57,7 @@ export function installResourceMarkers(api){
     if(mesh&&!mesh.destroyed){
      nodeTiles.add(node.tileId);let entry=fades.get(node.tileId);
      if(entry&&entry.mesh!==mesh){restore(entry);fades.delete(node.tileId);entry=null;}
-     const hidden=!!state&&exhausted(node,state.claims?.[api.key(node)]);
+     const hidden=exhausted(node,api.used(node));
      if(hidden){
       if(!entry){entry={mesh,base:Number(mesh.alpha),from:1,to:0,start:performance.now()};fades.set(node.tileId,entry);}
       else if(entry.to!==0){entry.from=entry.base?mesh.alpha/entry.base:0;entry.to=0;entry.start=performance.now();}
@@ -65,7 +65,7 @@ export function installResourceMarkers(api){
      }else if(entry&&entry.to!==1){entry.from=entry.base?mesh.alpha/entry.base:0;entry.to=1;entry.start=performance.now();}
     }
    }
-   if((actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM)&&!(state&&exhausted(node,state.claims?.[api.key(node)]))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
+   if((actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
     const key="rank:"+node.id;keep.add(key);
     const tile=node.tileId?canvas.scene.tiles.get(node.tileId):null;
     overlay(key,{x:node.x,y:node.y-Number(tile?.height??canvas.scene.grid?.size??100)*.39},"rank",node.rank??1,0);
