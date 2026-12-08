@@ -96,7 +96,7 @@ async function scanProgressionSources(){
  return {features,subclasses,rejections,errors,packs:packs.length,readablePacks};
 }
 
-export async function buildProgressionPacks(){
+export async function buildProgressionPacks({showReport=true}={}){
  if(!game.user.isGM)throw Error("GM only.");if(building)return;building=true;
  try{
  ui.notifications.info("Scanning installed 2014 class and feature compendiums.");
@@ -138,7 +138,7 @@ export async function buildProgressionPacks(){
  const report={standard:rows[0].length,extended:rows[1].length,general:rows[2].length,classSpecific:rows[3].length,missing,missingDetails,packErrors:c.errors,scannedPacks:c.packs,readablePacks:c.readablePacks};
  console.log(ID,"Progression pack report",report);if(missing.length)console.warn(ID,"Unavailable source content:",missing);
  const summary="<p>Standard crystals: "+report.standard+" · Extended crystals: "+report.extended+"</p><p>General books: "+report.general+" · Class-specific books: "+report.classSpecific+"</p><p>Missing source records: "+missing.length+"</p><p>Readable source packs: "+c.readablePacks+" / "+c.packs+"</p>"+(c.errors.length?"<p>Some source packs could not be read. See the GM journal for index errors.</p>":"")+(missing.length?"<p>See GM journal: The System — GM Progression Sources for the complete diagnostic report.</p><details><summary>Missing records</summary><div style=\"max-height:42vh;overflow:auto\">"+missingDetails.map(x=>"<p><strong>"+esc(x.name)+"</strong><br>"+esc(x.reason)+"</p>").join("")+"</div></details>":"");
- await foundry.applications.api.DialogV2.wait({window:{title:"Progression Compendiums"},content:summary,buttons:[{action:"ok",label:"Done"}],close:()=>null});
+ if(showReport)await foundry.applications.api.DialogV2.wait({window:{title:"Progression Compendiums"},content:summary,buttons:[{action:"ok",label:"Done"}],close:()=>null});
  return report;
  }finally{building=false;}
 }
@@ -160,10 +160,10 @@ Hooks.once("init",()=>{
  game.settings.register(ID,MIGRATION,{scope:"world",config:false,type:Number,default:0});
  const Base=foundry.applications.api.ApplicationV2;
  class Builder extends Base{
- static DEFAULT_OPTIONS={id:"ts-progression-packs",window:{title:"Build Progression Compendiums"},position:{width:460}};
- async _renderHTML(){const el=document.createElement("div");el.style.padding="12px";el.innerHTML="<p>Create or update four world compendiums using installed 2014 source items. Existing item IDs are retained. Missing content is reported.</p><button>Build Compendiums</button>";el.querySelector("button").onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await buildProgressionPacks();await this.close();}catch(err){console.error(ID,err);ui.notifications.error(err.message);b.disabled=false;}};return el;}
+ static DEFAULT_OPTIONS={id:"ts-progression-packs",window:{title:"Build All Compendiums"},position:{width:460}};
+ async _renderHTML(){const el=document.createElement("div");el.style.padding="12px";el.innerHTML="<p>Create or update progression, profession, skill book and fishing ascension compendiums. Existing item IDs are retained where possible. Missing content is reported.</p><button>Build Compendiums</button>";el.querySelector("button").onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await game.modules.get(ID).api.buildAllCompendiums();await this.close();}catch(err){console.error(ID,err);ui.notifications.error(err.message);b.disabled=false;}};return el;}
  _replaceHTML(result,content){content.replaceChildren(result);}
  }
- game.settings.registerMenu(ID,"buildProgressionPacks",{name:"Progression Compendiums",label:"Build Progression Compendiums",hint:"Create drag-and-drop consumable item packs from your installed 2014 content.",icon:"fas fa-book",type:Builder,restricted:true});
+ game.settings.registerMenu(ID,"buildProgressionPacks",{name:"All System Compendiums",label:"Build All Compendiums",hint:"Build all System progression, profession and fishing compendiums.",icon:"fas fa-book",type:Builder,restricted:true});
 });
-Hooks.once("ready",()=>{Object.assign(game.modules.get(ID).api??={},{buildProgressionPacks,migrateProgressionRewards});migrateProgressionRewards().catch(e=>console.error(ID,"Progression rarity migration failed",e));if(game.user.isGM&&!game.packs.get("world.ts-standard-ascensions"))ui.notifications.info("The System: build progression compendiums in Module Settings.");});
+Hooks.once("ready",()=>{Object.assign(game.modules.get(ID).api??={},{buildProgressionPacks,migrateProgressionRewards});migrateProgressionRewards().catch(e=>console.error(ID,"Progression rarity migration failed",e));if(game.user.isGM&&!game.packs.get("world.ts-standard-ascensions"))ui.notifications.info("The System: use Build All Compendiums in GM Controls.");});

@@ -10,7 +10,7 @@ const supplies=[row("Rope, Hempen (50 feet)","loot"),row("Torch","consumable"),r
 const valuables=[row("Bloodstone","loot"),row("Jasper","loot"),row("Moonstone","loot"),row("Silver Ring","loot")];
 const healing=[row("Potion of Healing","consumable"),row("Antitoxin","consumable"),row("Holy Water (flask)","consumable")];
 const scroll=(level,tier)=>row("Spell Scroll ("+(level===0?"Cantrip":level===1?"1st Level":level===2?"2nd Level":level===3?"3rd Level":level+"th Level")+")","consumable",tier);
-const nativeMagic=[
+export const nativeMagic=[
  [row("Potion of Healing","consumable"),scroll(0,"common"),scroll(1,"common"),row("Potion of Climbing","consumable")],
  [scroll(2,"uncommon"),scroll(3,"uncommon"),row("Potion of Greater Healing","consumable","uncommon"),row("Bag of Holding","container","uncommon"),row("Cloak of Protection","equipment","uncommon"),row("Boots of Elvenkind","equipment","uncommon"),row("Wand of Magic Missiles","equipment","uncommon"),row("Weapon, +1","weapon","uncommon"),row("Shield, +1","equipment","uncommon")],
  [scroll(4,"rare"),scroll(5,"rare"),row("Potion of Superior Healing","consumable","rare"),row("Ring of Protection","equipment","rare"),row("Cloak of Displacement","equipment","rare"),row("Flame Tongue","weapon","rare"),row("Necklace of Fireballs","equipment","rare"),row("Weapon, +2","weapon","rare")],

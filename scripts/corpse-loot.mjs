@@ -1,3 +1,4 @@
+import {resolveLootBestiary,rollBestiaryLoot} from "./loot-bestiary.mjs";
 import {lootProfile,lootOdds,lootTier,rollLootPlan,withinLootRange,chestPlacement,themedRecipeDrops} from "./corpse-loot-tables.mjs";
 import {readCreature} from "./material-origins.mjs";
 import {normalizeRarity,rarityAttribute} from "./item-rarity-frame.mjs";
@@ -67,8 +68,8 @@ export function createCorpseLoot(api){
  }
  function cleanEmptyChests(){if(gm()?.id!==game.user.id)return;for(const scene of game.scenes??[])for(const tile of scene.tiles??[])fadeEmptyChest(tile);}
 
- async function generate(info,total){
-  const c=api.catalog(),plan=rollLootPlan(info,total,{materials:c.materials,recipes:c.recipes,runes:api.runes}),out=[];
+ async function generate(info,total,bestiary=api.bestiary()){
+  const c=api.catalog(),plan=rollBestiaryLoot(info,total,{materials:c.materials,recipes:c.recipes,runes:api.runes},bestiary),out=[];
   for(const r of plan.rows){
    if(r.kind==="currency"){out.push({...r,id:uid()});continue;}
    let item=null;
@@ -104,13 +105,13 @@ export function createCorpseLoot(api){
    if(state?.status==="complete")return {empty:true};
    if(state?.status==="pending")throw Error("An Investigation check was already started. The GM must review this corpse; it cannot be rolled again.");
    if(state?.status!=="ready"){
-    const info=readCreature(corpse),dc=lootOdds(info,0).dc;
+    const info=readCreature(corpse),bestiary=clone(api.bestiary()),dc=resolveLootBestiary(info,api.catalog(),bestiary,api.runes).table.dc;
     await corpse.setFlag(ID,CORPSE,{version:1,status:"pending",actor:a.uuid,request:uid()});
     // GM rolls the searching actor's real Investigation skill, with the usual modifiers.
     const rolls=await a.rollSkill({skill:"inv",ability:"int"},{configure:false,options:{chooseAbility:false}},{data:{flavor:"Search "+corpse.name+" — Investigation DC "+dc}});
     const roll=Array.isArray(rolls)?rolls[0]:rolls,total=Number(roll?.total);
     if(!Number.isFinite(total))throw Error("Investigation did not return a result. Search is locked for GM review.");
-    const rows=await generate(info,total);state={version:1,status:"ready",name:corpse.name,investigation:{total,dc},rows};await corpse.setFlag(ID,CORPSE,state);
+    const rows=await generate(info,total,bestiary);state={version:1,status:"ready",name:corpse.name,investigation:{total,dc},rows};await corpse.setFlag(ID,CORPSE,state);
    }
    tile=await spawn(corpse,state);
    await corpse.setFlag(ID,CORPSE,{version:1,status:"complete",name:state.name,investigation:state.investigation,chest:tile?.uuid??null});
