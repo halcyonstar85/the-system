@@ -1,0 +1,9 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {searchQuality,partyInvestigation,joinSearch,leaveSearch,searchIdentity,searchMember} from "../scripts/party-investigation.mjs";
+const leader={actor:"A",identity:"A",name:"Leader",total:8,user:"u"},helper=(id,total)=>({actor:id,identity:id,name:id,total,user:"u"+id});
+test("all quality thresholds, including partial failure",()=>{for(const [total,factor] of [[0,.5],[10,.5],[11,.75],[19,.75],[20,1],[24,1],[25,1.25],[29,1.25],[30,1.5]])assert.equal(searchQuality(total,20).factor,factor);});
+test("solo lead remains unchanged; successful helpers cap at +4",()=>{assert.equal(partyInvestigation(leader,[],10).total,8);const result=partyInvestigation(leader,[helper("B",10),helper("C",12),helper("D",20),helper("E",3)],10);assert.equal(result.bonus,4);assert.equal(result.total,12);assert.equal(result.quality,"Thorough");assert.equal(result.helpers.length,4);});
+test("duplicate actor and leader cannot count twice",()=>{const result=partyInvestigation(leader,[helper("A",30),helper("B",10),{...helper("X",30),identity:"B"},helper("C",null)],10);assert.equal(result.bonus,2);assert.equal(result.helpers.length,2);assert.equal(result.helpers[1].success,false);assert.equal(searchIdentity({uuid:"token",baseActor:{uuid:"base"}}),"base");});
+test("lobby allows explicit consent and withdrawal only before rolling",()=>{const state={status:"recruiting",leader,helpers:[]},member=helper("B",12);const joined=joinSearch(state,member);assert.equal(joined.helpers.length,1);assert.equal(joinSearch(joined,member),joined);assert.equal(leaveSearch(joined,member).helpers.length,0);assert.throws(()=>joinSearch(state,leader));assert.throws(()=>joinSearch({...state,status:"pending"},member));assert.throws(()=>leaveSearch({...state,status:"pending"},member));});
+test("invalid lead results cannot produce loot",()=>assert.throws(()=>partyInvestigation({...leader,total:null},[],10)));

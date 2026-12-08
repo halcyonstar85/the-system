@@ -1,3 +1,4 @@
+import {searchQuality} from "./party-investigation.mjs";
 import {normalizeRarity} from "./item-rarity-frame.mjs";
 import {recipeSource} from "./recipe-knowledge.mjs";
 export const LOOT_TIERS=["common","uncommon","rare","epic","legendary","mythic"];
@@ -67,7 +68,7 @@ export function themedRecipeDrops(info,recipes){
 export function lootOdds(info,total){
  const p=lootProfile(info),cr=Math.max(0,Number(info.cr)||0),band=lootBand(cr),dc=10+Math.min(8,band*2),margin=(Number(total)||0)-dc;
  // A poor check reduces the search yield, but does not reroll or erase a corpse.
- const factor=margin<0?.5:margin>=10?1.5:margin>=5?1.25:1;
+ const factor=searchQuality(Number(total)||0,dc).factor;
  const odds={};for(const k of ["coins","mundane","crafted","runes","materials"])odds[k]=clamp(Math.round((p[k]+(k==="coins"?0:Math.min(12,cr*.6)))*factor),0,95);
  odds.magic=clamp(Math.round((p.magic+Math.min(45,cr*2))*factor),0,85);
  odds.recipe=Math.min(9,Math.max(1,Math.round((2+band)*factor)));

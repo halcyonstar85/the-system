@@ -1,3 +1,4 @@
+import {searchQuality} from "./party-investigation.mjs";
 import {creatureKey} from "./harvest-bestiary.mjs";
 import {lootBand,lootOdds,lootProfile,lootTier,nativeMagic,rollLootPlan,themedRecipeDrops,LOOT_TIERS} from "./corpse-loot-tables.mjs";
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -56,7 +57,7 @@ const shuffle=(a,rng)=>{const out=[...a];for(let i=out.length-1;i>0;i--){const j
 export function rollBestiaryLoot(info,total,c,stored={},rng=Math.random){
  const override=stored.lootOverrides?.[creatureKey(info)];
  if(!override)return rollLootPlan(info,total,c,rng);
- const dc=override.dc,margin=Number(total)-dc,factor=margin<0?.5:margin>=10?1.5:margin>=5?1.25:1,rows=[];
+ const dc=override.dc,factor=searchQuality(total,dc).factor,rows=[];
  for(const g of override.groups){
   if(!g.entries.length||rng()*100>=Math.min(100,g.chance*factor))continue;
   const quantity=g.minimum+Math.floor(rng()*(g.maximum-g.minimum+1)),cap=lootTier(g.cap),entries=shuffle(g.entries,rng);
