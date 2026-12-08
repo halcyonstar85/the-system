@@ -1,8 +1,9 @@
+import {MATERIAL_TIERS,rarityForMaterialLevel} from "./harvesting-foundation.mjs";
 import {creatureSize} from "./harvest-claims.mjs";
 import {enrichMaterial} from "./material-families.mjs";
 import {edibleMaterial} from "./edible-materials.mjs";
 // Source-specific materials use stable IDs and carry their own portable definitions.
-export const MATERIAL_TIERS=["common","uncommon","rare","epic","legendary","mythic"];
+export {MATERIAL_TIERS};
 export const tierIndex=t=>Math.max(0,MATERIAL_TIERS.indexOf(t));
 const slug=s=>String(s??"").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 export function readCR(value){
@@ -35,7 +36,7 @@ export function readCreature(doc){
  const size=creatureSize(actor?.system?.traits?.size??actor?._source?.system?.traits?.size??base?.system?.traits?.size);
  return {name:name||namedDragon||"",type,cr,dragonAge:age,size};
 }
-export function tierForCR(cr){const n=numericCR(cr);return n>=24?"mythic":n>=16?"legendary":n>=10?"epic":n>=6?"rare":n>=3?"uncommon":"common";}
+export function tierForCR(cr){return rarityForMaterialLevel(numericCR(cr));}
 const labels={meat:"Meat",liver:"Liver",organ:"Organ",blood:"Blood",horn:"Horn",claw:"Claw",fur:"Fur",feather:"Feathers",gland:"Gland",hide:"Hide",bone:"Bone",tooth:"Fang",scale:"Scales",chitin:"Chitin",silk:"Silk",venom:"Venom Sac",elemental:"Elemental Essence",spectral:"Spectral Essence",radiant:"Radiant Essence",infernal:"Ichor",psychic:"Psychic Residue",fey:"Glamour Dust",gel:"Gel",sap:"Sap",spore:"Spores",scrap:"Scrap",gear:"Gear",core:"Power Core"};
 const exact=new Set(["driderchitin","silkgland","dridervenom","umbral"]);
 export function sourceMaterial(baseId,base,creature,rule={}){
