@@ -1,0 +1,5 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mealPayload,mealTempHP,mealEffects,eatMeal} from "../scripts/meal-effects.mjs";
+test("stored crafted bonuses take priority and temp HP never stacks",()=>{assert.deepEqual(mealPayload({hp:14},{meal:{hp:2}},true),{hp:14});assert.equal(mealTempHP(5,{hp:2}),5);assert.equal(mealTempHP(0,{hp:8}),8);assert.equal(mealPayload(null,{meal:{hp:2}},true).hp,4);});
+test("effects retain exact durations and avoid granting unconditional advantage for situational saves",()=>{const rows=mealEffects({hp:8,minutes:12.5,buff:"Each recipient gains resistance to cold damage",wisMinutes:20},"Hotpot","food.webp",100);assert.equal(rows[0].changes[0].key,"system.traits.dr.value");assert.equal(rows[0].duration.seconds,750);assert.equal(rows[1].flags["the-system"].mealEffect.expiresAt,1300);const [conditional]=mealEffects({buff:"Each recipient has advantage on Wisdom saving throws against fear",minutes:30},"Feast","food.webp",100);assert.equal(conditional.changes.length,0);assert.equal(conditional.flags["the-system"].mealEffect.manual,true);});

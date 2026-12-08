@@ -99,5 +99,5 @@ export function mealDescription(m){
  if(m.hp)lines.push("Each recipient gains "+m.hp+" temporary hit points until their next long rest.");
  if(m.buff)lines.push(m.buff+(m.minutes?" for "+m.minutes+" minutes.":"."));
  if(m.wisMinutes)lines.push("Each recipient has advantage on their next Wisdom saving throw within "+m.wisMinutes+" minutes.");
- return lines.join(" ")+" Temporary hit points do not stack. Resolve food effects manually.";
+ return lines.join(" ")+" Temporary hit points do not stack.";
 }
