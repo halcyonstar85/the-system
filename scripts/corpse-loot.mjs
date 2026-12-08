@@ -1,6 +1,8 @@
 import {lootProfile,lootOdds,lootTier,rollLootPlan,withinLootRange,chestPlacement,themedRecipeDrops} from "./corpse-loot-tables.mjs";
 import {readCreature} from "./material-origins.mjs";
 import {normalizeRarity,rarityAttribute} from "./item-rarity-frame.mjs";
+import {lootTooltipData,installLootTips} from "./loot-tooltip.mjs";
+import {needsLootVariant} from "./loot-variants.mjs";
 const ID="the-system",CORPSE="corpseLoot",CHEST="lootChest",CHANNEL="module."+ID;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=x=>foundry.utils.deepClone(x),uid=()=>foundry.utils.randomID(24);
@@ -14,7 +16,7 @@ const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
 const chestImage="modules/the-system/assets/professions/loot-chest.svg";
 export const isEmptyLootChest=data=>!!data&&!data.pending&&Array.isArray(data.rows)&&!data.rows.some(row=>Number(row.quantity)>0);
 function summary(data){
- return {name:data.name,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":r.item.name,img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":normalizeRarity(r.item.system?.rarity)||"common",quantity:r.quantity})),pending:!!data.pending};
+ return {name:data.name,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":r.item.name,img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":normalizeRarity(r.item.system?.rarity)||"common",quantity:r.quantity,tooltip:lootTooltipData(r)})),pending:!!data.pending};
 }
 function dialog(title,body){
  const el=document.createElement("dialog");el.className="ts-loot-dialog";el.innerHTML='<header><b>'+esc(title)+'</b><button type="button" data-close aria-label="Close">×</button></header><main>'+body+'</main>';document.body.append(el);el.querySelector("[data-close]").onclick=()=>el.close();el.addEventListener("close",()=>el.remove(),{once:true});el.showModal();return el;
@@ -80,7 +82,7 @@ export function createCorpseLoot(api){
     }else if(r.kind==="native"){
      for(const candidate of r.candidates.slice(0,8)){try{const data=await api.native(candidate.name,candidate.type);if(eligible(data)&&(!r.magic||lootTier(data.system?.rarity)===lootTier(candidate.tier))){item=data;break;}}catch(e){console.debug(ID,"Skipped unavailable standard loot",candidate.name,e.message);}}
     }
-    if(item&&eligible(item)){item=api.clean(item);out.push({id:uid(),kind:"item",quantity:r.quantity,item});}
+    if(item&&eligible(item)&&!needsLootVariant(item)){item=api.clean(item);out.push({id:uid(),kind:"item",quantity:r.quantity,item});}
    }catch(e){console.warn(ID,"Skipped invalid loot entry",r.kind,e.message);}
   }
   return out;
@@ -115,10 +117,21 @@ export function createCorpseLoot(api){
    return tile?{chest:tile.uuid,view:summary(flag(tile,CHEST))}:{empty:true,investigation:state.investigation};
   }finally{locks.delete(key);}
  }
+ async function upgradeBlankRows(tile,data){
+  if(data.pending||!data.rows?.some(r=>r.kind==="item"&&needsLootVariant(r.item)))return data;
+  const rows=[];let changed=false;
+  for(const row of data.rows){
+   if(row.kind!=="item"||!needsLootVariant(row.item)){rows.push(row);continue;}
+   try{const item=api.clean(await api.native(row.item.name,row.item.type));if(needsLootVariant(item)||lootTier(item.system?.rarity)>lootTier(row.item.system?.rarity))throw Error("Invalid replacement");rows.push({...row,item});changed=true;}
+   catch(e){rows.push(row);console.warn(ID,"Legacy loot template requires an installed matching item",row.item.name,e.message);}
+  }
+  if(!changed)return data;const next={...data,rows};await tile.setFlag(ID,CHEST,next);return next;
+ }
  async function view(a,tile,userId){
   const data=flag(tile,CHEST);if(tile?.documentName!=="Tile"||!data)throw Error("This loot chest is unavailable.");
   accessibleCharacter(a,tile.parent,tile,userId,true);
   const key="chest:"+tile.uuid;if(data.pending&&!locks.has(key)){locks.add(key);try{const current=clone(flag(tile,CHEST));if(current.pending){const prior=await fromUuid(current.pending.actor);if(prior&&api.receipt(prior,current.pending.id)){const next=applyClaim(current,current.pending);await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);return summary(next);}}}finally{locks.delete(key);}}
+  if(!locks.has(key)){locks.add(key);try{await upgradeBlankRows(tile,clone(flag(tile,CHEST)));}finally{locks.delete(key);}}
   fadeEmptyChest(tile);return summary(flag(tile,CHEST));
  }
  function applyClaim(data,claim){
@@ -136,8 +149,10 @@ export function createCorpseLoot(api){
     if(!prior||!api.receipt(prior,data.pending.id))throw Error("A loot transfer requires GM review. No additional loot can be collected yet.");
     data=applyClaim(data,data.pending);await tile.setFlag(ID,CHEST,data);fadeEmptyChest(tile);
    }
+   data=await upgradeBlankRows(tile,data);
    const row=data.rows.find(r=>r.id===rowId),q=Number(quantity);
    if(!row||!Number.isInteger(q)||q<1||q>row.quantity)throw Error("That loot is no longer available.");
+   if(row.kind==="item"&&needsLootVariant(row.item))throw Error("This loot needs a specific 2014 spell or item variant from an installed compendium.");
    const claim={id:uid(),actor:a.uuid,row:rowId,quantity:q};
    await tile.setFlag(ID,CHEST,{...data,pending:claim});
    // The actor receipt and reward are written in the same actor transaction.
@@ -168,8 +183,8 @@ export function createCorpseLoot(api){
  }
  async function openChest(a,uuid,initial=null){
   const key=a.uuid+":"+uuid,prior=openWindows.get(key);if(prior?.isConnected){prior.focus();return;}
-  const data=await request("view",a,uuid);if(!data.pending&&!data.rows.length)return;const el=dialog("LOOT · "+data.name,'<div data-inventory></div>');openWindows.set(key,el);let busy=false;
-  function render(v){if(!el.isConnected)return;if(!v.pending&&!v.rows.length){if(el.open)el.close();return;}el.querySelector("[data-inventory]").innerHTML='<small class="ts-loot-check">Investigation '+esc(v.investigation?.total??"?")+' / DC '+esc(v.investigation?.dc??"?")+'</small>'+(v.pending?'<p>Transfer pending GM review.</p>':"")+(v.rows.length?v.rows.map(r=>'<article class="ts-loot-row"><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(r.name)+'</b><small>'+esc(cap(r.rarity))+' · ×'+r.quantity+'</small></div>'+(r.quantity>1?'<button type="button" data-row="'+esc(r.id)+'" data-quantity="1" '+(v.pending?"disabled":"")+'>1</button>':"")+'<button type="button" data-row="'+esc(r.id)+'" data-quantity="'+r.quantity+'" '+(v.pending?"disabled":"")+'>'+ (r.quantity>1?"Take all":"Take")+'</button></article>').join(""):'<p class="ts-loot-empty">This chest is empty.</p>');}
+  const data=await request("view",a,uuid);if(!data.pending&&!data.rows.length)return;const el=dialog("LOOT · "+data.name,'<div data-inventory></div>');openWindows.set(key,el);let busy=false,currentRows=new Map();const hideTip=installLootTips(el,id=>currentRows.get(id));
+  function render(v){hideTip();currentRows=new Map(v.rows.map(r=>[r.id,r]));if(!el.isConnected)return;if(!v.pending&&!v.rows.length){if(el.open)el.close();return;}el.querySelector("[data-inventory]").innerHTML='<small class="ts-loot-check">Investigation '+esc(v.investigation?.total??"?")+' / DC '+esc(v.investigation?.dc??"?")+'</small>'+(v.pending?'<p>Transfer pending GM review.</p>':"")+(v.rows.length?v.rows.map(r=>'<article class="ts-loot-row" data-loot-tip="'+esc(r.id)+'" tabindex="0"><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(r.name)+'</b><small>'+esc(cap(r.rarity))+' · ×'+r.quantity+'</small></div>'+(r.quantity>1?'<button type="button" data-row="'+esc(r.id)+'" data-quantity="1" '+(v.pending?"disabled":"")+'>1</button>':"")+'<button type="button" data-row="'+esc(r.id)+'" data-quantity="'+r.quantity+'" '+(v.pending?"disabled":"")+'>'+ (r.quantity>1?"Take all":"Take")+'</button></article>').join(""):'<p class="ts-loot-empty">This chest is empty.</p>');}
   render(data);
   const hook=Hooks.on("updateTile",tile=>{if(tile.uuid===uuid&&!busy&&flag(tile,CHEST))render(summary(flag(tile,CHEST)));});
   const deletion=Hooks.on("deleteTile",tile=>{if(tile.uuid===uuid)el.close();});

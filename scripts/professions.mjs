@@ -1,6 +1,7 @@
 import {editMiningNodes,sceneMiningNodes,createStationTile,editFishingNodes,sceneFishingNodes} from "./scene-crafting-tiles.mjs";
 import {selectGatherNode,showGatheringRewards,rewardRow,installGatherClicks,gatheringRewardAnchor} from "./gathering-ui.mjs";
 import {createCorpseLoot} from "./corpse-loot.mjs";
+import {resolveNativeLoot} from "./loot-variants.mjs";
 import {withinLootRange,recipeDropTier} from "./corpse-loot-tables.mjs";
 import {CAMPFIRE_WOOD,woodYield,isTinderbox,campfirePosition,isCampfireFuel,isWoodNode,incidentalFuelId} from "./campfire-placement.mjs";
 import {allocateIngredientSlots,ingredientSlots,installIngredientSlotPicker} from "./ingredient-slots.mjs";
@@ -465,7 +466,11 @@ const corpseLoot=createCorpseLoot({
  catalog,runes:RUNES,material:materialData,recipe:id=>recipeBook(id,catalog().recipes[id],catalog()),
  rune:async id=>{const r=RUNES[id];if(!r)throw Error("Unknown rune.");return r.category==="consumable"?(await outputData(catalog().recipes["create-rune-"+id])).data:materialData(runeMaterialId(id));},
  crafted:async id=>{const r=catalog().recipes[id];if(!r)throw Error("Unknown crafted item.");const out=await outputData(r);out.data.flags??={};out.data.flags[ID]??={};out.data.flags[ID].craftedRecipe=id;return out.data;},
- native:async (name,type)=>{let item;for(const t of [...new Set([type,...(type==="weapon"?[]:["loot","equipment","consumable","container","tool"])])]){try{item=await nativeItem(name,t);break;}catch{}}if(!item)throw Error("Missing installed 2014 loot item: "+name);const data=normalizePackData(item.toObject(),copy);if(["weapon","equipment"].includes(data.type)){data.system.equipped=false;data.system.attuned=false;}return data;},
+ native:async (name,type)=>{
+  const lookup=async(name,type)=>{for(const t of [...new Set([type,...(type==="weapon"?[]:["loot","equipment","consumable","container","tool"])])]){try{return await nativeItem(name,t);}catch{}}throw Error("Missing installed 2014 loot item: "+name);};
+  const data=await resolveNativeLoot(name,type,{packs:[...game.packs],lookup,createScroll:spell=>CONFIG.Item.documentClass.createScrollFromCompendiumSpell(spell.uuid,{dialog:false,explanation:"reference",level:spell.system.level}),normalize:data=>normalizePackData(data,copy)});
+  if(["weapon","equipment"].includes(data.type)){data.system.equipped=false;data.system.attuned=false;}return data;
+ },
  clean:data=>validateProfessionItem(normalizePackData(data,copy)),
  receipt:(a,id)=>!!a.getFlag(ID,KEY)?.claims?.[lootReceipt(id)],
  grant:(a,row,q,id)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This loot transfer was already received.");if(row.kind==="currency")tx.credit(row.currency,q);else tx.add(copy(row.item),q);tx.s.claims[lootReceipt(id)]=true;}),
