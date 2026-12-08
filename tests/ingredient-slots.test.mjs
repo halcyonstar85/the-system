@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {ingredientSlots,allocateIngredientSlots} from "../scripts/ingredient-slots.mjs";
+import {ingredientMatches} from "../scripts/material-origins.mjs";
+const slots=ingredientSlots({"tag:meat":2,"tag:botanical":1});
+const candidates=[{id:"crab",quantity:2,material:{tags:["meat"]}},{id:"wolf",quantity:1,material:{tags:["meat"]}},{id:"herb",quantity:2,material:{tags:["herb"]}}];
+const allocate=(selections,quantity=1)=>allocateIngredientSlots({slots,candidates,quantity,selections,eligible:(s,c)=>ingredientMatches(s.key,c.id,c.material)});
+test("two meat slots allow different materials and botanical family matches herbs",()=>{const result=allocate({[slots[0].id]:"crab",[slots[1].id]:"wolf",[slots[2].id]:"herb"});assert.deepEqual([...result.use],[["crab",1],["wolf",1],["herb",1]]);});
+test("explicit slots reserve first and cannot overspend",()=>{assert.equal(allocate({[slots[1].id]:"wolf"}).use.get("wolf"),1);assert.throws(()=>allocate({[slots[0].id]:"wolf",[slots[1].id]:"wolf"}),/Insufficient/);assert.throws(()=>allocate({[slots[0].id]:"herb"}),/Invalid/);});
+test("bulk quantity is reserved per explicit slot",()=>{assert.throws(()=>allocate({[slots[0].id]:"wolf"},2),/Insufficient/);});

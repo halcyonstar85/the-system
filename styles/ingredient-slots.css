@@ -1,0 +1,10 @@
+.ts-ingredient-picker{display:flex;flex-direction:column;gap:8px;margin:8px 0;min-width:0}
+.ts-ingredient-picker h3{margin:0;font-size:14px}.ts-ingredient-picker>small{font-size:11px;opacity:.8}
+.ts-ingredient-group>label{font-weight:600;font-size:12px}
+.ts-ingredient-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px;margin-top:4px}
+.ts-ingredient-picker button.ts-ingredient-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:82px;height:auto;padding:6px;background:#102638a8;border:1px solid #659dc0;border-radius:4px;color:#cceaff;white-space:normal;font-size:11px;line-height:1.2}
+.ts-ingredient-slot img{width:40px;height:40px;object-fit:contain}.ts-ingredient-slot i{font-size:22px;opacity:.65}
+.ts-ingredient-picker .ts-ingredient-slot.active{border-color:#9ce8ff}.ts-ingredient-picker .ts-ingredient-slot.invalid{border-color:#ff7379}
+.ts-ingredient-choices{display:flex;flex-direction:column;gap:4px;max-height:230px;overflow:auto;padding:5px;border:1px solid #659dc0;border-radius:4px;background:#102638}
+.ts-ingredient-picker .ts-ingredient-choices button{display:flex;align-items:center;gap:8px;min-height:36px;height:auto;padding:4px;text-align:left;color:#cceaff;white-space:normal}
+.ts-ingredient-choices img{width:30px;height:30px;object-fit:contain}.ts-ingredient-choices span{flex:1}.ts-ingredient-choices small{display:block;opacity:.8;font-size:10px}

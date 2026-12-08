@@ -57,11 +57,11 @@ const owns=(s,k)=>cookingRank(s?.learned?.cooking,k);
 export const primaryKey=r=>r.primaryIngredient??Object.keys(r.ingredients??{})[0];
 export const supportingKeys=r=>Object.keys(r.ingredients??{}).filter(k=>k!==primaryKey(r));
 export function cookingOptions(state,r,options={},bulk=false){
- if(r.profession!=="cooking")return {};
+ if(r.profession!=="cooking")return {slots:options.slots??{}};
  const supporting=options.supporting||"",fortify=!!options.fortify;
  if(supporting&&(!owns(state,"2-0")||!supportingKeys(r).includes(supporting)||bulk&&!owns(state,"capstone")))throw Error("Finishing Touch is not available for this craft.");
  if(fortify&&(!r.meal||!owns(state,"0-2")))throw Error("Fortifying Meals is not available for this craft.");
- const ingredients=Object.fromEntries(Object.entries(options.ingredients??{}).filter(([key,id])=>Object.hasOwn(r.ingredients,key)&&typeof id==="string"&&id));return {supporting,fortify,ingredients};
+ const ingredients=Object.fromEntries(Object.entries(options.ingredients??{}).filter(([key,id])=>Object.hasOwn(r.ingredients,key)&&typeof id==="string"&&id));return {supporting,fortify,ingredients,slots:options.slots??{}};
 }
 export function cookingCosts(state,r,mats,options={}){
  const costs={...r.ingredients};if(r.profession!=="cooking")return costs;

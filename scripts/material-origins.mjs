@@ -1,6 +1,6 @@
 import {MATERIAL_TIERS,rarityForMaterialLevel} from "./harvesting-foundation.mjs";
 import {creatureSize} from "./harvest-claims.mjs";
-import {enrichMaterial} from "./material-families.mjs";
+import {enrichMaterial,materialFamilies} from "./material-families.mjs";
 import {edibleMaterial} from "./edible-materials.mjs";
 // Source-specific materials use stable IDs and carry their own portable definitions.
 export {MATERIAL_TIERS};
@@ -57,6 +57,6 @@ export function ingredientMatches(key,id,material){
  if(!material||!id)return false;
  if(!key.startsWith("tag:"))return id===key||material.baseId===key||material.resourceMaterial&&(key==="herb"&&material.tags?.includes("herb")||key==="fungus"&&material.tags?.includes("fungus"));
  const [,tag,min]=key.split(":");
- return (material.tags??[]).includes(tag)&&(!min||MATERIAL_TIERS.includes(min)&&tierIndex(material.rarity)>=tierIndex(min));
+ return ((material.tags??[]).includes(tag)||tag==="botanical"&&materialFamilies(material).includes("botanical"))&&(!min||MATERIAL_TIERS.includes(min)&&tierIndex(material.rarity)>=tierIndex(min));
 }
 export function ingredientLabel(key,materials){if(!key.startsWith("tag:"))return materials[key]?.name??key;const [,tag,min]=key.split(":");return (tag==="dragon-tooth"?"Dragon Fang":tag.replaceAll("-"," ").replace(/^./,x=>x.toUpperCase()))+(min?" ("+min[0].toUpperCase()+min.slice(1)+" or higher)":"");}
