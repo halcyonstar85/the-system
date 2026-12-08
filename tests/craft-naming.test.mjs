@@ -1,0 +1,8 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {nameCraftProject,nameCraftedOutput,normalizeCraftName} from "../scripts/craft-naming.mjs";
+import {craftedItemView} from "../scripts/crafted-item-view.mjs";
+import {professionStackKey} from "../scripts/profession-stacking.mjs";
+test("custom names preserve original stats, rarity and runes",()=>{const output={name:"Dagger [Flame]",type:"weapon",system:{rarities:["rare"],damage:{base:{number:1,denomination:4,types:["piercing"]}}},flags:{"the-system":{appliedRunes:["strike-fire"]}}};const p={name:output.name,output};nameCraftProject(p,"  Emberfang  ");assert.equal(p.name,"Emberfang");assert.equal(output.name,"Emberfang");const view=craftedItemView(output);assert.equal(view.rarity,"rare");assert.equal(view.stats[0].value,"Dagger [Flame]");assert.equal(view.runes.length,1);assert.equal(view.signature,"");});
+test("ordinary equipment uses the same stats without a fictional crafter",()=>{const v=craftedItemView({type:"weapon",system:{rarities:new Set(["uncommon"]),magicalBonus:"1",damage:{base:{number:1,denomination:8,types:["slashing"]}}}});assert.equal(v.rarity,"uncommon");assert.equal(v.stats[0].value,"1d8 Slashing");assert.equal(v.bonuses[0].value,"+1");assert.equal(v.signature,"");assert.equal(craftedItemView({type:"equipment",system:{identified:false}}),null);});
+test("named materials cannot be stacked with unnamed materials",()=>{const a={name:"Iron",flags:{"the-system":{material:"iron"}}},b=structuredClone(a);nameCraftedOutput(b,"Forge Iron");assert.notEqual(professionStackKey(a,{}),professionStackKey(b,{}));assert.equal(normalizeCraftName("   "),"");});

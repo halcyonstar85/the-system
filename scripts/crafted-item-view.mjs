@@ -24,8 +24,9 @@ export function damageFormula(part){
 export function craftedItemView(item,isGM=false){
  const s=item?.system??{},f=item?.flags?.[ID]??{};
  if(!item||(!isGM&&s.identified===false))return null;
- if(!f.craftedRecipe&&!f.appliedRunes?.length&&!f.craftedBy&&!f.masterwork&&!f.inheritedProperties?.length)return null;
+ if(!["weapon","equipment"].includes(item.type)&&!f.craftedRecipe&&!f.appliedRunes?.length&&!f.craftedBy&&!f.masterwork&&!f.inheritedProperties?.length)return null;
  const stats=[],bonuses=[],add=(list,label,value)=>{if(value!==undefined&&value!==null&&String(value).trim())list.push({label,value:String(value)});};
+ if(f.craftBaseName)add(stats,"Original item",f.craftBaseName);
  if(item.type==="weapon"){
   add(stats,"Base damage",damageFormula(s.damage?.base));
   add(stats,"Versatile damage",damageFormula(s.damage?.versatile));
@@ -39,15 +40,31 @@ export function craftedItemView(item,isGM=false){
   for(const [formula,names] of damageRows)add(stats,attacks.length>1?"Additional damage ("+[...names].join(", ")+")":"Additional damage",formula);
   if(nonzero(s.magicalBonus))add(bonuses,"Attack & damage",signed(s.magicalBonus));
  }
- if(item.type==="equipment"&&Number(s.armor?.value)>0){
-  add(stats,"Base AC",s.armor.value);
-  if(s.armor.dex!==null&&s.armor.dex!==undefined)add(stats,"Dexterity modifier",s.armor.dex===0?"None":"Up to +"+s.armor.dex);
-  if(nonzero(s.armor.magicalBonus))add(bonuses,"AC bonus",signed(s.armor.magicalBonus));
+ if(item.type==="equipment"){
+  const armor=s.armor??{},shield=s.type?.value==="shield";
+  if(Number(armor.value)>0){add(stats,shield?"Shield AC":"Base AC",shield?signed(armor.value):armor.value);
+   if(!shield&&["light","medium","heavy"].includes(s.type?.value))add(stats,"Dexterity modifier",s.type.value==="heavy"||armor.dex===0?"None":armor.dex==null||s.type.value==="light"?"Full modifier":"Up to +"+armor.dex);
+  }
+  if(nonzero(armor.magicalBonus))add(bonuses,"AC bonus",signed(armor.magicalBonus));
+  if(Number(s.strength)>0)add(stats,"Strength required",s.strength);
+  if(s.stealth===true)add(stats,"Stealth","Disadvantage");
+ }
+ // Recognizable native passive modifiers; descriptions remain the authority for conditional effects.
+ const effectKeys={"system.attributes.ac.bonus":"AC","system.rolls.ability.save.bonus":"Saving throws","system.bonuses.abilities.save":"Saving throws","system.rolls.ability.check.bonus":"Ability checks","system.bonuses.abilities.check":"Ability checks","system.bonuses.spell.dc":"Spell save DC","system.attributes.movement.speeds.walk":"Walking speed"};
+ for(const effect of arr(item.effects)){
+  if(effect?.disabled||effect?.transfer===false)continue;
+  for(const change of arr(effect?.changes)){
+   const key=change?.key,value=change?.value;
+   if(Number(change?.mode)!==2||!nonzero(value))continue;
+   if(effectKeys[key]){const label=effectKeys[key],formatted=signed(value);if(!bonuses.some(b=>b.label===label&&b.value===formatted))add(bonuses,label,formatted);}
+   else if(key==="system.traits.dr.value"&&typeof value==="string")add(bonuses,"Resistance",cap(value));
+  }
  }
  const range=s.range??{},dist=[range.value,range.long].filter(v=>Number(v)>0).join("/");
  if(dist)add(stats,"Range",dist+" "+(range.units??"ft"));
  const properties=arr(s.properties).filter(p=>propNames[p]).map(p=>propNames[p]);if(properties.length)add(stats,"Properties",properties.join(", "));
- if(s.attunement==="required")add(stats,"Attunement","Required");
+ if(s.attunement==="required")add(stats,"Attunement",s.attuned?"Attuned":"Required");
+ else if(s.attunement==="optional")add(stats,"Attunement","Optional");
  if(Number(s.uses?.max)>0)add(stats,"Uses",Math.max(0,Number(s.uses.max)-Number(s.uses.spent??0))+"/"+s.uses.max);
  const weight=typeof s.weight==="object"?s.weight?.value:s.weight;
  if(Number(weight)>0)add(stats,"Weight",weight+" "+(s.weight?.units??"lb"));

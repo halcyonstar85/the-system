@@ -5,7 +5,7 @@ import {encounterRole,rollProgressionKind,chooseProgressionReward} from "./progr
 import {resolveLootBestiary,rollBestiaryLoot} from "./loot-bestiary.mjs";
 import {lootProfile,lootOdds,lootTier,rollLootPlan,withinLootRange,chestPlacement,themedRecipeDrops} from "./corpse-loot-tables.mjs";
 import {readCreature} from "./material-origins.mjs";
-import {normalizeRarity,rarityAttribute} from "./item-rarity-frame.mjs";
+import {itemRarity,normalizeRarity,rarityAttribute} from "./item-rarity-frame.mjs";
 import {lootTooltipData,installLootTips} from "./loot-tooltip.mjs";
 import {needsLootVariant} from "./loot-variants.mjs";
 const ID="the-system",CORPSE="corpseLoot",CHEST="lootChest",CHANNEL="module."+ID;
@@ -25,7 +25,7 @@ export function corpseLootStatus(state,chest){
 }
 export function corpseHasActions(state,chest,harvest){return !corpseLootStatus(state,chest).disabled||!!harvest?.allowed;}
 function summary(data,a){
- return {name:data.name,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":r.item.name,img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":normalizeRarity(r.item.system?.rarity)||"common",quantity:r.quantity,tooltip:lootTooltipData(r,a?.getFlag(ID,"professions"))})),pending:!!data.pending};
+ return {name:data.name,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":r.item.name,img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":itemRarity(r.item)||"common",quantity:r.quantity,tooltip:lootTooltipData(r,a?.getFlag(ID,"professions"))})),pending:!!data.pending};
 }
 function dialog(title,body,modal=true){
  const el=document.createElement("dialog");el.className="ts-loot-dialog";el.innerHTML='<header><b>'+esc(title)+'</b><button type="button" data-close aria-label="Close">×</button></header><main>'+body+'</main>';document.body.append(el);el.querySelector("[data-close]").onclick=()=>el.close();el.addEventListener("close",()=>el.remove(),{once:true});if(modal)el.showModal();else el.show();return el;

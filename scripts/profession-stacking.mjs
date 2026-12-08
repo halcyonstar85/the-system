@@ -10,5 +10,5 @@ export function cookedStackKey(data,recipes){
  return JSON.stringify(stable({recipe:f.craftedRecipe,type:data.type,rarity:nativeItemRarity(s)||"common",name:data.name,meal,description,masterwork:!!f.masterwork,craftedBy:f.craftedBy??null,uses:{max:String(s.uses?.max??1),autoDestroy:s.uses?.autoDestroy!==false},subtype:s.type?.value||"other",container:s.container??null,identified:s.identified!==false}));
 }
 export function professionStackKey(data,recipes){
- const f=data?.flags?.[ID]??{},material=f.material;return material?"material:"+material+(f.craftedBy?":"+JSON.stringify(stable(f.craftedBy)):""):cookedStackKey(data,recipes);
+ const f=data?.flags?.[ID]??{},material=f.material;return material?"material:"+material+(f.craftedBy?":"+JSON.stringify(stable(f.craftedBy)):"")+(f.craftCustomName?":name:"+JSON.stringify(f.craftCustomName):""):cookedStackKey(data,recipes);
 }
