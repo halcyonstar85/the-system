@@ -1,3 +1,4 @@
+import {FEAT_SPELL_CLASSES,SPELL_FEATS,featSpellKey,eligibleFeatSpell,spellAdvancement,featGrantLevel,linkedSpellIds,missingSpellFeatChoices} from "./feat-choices.mjs";
 import {cleanFoundryReferences,formatRulesHTML} from "./rules-description.mjs";
 import {isInvocation,invocationEligible,invocationChoice,advancementRank,spellChoiceWithinRank} from "./invocation-rules.mjs";
 import {PHB_FEATS,coreFeatOptions,permitted,normalProgressionOption,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
@@ -482,6 +483,7 @@ async function applyFlow(flow,options={}){
  function add(d,uuid=d?.uuid){
  if(!uuid||!eligible(d))return;
  const entry=spell?spellOption(actor,d,uuid,{allowKnown:knownSelection}):documentOption(d,uuid);
+ if(spell&&isCoreFeat(flow.item)&&actor.items.some(i=>i.type==="spell"&&Number(i.system.level)===Number(d.system.level)&&spellNameKey(i)===spellNameKey(d))){entry.known=true;entry.disabled=true;}
  if(existing.has(uuid)&&!entry.known)return;
  const key=norm(specialization(d.name));if(!opts.has(key))opts.set(key,entry);
  }
@@ -489,7 +491,7 @@ async function applyFlow(flow,options={}){
  for(const e of explicit)if(e)add(e.d,e.uuid);
  if(racialFeat){for(const d of await coreFeatOptions())add(d);}
  if(c.type==="feat"&&!racialFeat&&selectableOptions([...opts.values()]).length<count){for(const d of await restrictedFeaturePool(c.restriction))add(d); }
- if(spell&&selectableOptions([...opts.values()]).length<count){
+ if(spell&&selectableOptions([...opts.values()]).length<count&&!(isCoreFeat(flow.item)&&String(a.id).startsWith("tsFeatSpell"))){
  const registry=globalThis.dnd5e?.registry??game.dnd5e?.registry;
  const listIds=Array.from(c.restriction?.list??[]);
  const lists=listIds.map(x=>{
@@ -550,14 +552,57 @@ function classAdvanceContext(item,clone){
  const cls=clone.items.find(i=>i.type==="class"&&norm(i.system.identifier??i.name)===key);
  return {key,rank:Number(cls?.system.levels??0),subclass:source?source.type==="subclass":tagged[1]==="ascension"};
 }
+
+const isCoreFeat=item=>item?.type==="feat"&&PHB_FEATS.some(n=>norm(n)===norm(specialization(item.name)));
+const spellFeat=item=>isCoreFeat(item)?SPELL_FEATS[featSpellKey(item.name)]:null;
+const isFeatSpellAdvancement=v=>["ItemChoice","ItemGrant"].includes(v?.type)&&(v.configuration?.type==="spell"||v.configuration?.spell!=null);
+async function prepareSpellFeat(item,actor){
+ const rows=spellFeat(item);if(!rows||!missingSpellFeatChoices(item,actor.items))return false;
+ workflowStatus(workflowWindow(),"Preparing "+item.name,"Loading eligible 2014 spell lists.");
+ const lists=await Promise.all(Object.entries(FEAT_SPELL_CLASSES).map(async ([key,ability])=>{
+  try{
+   const pools=await Promise.all(rows.map(async row=>(await startingPool(key,row.level)).filter(d=>eligibleFeatSpell(d,row))));
+   const legal=pools.every((pool,i)=>pool.filter(d=>!actor.items.some(s=>s.type==="spell"&&spellNameKey(s)===spellNameKey(d)&&Number(s.system.level)===rows[i].level)).length>=rows[i].count);
+   return legal?{key,ability,pools}:null;
+  }catch(error){console.warn("the-system","Feat spell list unavailable",key,error);return null;}
+ }));
+ const available=lists.filter(Boolean);
+ if(!available.length)throw Error(item.name+": no eligible 2014 spell lists are installed. Import the required spells and retry; no feat or AP will be committed.");
+ const [key]=await choose(item.name+" — Choose Spell List",available.map(x=>({...option(x.key,x.key[0].toUpperCase()+x.key.slice(1)),description:"Spellcasting ability: "+abilityNames[x.ability]+". "+rows.map(r=>r.title).join("; ")+"."})));
+ const chosen=available.find(x=>x.key===key);
+ if(!chosen)throw Error("No feat spell list selected.");
+ // Replace only unfulfilled spell-grant advancements on this feat. Preserve all other mechanics.
+ const current=item.toObject().system.advancement??{},patch={};
+ for(const [id,v] of Object.entries(current))if(isFeatSpellAdvancement(v))patch["system.advancement.-="+id]=null;
+ for(const [i,row] of rows.entries()){
+  const adv=spellAdvancement(row,chosen.pools[i],chosen.ability,i);
+  patch["system.advancement."+adv._id]=adv;
+ }
+ patch["flags.the-system.featSpellList"]=key;
+ item.updateSource(patch);actor.reset();
+ return true;
+}
+export function hasMissingFeatChoices(actor){return actor.items.some(i=>missingSpellFeatChoices(i,actor.items));}
+
 export async function runSystemAdvancement(M,manager,data={},options={}){
  const actor=manager.actor;
  const clone=manager.clone;
- const seen=new Set();
+ const seen=new Set(),handledFeats=new Set();
+ const processFeat=async(item,level)=>{
+  if(handledFeats.has(item.id))return;handledFeats.add(item.id);
+  const synthesized=await prepareSpellFeat(item,clone);const current=clone.items.get(item.id)??item;
+  const limit=featGrantLevel(level,clone.system.details.level);
+  for(let l=0;l<=limit;l++)for(const nested of M.flowsForLevel(current,l)){
+   if(options.repairSpellFeats&&(!synthesized||!String(nested.advancement.id).startsWith("tsFeatSpell")))continue;
+   await process(nested,limit,null);
+  }
+  if(spellFeat(current)&&linkedSpellIds(current,clone.items).size<spellFeat(current).reduce((sum,r)=>sum+r.count,0))throw Error(current.name+": required spell choices are incomplete.");
+ };
  const process=async(flow,level,inherited=null)=>{
- const own=classAdvanceContext(flow.item,clone);
- const context=own??inherited;
+ const independent=isCoreFeat(flow.item),own=independent?null:classAdvanceContext(flow.item,clone);
+ const context=independent?null:own??inherited;
  if(options.skip?.(flow,context))return;
+ if(independent&&handledFeats.has(flow.item.id)&&!Object.hasOwn((clone.items.get(flow.item.id)??flow.item).toObject().system.advancement??{},flow.advancement.id))return;
  if(context){
  // Subclass level zero traits are only valid once the subclass itself is
  // active. Never let a character-level flow bypass the class threshold.
@@ -569,18 +614,24 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  const prior=new Set(clone.items.map(i=>i.id));
  const overlay=document.getElementById("ts-creator");if(overlay)workflowStatus(overlay,"Applying "+flow.item.name,label(flow.advancement.name)||flow.advancement.toObject().type);
  await applyFlow(flow,{...options,flowContext:context});clone.reset();
- for(const item of clone.items){
- if(prior.has(item.id)||!item.hasAdvancement)continue;
+ if(independent)for(const item of clone.items)if(!prior.has(item.id)&&item.type==="spell")item.updateSource({"flags.the-system.featSpellSource":flow.item.id});
+ for(const item of [...clone.items]){
+ if(prior.has(item.id))continue;
+ if(isCoreFeat(item)){await processFeat(item,level);continue;}
+ if(!item.hasAdvancement)continue;
  const linked=classAdvanceContext(item,clone)??context;
  const limit=linked?Math.min(level,linked.rank):level;
  if(linked?.subclass&&!ascensionReady(linked.key,linked.rank))continue;
  for(let l=0;l<=limit;l++)for(const nested of M.flowsForLevel(item,l))await process(nested,limit,linked);
  }
  };
+ // A directly added feat is already on the manager clone before its first flow.
+ const originalIds=new Set(actor.items.map(i=>i.id));
+ for(const item of [...clone.items])if(isCoreFeat(item)&&(!originalIds.has(item.id)||options.repairSpellFeats&&missingSpellFeatChoices(item,clone.items)))await processFeat(item,clone.system.details.level);
  for(const step of manager.steps){
  if(step.type!=="forward")throw Error("Unexpected advancement step: "+step.type);
  if(step.class){step.class.item.updateSource({"system.levels":step.class.level});clone.reset();}
- if(step.flow)await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0),options.classContext??null);
+ if(step.flow&&!(isCoreFeat(step.flow.item)&&handledFeats.has(step.flow.item.id)))await process(step.flow,Number(step.level??step.flow.level??clone.system.details.level??0),options.classContext??null);
  }
  // Some imported feature records have a source tag but no native advancement
  // root link. The native manager can omit their later class-rank choices.
@@ -589,7 +640,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  for(const [k,n] of changed){
  if(n<1)continue;
  for(const item of [...clone.items]){
- if(!item.hasAdvancement||["class","subclass","race","species","background"].includes(item.type))continue;
+ if(!item.hasAdvancement||isCoreFeat(item)||["class","subclass","race","species","background"].includes(item.type))continue;
  const source=item.getFlag("the-system","progressionSource");
  const ctx=classAdvanceContext(item,clone)??(source==="class:"+k||source==="ascension:"+k?{key:k,rank:n,subclass:source==="ascension:"+k}:null);
  if(ctx?.key!==k)continue;
@@ -737,7 +788,7 @@ export function missingStartingMagic(actor,key){
  return [[0,rule.cantrips],[1,rule.known]].some(([level,n])=>n>new Set(classSpells(actor,key,level).map(i=>norm(specialization(i.name)))).size);
 }
 function classSpells(actor,k,level){
- return actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===level&&i.getFlag("the-system","progressionSource")===classSpellSource(k));
+ return actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===level&&i.getFlag("the-system","progressionSource")===classSpellSource(k)&&!i.getFlag("the-system","featSpellSource"));
 }
 async function startingPool(key,level){
  const registry=globalThis.dnd5e?.registry??game.dnd5e?.registry;
@@ -814,7 +865,7 @@ export async function prepareStartingMagic(actor,key,{staged=false}={}){
 // Fill absent ordinary known-spell and cantrip milestones without using
 // multiclass slot levels as permission to learn higher-level class spells.
 function ordinarySpellNames(actor,k,cantrip,max=9){
- return new Set(actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0)===cantrip&&Number(i.system.level)<=max&&i.getFlag("the-system","progressionSource")===classSpellSource(k)).map(spellNameKey));
+ return new Set(actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0)===cantrip&&Number(i.system.level)<=max&&i.getFlag("the-system","progressionSource")===classSpellSource(k)&&!i.getFlag("the-system","featSpellSource")).map(spellNameKey));
 }
 async function rankedSpellPool(keys,levels){
  const lists=await Promise.all(keys.flatMap(k=>levels.map(async n=>{try{return await startingPool(k,n);}catch(e){if(keys.length===1)throw e;return []}})));
@@ -906,7 +957,7 @@ function rankEntitlements(k,from,to,sub,kind){
 function ordinaryClassSpellFlow(flow,k,kind,context){
  const v=flow.advancement,config=v.configuration??{};
  if(v.toObject().type!=="ItemChoice"||config.type!=="spell")return false;
- const item=flow.item,direct=item.type==="class"&&norm(item.system.identifier??item.name)===k;
+ const item=flow.item;if(isCoreFeat(item))return false;const direct=item.type==="class"&&norm(item.system.identifier??item.name)===k;
  if(!direct&&(context?.key!==k||context.subclass||item.type==="subclass"))return false;
  const name=String(label(v.name)||""),parent=direct?"":String(item.name??"");
  const words=name+" "+parent;

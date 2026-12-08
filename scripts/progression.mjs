@@ -3,7 +3,7 @@ import {professionFlagDelta,sameProfessionState} from "./profession-persistence.
 import {currentProgressionActor,progressionValid,progressionMatchesActor,recoveryCandidates,extractProgression,reconstructionDraft} from "./progression-recovery.mjs";
 import {bookTier,cleanBookFeature,stripUnlockText} from "./progression-rarity.mjs";
 import {ID,CLASSES,ASC_RANK,EARLY,ascensionReady,title,norm,classDoc,subclassDoc,subclasses,standard,cloneData,classData,specialization} from "./skill-catalogue.mjs";
-import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,completeClassChoices,missingClassChoices,HIT_DICE,spellEntitlement,rankSpellMilestones,rankResourceMilestones,completeRankMagic,planRankMagic,skipPlannedSpellFlow,applyPlannedSpells} from "./advancement.mjs";
+import {runSystemAdvancement,applySystemAdvancement,choose as workflowChoose,workflowConfirm,documentOption,readableRulesText,completeStartingMagic,prepareStartingMagic,missingStartingMagic,hasMissingFeatChoices,completeClassChoices,missingClassChoices,HIT_DICE,spellEntitlement,rankSpellMilestones,rankResourceMilestones,completeRankMagic,planRankMagic,skipPlannedSpellFlow,applyPlannedSpells} from "./advancement.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set(),windows=new Map();
 const M=()=>game.dnd5e?.applications?.advancement?.AdvancementManager??dnd5e.applications.advancement.AdvancementManager;
@@ -905,6 +905,19 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" style="--ts-reveal-shift:'+((n-.5)*100)+'%" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((shape!=="hp-only"&&shape!=="unloaded")?"milestone ":"")+"ts-rank-"+shape+" "+(star?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
  }).join("");
 }
+
+// Repair missing legacy spell-feat choices without changing AP or recreating the actor.
+async function restoreFeatChoices(a){return exclusive(a,async()=>{
+ if(!hasMissingFeatChoices(a)){ui.notifications.info("No completely missing spell-feat choices found.");return;}
+ const original=JSON.stringify(a.toObject()),work=stage(a);
+ await runSystemAdvancement(M(),{actor:a,clone:work,steps:[]},{},{stageOnly:true,repairSpellFeats:true});
+ if(!await confirm("Restore Feat Choices","<p>Apply the selected feat spells? No AP will be spent and existing spells will be retained.</p>"))return;
+ if(JSON.stringify(a.toObject())!==original)throw Error("The character changed while selecting feat spells. Retry the repair.");
+ await commit(a,work);
+ await rememberInitialFeatures(a);
+ ui.notifications.info("Missing feat choices restored.");
+ });}
+
 export function openProgression(a,{focus=true}={}){
  a=currentProgressionActor(a,game.actors);
  if(!a?.isOwner)return;const s=state(a);if(!s){if(game.user.isGM)recoverProgression(a).catch(e=>{console.error(ID,"Progression recovery",e);ui.notifications.error(e.message);});else ui.notifications.warn("This character’s saved progression is missing. Ask the GM to open Progression and restore it. Do not recreate the character.");return;}
@@ -929,6 +942,7 @@ export function openProgression(a,{focus=true}={}){
  case "cancelrank":delete root.dataset.pendingKey;delete root.dataset.pendingRank;break;
  case "restore":await restoreStartingSpells(a,b.dataset.key);break;
  case "restorechoices":await restoreClassChoices(a,b.dataset.key);break;
+ case "restorefeats":await restoreFeatChoices(a);break;
  case "level":if(levelReady(a))await levelUpFighter(a);break;
  case "authorize":await approveLevel(a);break;
  case "unlock":await unlock(a);break;
@@ -952,7 +966,7 @@ export function openProgression(a,{focus=true}={}){
  if(!Number.isFinite(cost)||cost>availableAP(a)){delete root.dataset.pendingKey;delete root.dataset.pendingRank;}
  const lines=Object.entries(s.lines).map(([k,v])=>'<section class="ts-skill-line" data-skill-line="'+esc(k)+'"><div class="ts-line-head">'+skillLineHeader(a,k,v.ascension,s)+'<small>Rank '+rank(a,k)+'</small>'+'<small class="ts-line-hitdie" title="Hit Die gained each rank">d'+esc(HIT_DICE[k]??"?")+'</small>'+(rank(a,k)===1&&missingStartingMagic(a,k)?btn("restore","Restore Spells",k,false,"Restore missing rank-one spells"):"")+(missingClassChoices(a,k,rank(a,k),v.ascension??"")?btn("restorechoices","Restore Choices",k,false,"Complete missing class milestone selections without spending AP"):"")+'</div>'+renderSkillTrack(a,k,root,v.ascension)+'</section>').join("")||'<small>No skill lines unlocked.</small>';
  const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
- const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.recoveryIncomplete?btn("recover","Restore Full Progression Record"):"")+(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(s.recoveryIncomplete?"":respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
+ const controls='<div class="ts-progress-controls">'+(hasMissingFeatChoices(a)?btn("restorefeats","Restore Feat Choices"):"")+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.recoveryIncomplete?btn("recover","Restore Full Progression Record"):"")+(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(s.recoveryIncomplete?"":respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+(s.recoveryIncomplete?'<p>Incomplete recovered progression. Restore the full record before SIDE respec or removing skill lines.</p>':'')+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
  if(opening)registerWindow(root,"progression");
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
