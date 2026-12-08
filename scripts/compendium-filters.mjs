@@ -54,6 +54,7 @@ async function enhance(app){
  const kind=pack.documentName??app.documentName;
  const list=root.querySelector(".directory-list,ol.directory,ul.directory");
  if(!list)return;
+ const header=root.querySelector(".directory-header")??root.querySelector("[data-application-part=\"header\"]");
  const existing=renderState.get(app);
  if(existing?.root===root&&existing.list===list&&existing.toolbar.isConnected&&existing.pending)return;
  if(existing?.root===root&&existing.list===list&&existing.toolbar.isConnected&&existing.done){
@@ -61,7 +62,10 @@ async function enhance(app){
   if(existing.rows.every(r=>r.el.isConnected)&&entryRows(list,existing.metadata).length===existing.rows.length)return;
  }
  existing?.toolbar.remove();
- const toolbar=document.createElement("div");toolbar.className="ts-compendium-tools";toolbar.textContent="Loading filters…";list.before(toolbar);
+ const toolbar=document.createElement("div");toolbar.className="ts-compendium-tools";toolbar.textContent="Loading filters…";
+ root.classList.add("ts-compendium-enhanced");list.classList.add("ts-compendium-list");
+ if(header&&!list.contains(header)){header.classList.add("ts-compendium-filter-header");header.append(toolbar);}
+ else{list.parentElement.classList.add("ts-compendium-filter-layout");list.before(toolbar);}
  const context={root,list,toolbar,pending:true};renderState.set(app,context);
  try{
   const index=await requestIndex(pack,kind);

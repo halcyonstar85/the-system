@@ -1,3 +1,4 @@
+import {syncMuncher} from "./ddb-compat.mjs";
 import {raiseWindow} from "./window-manager.mjs";
 import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
@@ -33,6 +34,7 @@ function build(){
 }
 function track(k,app){
  const el=app.element;if(!el?.isConnected)return;
+ if(k==="compendium")syncMuncher(app);
  let s=panels.get(k);
  if(s?.app===app){if(k!=="chat")el.classList.add("ccs-sidebar-panel");return;}
  s={app,collapsed:false,ready:false};panels.set(k,s);
