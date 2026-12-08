@@ -2,7 +2,7 @@ import {rarityAttribute,normalizeRarity,RARITY_COLORS} from "./item-rarity-frame
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tiers=["common","uncommon","rare","epic","legendary","mythic"];
 const cap=x=>String(x??"").replace(/^./,c=>c.toUpperCase());
-const labels={harvesting:"Botanical Gathering",mining:"Mining",fishing:"Fishing",corpse:"Harvesting",archaeology:"Excavation"};
+const labels={loot:"Loot Acquired",harvesting:"Botanical Gathering",mining:"Mining",fishing:"Fishing",corpse:"Harvesting",archaeology:"Excavation"};
 let selector=null,audio=null,rewardFrame=0;
 const rewardStacks=new Map();
 // Capture the exact token at the start of a gathering operation, so changing the
@@ -122,6 +122,7 @@ export function installGatherClicks(api){
   const tokens=(canvas.tokens.controlled??[]).filter(t=>t.actor?.isOwner&&t.actor.type==="character"&&!t.document.hidden);
   const actors=[...new Map(tokens.map(t=>[t.actor.uuid,t.actor])).values()];if(actors.length!==1)return null;
   const point=canvas.canvasCoordinatesFromClient({x:e.clientX,y:e.clientY});if(!point)return null;
+  const special=api.specialAt?.(actors[0],point);if(special)return {actor:actors[0],node:special,scene:canvas.scene.id,view,special:true};
   // Do not steal token selection, token dragging, or clicks through fog.
   if((canvas.tokens.placeables??[]).some(t=>t.visible!==false&&(!t.document.hidden||game.user.isGM)&&point.x>=t.document.x&&point.x<=t.document.x+Number(t.w??t.document.width*(canvas.scene.grid?.size??100))&&point.y>=t.document.y&&point.y<=t.document.y+Number(t.h??t.document.height*(canvas.scene.grid?.size??100))))return null;
   const n=hitGatherNode(point,api.nodes(),id=>canvas.scene.tiles.get(id),canvas.scene.grid?.size??100);if(!n||!["harvesting","mining","fishing","archaeology"].includes(n.profession))return null;
@@ -136,7 +137,7 @@ export function installGatherClicks(api){
   if(!pressed||pressed.pointer!==e.pointerId)return;const start=pressed;pressed=null;e.preventDefault();e.stopImmediatePropagation();
   if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6||busy)return;let c;try{c=candidate(e);}catch{return;}
   if(!c||c.scene!==start.scene||c.actor.uuid!==start.actor.uuid||c.node.id!==start.node.id)return;
-  busy=true;Promise.resolve(api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message)).finally(()=>busy=false);
+  busy=true;Promise.resolve(c.special?api.special(c.actor,c.node):api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message)).finally(()=>busy=false);
  },true);
  document.addEventListener("pointercancel",()=>{pressed=null;clearCursor();},true);
  document.addEventListener("pointermove",e=>{if(pressed||busy)return;let c;try{c=candidate(e);}catch{}if(c){if(board!==c.view){clearCursor();board=c.view;oldCursor=board.style.cursor;}board.style.cursor="pointer";}else clearCursor();},true);
