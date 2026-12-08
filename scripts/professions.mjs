@@ -9,7 +9,7 @@ import {raiseModuleWindow} from "./character-sheet.mjs";
 import {cookingCosts,cookingQuality,cookingMeal,mealDescription,cookingRank,cookingRankMap,purchaseCookingRank,cookingTalentDescription,tierSpent,migrateCooking,cookingOptions,primaryKey,supportingKeys,guaranteedCooking,cookingRefunds} from "./cooking-talents.mjs";
 import {recipeSource,knowsRecipe,grantStarterRecipes,sourceLabel} from "./recipe-knowledge.mjs";
 import {challengeDifficulty,challengePlan,craftScore,qualityRoll,runCraftChallenge,revealCraftResult,rarityIndex,NATIVE_TIERS} from "./crafting-challenge.mjs";
-import {normalizeProfessionItem as normalizePackData,professionItemPatch,findNativeItem} from "./profession-pack-compat.mjs";
+import {normalizeProfessionItem as normalizePackData,professionItemPatch,findNativeItem,projectProfessionItem} from "./profession-pack-compat.mjs";
 import {RETIRED,OLD_RECIPES,RUNES,runeMaterialId,outputCategory,runeEligible,imbueCraftedOutput,migrateProfessionState,runeCapacity,validateRuneSet} from "./runes.mjs";
 import {STATION_TYPES,KIT_TYPES,fieldRecipe,distanceBetween,matchingStation,sameStation,restMode,fitsRest} from "./crafting-stations.mjs";
 import {sourceMaterial,readCreature,tierIndex,ingredientMatches,ingredientLabel,MATERIAL_TIERS} from "./material-origins.mjs";
@@ -251,7 +251,7 @@ function packKey(data,key){data.flags??={};data.flags[ID]??={};data.flags[ID].pr
 function professionBook(k,d){return packKey(bookData("Profession Skill Book: "+d.name,"<p>Learn "+esc(d.name)+" at Rank 1. Crafting professions count toward the crafting profession limit. Does not consume a combat Skill Book slot.</p>",{kind:"profession",profession:k}),"training:"+k);}
 function recipeBook(k,r,c){const ingredients=Object.entries(r.ingredients).map(([id,n])=>esc(ingredientLabel(id,c.materials))+" ×"+n).join(", ");return packKey(bookData("Recipe: "+r.name,"<p>"+esc(c.professions[r.profession]?.name)+" · Crafting Rank "+r.rank+" · "+esc(recipeTimeLabel(r))+".</p><p>Station: "+esc(STATION_TYPES[r.profession]??r.profession)+(r.profession==="cooking"?" or campfire during a safe rest":fieldRecipe(k,r)?" or basic remedy during a safe rest":"")+". Equipped matching Artisan Kit also works during a safe rest.</p><p>Ingredients: "+ingredients+"</p><p>Source: "+esc(sourceLabel(r))+". Teaches the recipe; crafting still requires its rank and talents.</p>",{kind:"recipe",recipe:k,source:recipeSource(r)},recipeSource(r)==="starter"?"common":recipeSource(r)==="drop"?(r.rank>=8?"veryRare":"rare"):"uncommon"),"recipe:"+k);}
 // Validate with the installed dnd5e document model before issuing a database operation.
-function validateProfessionItem(data){const cls=CONFIG.Item.documentClass;const candidate=new cls(copy(data),{strict:true});if(candidate.invalid)throw Error("Invalid Item data: "+data.name);return data;}
+function validateProfessionItem(data){const cls=CONFIG.Item.documentClass;const candidate=new cls(copy(data),{strict:true});if(candidate.invalid)throw Error("Invalid Item data: "+data.name);return projectProfessionItem(data,candidate.toObject());}
 function normalizeProfessionItem(data){return normalizePackData(data,copy);}
 async function syncProfessionPack(name,label,rows,missing,prune=false){
  let pack=game.packs.get("world."+name),phase="open",wasLocked=true;
@@ -261,7 +261,7 @@ async function syncProfessionPack(name,label,rows,missing,prune=false){
   if(!pack)throw Error("Could not create "+label);wasLocked=pack.locked;
   phase="read existing items";const existing=await pack.getDocuments(),byKey=new Map(existing.map(i=>[i.getFlag(ID,"professionPackKey"),i])),create=[],update=[];
   for(const source of rows){try{
-    const row=normalizeProfessionItem(source);validateProfessionItem(row);const old=byKey.get(row.flags[ID].professionPackKey);
+    const row=validateProfessionItem(normalizeProfessionItem(source));const old=byKey.get(row.flags[ID].professionPackKey);
     if(old){const before=old.toObject();before._id??=old.id;const changes=professionItemPatch(before,row);if(changes)update.push({data:changes,desired:row,name:row.name});}else create.push(row);
    }catch(e){fail("validate "+source.name,e,[source.name]);}}
   const obsolete=prune?existing.filter(i=>{const key=i.getFlag(ID,"professionPackKey");if(!key)return false;const [kind,id]=key.split(":");return ["training","talent","artisan"].includes(kind)&&RETIRED.has(id)||["recipe","crafted"].includes(kind)&&OLD_RECIPES.has(id);}):[];
@@ -283,7 +283,7 @@ export async function buildProfessionPacks(){gm();if(buildingProfPacks)throw Err
  for(let i=0;i<PROF_PACKS.length;i++){try{await syncProfessionPack(...PROF_PACKS[i],rows[i],missing,true);}catch(e){missing.push(PROF_PACKS[i][1]+": "+e.message);console.error(ID,"Profession pack write failed",PROF_PACKS[i][0],e);}}if(missing.length){console.warn(ID,"Profession compendium build report",missing);ui.notifications.warn("Profession compendiums: "+missing.length+" entries or packs need attention. Open the build report for details.");}else ui.notifications.info("Profession compendiums built: "+rows.map(x=>x.length).join(" / ")+".");return {counts:rows.map(x=>x.length),missing};
  }finally{buildingProfPacks=false;}}
 
-export async function exportCreatureMaterials(){gm();if(buildingProfPacks)throw Error("Profession compendiums are already being built.");const targets=[...game.user.targets];if(targets.length!==1||targets[0].actor?.type!=="npc")throw Error("Target one NPC to export its material list.");const rows=creatureMaterials(targets[0]);if(!rows.length)throw Error("No material profile for this creature.");buildingProfPacks=true;try{const missing=[];await syncProfessionPack(...PROF_PACKS[0],rows.map(({id,material})=>packKey(materialData(id,material),"material:"+id)),missing);if(missing.length)throw Error(missing.join("; "));ui.notifications.info("Exported "+rows.length+" material types for "+targets[0].actor.name+".");return rows.length;}finally{buildingProfPacks=false;}}
+export async function exportCreatureMaterials(){gm();if(buildingProfPacks)throw Error("Profession compendiums are already being built.");const targets=[...game.user.targets];if(targets.length!==1||targets[0].actor?.type!=="npc")throw Error("Target one NPC to export its material list.");const rows=creatureMaterials(targets[0]);if(!rows.length)throw Error("No material profile for this creature.");buildingProfPacks=true;try{const missing=[];await syncProfessionPack(...PROF_PACKS[0],rows.map(({id,material})=>packKey(materialData(id,material),"material:"+id)),missing);if(missing.length){await showProfessionPackReport({missing});ui.notifications.warn("Material export has entries that need attention. See build report.");return Math.max(0,rows.length-missing.length);}ui.notifications.info("Exported "+rows.length+" material types for "+targets[0].actor.name+".");return rows.length;}finally{buildingProfPacks=false;}}
 
 const STATION_FLAG="craftingStation",SAFE_FLAG="craftingSafe",KIT_FLAG="artisanKit";
 function sceneContext(a){

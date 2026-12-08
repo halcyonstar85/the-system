@@ -13,12 +13,17 @@ export function normalizeProfessionItem(data,clone){
 const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const comparable=x=>Array.isArray(x)?x.map(comparable):plain(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,comparable(x[k])])):x;
 const equal=(a,b)=>JSON.stringify(comparable(a))===JSON.stringify(comparable(b));
+// Retain generated fields, using the installed schema’s normalized values.
+export function projectProfessionItem(generated,canonical){
+ if(!plain(generated)||!plain(canonical))return canonical;
+ const out={};for(const key of Object.keys(generated)){if(generated[key]===undefined||!Object.prototype.hasOwnProperty.call(canonical,key)||canonical[key]===undefined)continue;out[key]=plain(generated[key])&&plain(canonical[key])?projectProfessionItem(generated[key],canonical[key]):canonical[key];}return out;
+}
 // Only update generated fields that actually changed. Keep the source object whole
 // if it needs repair, rather than traversing into a numeric/legacy source.
 export function professionItemPatch(old,desired){
  const patch={_id:old._id};
  function walk(a,b,path){
-  if(equal(a,b))return;
+  if(b===undefined||equal(a,b))return;
   if(path==="system.source"){if(!plain(a)||Object.entries(b).some(([k,v])=>!equal(a[k],v)))patch[path]={...(plain(a)?a:{}),...b};return;}
   if(Array.isArray(b)||!plain(b)||!plain(a)||!Object.keys(b).length){patch[path]=b;return;}
   for(const [k,v] of Object.entries(b))walk(a[k],v,path+"."+k);
