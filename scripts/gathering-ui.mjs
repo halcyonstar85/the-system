@@ -3,7 +3,61 @@ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const tiers=["common","uncommon","rare","epic","legendary","mythic"];
 const cap=x=>String(x??"").replace(/^./,c=>c.toUpperCase());
 const labels={harvesting:"Botanical Gathering",mining:"Mining",fishing:"Fishing",corpse:"Harvesting",archaeology:"Excavation"};
-let selector=null,audio=null,rewards=null;
+let selector=null,audio=null,rewardFrame=0;
+const rewardStacks=new Map();
+// Capture the exact token at the start of a gathering operation, so changing the
+// selection during a roll or GM socket request cannot move the reward elsewhere.
+export function chooseGatheringToken(tokens,actorUuid,preferred=null){
+ const matching=tokens.filter(t=>t.actor?.uuid===actorUuid&&t.visible!==false&&!t.document?.hidden);
+ const controlled=matching.filter(t=>t.controlled),pool=controlled.length?controlled:matching;
+ if(preferred&&Number.isFinite(preferred.x)&&Number.isFinite(preferred.y))return [...pool].sort((a,b)=>Math.hypot((a.center?.x??a.document.x)-preferred.x,(a.center?.y??a.document.y)-preferred.y)-Math.hypot((b.center?.x??b.document.x)-preferred.x,(b.center?.y??b.document.y)-preferred.y))[0]??null;
+ return pool[0]??null;
+}
+export function gatheringRewardAnchor(actor,preferred=null){
+ if(!actor||!canvas?.ready||!canvas.scene)return null;
+ const token=chooseGatheringToken(canvas.tokens?.placeables??[],actor.uuid,preferred);
+ return token?{sceneId:canvas.scene.id,tokenId:token.id,actorUuid:actor.uuid}:null;
+}
+export function rewardHeadPoint(token,gridSize=100){
+ const doc=token.document??token,w=Number(token.w??Number(doc.width)*gridSize),h=Number(token.h??Number(doc.height)*gridSize);
+ const x=Number(token.x??doc.x),y=Number(token.y??doc.y);
+ return {x:x+w/2,y:y};
+}
+function positionRewardStack(entry){
+ const {el,anchor}=entry;
+ if(!canvas?.ready||canvas.scene?.id!==anchor.sceneId){el.remove();return false;}
+ const token=canvas.tokens?.get(anchor.tokenId);
+ if(!token||token.actor?.uuid!==anchor.actorUuid||token.document?.hidden){el.remove();return false;}
+ if(token.visible===false){el.style.visibility="hidden";return true;}
+ const world=rewardHeadPoint(token,canvas.scene.grid?.size??100);
+ const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view;
+ let point;
+ if(typeof canvas.clientCoordinatesFromCanvas==="function")point=canvas.clientCoordinatesFromCanvas(world);
+ else if(view&&canvas.stage?.worldTransform){
+  const screen=canvas.stage.worldTransform.apply(world),rect=view.getBoundingClientRect(),renderer=canvas.app?.renderer?.screen;
+  point={x:rect.left+screen.x*rect.width/(renderer?.width||rect.width),y:rect.top+screen.y*rect.height/(renderer?.height||rect.height)};
+ }
+ if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)){el.style.visibility="hidden";return true;}
+ const rect=view?.getBoundingClientRect()??{left:0,top:0,right:innerWidth,bottom:innerHeight};
+ const visible=point.x>=rect.left&&point.x<=rect.right&&point.y>=rect.top&&point.y<=rect.bottom;
+ el.style.visibility=visible?"visible":"hidden";
+ if(visible){const half=el.offsetWidth/2;el.style.left=Math.max(rect.left+half+4,Math.min(rect.right-half-4,point.x))+"px";el.style.top=(point.y-12)+"px";}
+ return true;
+}
+function followRewards(){
+ rewardFrame=0;
+ for(const [key,entry] of rewardStacks)if(!entry.el.isConnected||!entry.el.childElementCount||(entry.anchor&&!positionRewardStack(entry))){entry.el.remove();rewardStacks.delete(key);}
+ if(rewardStacks.size)rewardFrame=requestAnimationFrame(followRewards);
+}
+function getRewardStack(anchor){
+ const key=anchor?anchor.sceneId+":"+anchor.tokenId:"fallback";
+ let entry=rewardStacks.get(key);
+ if(entry?.el.isConnected)return entry;
+ const el=document.createElement("div");el.className="ts-gather-reward-stack"+(anchor?" anchored":"");el.setAttribute("aria-live","polite");
+ if(anchor)el.style.visibility="hidden";
+ document.body.append(el);entry={el,anchor,key};rewardStacks.set(key,entry);
+ return entry;
+}
 export function unlockGatheringAudio(){
  try{const C=globalThis.AudioContext??globalThis.webkitAudioContext;if(!C)return;if(!audio)audio=new C();if(audio.state==="suspended")audio.resume().catch(()=>{});}catch{}
 }
@@ -29,15 +83,16 @@ export function gatheringSound(kind,rarity="common"){
  }catch(e){console.debug("The System gathering audio",e);}
 }
 export function rewardRow(id,material,quantity,img){return {id,name:material?.name??id,rarity:normalizeRarity(material?.rarity)||"common",quantity:Number(quantity)||0,img:img??material?.img};}
-export function showGatheringRewards(kind,rows,{note=""}={}){
+export function showGatheringRewards(kind,rows,{note="",anchor=null}={}){
  const list=(rows??[]).filter(r=>r.quantity>0);if(!list.length)return;
  const top=list.reduce((a,b)=>tiers.indexOf(b.rarity)>tiers.indexOf(a.rarity)?b:a,list[0]).rarity;
  gatheringSound(kind,top);
- if(!rewards?.isConnected){rewards=document.createElement("div");rewards.className="ts-gather-reward-stack";rewards.setAttribute("aria-live","polite");document.body.append(rewards);}
+ const entry=getRewardStack(anchor),rewards=entry.el;
  const card=document.createElement("section");card.className="ts-gather-reward";card.dataset.tier=top;card.style.setProperty("--gather-color",RARITY_COLORS[top]??RARITY_COLORS.common);
  card.innerHTML='<div class="ts-gather-reward-head"><span>'+esc(labels[kind]??"Gathering")+' · SUCCESS</span><button type="button" aria-label="Dismiss reward">×</button></div>'+list.map(r=>'<div class="ts-gather-reward-row" style="--item-color:'+RARITY_COLORS[r.rarity]+'"><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(r.name)+'</b><small>'+esc(cap(r.rarity))+'</small></div><strong>×'+esc(r.quantity)+'</strong></div>').join("")+(note?'<div class="ts-gather-reward-note">'+esc(note)+'</div>':"");
- const close=()=>{card.remove();if(rewards&&!rewards.childElementCount){rewards.remove();rewards=null;}};card.querySelector("button").onclick=close;rewards.prepend(card);
- while(rewards.childElementCount>5)rewards.lastElementChild.remove();
+ const close=()=>{card.remove();if(!rewards.childElementCount){rewards.remove();if(rewardStacks.get(entry.key)===entry)rewardStacks.delete(entry.key);}};card.querySelector("button").onclick=close;rewards.append(card);
+ while(rewards.childElementCount>5)rewards.firstElementChild.remove();
+ if(anchor)positionRewardStack(entry);if(!rewardFrame)rewardFrame=requestAnimationFrame(followRewards);
  const duration=tiers.indexOf(top)>=2?6500:4000;setTimeout(()=>{if(card.isConnected){card.classList.add("leaving");setTimeout(close,220);}},duration);
 }
 export function selectGatherNode(actor,rows){

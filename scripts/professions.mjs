@@ -1,5 +1,5 @@
 import {editMiningNodes,sceneMiningNodes,createStationTile,editFishingNodes,sceneFishingNodes} from "./scene-crafting-tiles.mjs";
-import {selectGatherNode,showGatheringRewards,rewardRow,installGatherClicks} from "./gathering-ui.mjs";
+import {selectGatherNode,showGatheringRewards,rewardRow,installGatherClicks,gatheringRewardAnchor} from "./gathering-ui.mjs";
 import {allocateIngredientSlots,ingredientSlots,installIngredientSlotPicker} from "./ingredient-slots.mjs";
 import {learnMaterialProperties,knowsMaterialProperties,materialInfo,materialInfoHTML} from "./material-knowledge.mjs";
 import {rarityAttribute,itemRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
@@ -222,11 +222,11 @@ async function resolveHarvest(a,t,requestId,userId){
 }
 export async function harvestTarget(a){
  ensure(a);const targets=[...game.user.targets];if(!targets.length)return harvestNearbyPlant(a);if(targets.length!==1)throw Error("Target exactly one defeated enemy, or clear your targets to gather nearby plants.");
- const doc=targets[0].document;if(!defeated(doc))throw Error("This enemy is not defeated.");const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.baseActor?.uuid??a.uuid);if(!access.allowed)throw Error(access.reason);
+ const doc=targets[0].document,anchor=gatheringRewardAnchor(a,targets[0].center);if(!defeated(doc))throw Error("This enemy is not defeated.");const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.baseActor?.uuid??a.uuid);if(!access.allowed)throw Error(access.reason);
  const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required to resolve shared corpse loot.");
  const id=foundry.utils.randomID(24),msg={type:"harvestRequest",id,actor:a.uuid,target:doc.uuid,user:game.user.id};
  const result=game.user.id===gmUser.id?await resolveHarvest(a,doc,id,game.user.id):await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pendingHarvest.delete(id);reject(Error("No GM response. Check the corpse and inventory before trying again."));},20000);pendingHarvest.set(id,{resolve,reject,timer});game.socket.emit(CHANNEL,msg);});
- try{showGatheringRewards("corpse",result.rewards,{note:"+"+result.xp+" PXP"});}catch(e){console.warn(ID,"Harvest reward display",e);}return result;
+ try{showGatheringRewards("corpse",result.rewards,{anchor,note:"+"+result.xp+" PXP"});}catch(e){console.warn(ID,"Harvest reward display",e);}return result;
 }
 
 export async function reviewHarvestClaim(){
@@ -290,6 +290,7 @@ export async function harvestNearbyPlant(a){
  return gather(a,choice,"harvesting",{direct:true});
 }
 export async function gather(a,id,k,{direct=false}={}){
+ const anchor=gatheringRewardAnchor(a,spots().find(n=>n.id===id&&n.profession===k));
  const result=await atomic(a,async tx=>{
   const spot=checkSpot(a,id,k),p=tx.s.learned[k],access=gatheringAccess(spot,gatheringContext(a,tx.s,k,spot));
   if(!p||!access.allowed)throw Error(access.reason||"Profession not learned.");
@@ -312,11 +313,11 @@ export async function gather(a,id,k,{direct=false}={}){
   if(quantity){const definition=spot.definition??catalog().materials[spot.material];grantMaterial(tx,spot.material,quantity,definition??null);discover(tx.s,k,spot.material,definition);if(k==="harvesting"){if(harvestRank(p.talents,"appraisal")&&definition)learnMaterialProperties(tx.s,spot.material,definition);earned(tx.s,k,harvestXP(rank,materialLevel(definition)));}else earned(tx.s,k,5,spot.rank??1);}
   const m=spot.definition??catalog().materials[spot.material];return {quantity,dc,total,preserved,name:m?.name??spot.name,reward:quantity?rewardRow(spot.material,m,quantity,materialIcon(spot.material,m??{})):null};
  });
- if(result.quantity){try{showGatheringRewards(k,[result.reward],{note:[result.dc?"Survival "+result.total+" / DC "+result.dc:"",result.preserved?"Gathering attempt preserved":""].filter(Boolean).join(" · ")});}catch(e){console.warn(ID,"Gathering reward display",e);}}else ui.notifications.info((result.dc?"Survival "+result.total+" / DC "+result.dc+" — ":"")+"No materials recovered.");
+ if(result.quantity){try{showGatheringRewards(k,[result.reward],{anchor,note:[result.dc?"Survival "+result.total+" / DC "+result.dc:"",result.preserved?"Gathering attempt preserved":""].filter(Boolean).join(" · ")});}catch(e){console.warn(ID,"Gathering reward display",e);}}else ui.notifications.info((result.dc?"Survival "+result.total+" / DC "+result.dc+" — ":"")+"No materials recovered.");
  return result.quantity;
 }
 function pick(xs){return xs[Math.floor(Math.random()*xs.length)];}
-export async function fish(a,id){let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,spot=checkSpot(a,id,"fishing");const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");spotClaim(s,spot);const bait=tx.items.find(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0);if(spot.bait!==false&&!bait)throw Error("Fishing bait required.");
+export async function fish(a,id){const anchor=gatheringRewardAnchor(a,spots().find(n=>n.id===id&&n.profession==="fishing"));let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,spot=checkSpot(a,id,"fishing");const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");spotClaim(s,spot);const bait=tx.items.find(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0);if(spot.bait!==false&&!bait)throw Error("Fishing bait required.");
  const mod=Number(a.system.abilities.wis.mod??0)+(has(s,"fishing","0-0")?2:0)+(materialDefinition(bait)?.masterwork?1:0);roll=await new Roll("1d20 + @mod",{mod}).evaluate();let success=roll.total>=Number(spot.dc??10);
  const reroll="fish-reroll:"+day();if(!success&&has(s,"fishing","0-3")&&!s.claims[reroll]){s.claims[reroll]=true;roll=await new Roll("1d20 + @mod",{mod}).evaluate();success=roll.total>=Number(spot.dc??10);}
  if(bait&&(success||!has(s,"fishing","0-1")))tx.take(bait,1);if(!success)return {message:"Nothing bites.",success};
@@ -327,7 +328,7 @@ export async function fish(a,id){let roll;const result=await atomic(a,async tx=>
  if(spot.treasure&&Math.random()<chance){grantMaterial(tx,"treasure",1);rewards.push(rewardRow("treasure",catalog().materials.treasure,1,materialIcon("treasure",catalog().materials.treasure)));message+="; Waterlogged Treasure";}
  if(spot.lunker&&has(s,"fishing","1-0")&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker sighted! GM resolves the encounter.";s.claims["lunker:"+canvas.scene.id+":"+spot.id]=true;}
  if(spot.worldfish&&has(s,"fishing","2-3")&&rankOf(p.xp)>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
- return {message,success,rewards};});if(result.success)try{showGatheringRewards("fishing",result.rewards,{note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}else ui.notifications.info(result.message);try{await roll?.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Fishing"});await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
+ return {message,success,rewards};});if(result.success)try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}else ui.notifications.info(result.message);try{await roll?.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Fishing"});await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
 export async function rewardLunker(a){gm();return atomic(a,tx=>{if(!tx.s.learned.fishing)throw Error("Learn Fishing first.");if(tx.s.claims["harpooner-crystal"])throw Error("Legendary lunker reward already claimed.");tx.add(crystalData("fighter"),1);earned(tx.s,"fishing",25);tx.s.claims["harpooner-crystal"]=true;});}
 export async function finishContract(a,id){gm();return atomic(a,tx=>{const c=catalog().contracts[id];if(!c||!tx.s.learned[c.profession])throw Error("Profession not learned.");if(tx.s.contracts[id])throw Error("Contract already completed.");let need=positive(c.quantity);const items=tx.items.filter(i=>c.material?ingredientMatches(c.material,i.flags?.[ID]?.material,materialDefinition(i)):i.flags?.[ID]?.craftedRecipe===c.recipe);for(const i of items){const n=Math.min(need,Number(i.system.quantity??0));if(n>0){tx.take(i,n);need-=n;}if(!need)break;}if(need)throw Error("Contract supplies missing.");tx.s.contracts[id]=true;earned(tx.s,c.profession,c.xp??20);});}
 const opt=(v,n)=>'<option value="'+esc(v)+'">'+esc(n)+'</option>';
