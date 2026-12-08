@@ -97,6 +97,45 @@
 .ts-harvest-bestiary[open]{display:flex;flex-direction:column;gap:8px}.ts-harvest-bestiary header,.ts-best-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ts-harvest-bestiary header{justify-content:space-between;border-bottom:1px solid #659dc066;padding-bottom:7px}.ts-harvest-bestiary :is(button,input,select,textarea){font:inherit;color:inherit;background:#142f43;border:1px solid #476d88;border-radius:3px;padding:5px;min-width:0;min-height:0;height:auto}.ts-harvest-bestiary button{cursor:pointer}.ts-harvest-bestiary button:hover,.ts-harvest-bestiary button.active{background:#2c5874}.ts-best-layout{display:grid;grid-template-columns:minmax(175px,30%) minmax(0,1fr);gap:10px;flex:1;min-height:0}.ts-best-layout>aside,.ts-best-layout>main{overflow:auto;min-height:0;min-width:0;padding:5px}.ts-best-layout>aside{border-right:1px solid #659dc044}.ts-best-layout>aside button{display:block;width:100%;text-align:left;margin:0 0 4px}.ts-best-layout small{display:block;opacity:.8}.ts-best-materials article{display:flex;gap:8px;padding:6px;border:1px solid #659dc044;margin:4px 0;border-radius:3px}.ts-best-materials img{width:44px;height:44px;object-fit:contain;flex:none}.ts-best-editrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 42px;gap:4px;margin:5px 0;padding:6px;border:1px solid #659dc044}.ts-best-editrow>b,.ts-best-editrow>input{grid-column:span 2}.ts-best-editrow label{display:flex;flex-direction:column}.ts-best-editrow button{align-self:end}.ts-harvest-bestiary textarea{width:100%;font-family:monospace}.ts-best-sources{font-size:10px;opacity:.8}.ts-best-controls>[data-search]{flex:1;min-width:100px}
 
 /* Harvesting: three distinct forks and independent general talents. */
-.ts-harvest-tree{padding:8px 0}.ts-harvest-foundation,.ts-harvest-capstone{position:relative;display:flex;justify-content:center}.ts-harvest-foundation:after,.ts-harvest-capstone:before{content:"";position:absolute;left:50%;height:12px;border-left:1px solid #bca06c;pointer-events:none}.ts-harvest-foundation:after{bottom:0}.ts-harvest-capstone:before{top:0}.ts-harvest-capstone{padding-top:12px}.ts-harvest-branches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;position:relative;padding:12px 0}.ts-harvest-branches:before,.ts-harvest-branches:after{content:"";position:absolute;left:16.666%;right:16.666%;border-top:1px solid #bca06c;pointer-events:none}.ts-harvest-branches:before{top:0}.ts-harvest-branches:after{bottom:0}.ts-harvest-branch{min-width:0;display:flex;flex-direction:column;align-items:center;position:relative;border:1px solid var(--ccs-tone-54,#345976);border-radius:4px;padding:5px 2px}.ts-harvest-branch:before,.ts-harvest-branch:after{content:"";position:absolute;left:50%;height:12px;border-left:1px solid #bca06c;pointer-events:none}.ts-harvest-branch:before{bottom:100%}.ts-harvest-branch:after{top:100%}.ts-harvest-branch h4{margin:3px 0 8px;text-align:center;font-size:12px}.ts-harvest-fork{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%;padding:12px 0 4px}.ts-harvest-fork:before,.ts-harvest-fork:after{content:"";position:absolute;left:25%;right:25%;height:8px;border:1px solid #638498;pointer-events:none}.ts-harvest-fork:before{top:0;border-bottom:0}.ts-harvest-fork:after{bottom:0;border-top:0}.ts-harvest-fork .ts-prof-talent-art{width:44px;height:44px}.ts-harvest-tree .ts-prof-node:after{display:none}.ts-harvest-tree .ts-prof-icon-node{margin:0 auto 8px}.ts-harvest-fork-spent{font-size:10px;color:#a7c4d2;margin:4px 0 8px}.ts-harvest-neutrals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid #63849855;padding-top:12px}.ts-harvest-tree h3{text-align:center;margin:4px 0 8px}.ts-harvest-tree .ts-prof-icon-node b{overflow-wrap:anywhere}
 
-.ts-harvest-rankgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(90px,.72fr);gap:0 5px;padding:6px 0}.ts-harvest-cell{min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:3px 1px}.ts-harvest-cell h4{font-size:11px;margin:2px 0 5px}.ts-harvest-special{border-left:1px solid #63849844;border-right:1px solid #63849844}.ts-harvest-general{border-left:1px dashed #63849877}.ts-harvest-general>small{font-size:9px;color:#9bbfce}.ts-harvest-general .ts-prof-talent-art{width:42px;height:42px}.ts-harvest-connector{height:100%;min-height:24px;width:1px;background:#63849877}.ts-harvest-integrated .ts-harvest-cell .ts-prof-icon-node{margin-bottom:3px}.ts-harvest-integrated .ts-harvest-fork .ts-prof-talent-art{width:38px;height:38px}.ts-campfire-action{display:flex;align-items:center;gap:8px}.ts-campfire-action>img{width:42px;height:42px;object-fit:contain}.ts-campfire-action>div{flex:1;min-width:0}.ts-campfire-action small{display:block}.ts-campfire-action>button{width:auto;flex:none}
+
+.ts-campfire-action{display:flex;align-items:center;gap:8px}.ts-campfire-action>img{width:42px;height:42px;object-fit:contain}.ts-campfire-action>div{flex:1;min-width:0}.ts-campfire-action small{display:block}.ts-campfire-action>button{width:auto;flex:none}
+
+/* Separate specialization tiers and general talents: the side lane never stretches
+   the main branches. Each tier has a shared height, including wrapped labels. */
+.ts-harvest-clean{padding:6px 0;--harvest-line:#638498aa;--harvest-gold:#bca06c;--harvest-icon:44px}
+.ts-harvest-layout{display:grid;grid-template-columns:minmax(348px,1fr) minmax(96px,112px);gap:8px;align-items:start}
+.ts-harvest-main{min-width:0;display:flex;flex-direction:column;align-items:stretch}
+.ccs-cs.ts-prof-window .ts-harvest-clean .ts-prof-icon-node{margin:0 auto;width:100%;max-width:100%;min-width:0}
+.ts-harvest-clean .ts-prof-node:after{display:none}
+.ts-harvest-clean .ts-prof-icon-node b{font-size:10px;line-height:1.2;overflow-wrap:anywhere}
+.ts-harvest-clean .ts-prof-talent-art{width:var(--harvest-icon);height:var(--harvest-icon)}
+.ts-harvest-clean .ts-prof-talent-art i{font-size:23px}
+.ts-harvest-foundation-wrap,.ts-harvest-capstone-wrap{display:flex;justify-content:center;min-height:68px;align-items:start}
+.ts-harvest-foundation-wrap .ts-prof-icon-node,.ts-harvest-capstone-wrap .ts-prof-icon-node{max-width:120px!important}
+.ts-harvest-rail{height:18px;position:relative;flex:none}
+.ts-harvest-rail:before{content:"";position:absolute;left:50%;height:9px;border-left:1px solid var(--harvest-gold)}
+.ts-harvest-rail:after{content:"";position:absolute;left:16.6667%;right:16.6667%;height:9px;border:1px solid var(--harvest-gold);pointer-events:none}
+.ts-harvest-rail-top:before{top:0}.ts-harvest-rail-top:after{top:8px;border-bottom:0}
+.ts-harvest-rail-bottom:before{bottom:0}.ts-harvest-rail-bottom:after{bottom:8px;border-top:0}
+.ts-harvest-tier{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;align-items:stretch;width:100%}
+.ts-harvest-slot{position:relative;min-width:0;padding:0 3px;display:flex;flex-direction:column;align-items:center}
+.ts-harvest-heads .ts-harvest-slot{min-height:24px;justify-content:center}
+.ts-harvest-clean h4{font-size:11px;line-height:1.2;margin:0 0 5px;text-align:center}
+.ts-harvest-first .ts-harvest-slot{min-height:76px;padding-top:3px}
+.ts-harvest-forks .ts-harvest-slot{min-height:105px}
+.ts-harvest-fork{position:relative;width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:12px 0 7px;align-items:start}
+.ts-harvest-fork:before{content:"";position:absolute;top:0;left:25%;right:25%;height:9px;border:1px solid var(--harvest-line);border-bottom:0;pointer-events:none}
+.ts-harvest-fork:after{content:"";position:absolute;bottom:0;left:25%;right:25%;height:6px;border:1px solid var(--harvest-line);border-top:0;pointer-events:none}
+.ts-harvest-first .ts-harvest-slot:after{content:"";position:absolute;bottom:0;left:50%;height:10px;border-left:1px solid var(--harvest-line)}
+.ts-harvest-fork .ts-prof-talent-art{width:38px;height:38px}
+.ts-harvest-fork .ts-prof-talent-art i{font-size:20px}
+.ts-harvest-fork .ts-prof-icon-node b{min-height:24px}
+.ts-harvest-fork-spent{font-size:10px;color:#a7c4d2;margin:4px 0 0;text-align:center}
+.ts-harvest-masters .ts-harvest-slot{min-height:78px;padding-top:14px}
+.ts-harvest-masters .ts-harvest-slot:before{content:"";position:absolute;top:0;left:50%;height:10px;border-left:1px solid var(--harvest-line)}
+.ts-harvest-side{min-width:0;padding:8px 0 0 7px;border-left:1px dashed #63849866}
+.ts-harvest-general-column{display:grid;grid-auto-rows:minmax(76px,auto);gap:4px}
+.ts-harvest-general-slot{min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ts-harvest-general-slot>small{font-size:9px;color:#9bbfce;margin-bottom:3px}
+.ts-harvest-general-slot .ts-prof-talent-art{width:40px;height:40px}
