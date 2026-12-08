@@ -1,3 +1,4 @@
+import {persistProfessionFlags,sameProfessionState} from "./profession-persistence.mjs";
 import {professionStackKey} from "./profession-stacking.mjs";
 import {craftDiscovery,backfillRecipeDiscoveries} from "./crafting-xp.mjs";
 import {bulkRules,bulkSeconds,bulkRoll,waitForBulk} from "./bulk-crafting.mjs";
@@ -30,11 +31,15 @@ function gm(){if(!game.user.isGM)throw Error("GM only.");}
 function earned(s,k,n,level){const p=s.learned[k];if(!p)return 0;p.xp=normalizeProfessionXP(p.xp);if(level!=null&&rankOf(p.xp,k)-level>=3)return 0;const xp=Math.max(0,Math.min(thresholdsFor(k).at(-1)-p.xp,normalizeProfessionXP(n)));p.xp+=xp;return xp;}
 function announcement(a,title,detail){return ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<h3>"+esc(title)+"</h3><p>"+esc(detail)+"</p>"});}
 async function atomic(a,fn){ensure(a);if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);try{
- const original=JSON.stringify(a.toObject()),s=professionState(a),items=a.items.map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
+ const original=JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=a.items.map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
  const tx={s,items,creates,add(d,q=1){const recipes=catalog().recipes,key=professionStackKey(d,recipes);const existing=key&&items.find(i=>!deletes.has(i._id)&&professionStackKey(i,recipes)===key);if(existing){existing.system.quantity=Number(existing.system.quantity??0)+q;if(d.flags?.[ID]?.materialDefinition?.origin){existing.name=d.name;existing.system.rarity=d.system.rarity;existing.system.description=d.system.description;existing.flags[ID].materialDefinition=copy(d.flags[ID].materialDefinition);}updates.set(existing._id,existing);return;}const pending=key&&creates.find(i=>professionStackKey(i,recipes)===key);if(pending){pending.system.quantity+=q;return;}const row=copy(d);row.system??={};row.system.quantity=q;delete row._id;creates.push(row);},take(i,q){if(deletes.has(i._id)||Number(i.system.quantity??0)<q)throw Error("Materials changed.");i.system.quantity-=q;if(i.system.quantity===0){deletes.add(i._id);updates.delete(i._id);}else updates.set(i._id,i);}};
  const value=await fn(tx);if(creates.length||updates.size)mergeCookedStacks(tx,updates,deletes);if(JSON.stringify(a.toObject())!==original)throw Error("Character changed during the operation. Retry.");
+ // State-only operations should not rewrite the entire actor or inventory.
+ if(!creates.length&&!updates.size&&!deletes.size){await persistProfessionFlags(a,ID,KEY,raw,s);return value;}
+ // Inventory operations send a complete actor snapshot, not a partial flags object.
  const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][KEY]=s;
  await a.performBulkUpdate({actor:d,create:creates,item:[...updates.values()],delete:[...deletes]},{updateOptions:{diff:false,recursive:false}});
+ if(!sameProfessionState(a.getFlag(ID,KEY)??{},s))throw Error("Craft or profession data did not save as expected. Inspect the actor before retrying.");
  return value;
  }finally{locks.delete(a.uuid);}}
 function materialDefinition(item,mats=catalog().materials){const flags=item?.flags?.[ID]??{},id=flags.material;if(!id)return null;const custom=flags.materialDefinition,base=mats[id]??mats[custom?.baseId];return custom&&base?{...custom,tags:[...new Set([...(custom.tags??[]),...(base.tags??[])])]}:custom??base;}
@@ -51,13 +56,7 @@ async function editTalentFlags(a,edit){
  ensure(a);if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);
  try{
   const raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a);const change=edit(s);
-  if(JSON.stringify(a.getFlag(ID,KEY)??{})!==JSON.stringify(raw))throw Error("Profession data changed. Retry.");
-  const path="flags."+ID+"."+KEY;
-  const migration=raw.professionRevision!==s.professionRevision||change.profession==="cooking"&&raw.learned?.cooking?.treeVersion!==s.learned.cooking.treeVersion;
-  const data=migration?{[path]:s}:{[path+".learned."+change.profession+".talents"]:change.talents};
-  await a.update(data,{diff:false,recursive:false});
-  const stored=a.getFlag(ID,KEY)?.learned?.[change.profession]?.talents??{};
-  for(const [key,value] of Object.entries(change.talents))if(Number(stored[key]??0)!==Number(value))throw Error("Saved talent ranks did not match the purchase. Reopen Professions or use Reset Cooking Talents.");
+  await persistProfessionFlags(a,ID,KEY,raw,s);
   return change.talents;
  }finally{locks.delete(a.uuid);}
 }
@@ -81,11 +80,7 @@ async function editProfessionXP(a,k,amount,absolute=false){
   const before=normalizeProfessionXP(record.xp);
   const next=absolute?amount:normalizeProfessionXP(before+amount);
   record.xp=next;
-  if(JSON.stringify(a.getFlag(ID,KEY)??{})!==JSON.stringify(raw))throw Error("Profession data changed. Retry.");
-  const path="flags."+ID+"."+KEY,migration=raw.professionRevision!==s.professionRevision||!raw.learned?.[k]||k==="cooking"&&raw.learned?.cooking?.treeVersion!==record.treeVersion;
-  await a.update(migration?{[path]:s}:{[path+".learned."+k+".xp"]:next},{diff:false,recursive:false});
-  const saved=a.getFlag(ID,KEY)?.learned?.[k]?.xp;
-  if(typeof saved!=="number"||saved!==next)throw Error("Profession XP did not save correctly. Reopen Professions and try Set XP.");
+  await persistProfessionFlags(a,ID,KEY,raw,s);
   return absolute?next:next-before;
  }finally{locks.delete(a.uuid);}
 }
