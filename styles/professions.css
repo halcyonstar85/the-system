@@ -50,3 +50,18 @@
 .ts-prof-window .ts-prof-talent-tooltip{position:fixed;overflow:hidden;pointer-events:none;z-index:10000;width:260px;max-width:calc(100vw - 12px);text-align:left}.ts-prof-window .ts-prof-talent-tooltip small{text-transform:none}.ts-prof-window .ts-prof-talent-tooltip .ccs-tip-description{white-space:pre-line}
 
 .ts-central-catalog{width:min(760px,95vw);height:min(600px,90vh);display:flex;flex-direction:column;resize:both;overflow:hidden;min-width:320px;min-height:280px}.ts-catalog-tools{display:flex;flex-wrap:wrap;gap:7px;padding:8px;align-items:center}.ts-catalog-tools nav{display:flex;gap:4px;width:100%}.ts-catalog-tools input[type=search]{flex:1;min-width:100px}.ts-catalog-tools input[type=number]{width:65px}.ts-central-catalog [hidden]{display:none!important}.ts-central-catalog [data-count]{padding:0 8px 6px}.ts-catalog-list{overflow:auto;flex:1;padding:0 8px 8px}.ts-catalog-list article{display:flex;align-items:center;gap:9px;padding:7px 4px;border-bottom:1px solid #6da4b533}.ts-catalog-list article img{width:34px;height:34px;object-fit:contain}.ts-catalog-list article div{flex:1;min-width:0;display:grid;gap:2px}.ts-catalog-list article small{font-size:10px;opacity:.86}.ts-catalog-list article button{flex:none;padding:5px 12px}
+
+/* Keep the resource identity and save buttons visible on ordinary laptop displays.
+   Details retain their inputs inside the same dialog form, even when collapsed. */
+.ts-botanical-editor{display:flex;flex-direction:column;gap:8px;max-height:min(65vh,560px);min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 4px 0}
+.ts-botanical-identity{flex:none;padding-bottom:6px;border-bottom:1px solid var(--color-border-light-tertiary,#607484)}
+.ts-botanical-editor .form-group{margin:4px 0;min-height:30px;gap:8px}
+.ts-botanical-editor .form-group>label{font-size:12px}
+.ts-botanical-editor input,.ts-botanical-editor select{min-width:0}
+.ts-botanical-advanced{display:flex;flex-direction:column;gap:5px;min-height:0}
+.ts-botanical-editor p{font-size:12px;line-height:1.4;margin:4px 0 8px}
+.ts-botanical-section{flex:none;border:1px solid var(--color-border-light-tertiary,#607484);border-radius:4px}
+.ts-botanical-section>summary{padding:9px 10px;cursor:pointer;font-weight:600;list-style-position:inside}
+.ts-botanical-section[open]>summary{border-bottom:1px solid var(--color-border-light-tertiary,#607484)}
+.ts-botanical-fields{padding:6px 9px 9px}
+@media(max-height:550px){.ts-botanical-editor{max-height:55vh}}
