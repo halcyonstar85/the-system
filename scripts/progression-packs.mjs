@@ -40,7 +40,8 @@ async function audit(data,missingDetails=[],errors=[]){
 }
 // A single index scan for the builder. Load only reviewed candidate documents.
 async function scanProgressionSources(){
- const features=new Map(),subclasses=new Map(),errors=[],rejections=new Map(),available=new Set(),requests=new Set(BOOKS.map(b=>norm(b.name)));
+ const features=new Map(),subclasses=new Map(),errors=[],rejections=new Map(),requests=new Map(BOOKS.map(b=>[norm(b.name),b]));
+ let readablePacks=0;
  const wantedClasses=new Map(Object.entries(CLASSES).map(([k,names])=>[k,new Set([...names,...EXTENDED[k]??[]].map(name=>subclassKey(k,name)))]));
  const allowUntagged=game.settings.get(ID,"untagged");
  const packs=[...game.packs].filter(p=>p.documentName==="Item"&&!p.collection.startsWith("world.ts-")&&!p.collection.startsWith("the-system.")).sort((a,b)=>Number(a.collection.startsWith("dnd5e."))-Number(b.collection.startsWith("dnd5e.")));
@@ -48,7 +49,9 @@ async function scanProgressionSources(){
  const remember=(map,key,doc)=>{const old=map.get(key),score=d=>Number(d.system?.source?.rules==="2014")*10+Number(!String(d.pack??"").startsWith("dnd5e."))*2;if(!old||score(doc)>score(old))map.set(key,doc);};
  for(const pack of packs){
   let index;
-  try{index=await pack.getIndex({fields:["type","system.source.rules","system.classIdentifier","system.type.value"]});}
+  // Avoid nested projection collisions with already indexed parent fields such as system.source.
+  // Only identifiers and document types are needed; rules are read from loaded documents.
+  try{index=await pack.getIndex({fields:["type","system.classIdentifier"]});readablePacks++;}
   catch(error){errors.push(pack.collection+": "+error.message);continue;}
   for(const row of index){
    const cls=norm(row.system?.classIdentifier??row["system.classIdentifier"]),subKey=subclassKey(cls,row.name);
@@ -62,10 +65,9 @@ async function scanProgressionSources(){
    if(!doc){for(const id of ids)note(id,row,pack.collection,"document unavailable");continue;}
    const reason=sourceRules(doc,pack.collection,allowUntagged);
    for(const id of ids){
-    available.add(id);
     if(reason){note(id,doc,pack.collection,reason);continue;}
     if(id.startsWith("book:")){
-     const key=id.slice(5),b=BOOKS.find(b=>norm(b.name)===key);
+     const key=id.slice(5),b=requests.get(key);
      if(!matchingFeature(doc,b.name)||b.name==="Lucky"&&!isLuckyFeat(doc)){note(id,doc,pack.collection,"not the required feature type");continue;}
      remember(features,key,doc);
     }else{
@@ -75,14 +77,19 @@ async function scanProgressionSources(){
    }
   }
  }
- return {features,subclasses,rejections,errors,packs:packs.length,available};
+ return {features,subclasses,rejections,errors,packs:packs.length,readablePacks};
 }
 
 export async function buildProgressionPacks(){
  if(!game.user.isGM)throw Error("GM only.");if(building)return;building=true;
  try{
  ui.notifications.info("Scanning installed 2014 class and feature compendiums.");
- const c=await scanProgressionSources(),rows=[[],[],[],[]],sources=[],missing=[],missingDetails=[],seenAscensions=new Set(),seenBooks=new Set();
+ const c=await scanProgressionSources();
+ if(!c.readablePacks||(!c.features.size&&!c.subclasses.size)){
+  console.error(ID,"Progression scan returned no usable sources",c.errors);
+  throw Error("No usable 2014 progression sources were read. Existing compendiums are unchanged."+(c.errors.length?" First index error: "+c.errors[0]:" Check the installed class and feature packs."));
+ }
+ const rows=[[],[],[],[]],sources=[],missing=[],missingDetails=[],seenAscensions=new Set(),seenBooks=new Set();
  const miss=(name,key)=>{missing.push(name);missingDetails.push({name,reason:explainMissing(c.rejections.get(key)??[],c.errors)});};
  const record=(name,doc)=>sources.push({name,uuid:doc.uuid,source:JSON.stringify(doc.system.source??{})});
  for(const [k,names] of Object.entries(CLASSES)){
@@ -111,9 +118,9 @@ export async function buildProgressionPacks(){
  }
  for(let i=0;i<PACKS.length;i++){const pack=await packFor(...PACKS[i]);await writePack(pack,rows[i]);}
  await audit(sources,missingDetails,c.errors);
- const report={standard:rows[0].length,extended:rows[1].length,general:rows[2].length,classSpecific:rows[3].length,missing,missingDetails,packErrors:c.errors,scannedPacks:c.packs};
+ const report={standard:rows[0].length,extended:rows[1].length,general:rows[2].length,classSpecific:rows[3].length,missing,missingDetails,packErrors:c.errors,scannedPacks:c.packs,readablePacks:c.readablePacks};
  console.log(ID,"Progression pack report",report);if(missing.length)console.warn(ID,"Unavailable source content:",missing);
- const summary="<p>Standard crystals: "+report.standard+" · Extended crystals: "+report.extended+"</p><p>General books: "+report.general+" · Class-specific books: "+report.classSpecific+"</p><p>Missing source records: "+missing.length+"</p>"+(missing.length?"<p>See GM journal: The System — GM Progression Sources for the complete diagnostic report.</p><details><summary>Missing records</summary><div style=\"max-height:42vh;overflow:auto\">"+missingDetails.map(x=>"<p><strong>"+esc(x.name)+"</strong><br>"+esc(x.reason)+"</p>").join("")+"</div></details>":"");
+ const summary="<p>Standard crystals: "+report.standard+" · Extended crystals: "+report.extended+"</p><p>General books: "+report.general+" · Class-specific books: "+report.classSpecific+"</p><p>Missing source records: "+missing.length+"</p><p>Readable source packs: "+c.readablePacks+" / "+c.packs+"</p>"+(c.errors.length?"<p>Some source packs could not be read. See the GM journal for index errors.</p>":"")+(missing.length?"<p>See GM journal: The System — GM Progression Sources for the complete diagnostic report.</p><details><summary>Missing records</summary><div style=\"max-height:42vh;overflow:auto\">"+missingDetails.map(x=>"<p><strong>"+esc(x.name)+"</strong><br>"+esc(x.reason)+"</p>").join("")+"</div></details>":"");
  await foundry.applications.api.DialogV2.wait({window:{title:"Progression Compendiums"},content:summary,buttons:[{action:"ok",label:"Done"}],close:()=>null});
  return report;
  }finally{building=false;}
