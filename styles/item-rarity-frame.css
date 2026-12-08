@@ -14,6 +14,11 @@ img[data-ts-rarity]{box-sizing:border-box!important;border:2px solid var(--ts-ra
 [data-ts-rarity="epic"]{--ts-crafted-color:#d39aff}
 [data-ts-rarity="legendary"]{--ts-crafted-color:#ffbe59}
 [data-ts-rarity="mythic"]{--ts-crafted-color:#ff7379}
-.ccs-cs .ccs-bag-card[data-ts-rarity],.ccs-cs .ccs-cs-inventory-row[data-ts-rarity],.ccs-item-tooltip.ccs-crafted-tooltip[data-ts-rarity]{border:1px solid var(--ts-crafted-color)!important;box-shadow:inset 0 0 9px color-mix(in srgb,var(--ts-crafted-color) 13%,transparent);}
-.ccs-cs .ccs-bag-card[data-ts-rarity]>button:first-child>span:not(.ccs-crafted-runes),.ccs-item-tooltip.ccs-crafted-tooltip>strong{color:var(--ts-crafted-color)!important;}
-.ccs-cs .ccs-bag-card[data-ts-rarity].equipped{outline:1px solid #6bbaae;outline-offset:-3px;}
+.ccs-item-tooltip.ccs-crafted-tooltip>strong{color:var(--ts-crafted-color)!important;}
+.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity])>span,.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity])>.ccs-crafted-tier{color:var(--ts-crafted-color,inherit);}
+.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="common"]){--ts-crafted-color:#c1c5c9;}
+.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="uncommon"]){--ts-crafted-color:#6bd28a;}
+.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="rare"]){--ts-crafted-color:#75b0ff;}
+.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="epic"]){--ts-crafted-color:#d39aff;}
+.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="legendary"]){--ts-crafted-color:#ffbe59;}
+.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="mythic"]){--ts-crafted-color:#ff7379;}

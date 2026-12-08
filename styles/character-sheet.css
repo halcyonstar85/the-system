@@ -710,8 +710,8 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 
 /* Compact crafted-item inspection, shared with all character-sheet skins. */
 .ccs-cs .ccs-crafted-tier{font-size:9px;text-transform:capitalize;color:var(--ts-crafted-color);line-height:1.1;}
-.ccs-cs .ccs-crafted-runes{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin:1px 0;max-width:100%;}
-.ccs-cs .ccs-crafted-runes img.ccs-crafted-rune{width:19px!important;height:19px!important;flex:none;object-fit:contain;}
+.ccs-crafted-tip-runes{display:flex;flex-wrap:wrap;gap:4px;margin:1px 0 3px;}
+.ccs-crafted-tip-runes img{width:20px;height:20px;flex:none;object-fit:contain;}
 .ccs-item-tooltip.ccs-crafted-tooltip{width:340px;max-height:85vh;gap:5px;}
 .ccs-crafted-heading{color:var(--ts-crafted-color);font-size:11px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid color-mix(in srgb,var(--ts-crafted-color) 38%,transparent);padding-top:4px;}
 .ccs-crafted-stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:3px 10px;margin:0;font-size:12px;}

@@ -132,16 +132,12 @@ function paperDoll(a){
 }
 function bagCategory(i){if(i.type==="weapon")return "weapons";if(i.type==="equipment")return "gear";if(i.type==="consumable")return "consumables";if(["container","backpack"].includes(i.type))return "containers";if(i.type==="tool")return "tools";return "materials";}
 const bagFilters=[["all","All","border-all"],["weapons","Weapons","swords"],["gear","Gear","shirt"],["consumables","Consumables","flask"],["tools","Tools","hammer"],["materials","Materials & Loot","gem"],["containers","Containers","bag-shopping"]];
-function craftedRuneStrip(view){
- if(!view?.runes.length)return "";
- return '<span class="ccs-crafted-runes" aria-label="Applied runes">'+view.runes.map(r=>'<img class="ccs-crafted-rune" src="'+esc(r.img)+'" alt="'+esc(r.name)+'" title="'+esc(r.name)+'"'+rarityAttribute(r.tier)+'>').join("")+'</span>';
-}
 function paintBag(w){
  const a=w.actor,s=a.system,items=a.items.filter(isBagItem),query=w.search.toLowerCase(),shown=items.filter(i=>(w.filter==="all"||bagCategory(i)===w.filter)&&i.name.toLowerCase().includes(query)).sort((x,y)=>x.name.localeCompare(y.name)),enc=s.attributes.encumbrance;
  w.root.querySelector(".ccs-bag-wallet").innerHTML=Object.entries(s.currency??{}).map(([k,v])=>'<label>'+esc(k.toUpperCase())+' <input type="number" min="0" step="1" data-currency="'+esc(k)+'" value="'+esc(v)+'"></label>').join("");
  w.root.querySelector(".ccs-bag-filters").innerHTML=bagFilters.map(([k,n,ico])=>btn("filter:"+k,n,icon(ico),w.filter===k?'class="selected"':"")).join("");
  w.root.querySelector(".ccs-bag-count").textContent=shown.length+" / "+items.length+" items"+(Number.isFinite(enc?.value)?" · "+Math.round(enc.value*10)/10+" / "+(enc.max??"—")+" "+(enc.units??"lb"):"");
- w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{const t=i.system,identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item"),view=craftedItemView(i,game.user.isGM);return '<div class="ccs-bag-card '+(t.equipped?"equipped":"")+'"'+(view?rarityAttribute(view.rarity):"")+'>'+btn("item:"+i.id,n,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(n)+'</span>'+(view?.rarity?'<small class="ccs-crafted-tier">'+esc(view.rarity)+'</small>':"")+craftedRuneStrip(view))+'<div class="ccs-bag-controls">'+("quantity" in t?'<input data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+("equipped" in t?btn("equip:"+i.id,t.equipped?"Unequip":"Equip",icon("shirt"),t.equipped?'class="selected"':""):"")+(t.attunement&&identified?btn("attune:"+i.id,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+((t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+i.id,"Use "+n,icon(i.getFlag(ID,"consumable")?"book-open":"dice-d20")):"")+btn("deleteitem:"+i.id,"Remove "+n,icon("trash"))+'</div></div>';}).join("");
+ w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{const t=i.system,identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item"),view=craftedItemView(i,game.user.isGM);return '<div class="ccs-bag-card '+(t.equipped?"equipped":"")+'">'+btn("item:"+i.id,n,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(n)+'</span>'+(view?.rarity?'<small class="ccs-crafted-tier">'+esc(view.rarity)+'</small>':""))+'<div class="ccs-bag-controls">'+("quantity" in t?'<input data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+("equipped" in t?btn("equip:"+i.id,t.equipped?"Unequip":"Equip",icon("shirt"),t.equipped?'class="selected"':""):"")+(t.attunement&&identified?btn("attune:"+i.id,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+((t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+i.id,"Use "+n,icon(i.getFlag(ID,"consumable")?"book-open":"dice-d20")):"")+btn("deleteitem:"+i.id,"Remove "+n,icon("trash"))+'</div></div>';}).join("");
 }
 async function equipToSlot(a,item,key){
  if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
@@ -232,6 +228,7 @@ function installItemTips(w){
  const material=visible?materialView(item,a):null;if(material){el.classList.add("ts-material-tooltip");el.innerHTML=materialInfoHTML({...material,name:title});}else{
  const h=document.createElement("strong");h.textContent=title+(activity?.name&&activity.name!==title?" — "+activity.name:"");el.append(h);
  const meta=document.createElement("small");meta.textContent=[item?.type,visible?itemRarity(item,game.user.isGM):null,activity?.activation?.type,effect?(effect.disabled?"Disabled effect":"Active effect"):condition||exhaustion?"Condition · 2014":null].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
+ if(view?.runes.length){const strip=document.createElement("div");strip.className="ccs-crafted-tip-runes";strip.setAttribute("aria-label","Applied runes");for(const rune of view.runes){const img=document.createElement("img");img.src=rune.img;img.alt=rune.name;img.dataset.tsRarity=rune.tier;strip.append(img);}el.append(strip);}
  if(view){appendRows("Item stats",view.stats);appendRows("Bonuses",view.bonuses);
   if(view.runes.length){appendText(el,"b","Applied runes","ccs-crafted-heading");for(const rune of view.runes){const row=document.createElement("div");row.className="ccs-crafted-rune-detail";const img=document.createElement("img");img.src=rune.img;img.alt="";img.dataset.tsRarity=rune.tier;row.append(img);const content=document.createElement("div");appendText(content,"b",rune.name);appendText(content,"div",rune.description);row.append(content);el.append(row);}}
  }
@@ -327,8 +324,7 @@ function toggleLearnedSkills(a){
 function inventoryRow(i,page){
  const s=i.system, canEquip="equipped" in s, canAttune=!!s.attunement, identified=game.user.isGM||s.identified!==false;
  const name=identified?i.name:(s.unidentified?.name||i.name);
- const view=craftedItemView(i,game.user.isGM);
- return '<div class="ccs-cs-inventory-row"'+(view?rarityAttribute(view.rarity):"")+'>'+btn("item:"+i.id,name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(name)+craftedRuneStrip(view)+'</span>')+
+ return '<div class="ccs-cs-inventory-row">'+btn("item:"+i.id,name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(name)+'</span>')+
  ("quantity" in s?'<input class="ccs-cs-quantity" data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(s.quantity)+'" title="Quantity">':"")+
  (canEquip?btn("equip:"+i.id,s.equipped?"Unequip":"Equip",icon("shirt"),s.equipped?'class="selected"':""):"")+
  (canAttune&&identified?btn("attune:"+i.id,s.attuned?"Unattune":"Attune",icon("link"),s.attuned?'class="selected"':""):"")+
