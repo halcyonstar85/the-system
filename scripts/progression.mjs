@@ -1,3 +1,4 @@
+import {raiseWindow,registerWindow} from "./window-manager.mjs";
 import {professionFlagDelta,sameProfessionState} from "./profession-persistence.mjs";
 import {currentProgressionActor,progressionValid,progressionMatchesActor,recoveryCandidates,extractProgression,reconstructionDraft} from "./progression-recovery.mjs";
 import {bookTier,cleanBookFeature,stripUnlockText} from "./progression-rarity.mjs";
@@ -904,11 +905,11 @@ function trackMarkup(a,k,names=null,ascension=state(a)?.lines?.[k]?.ascension){
  return '<button type="button" data-op="milestone" data-key="'+esc(k)+'" data-rank="'+n+'" style="--ts-reveal-shift:'+((n-.5)*100)+'%" aria-disabled="'+(!reachable)+'" aria-pressed="'+!!pending+'" class="ts-track-node '+(reachable?"reachable ":"")+(pending?"pending ":"")+(n<=current?"earned ":"")+((shape!=="hp-only"&&shape!=="unloaded")?"milestone ":"")+"ts-rank-"+shape+" "+(star?"ascension-star ":"")+(locked?"attunement-locked ":"")+(n===current+1?"next ":"")+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+symbol+'<small>'+n+'</small></button>';
  }).join("");
 }
-export function openProgression(a){
+export function openProgression(a,{focus=true}={}){
  a=currentProgressionActor(a,game.actors);
  if(!a?.isOwner)return;const s=state(a);if(!s){if(game.user.isGM)recoverProgression(a).catch(e=>{console.error(ID,"Progression recovery",e);ui.notifications.error(e.message);});else ui.notifications.warn("This character’s saved progression is missing. Ask the GM to open Progression and restore it. Do not recreate the character.");return;}
- let root=windows.get(a.uuid);
- if(!root?.isConnected){
+ let root=windows.get(a.uuid);const opening=!root?.isConnected;
+ if(opening){
  root=document.createElement("section");root.className="ccs-cs ts-progression";root.dataset.actor=a.uuid;document.body.append(root);windows.set(a.uuid,root);
  root.addEventListener("click",async e=>{
  const b=e.target.closest("button[data-op]");if(!b||b.disabled)return;
@@ -942,9 +943,8 @@ export function openProgression(a){
  e.preventDefault();e.stopPropagation();
  try{await removeLine(a,line.dataset.skillLine);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}refresh(a);
  });
- root.addEventListener("pointerdown",()=>root.style.zIndex=String(game.modules.get(ID).api?.nextWindowZ?.()??80));
  }
- root.style.zIndex=String(game.modules.get(ID).api?.nextWindowZ?.()??80);
+ if(!opening&&focus)raiseWindow(root);
  const revision=String(Number(root.dataset.revision??0)+1);root.dataset.revision=revision;
  const btn=(op,label,key="",disabled=false,tip=label)=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" title="'+esc(tip)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
  const top='<div class="ts-progress-stats"><span>Level <b>'+s.level+'</b></span><span>Available AP <b>'+availableAP(a)+'</b></span><span>Skill Books <b>'+s.books.length+'/'+bookCapacity(a)+'</b></span></div>';
@@ -954,6 +954,7 @@ export function openProgression(a){
  const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(game.user.isGM?(s.recoveryIncomplete?btn("recover","Restore Full Progression Record"):"")+(s.level<20&&!s.approved?btn("authorize","Authorize Level Up"):"")+btn("unlock","Grant SIDE Attunement")+btn("grant","Grant Level / AP","",s.level>=20)+(s.recoveryIncomplete?"":respecReady(a)?btn("revokerespec","Revoke Respec"):btn("authorizerespec","Authorize Respec")):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+(s.recoveryIncomplete?'<p>Incomplete recovered progression. Restore the full record before SIDE respec or removing skill lines.</p>':'')+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
+ if(opening)registerWindow(root,"progression");
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
  if(!root.isConnected||root.dataset.revision!==revision)return;
  const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el){
@@ -971,7 +972,7 @@ export function openProgression(a){
  const h=root.querySelector("header");h.addEventListener("pointerdown",e=>{if(e.target.closest("button")||e.button!==0)return;const b=root.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;h.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,e.clientX-x)+"px";root.style.top=Math.max(0,e.clientY-y)+"px";};h.addEventListener("pointermove",move);h.addEventListener("lostpointercapture",()=>h.removeEventListener("pointermove",move),{once:true});});
 }
 export function toggleProgression(a){a=currentProgressionActor(a,game.actors);if(!a)return;const w=windows.get(a.uuid);if(w?.isConnected){w.remove();windows.delete(a.uuid);}else openProgression(a);}
-function refresh(a){if(windows.get(a?.uuid)?.isConnected)openProgression(a);}
+function refresh(a){if(windows.get(a?.uuid)?.isConnected)openProgression(a,{focus:false});}
 Hooks.on("updateActor",refresh);for(const h of ["createItem","updateItem","deleteItem"])Hooks.on(h,i=>{if(i.actor)refresh(i.actor);});
 // A real user deletion is permanent. Internal staged advancement already writes its own book state.
 async function pruneDeletedBooks(a){const s=state(a);if(!s?.books?.length||!a.isOwner)return;const books=liveBooks(a,s);if(books.length!==s.books.length){s.books=books;await saveProgression(a,s);}}

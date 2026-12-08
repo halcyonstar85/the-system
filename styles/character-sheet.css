@@ -668,3 +668,6 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-cs-bar.hp .ccs-hp-temp{color:#a7dcff;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 0 4px #54b8ff45}
 .ccs-cs-bar.hp>div>.ccs-hp-shield{position:absolute;top:0;bottom:0;display:block;pointer-events:none;border:1px solid #a4e5ff99;border-radius:4px;background:linear-gradient(180deg,#c7efff99,#71baff75 50%,#317edba8);box-shadow:inset 0 0 4px #a5e5ff55;z-index:1}
 .ccs-hp-heart .ccs-heart-shield{position:absolute;inset:0;display:block;pointer-events:none;mask:var(--heart-shape) center/100% 100% no-repeat;clip-path:inset(var(--shield-top) 0 var(--shield-bottom) 0);background:linear-gradient(180deg,#c7efffbb,#71baff99 50%,#317edbcc)}
+
+/* Window focus is shared across ordinary native and custom windows. Modal overlays and HUD controls retain their own layers. */
+.ccs-stack-managed,.ccs-floating-chat.application.ccs-stack-managed,.ccs-sidebar-panel.application.ccs-stack-managed{z-index:var(--ccs-window-z,200)!important}

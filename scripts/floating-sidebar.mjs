@@ -1,3 +1,4 @@
+import {raiseWindow} from "./window-manager.mjs";
 import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
 const ID="the-system";
@@ -38,7 +39,7 @@ function track(k,app){
  if(k==="chat"){paintButtons();return;}
  el.classList.add("ccs-sidebar-panel");
  const header=el.querySelector(".window-header");
- const remember=()=>{if(!s.ready||s.collapsed||!el.isConnected)return;const p=rect(el);if(p.height>60){layout[k]=p;save();}};
+ const remember=()=>{if(!s.ready||!el.isConnected)return;const p=rect(el);if(s.collapsed){layout[k]={...layout[k],left:p.left,top:p.top};save();}else if(p.height>60){layout[k]=p;save();}};
  const minimize=()=>{if(!s.collapsed){remember();s.collapsed=true;el.classList.add("ccs-panel-collapsed");}else{s.collapsed=false;el.classList.remove("ccs-panel-collapsed");app.setPosition(fit({...layout[k],left:rect(el).left,top:rect(el).top}));}b.innerHTML='<i class="fas fa-'+(s.collapsed?"window-maximize":"minus")+'"></i>';b.title=s.collapsed?"Restore":"Minimize";};
  const b=button("Minimize","minus",minimize);b.className="ccs-panel-minimize header-control";b.addEventListener("pointerdown",e=>e.stopPropagation());
  if(header){installNativeLock(app,"sidebar:"+k);header.append(b);orderWindowHeader(header);header.addEventListener("dblclick",e=>{if(e.target.closest("button"))return;e.stopImmediatePropagation();e.preventDefault();minimize();},true);}
@@ -50,7 +51,7 @@ function track(k,app){
 async function toggle(k){
  if(pending.has(k))return;pending.add(k);
  try{const existing=ui.sidebar.popouts[k];if(existing?.rendered){await existing.close();panels.delete(k);}
- else{const app=k==="chat"&&game.modules.get(ID).api?.openChat?await game.modules.get(ID).api.openChat():await ui[k].renderPopout();if(app)track(k,app);}
+ else{const app=k==="chat"&&game.modules.get(ID).api?.openChat?await game.modules.get(ID).api.openChat():await ui[k].renderPopout();if(app){track(k,app);raiseWindow(app.element);}}
  }catch(e){console.error(ID,e);ui.notifications.error("Could not open sidebar window.");}finally{pending.delete(k);paintButtons();}
 }
 async function apply(){
