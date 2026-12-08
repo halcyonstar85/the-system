@@ -18,7 +18,7 @@ assert.equal(result.feature.system.activities.a.consumption.targets[0].target,uu
 assert.equal(parent.system.activities.a.consumption.targets[0].target,"");
 assert.deepEqual(result.feature.effects.map(e=>e._id),["e"]);
 assert.equal(result.feature.system.description.value,"Specific rules");
-assert.deepEqual(result.feature.system.advancement,[]);
+assert.deepEqual(result.feature.system.advancement,{});
 assert.equal(result.feature.system.identifier,undefined);
 assert.equal(result.feature.flags,undefined);
 assert.equal(isolateBundledFeature({...parent,system:{...parent.system,uses:{max:""}}},rule).feature,undefined);
@@ -26,3 +26,15 @@ assert.equal(isolateBundledFeature({...parent,system:{...parent.system,activitie
 assert.equal(isolateBundledFeature({...parent,effects:[{_id:"e",transfer:true}]},rule).feature,undefined);
 assert.equal(isolateBundledFeature({...parent,system:{...parent.system,activities:{a,b:{...other,effects:[{_id:"e"}]}}}},rule).feature,undefined);
 assert.equal(sourceRules({name:"Channel Divinity",system:{source:{rules:"2024"}}},"world.ddb-classes"),"2024 rules");
+
+const conquest=bundledCandidates("Channel Divinity").find(r=>r.name==="Conquering Presence");
+const fright={_id:"e",name:"Status: Frightened",statuses:["frightened"],system:{changes:[]},transfer:false};
+const channel={...parent,system:{...parent.system,identifier:"channel-divinity-paladin",activities:{a:{...a,name:"Channel Divinity: Conquering Presence",type:"save",save:{dc:{calculation:"",formula:""}},activation:{type:"special"}},b:{...other,effects:[{_id:"e"}]}}},effects:[fright]};
+const cp=isolateBundledFeature(channel,conquest).feature;assert.equal(cp.system.activities.a.save.dc.calculation,"cha");assert.equal(cp.system.activities.a.activation.type,"action");assert.equal(cp.system.activities.a.consumption.targets[0].target,"channel-divinity-paladin");assert.equal(cp.effects.length,1);
+const smite=bundledCandidates("Channel Divinity").find(r=>r.name==="Inspiring Smite");
+const glory={...channel,effects:[{...fright,name:"Peerless Athlete",statuses:[]}],system:{...channel.system,activities:{a:{...a,name:"Channel Divinity: Inspiring Smite",type:"heal"},b:{...other,effects:[{_id:"e"}]}}}};
+const sm=isolateBundledFeature(glory,smite).feature;assert.equal(sm.effects.length,0);assert.equal(sm.system.activities.a.effects.length,0);assert.equal(sm.system.activities.a.activation.type,"bonus");
+const soul={name:"Soul Blades",system:{source:{rules:"2014"},activities:{a:{...a,name:"Homing Strikes",effects:[],consumption:{targets:[]}},b:{...a,_id:"b",name:"Roll Psychic Teleportation Distance",effects:[],consumption:{targets:[]}},c:{...a,_id:"c",name:"Psychic Teleportation",type:"teleport",effects:[],consumption:{targets:[]}}}},effects:[]};
+const homing=isolateBundledFeature(soul,bundledCandidates("Soul Blades")[0]).feature;assert.equal(homing.system.activities.a.consumption.targets.length,0);assert.equal(homing.system.activities.tsHomingSpendDie.consumption.targets[0].target,"psionic-power");
+const tele=isolateBundledFeature(soul,bundledCandidates("Soul Blades")[1]).feature;assert.equal(tele.system.activities.b.consumption.targets[0].target,"psionic-power");assert.equal(tele.system.activities.c.consumption.targets.length,0);
+const vessel=isolateBundledFeature({name:"Genie's Vessel",system:{source:{rules:"2014"},activities:{}}},bundledCandidates("Genie's Vessel")[0],()=>"<p>Isolated rules</p>").feature;assert.equal(vessel.system.uses.max,"1");assert.equal(vessel.system.uses.recovery[0].period,"lr");

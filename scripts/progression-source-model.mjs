@@ -7,10 +7,10 @@ export function sourceName(name){
  return value;
 }
 export function featureKeys(name){
- const n=sourceName(name),values=[n,n.replace(/^(?:Fighting Style|Metamagic|Channel Divinity|Optional Class Feature|Optional Feature|Class Feature)\s*:\s*/i,"")];
+ const n=sourceName(name),values=[n,n.replace(/^(?:Fighting Style|Metamagic|Channel Divinity|Optional Class Feature|Optional Feature|Class Feature)\s*[:–—-]\s*/i,"")];
  // DDB can append a class or subclass name to an otherwise identical feature.
  const suffix=n.replace(/\s*\((?:Barbarian|Bard|Cleric|Druid|Fighter|Monk|Paladin|Ranger|Rogue|Sorcerer|Warlock|Wizard|Artificer)\)\s*$/i,"");
- values.push(suffix,suffix.replace(/^(?:Fighting Style|Metamagic|Channel Divinity)\s*:\s*/i,""));
+ values.push(suffix,suffix.replace(/^(?:Fighting Style|Metamagic|Channel Divinity)\s*[:–—-]\s*/i,""));
  const keys=new Set(values.map(norm).filter(Boolean));
  // Published Way of Mercy uses singular Hand; retain existing plural book keys.
  for(const [a,b] of [["handofhealing","handsofhealing"],["handofharm","handsofharm"]])if(keys.has(a)||keys.has(b)){keys.add(a);keys.add(b);}
@@ -36,7 +36,7 @@ export function matchingSubclass(doc,cls,name){
  return doc?.type==="subclass"&&norm(doc.system?.classIdentifier??doc["system.classIdentifier"])===cls&&subclassKey(cls,doc.name)===subclassKey(cls,name);
 }
 export function matchingFeature(doc,name){
- if(doc?.type!=="feat")return false;
+ if(doc?.type!=="feat"&&!isAstralArmsWeapon(doc))return false;
  if(norm(name)==="lucky"&&doc.system?.type?.value&&doc.system.type.value!=="feat")return false;
  return featureKeys(doc.name).includes(norm(name));
 }
@@ -60,3 +60,5 @@ export function conflictingHighSorcery(name,books,items=[]){
  if(!isHighSorcery(name))return false;
  return books.some(b=>isHighSorcery(b.name))||items.some(i=>i.type==="feat"&&isHighSorcery(i.name)&&norm(sourceName(i.name))!==norm(name));
 }
+
+export function isAstralArmsWeapon(doc){return doc?.type==="weapon"&&norm(sourceName(doc.name))==="armsoftheastralself";}

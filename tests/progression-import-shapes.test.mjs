@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {matchingFeature,sourceRules} from "../scripts/progression-source-model.mjs";
+import {convertAstralArms} from "../scripts/bundled-progression-features.mjs";
+assert.equal(matchingFeature({type:"feat",name:"Metamagic - Seeking Spell"},"Seeking Spell"),true);
+assert.equal(matchingFeature({type:"feat",name:"Metamagic - Transmuted Spell"},"Transmuted Spell"),true);
+assert.equal(sourceRules({name:"Metamagic - Seeking Spell",system:{source:{rules:"2024"}}},"world.ddb"),"2024 rules");
+const summon={_id:"summon",name:"Summon",type:"save",effects:[{_id:"buff"}],consumption:{targets:[{type:"itemUses",target:"Ki",value:"1"}]}};
+const attack={_id:"atk",name:"DEX/STR Attack",type:"attack",attack:{ability:""},damage:{includeBase:true,parts:[]}};
+const wis={...attack,_id:"wis",name:"WIS Attack"};
+const doc={name:"Arms of the Astral Self",type:"weapon",system:{source:{rules:"2014"},description:{value:"<p>Rules</p>"},activities:{summon,atk:attack,wis}},effects:[{_id:"buff",name:"Arms of the Astral Self (Save Modifications)",transfer:false}]};
+assert.equal(matchingFeature(doc,doc.name),true);assert.equal(matchingFeature({...doc,name:"Sword"}, "Sword"),false);
+const feat=convertAstralArms(doc);assert.equal(feat.type,"feat");assert.equal(feat.system.activities.summon.effects.length,0);assert.equal(feat.system.activities.summon.consumption.targets[0].target,"ki");assert.equal(feat.system.activities.tsAstralSelfBuff.target.affects.type,"self");assert.equal(feat.system.activities.tsAstralStrAtk01.damage.includeBase,false);assert.equal(feat.system.activities.tsAstralDexAtk01.attack.ability,"dex");assert.equal(convertAstralArms({...doc,system:{...doc.system,source:{rules:"2024"}}}),null);

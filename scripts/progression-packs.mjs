@@ -1,5 +1,5 @@
-import {bundledCandidates,isolateBundledFeature} from "./bundled-progression-features.mjs";
-import {featureKeys,subclassKey,sourceRules,matchingSubclass,matchingFeature,explainMissing,reviewedBookRequests,includeBookRequest} from "./progression-source-model.mjs";
+import {bundledCandidates,isolateBundledFeature,convertAstralArms} from "./bundled-progression-features.mjs";
+import {featureKeys,subclassKey,sourceRules,matchingSubclass,matchingFeature,explainMissing,reviewedBookRequests,includeBookRequest,isAstralArmsWeapon} from "./progression-source-model.mjs";
 import {bookTier,cleanBookFeature,crystalTier,nativeRarity,stripUnlockText} from "./progression-rarity.mjs";
 import {ID,CLASSES,EXTENDED,BOOKS,isLuckyFeat,standard,specialization,norm,title,cloneData,ASC_RANK} from "./skill-catalogue.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -56,7 +56,7 @@ async function scanProgressionSources(){
   catch(error){errors.push(pack.collection+": "+error.message);continue;}
   for(const row of index){
    const cls=norm(row.system?.classIdentifier??row["system.classIdentifier"]),subKey=subclassKey(cls,row.name);
-   const ids=row.type==="feat"?featureKeys(row.name).filter(k=>requests.has(k)).map(k=>"book:"+k):row.type==="subclass"&&wantedClasses.get(cls)?.has(subKey)?["ascension:"+cls+":"+subKey]:[];
+   const ids=(row.type==="feat"||isAstralArmsWeapon(row))?featureKeys(row.name).filter(k=>requests.has(k)).map(k=>"book:"+k):row.type==="subclass"&&wantedClasses.get(cls)?.has(subKey)?["ascension:"+cls+":"+subKey]:[];
    // Detect a familiar subclass name even when the imported class identifier is missing or wrong.
    if(row.type==="subclass"&&!ids.length)for(const [k,wanted] of wantedClasses){const alias=subclassKey(k,row.name);if(wanted.has(alias))note("ascension:"+k+":"+alias,row,pack.collection,"class identifier is "+(cls||"missing"));}
    const components=row.type==="feat"?bundledCandidates(row.name).filter(r=>requests.has(norm(r.name))):[];
@@ -70,14 +70,15 @@ async function scanProgressionSources(){
     const key=norm(rule.name);if(features.has(key)||bundled.has(key))continue;
     const result=isolateBundledFeature(doc,rule);
     if(result.feature){const data=result.feature;bundled.set(key,{...data,uuid:doc.uuid,pack:doc.pack,bundledParent:doc.name,toObject:()=>foundry.utils.deepClone(data)});}
-    else if(result.reason!=="no exact matching activity")note("book:"+key,doc,pack.collection,"bundled component: "+result.reason);
+    else if(result.reason!=="no exact matching activity"||rule.name==="Bottled Respite")note("book:"+key,doc,pack.collection,"bundled component: "+result.reason);
    }
    for(const id of ids){
     if(reason){note(id,doc,pack.collection,reason);continue;}
     if(id.startsWith("book:")){
      const key=id.slice(5),b=requests.get(key);
      if(!matchingFeature(doc,b.name)||b.name==="Lucky"&&!isLuckyFeat(doc)){note(id,doc,pack.collection,"not the required feature type");continue;}
-     remember(features,key,doc);
+     if(isAstralArmsWeapon(doc)){const data=convertAstralArms(doc);if(!data){note(id,doc,pack.collection,"Astral Arms weapon has an unsupported activity layout");continue;}remember(features,key,{...data,uuid:doc.uuid,pack:doc.pack,bundledParent:doc.name+" (weapon)",toObject:()=>foundry.utils.deepClone(data)});}
+     else remember(features,key,doc);
     }else{
      const [,k,key]=id.split(":");if(!matchingSubclass(doc,k,key)){note(id,doc,pack.collection,"class or subclass name mismatch");continue;}
      remember(subclasses,k+":"+key,doc);

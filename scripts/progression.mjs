@@ -1,4 +1,4 @@
-import {conflictingHighSorcery} from "./progression-source-model.mjs";
+import {conflictingHighSorcery,featureKeys} from "./progression-source-model.mjs";
 import {raiseWindow,registerWindow} from "./window-manager.mjs";
 import {professionFlagDelta,sameProfessionState} from "./profession-persistence.mjs";
 import {currentProgressionActor,progressionValid,progressionMatchesActor,recoveryCandidates,extractProgression,reconstructionDraft} from "./progression-recovery.mjs";
@@ -158,7 +158,7 @@ function restoreSharedGrants(work,saved){
 }
 function classItem(a,k){return Object.values(a.classes??{}).find(i=>norm(i.system.identifier??i.name)===k);}
 const featureMatches=(name,key)=>norm(name)===norm(key)||norm(name).startsWith(norm(key)+"");
-function matching(a,expression){return a.items.filter(i=>i.type==="feat"&&String(expression).split("|").some(n=>norm(i.name)===norm(n)||norm(i.name).startsWith(norm(n)+"feature")||norm(i.name).startsWith(norm(n)+"channeldivinity")));}
+function matching(a,expression){return a.items.filter(i=>i.type==="feat"&&String(expression).split("|").some(n=>featureKeys(i.name).includes(norm(n))||norm(i.name).startsWith(norm(n)+"feature")||norm(i.name).startsWith(norm(n)+"channeldivinity")));}
 function hasFeature(a,expression){
  return String(expression).split("|").some(n=>{
  if(n==="Spellcasting")return Object.values(a.classes??{}).some(c=>c.system.spellcasting?.progression&&c.system.spellcasting.progression!=="none"&&c.system.spellcasting.progression!=="pact")||a.items.some(i=>i.type==="feat"&&norm(i.name)==="spellcasting");
@@ -449,7 +449,9 @@ async function learn(a,item,b){return exclusive(a,async()=>{
  const work=stage(a);
  if(!s.initialFeatures){const records=initialFeatureSnapshot(a,s);if(records)s.initialFeatures=records;}
  for(const i of old)work.items.delete(i.id);work.reset();
- const existing=matching(work,b.name)[0];s.books.push({key:b.key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace,sourceLevel:meta.sourceLevel,tier:meta.tier});
+ const existing=matching(work,b.name)[0];
+ // For isolated Channel Divinity options use the actor’s existing pool, not a new independent charge.
+ for(const activity of Object.values(payload.system.activities??{}))for(const target of activity.consumption?.targets??[]){if(target.type==="itemUses"&&target.target==="channel-divinity-paladin"&&!work.items.some(i=>i.system?.identifier==="channel-divinity-paladin")&&work.items.some(i=>i.system?.identifier==="channel-divinity-cleric"))target.target="channel-divinity-cleric";}s.books.push({key:b.key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace,sourceLevel:meta.sourceLevel,tier:meta.tier});
  if(existing){existing.updateSource({["flags."+ID+".bookKey"]:b.key,["flags."+ID+".bookTier"]:meta.tier,"system.description.value":stripUnlockText(existing.system.description?.value??"",meta.sourceLevel)});writeState(work,s);consume(work,item.id);await commit(a,work);}
  else{
  const prior=new Set(work.items.map(i=>i.id));payload.flags??={};payload.flags[ID]={bookKey:b.key,bookTier:meta.tier,progressionSource:"book:"+b.key};
