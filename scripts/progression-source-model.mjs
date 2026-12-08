@@ -11,7 +11,10 @@ export function featureKeys(name){
  // DDB can append a class or subclass name to an otherwise identical feature.
  const suffix=n.replace(/\s*\((?:Barbarian|Bard|Cleric|Druid|Fighter|Monk|Paladin|Ranger|Rogue|Sorcerer|Warlock|Wizard|Artificer)\)\s*$/i,"");
  values.push(suffix,suffix.replace(/^(?:Fighting Style|Metamagic|Channel Divinity)\s*:\s*/i,""));
- return [...new Set(values.map(norm).filter(Boolean))];
+ const keys=new Set(values.map(norm).filter(Boolean));
+ // Published Way of Mercy uses singular Hand; retain existing plural book keys.
+ for(const [a,b] of [["handofhealing","handsofhealing"],["handofharm","handsofharm"]])if(keys.has(a)||keys.has(b)){keys.add(a);keys.add(b);}
+ return [...keys];
 }
 export function subclassKey(cls,name){
  let n=norm(sourceName(name).replace(/^(?:the\s+)?(?:path of(?: the)? |college of(?: the)? |circle of(?: the)? |way of(?: the)? |oath of(?: the)? |school of(?: the)? )/i,"").replace(/^(?:the )/i,"").replace(/ (?:domain|patron|origin)$/i,"").trim());

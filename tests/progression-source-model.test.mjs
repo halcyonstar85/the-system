@@ -19,3 +19,7 @@ assert.equal(sourceRules({name:"Focused Aim"},"world.ddb-classfeatures"),"no 201
 assert.equal(sourceRules({name:"Focused Aim"},"world.ddb-classfeatures",true),null);
 assert.equal(explainMissing([]),"Not found in installed Item compendium indexes");
 assert.equal(explainMissing([{name:"Focused Aim",pack:"world.ddb-classfeatures",reason:"no 2014 rules tag"}]),"Focused Aim [world.ddb-classfeatures] — no 2014 rules tag");
+
+assert.equal(matchingFeature({type:"feat",name:"Hand of Healing"},"Hands of Healing"),true);
+assert.equal(matchingFeature({type:"feat",name:"Hand of Harm (TCoE)"},"Hands of Harm"),true);
+assert.equal(sourceRules({name:"Hand of Harm",system:{source:{rules:"2024"}}},"world.ddb-classfeatures"),"2024 rules");
