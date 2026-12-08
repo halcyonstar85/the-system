@@ -1,3 +1,4 @@
+import {edibleMaterial} from "./edible-materials.mjs";
 // Source-specific materials use stable IDs and carry their own portable definitions.
 export const MATERIAL_TIERS=["common","uncommon","rare","epic","legendary","mythic"];
 export const tierIndex=t=>Math.max(0,MATERIAL_TIERS.indexOf(t));
@@ -46,7 +47,7 @@ export function sourceMaterial(baseId,base,creature,rule={}){
  const tier=MATERIAL_TIERS[Math.max(tierIndex(base.rarity),tierIndex(tierForCR(cr)),floor)];
  const id="harvest~"+slug(source)+"~"+slug(type)+"~"+tier+"~"+baseId;
  const name=source+" "+(labels[baseId]??base.name);
- return {id,material:{...base,name,rarity:tier,tags:[...tags],baseId,origin:source,creatureType:type,cr}};
+ return {id,material:edibleMaterial({...base,name,rarity:tier,tags:[...tags],baseId,origin:source,creatureType:type,cr})};
 }
 export function ingredientMatches(key,id,material){
  if(!material||!id)return false;

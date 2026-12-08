@@ -1,0 +1,58 @@
+// Edible material profiles are deterministic and portable; they do not depend on a live actor.
+const TIERS=["common","uncommon","rare","epic","legendary","mythic"];
+const abilityNames={str:"Strength",dex:"Dexterity",con:"Constitution",int:"Intelligence",wis:"Wisdom",cha:"Charisma"};
+const primary={aberration:"int",beast:"str",celestial:"cha",dragon:"con",fey:"wis",fiend:"cha",giant:"str",humanoid:"con",monstrosity:"dex",ooze:"con",plant:"wis",undead:"con",elemental:"dex",construct:"con"};
+const resistance={aberration:"psychic",celestial:"radiant",fiend:"fire",ooze:"acid",plant:"poison",undead:"necrotic"};
+const edibleNames={plant:"Edible Tissue",ooze:"Edible Gel"};
+export function edibleProfile(info,profile={}){
+ const p={...profile},type=info.type,name=String(info.name??"");
+ const inorganic=["construct","elemental"].includes(type)||/\b(?:ghost|specter|wraith|will-o'-wisp|shadow|banshee|flameskull|skeleton|demilich|poltergeist|helmed horror|animated armor|flying sword)\b/i.test(name);
+ if(inorganic){delete p.meat;return p;}
+ if(type&&primary[type]&&!Object.prototype.hasOwnProperty.call(p,"meat"))p.meat={quantity:type==="giant"||type==="dragon"?4:type==="beast"?2:1};
+ return p;
+}
+export function edibleMaterial(material){
+ if(!material?.origin||!(material.tags??[]).includes("meat"))return material;
+ const type=material.creatureType,name=material.origin,tier=Math.max(0,TIERS.indexOf(material.rarity));
+ const m={...material,tags:[...new Set([...material.tags,"food","organic","edible"])]};
+ if(edibleNames[type])m.name=name+" "+edibleNames[type];
+ if(!tier){delete m.foodBonuses;return m;}
+ let stat=primary[type]??"con",damage=resistance[type],secondary="speed";
+ if(type==="dragon"){
+  damage=/\b(black|copper)\b/i.test(name)?"acid":/\b(blue|bronze)\b/i.test(name)?"lightning":/\b(green)\b/i.test(name)?"poison":/\b(white|silver)\b/i.test(name)?"cold":/\b(red|gold|brass)\b/i.test(name)?"fire":/\b(amethyst|sapphire)\b/i.test(name)?"force":/\b(emerald)\b/i.test(name)?"psychic":/\b(topaz)\b/i.test(name)?"necrotic":/\b(crystal)\b/i.test(name)?"radiant":null;
+ }else if(/\b(spider|drider|scorpion|centipede|wyvern|snake|serpent|basilisk)\b/i.test(name)){stat="dex";damage="poison";}
+ else if(/\b(troll|hydra|ogre|bear|boar|minotaur)\b/i.test(name)){stat="con";secondary="hp";}
+ else if(/\b(wolf|cat|panther|tiger|lion|displacer beast|raptor)\b/i.test(name)){stat="dex";secondary="speed";}
+ else if(/\b(mind flayer|beholder|intellect devourer)\b/i.test(name)){stat="int";damage="psychic";}
+ else if(/\b(frost|ice|winter)\b/i.test(name))damage="cold";
+ else if(/\b(fire|flame|magma|hell)\b/i.test(name))damage="fire";
+ else if(type==="giant"||type==="humanoid")secondary="hp";
+ else if(type==="fey")secondary="wis";
+ const bonuses=[{kind:"save:"+stat,value:tier,label:"+"+tier+" to "+abilityNames[stat]+" saving throws",source:name,minutes:60}];
+ if(tier>=3){
+  if(damage)bonuses.push({kind:"resist:"+damage,value:1,label:"Resistance to "+damage+" damage",source:name,minutes:10*(tier-2)});
+  else if(secondary==="hp")bonuses.push({kind:"hp",value:2*tier,label:"+"+2*tier+" temporary HP",source:name});
+  else if(secondary==="wis")bonuses.push({kind:"check:wis",value:tier-2,label:"+"+(tier-2)+" to Wisdom ability checks",source:name,minutes:60});
+  else bonuses.push({kind:"speed",value:5*(tier-2),label:"+"+5*(tier-2)+" ft walking speed",source:name,minutes:60});
+ }
+ m.foodBonuses=bonuses;return m;
+}
+export function ingredientBonusText(material){return (edibleMaterial(material)?.foodBonuses??[]).map(b=>b.label+(b.minutes?" for "+b.minutes+" minutes":"")).join("; ");}
+export function mealIngredientBonuses(inputs=[],durationScale=1,fortify=false){
+ const strongest=new Map();
+ for(const material of inputs)for(const b of edibleMaterial(material)?.foodBonuses??[]){
+  const old=strongest.get(b.kind);if(!old||b.value>old.value||b.value===old.value&&(b.minutes??0)>(old.minutes??0))strongest.set(b.kind,b);
+ }
+ return [...strongest.values()].sort((a,b)=>a.kind.localeCompare(b.kind)).map(b=>{
+  const value=fortify&&b.kind!=="hp"&&!b.kind.startsWith("resist:")?b.value*2:b.value;
+  let label=b.label;if(value!==b.value)label=label.replace(/^\+\d+/,"+"+value);
+  return {...b,value,label,...(b.minutes?{minutes:Math.round(b.minutes*durationScale*(fortify?2:1)*100)/100}:{})};
+ });
+}
+export function ingredientEffect(b){
+ if(b.kind.startsWith("save:"))return {key:"system.abilities."+b.kind.split(":")[1]+".save.roll.bonus",mode:2,value:String(b.value),priority:20};
+ if(b.kind.startsWith("check:"))return {key:"system.abilities."+b.kind.split(":")[1]+".check.roll.bonus",mode:2,value:String(b.value),priority:20};
+ if(b.kind.startsWith("resist:"))return {key:"system.traits.dr.value",mode:2,value:b.kind.split(":")[1],priority:20};
+ if(b.kind==="speed")return {key:"system.attributes.movement.walk",mode:2,value:String(b.value),priority:20};
+ return null;
+}

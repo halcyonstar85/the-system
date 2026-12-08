@@ -3,6 +3,7 @@ export const HARVEST_ODDS={common:[75,2],uncommon:[50,4],rare:[25,5],epic:[10,4]
 const bounded=(n,min,max)=>Math.min(max,Math.max(min,n));
 export function harvestStats(material,rank,talents={},profile={}){
  const n=bounded(Math.floor(Number(rank)||1),1,10),rarity=material.rarity??"common",tags=material.tags??[],[base,step]=HARVEST_ODDS[rarity]??HARVEST_ODDS.common;
+ const edible=tags.includes("edible")||tags.includes("meat")&&tags.includes("food");
  const unique=profile.unique??tags.includes("boss");
  const organic=tags.includes("organic"),hide=tags.includes("hide")||tags.includes("chitin"),essence=tags.includes("essence"),organ=tags.includes("venom")||organic&&!hide,rare=["rare","epic","legendary","mythic"].includes(rarity);
  let bonus=0,extra=0;
@@ -18,8 +19,13 @@ export function harvestStats(material,rank,talents={},profile={}){
  if(essence&&talents["2-1"])bonus+=10;
  if(essence&&rare&&talents["2-2"])bonus+=15;
  if(essence&&talents["2-3"])extra++;
+ if(edible&&talents["4-0"]){bonus+=15;extra++;}
+ if(edible&&talents["4-1"])bonus+=15;
+ if(edible&&rare&&talents["4-2"])bonus+=20;
+ if(edible&&talents["4-3"]){bonus+=10;extra+=2;}
  if(talents.capstone){bonus+=10;extra++;}
- const initial=profile.chance===undefined?base:Number(profile.chance);
+ const foodBase={common:90,uncommon:75,rare:60,epic:50,legendary:35,mythic:20};
+ const initial=profile.chance===undefined?(edible?foodBase[rarity]??base:base):Number(profile.chance);
  const chance=bounded((Number.isFinite(initial)?initial:base)+step*(n-1)+bonus,0,100);
  const max=bounded(Math.floor(Number(profile.quantity??1)||1),1,100);
  return {chance,minimum:1,maximum:unique?max:Math.min(100,max+Math.floor((n-1)/3)+extra),unique};

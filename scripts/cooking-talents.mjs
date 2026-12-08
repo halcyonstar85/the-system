@@ -1,3 +1,4 @@
+import {mealIngredientBonuses} from "./edible-materials.mjs";
 export const COOKING_CAPSTONE="Apply your unlocked Monster Cuisine and Presentation quality bonuses to bulk crafting. Bulk crafts still roll independently.";
 export const COOKING_BRANCHES=[
  {name:"Hearthcraft",icon:"fire",nodes:[
@@ -60,7 +61,7 @@ export function cookingOptions(state,r,options={},bulk=false){
  const supporting=options.supporting||"",fortify=!!options.fortify;
  if(supporting&&(!owns(state,"2-0")||!supportingKeys(r).includes(supporting)||bulk&&!owns(state,"capstone")))throw Error("Finishing Touch is not available for this craft.");
  if(fortify&&(!r.meal||!owns(state,"0-2")))throw Error("Fortifying Meals is not available for this craft.");
- return {supporting,fortify};
+ const ingredients=Object.fromEntries(Object.entries(options.ingredients??{}).filter(([key,id])=>Object.hasOwn(r.ingredients,key)&&typeof id==="string"&&id));return {supporting,fortify,ingredients};
 }
 export function cookingCosts(state,r,mats,options={}){
  const costs={...r.ingredients};if(r.profession!=="cooking")return costs;
@@ -91,6 +92,8 @@ export function cookingMeal(state,recipe,inputs,upgraded,options={}){
  if(m.hp)m.hp+=hearth+(upgraded?2:0);
  if(m.minutes)m.minutes*=1+.05*hearth;
  if(presentation)m.wisMinutes=[0,10,20,30,40,60][presentation];
+ const bonuses=mealIngredientBonuses(inputs,1+.05*hearth,options.fortify);for(const b of bonuses)if(b.kind==="hp")m.hp=(Number(m.hp)||0)+b.value;
+ if(bonuses.length)m.ingredientBonuses=bonuses;
  if(options.fortify){if(m.hp)m.hp*=2;if(m.minutes)m.minutes*=2;if(m.wisMinutes)m.wisMinutes*=2;}
  if(m.minutes)m.minutes=Math.round(m.minutes*100)/100;return m;
 }
@@ -98,6 +101,7 @@ export function mealDescription(m){
  const lines=[m.servings===1?"Consume to immediately gain the following benefits.":"Up to "+m.servings+" creatures share this meal and immediately gain the following benefits."];
  if(m.hp)lines.push("Each recipient gains "+m.hp+" temporary hit points until their next long rest.");
  if(m.buff)lines.push(m.buff+(m.minutes?" for "+m.minutes+" minutes.":"."));
+ for(const b of m.ingredientBonuses??[])lines.push(b.source+": "+(b.kind==="hp"?"additional temporary HP included in the total":b.label+(b.minutes?" for "+b.minutes+" minutes":""))+".");
  if(m.wisMinutes)lines.push("Each recipient has advantage on their next Wisdom saving throw within "+m.wisMinutes+" minutes.");
  return lines.join(" ")+" Temporary hit points do not stack. Each recipient becomes Well Fed and cannot benefit from another meal until completing a long rest.";
 }
