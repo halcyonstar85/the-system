@@ -1,9 +1,11 @@
+import {tileContains,tileCenter} from "./map-geometry.mjs";
 import {stationProfessions} from "./crafting-stations.mjs";
 import {anchorScenePanel} from "./party-search-position.mjs";
 const ID="the-system",FLAG="craftingStation";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let picker=null;
 export function stationFootprintHit(point,doc,{width,height,rotation=0}={}){
+ if(doc.documentName==="Tile"||doc.shape)return tileContains(doc,point);
  const x=Number(doc.x),y=Number(doc.y),w=Number(width??doc.width),h=Number(height??doc.height),angle=Number(rotation)*Math.PI/180;
  if(![point.x,point.y,x,y,w,h,angle].every(Number.isFinite)||w<=0||h<=0)return false;
  const dx=point.x-x-w/2,dy=point.y-y-h/2;
@@ -17,7 +19,7 @@ function visibleObject(o){
  if(!d||d.hidden&&!game.user.isGM||o.visible===false)return false;
  if(game.user.isGM||!canvas.visibility?.tokenVision||typeof canvas.visibility.testVisibility!=="function")return true;
  const b=o.bounds,grid=Number(canvas.scene?.grid?.size)||100,isToken=d.documentName==="Token",w=Number(o.w??(isToken?d.width*grid:d.width)),h=Number(o.h??(isToken?d.height*grid:d.height));
- const point=o.center??{x:Number(b?.x??d.x)+Number(b?.width??w)/2,y:Number(b?.y??d.y)+Number(b?.height??h)/2};
+ const point=(!isToken?tileCenter(d):o.center)??{x:Number(b?.x??d.x)+Number(b?.width??w)/2,y:Number(b?.y??d.y)+Number(b?.height??h)/2};
  return canvas.visibility.testVisibility(point,{tolerance:2});
 }
 const validStation=d=>!!d?.getFlag(ID,FLAG)&&stationProfessions(d.getFlag(ID,FLAG).type).length>0;

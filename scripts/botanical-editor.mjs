@@ -1,3 +1,4 @@
+import {tileCenter} from "./map-geometry.mjs";
 import {botanicalTileArt,markerTileDefaults} from "./resource-node-art.mjs";
 import {MATERIAL_LEVELS,rankForMaterialLevel,normalizeBotanicalRank,materialLevelLabel} from "./harvesting-foundation.mjs";
 import {INHERENT_PROPERTIES,existingProperties} from "./inherent-properties.mjs";
@@ -11,7 +12,7 @@ const number=(k,v,min,max)=>'<input name="'+k+'" type="number" value="'+esc(v)+'
 const text=(k,v)=>'<input name="'+k+'" type="text" maxlength="100" value="'+esc(v)+'">';
 const flag=t=>t.getFlag(ID,FLAG);
 const section=(title,content)=>'<details class="ts-botanical-section"><summary>'+esc(title)+'</summary><div class="ts-botanical-fields">'+content+'</div></details>';
-export function sceneBotanicalNodes(scene,{includeHidden=false}={}){if(!scene)return [];const size=Number(scene.grid?.size??100)||100;return [...(scene.tiles??[])].flatMap(t=>{const n=normalizeBotanicalRank(flag(t));return !n?.definition||t.hidden&&!includeHidden?[]:[{...n,id:"plant-tile-"+t.id,tileId:t.id,x:Number(t.x)+Number(t.width)/2,y:Number(t.y)+Number(t.height)/2,radius:n.radiusGrids*size}];});}
+export function sceneBotanicalNodes(scene,{includeHidden=false}={}){if(!scene)return [];const size=Number(scene.grid?.size??100)||100;return [...(scene.tiles??[])].flatMap(t=>{const n=normalizeBotanicalRank(flag(t));return !n?.definition||t.hidden&&!includeHidden?[]:[{...n,id:"plant-tile-"+t.id,tileId:t.id,...(tileCenter(t)??{x:Number(t.x),y:Number(t.y)}),radius:n.radiusGrids*size}];});}
 async function ask(title,content,keys,label="Continue"){return foundry.applications.api.DialogV2.wait({window:{title},position:{width:Math.min(560,Math.max(280,innerWidth-24)),height:"auto"},content,buttons:[{action:"ok",label,callback:(_e,b)=>Object.fromEntries(keys.map(k=>[k,b.form.elements[k].type==="checkbox"?b.form.elements[k].checked:b.form.elements[k].value]))},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});}
 export async function editBotanicalNodes(){
  if(!game.user.isGM)throw Error("GM only.");const scene=canvas.scene;if(!scene)throw Error("Open a scene first.");

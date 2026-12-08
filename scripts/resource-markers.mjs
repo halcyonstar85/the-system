@@ -1,3 +1,4 @@
+import {mapToClient,canvasView} from "./map-geometry.mjs";
 import {miningRank} from "./mining-talents.mjs";
 import {NODE_ART} from "./resource-node-art.mjs";
 import {harvestRank} from "./harvesting-talents.mjs";
@@ -12,13 +13,7 @@ function selectedActor(){
  return a?.isOwner&&(canvas.tokens?.placeables??[]).some(t=>t.actor?.uuid===a.uuid&&!t.document.hidden)?a:null;
 }
 function visible(point){return game.user.isGM||!canvas.visibility?.tokenVision||typeof canvas.visibility.testVisibility!=="function"||canvas.visibility.testVisibility(point,{tolerance:2});}
-function screenPoint(point){
- try{if(typeof canvas.clientCoordinatesFromCanvas==="function"){const p=canvas.clientCoordinatesFromCanvas(point);if(Number.isFinite(p?.x)&&Number.isFinite(p?.y))return p;}}catch{}
- const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view;
- if(!view||!canvas.stage?.worldTransform)return null;
- const p=canvas.stage.worldTransform.apply(point),r=view.getBoundingClientRect(),s=canvas.app?.renderer?.screen;
- return {x:r.left+p.x*r.width/(s?.width||r.width),y:r.top+p.y*r.height/(s?.height||r.height)};
-}
+function screenPoint(point){return mapToClient(canvas,point,canvasView(canvas));}
 export function installResourceMarkers(api){
  const fades=new Map(),overlays=new Map();
  let frame=0,queued=0,activeScene=null;

@@ -1,3 +1,4 @@
+import {tileContains,tileCenter,clientToMap,canvasView} from "./map-geometry.mjs";
 import {rarityAttribute,normalizeRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tiers=["common","uncommon","rare","epic","legendary","mythic"];
@@ -110,8 +111,8 @@ export function selectGatherNode(actor,rows){
 // actual footprint, not its full gathering radius. Legacy positioned spots use a cell.
 export function hitGatherNode(point,nodes,tileFor,gridSize=100){
  const hits=[];for(const n of nodes){if(!Number.isFinite(n.x)||!Number.isFinite(n.y)||n.hidden)continue;const tile=n.tileId?tileFor(n.tileId):null;if(n.tileId&&!tile||tile?.hidden)continue;
-  const w=Number(tile?.width??gridSize),h=Number(tile?.height??gridSize),angle=Number(tile?.rotation??0)*Math.PI/180,dx=point.x-n.x,dy=point.y-n.y,x=dx*Math.cos(angle)+dy*Math.sin(angle),y=-dx*Math.sin(angle)+dy*Math.cos(angle);
-  if(Math.abs(x)<=w/2&&Math.abs(y)<=h/2)hits.push({node:n,distance:Math.hypot(dx,dy)});
+  if(tile){const center=tileCenter(tile);if(center&&tileContains(tile,point))hits.push({node:n,distance:Math.hypot(point.x-center.x,point.y-center.y)});continue;}
+  const dx=point.x-n.x,dy=point.y-n.y;if(Math.abs(dx)<=gridSize/2&&Math.abs(dy)<=gridSize/2)hits.push({node:n,distance:Math.hypot(dx,dy)});
  }return hits.sort((a,b)=>a.distance-b.distance)[0]?.node??null;
 }
 export function installGatherClicks(api){
@@ -119,10 +120,10 @@ export function installGatherClicks(api){
  function clearCursor(){if(board){board.style.cursor=oldCursor;board=null;}}
  function candidate(e){
   if(!canvas?.ready||!canvas.scene||!canvas.tokens?.active||game.paused&&!game.user.isGM||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return null;
-  const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view;if(!view||e.target!==view)return null;
+  const view=canvasView(canvas);if(!view||e.target!==view)return null;
   const tokens=(canvas.tokens.controlled??[]).filter(t=>t.actor?.isOwner&&t.actor.type==="character"&&!t.document.hidden);
   const actors=[...new Map(tokens.map(t=>[t.actor.uuid,t.actor])).values()];if(actors.length!==1)return null;
-  const point=canvas.canvasCoordinatesFromClient({x:e.clientX,y:e.clientY});if(!point)return null;
+  const point=clientToMap(canvas,{x:e.clientX,y:e.clientY},view);if(!point)return null;
   const special=api.specialAt?.(actors[0],point);if(special)return {actor:actors[0],node:special,scene:canvas.scene.id,view,special:true};
   // Do not steal token selection, token dragging, or clicks through fog.
   if((canvas.tokens.placeables??[]).some(t=>t.visible!==false&&(!t.document.hidden||game.user.isGM)&&point.x>=t.document.x&&point.x<=t.document.x+Number(t.w??t.document.width*(canvas.scene.grid?.size??100))&&point.y>=t.document.y&&point.y<=t.document.y+Number(t.h??t.document.height*(canvas.scene.grid?.size??100))))return null;

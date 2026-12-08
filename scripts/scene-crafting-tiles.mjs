@@ -1,3 +1,4 @@
+import {tileCenter} from "./map-geometry.mjs";
 import {MINING_NODES,miningNodeMaterial} from "./mining-talents.mjs";
 import {STATION_TYPES} from "./crafting-stations.mjs";
 import {NODE_ART,markerTileDefaults} from "./resource-node-art.mjs";
@@ -13,7 +14,7 @@ function placement(scene,tile=null){const size=Number(scene.grid?.size)||100,cen
 function locationFields(pos,image,hidden=false){return field("X (pixels)",input("x",pos.x,"number"))+field("Y (pixels)",input("y",pos.y,"number"))+field("Image path (optional)",input("image",image??""))+field("Visibility",sel("hidden",[["no","Visible"],["yes","Hidden"]],hidden?"yes":"no"));}
 function tileData(scene,v,size,image){const x=Number(v.x),y=Number(v.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>scene.width-size||y>scene.height-size)throw Error("Placement is outside the scene.");return {x,y,width:size,height:size,hidden:v.hidden==="yes",texture:{src:v.image.trim()||image}};}
 function integer(v,min,max){const n=Number(v);if(!Number.isInteger(n)||n<min||n>max)throw Error("Enter a whole number between "+min+" and "+max+".");return n;}
-export function sceneMiningNodes(scene,{includeHidden=false}={}){if(!scene)return [];const size=Number(scene.grid?.size)||100;return [...(scene.tiles??[])].flatMap(t=>{const n=t.getFlag(ID,MINE);return !n||t.hidden&&!includeHidden?[]:[{...n,id:"mine-tile-"+t.id,tileId:t.id,profession:"mining",x:Number(t.x)+Number(t.width)/2,y:Number(t.y)+Number(t.height)/2,radius:n.radiusGrids*size}];});}
+export function sceneMiningNodes(scene,{includeHidden=false}={}){if(!scene)return [];const size=Number(scene.grid?.size)||100;return [...(scene.tiles??[])].flatMap(t=>{const n=t.getFlag(ID,MINE);return !n||t.hidden&&!includeHidden?[]:[{...n,id:"mine-tile-"+t.id,tileId:t.id,profession:"mining",...(tileCenter(t)??{x:Number(t.x),y:Number(t.y)}),radius:n.radiusGrids*size}];});}
 export async function editMiningNodes(materials){
  const scene=currentScene(),nodes=sceneMiningNodes(scene,{includeHidden:true}),choice=await ask("Mining Resource Nodes",field("Node",sel("node",[["new","Create new deposit"],...nodes.map(n=>[n.tileId,n.name])],"new"))+field("Action",sel("action",[["edit","Create / edit"],["delete","Delete"]],"edit")),["node","action"]);if(!choice)return;
  const tile=choice.node==="new"?null:scene.tiles.get(choice.node);if(choice.node!=="new"&&!tile)throw Error("Node no longer exists.");if(choice.action==="delete"){if(!tile)throw Error("Select a deposit.");if(await foundry.applications.api.DialogV2.confirm({window:{title:"Delete deposit"},content:"<p>Delete this mining node?</p>"}))await tile.delete();return;}
@@ -28,7 +29,7 @@ export async function createStationTile(){
  const name=v.name.trim()||STATION_TYPES[v.type],data=tileData(scene,v,pos.size,"modules/the-system/assets/stations/"+v.type+".svg");await scene.createEmbeddedDocuments("Tile",[{...data,flags:{[ID]:{[STATION]:{type:v.type,name,range}}}}]);ui.notifications.info("Crafting station created: "+name);
 }
 
-export function sceneFishingNodes(scene,{includeHidden=false}={}){if(!scene)return [];const size=Number(scene.grid?.size)||100;return [...(scene.tiles??[])].flatMap(t=>{const n=t.getFlag(ID,FISH);return !n||t.hidden&&!includeHidden?[]:[{...n,id:"fish-tile-"+t.id,tileId:t.id,profession:"fishing",x:Number(t.x)+Number(t.width)/2,y:Number(t.y)+Number(t.height)/2,radius:n.radiusGrids*size}];});}
+export function sceneFishingNodes(scene,{includeHidden=false}={}){if(!scene)return [];const size=Number(scene.grid?.size)||100;return [...(scene.tiles??[])].flatMap(t=>{const n=t.getFlag(ID,FISH);return !n||t.hidden&&!includeHidden?[]:[{...n,id:"fish-tile-"+t.id,tileId:t.id,profession:"fishing",...(tileCenter(t)??{x:Number(t.x),y:Number(t.y)}),radius:n.radiusGrids*size}];});}
 export async function editFishingNodes(tables){
  const scene=currentScene(),nodes=sceneFishingNodes(scene,{includeHidden:true}),choice=await ask("Fishing Resource Nodes",field("Node",sel("node",[["new","Create new fishing spot"],...nodes.map(n=>[n.tileId,n.name])],"new"))+field("Action",sel("action",[["edit","Create / edit"],["delete","Delete"]],"edit")),["node","action"]);if(!choice)return;
  const tile=choice.node==="new"?null:scene.tiles.get(choice.node);if(choice.node!=="new"&&!tile)throw Error("Node no longer exists.");

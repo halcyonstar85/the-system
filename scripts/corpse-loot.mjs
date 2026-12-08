@@ -1,3 +1,4 @@
+import {tileContains,tileCenter} from "./map-geometry.mjs";
 import {anchorPartySearch} from "./party-search-position.mjs";
 import {searchIdentity,searchMember,searchMemberKey,joinSearch,leaveSearch,partyInvestigation} from "./party-investigation.mjs";
 import {encounterRole,rollProgressionKind,chooseProgressionReward} from "./progression-loot.mjs";
@@ -351,8 +352,8 @@ export function createCorpseLoot(api){
   const tokens=(canvas.tokens.placeables??[]).filter(t=>tokenVisible(t)&&pointIn(point,t.document,g));
   if(tokens.some(t=>!dead(t.document)))return null;
   for(const t of [...scene.tiles].reverse()){
-   if(!flag(t,CHEST)||isEmptyLootChest(flag(t,CHEST))||t.hidden||!pointIn(point,t,g,true))continue;
-   if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility({x:t.x+t.width/2,y:t.y+t.height/2},{tolerance:2}))continue;
+   if(!flag(t,CHEST)||isEmptyLootChest(flag(t,CHEST))||t.hidden||!tileContains(t,point))continue;
+   if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility(tileCenter(t)??{x:t.x,y:t.y},{tolerance:2}))continue;
    try{accessibleCharacter(a,scene,t,game.user.id,true);return {id:"chest-"+t.id,uuid:t.uuid,profession:"lootChest"};}catch{}
   }
   for(const t of tokens.filter(t=>dead(t.document))){
