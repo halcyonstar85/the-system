@@ -1,3 +1,4 @@
+import {dragonDamage} from "./material-families.mjs";
 // Edible material profiles are deterministic and portable; they do not depend on a live actor.
 const TIERS=["common","uncommon","rare","epic","legendary","mythic"];
 const abilityNames={str:"Strength",dex:"Dexterity",con:"Constitution",int:"Intelligence",wis:"Wisdom",cha:"Charisma"};
@@ -7,19 +8,20 @@ const edibleNames={plant:"Edible Tissue",ooze:"Edible Gel"};
 export function edibleProfile(info,profile={}){
  const p={...profile},type=info.type,name=String(info.name??"");
  const inorganic=["construct","elemental"].includes(type)||/\b(?:ghost|specter|wraith|will-o'-wisp|shadow|banshee|flameskull|skeleton|demilich|poltergeist|helmed horror|animated armor|flying sword)\b/i.test(name);
- if(inorganic){delete p.meat;return p;}
+ if(inorganic){for(const k of ["meat","liver","organ","blood"])delete p[k];return p;}
  if(type&&primary[type]&&!Object.prototype.hasOwnProperty.call(p,"meat"))p.meat={quantity:type==="giant"||type==="dragon"?4:type==="beast"?2:1};
+ if(["beast","dragon","giant","monstrosity","fiend","humanoid","celestial"].includes(type)&&!Object.hasOwn(p,"liver"))p.liver={quantity:1,chance:45};
  return p;
 }
 export function edibleMaterial(material){
- if(!material?.origin||!(material.tags??[]).includes("meat"))return material;
+ if(!material?.origin||!(material.tags??[]).some(t=>t==="meat"||t==="edible"||t==="food"))return material;
  const type=material.creatureType,name=material.origin,tier=Math.max(0,TIERS.indexOf(material.rarity));
  const m={...material,tags:[...new Set([...material.tags,"food","organic","edible"])]};
- if(edibleNames[type])m.name=name+" "+edibleNames[type];
+ if(edibleNames[type]&&m.baseId==="meat")m.name=name+" "+edibleNames[type];
  if(!tier){delete m.foodBonuses;return m;}
  let stat=primary[type]??"con",damage=resistance[type],secondary="speed";
  if(type==="dragon"){
-  damage=/\b(black|copper)\b/i.test(name)?"acid":/\b(blue|bronze)\b/i.test(name)?"lightning":/\b(green)\b/i.test(name)?"poison":/\b(white|silver)\b/i.test(name)?"cold":/\b(red|gold|brass)\b/i.test(name)?"fire":/\b(amethyst|sapphire)\b/i.test(name)?"force":/\b(emerald)\b/i.test(name)?"psychic":/\b(topaz)\b/i.test(name)?"necrotic":/\b(crystal)\b/i.test(name)?"radiant":null;
+  damage=dragonDamage(name);
  }else if(/\b(spider|drider|scorpion|centipede|wyvern|snake|serpent|basilisk)\b/i.test(name)){stat="dex";damage="poison";}
  else if(/\b(troll|hydra|ogre|bear|boar|minotaur)\b/i.test(name)){stat="con";secondary="hp";}
  else if(/\b(wolf|cat|panther|tiger|lion|displacer beast|raptor)\b/i.test(name)){stat="dex";secondary="speed";}
@@ -28,7 +30,7 @@ export function edibleMaterial(material){
  else if(/\b(fire|flame|magma|hell)\b/i.test(name))damage="fire";
  else if(type==="giant"||type==="humanoid")secondary="hp";
  else if(type==="fey")secondary="wis";
- const bonuses=[{kind:"save:"+stat,value:tier,label:"+"+tier+" to "+abilityNames[stat]+" saving throws",source:name,minutes:60}];
+ const bonuses=[type==="dragon"&&tier>=3?{kind:"advantage:con",value:1,label:"Advantage on Constitution saving throws",source:name,minutes:60}:{kind:"save:"+stat,value:tier,label:"+"+tier+" to "+abilityNames[stat]+" saving throws",source:name,minutes:60}];
  if(tier>=3){
   if(damage)bonuses.push({kind:"resist:"+damage,value:1,label:"Resistance to "+damage+" damage",source:name,minutes:10*(tier-2)});
   else if(secondary==="hp")bonuses.push({kind:"hp",value:2*tier,label:"+"+2*tier+" temporary HP",source:name});
@@ -44,12 +46,13 @@ export function mealIngredientBonuses(inputs=[],durationScale=1,fortify=false){
   const old=strongest.get(b.kind);if(!old||b.value>old.value||b.value===old.value&&(b.minutes??0)>(old.minutes??0))strongest.set(b.kind,b);
  }
  return [...strongest.values()].sort((a,b)=>a.kind.localeCompare(b.kind)).map(b=>{
-  const value=fortify&&b.kind!=="hp"&&!b.kind.startsWith("resist:")?b.value*2:b.value;
+  const value=fortify&&b.kind!=="hp"&&!b.kind.startsWith("resist:")&&!b.kind.startsWith("advantage:")?b.value*2:b.value;
   let label=b.label;if(value!==b.value)label=label.replace(/^\+\d+/,"+"+value);
   return {...b,value,label,...(b.minutes?{minutes:Math.round(b.minutes*durationScale*(fortify?2:1)*100)/100}:{})};
  });
 }
 export function ingredientEffect(b){
+ if(b.kind.startsWith("advantage:"))return {key:"system.abilities."+b.kind.split(":")[1]+".save.roll.mode",mode:2,value:"1",priority:20};
  if(b.kind.startsWith("save:"))return {key:"system.abilities."+b.kind.split(":")[1]+".save.roll.bonus",mode:2,value:String(b.value),priority:20};
  if(b.kind.startsWith("check:"))return {key:"system.abilities."+b.kind.split(":")[1]+".check.roll.bonus",mode:2,value:String(b.value),priority:20};
  if(b.kind.startsWith("resist:"))return {key:"system.traits.dr.value",mode:2,value:b.kind.split(":")[1],priority:20};

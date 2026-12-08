@@ -1,3 +1,5 @@
+import {creatureSize} from "./harvest-claims.mjs";
+import {enrichMaterial} from "./material-families.mjs";
 import {edibleMaterial} from "./edible-materials.mjs";
 // Source-specific materials use stable IDs and carry their own portable definitions.
 export const MATERIAL_TIERS=["common","uncommon","rare","epic","legendary","mythic"];
@@ -30,24 +32,25 @@ export function readCreature(doc){
  const type=age?"dragon":parseType(live.type)||parseType(raw.type)||parseType(original.type);
  const candidates=[live.cr,raw.cr,original.cr,live.challengeRating,raw.challengeRating,original.challengeRating].map(readCR).filter(x=>x!==null);
  const cr=candidates.find(n=>n>0)??candidates[0]??null;
- return {name:name||namedDragon||"",type,cr,dragonAge:age};
+ const size=creatureSize(actor?.system?.traits?.size??actor?._source?.system?.traits?.size??base?.system?.traits?.size);
+ return {name:name||namedDragon||"",type,cr,dragonAge:age,size};
 }
 export function tierForCR(cr){const n=numericCR(cr);return n>=24?"mythic":n>=16?"legendary":n>=10?"epic":n>=6?"rare":n>=3?"uncommon":"common";}
-const labels={meat:"Meat",hide:"Hide",bone:"Bone",tooth:"Fang",scale:"Scales",chitin:"Chitin",silk:"Silk",venom:"Venom Sac",elemental:"Elemental Essence",spectral:"Spectral Essence",radiant:"Radiant Essence",infernal:"Ichor",psychic:"Psychic Residue",fey:"Glamour Dust",gel:"Gel",sap:"Sap",spore:"Spores",scrap:"Scrap",gear:"Gear",core:"Power Core"};
+const labels={meat:"Meat",liver:"Liver",organ:"Organ",blood:"Blood",horn:"Horn",claw:"Claw",fur:"Fur",feather:"Feathers",gland:"Gland",hide:"Hide",bone:"Bone",tooth:"Fang",scale:"Scales",chitin:"Chitin",silk:"Silk",venom:"Venom Sac",elemental:"Elemental Essence",spectral:"Spectral Essence",radiant:"Radiant Essence",infernal:"Ichor",psychic:"Psychic Residue",fey:"Glamour Dust",gel:"Gel",sap:"Sap",spore:"Spores",scrap:"Scrap",gear:"Gear",core:"Power Core"};
 const exact=new Set(["driderchitin","silkgland","dridervenom","umbral"]);
 export function sourceMaterial(baseId,base,creature,rule={}){
  const source=cleanName(creature.name),type=String(creature.type??"").trim().toLowerCase(),cr=readCR(creature.cr);
  const tags=new Set(base.tags??[]);if(baseId==="meat")tags.add("meat");if(baseId==="hide")tags.add("raw-hide");if(baseId==="scale")tags.add("scale");
  if(type==="dragon"){tags.add("dragon");tags.add("dragon-"+baseId);}
  // Custom named components retain their fixed identity by default; ordinary drops are source-specific.
- if(exact.has(baseId)&&rule.origin!==true||!labels[baseId]&&rule.origin===false)return {id:baseId,material:{...base,tags:[...tags]}};
+ if(rule.origin===false)return {id:baseId,material:enrichMaterial({...base,tags:[...tags]})};
  if(!source)throw Error("Creature name is missing; cannot assign harvested material provenance.");
  const age=creature.dragonAge||dragonAge(source);
- const floor=type==="dragon"?({greatwyrm:5,ancient:4,adult:3,young:2,wyrmling:2}[age]??2):0;
- const tier=MATERIAL_TIERS[Math.max(tierIndex(base.rarity),tierIndex(tierForCR(cr)),floor)];
+ const fallback=type==="dragon"?({greatwyrm:"mythic",ancient:"legendary",adult:"epic",young:"rare",wyrmling:"common"}[age]??base.rarity):base.rarity;
+ const tier=cr===null?(fallback??"common"):tierForCR(cr);
  const id="harvest~"+slug(source)+"~"+slug(type)+"~"+tier+"~"+baseId;
- const name=source+" "+(labels[baseId]??base.name);
- return {id,material:edibleMaterial({...base,name,rarity:tier,tags:[...tags],baseId,origin:source,creatureType:type,cr})};
+ const name=exact.has(baseId)?base.name:source+" "+(labels[baseId]??base.name);
+ return {id,material:enrichMaterial(edibleMaterial({...base,name,rarity:tier,tags:[...tags],baseId,origin:source,creatureType:type,cr}))};
 }
 export function ingredientMatches(key,id,material){
  if(!material||!id)return false;

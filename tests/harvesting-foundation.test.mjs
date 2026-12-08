@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {harvestAccess,startHarvestClaim,finishHarvestClaim,harvestLimit} from "../scripts/harvest-claims.mjs";
+import {materialFamilies,enrichMaterial,filterCatalog} from "../scripts/material-families.mjs";
+import {sourceMaterial,tierForCR,readCreature} from "../scripts/material-origins.mjs";
+import {edibleMaterial} from "../scripts/edible-materials.mjs";
+assert.equal(harvestLimit("med"),1);assert.equal(harvestLimit("lg"),2);assert.equal(harvestLimit("huge"),Infinity);
+let s=finishHarvestClaim(startHarvestClaim(harvestAccess(null,"lg","a").state,"a","1"),"1");assert.equal(harvestAccess(s,"lg","a").allowed,false);assert.equal(harvestAccess(s,"lg","b").allowed,true);s=finishHarvestClaim(startHarvestClaim(s,"b","2"),"2");assert.equal(harvestAccess(s,"lg","c").allowed,false);assert.equal(harvestAccess(s,"huge","c").allowed,true);assert.equal(harvestAccess({status:"complete"},"huge","c").allowed,false);
+assert.equal(harvestAccess(startHarvestClaim(s,"c","3"),"huge","d").allowed,false);
+assert.equal(readCreature({system:{details:{type:{value:"beast"},cr:2},traits:{size:"lg"}},name:"Aurochs"}).size,"lg");
+assert.deepEqual(materialFamilies({tags:["food","organ","reagent"]}),["edible","reagent"]);assert.deepEqual(materialFamilies({tags:["food","fungus"]}),["edible","botanical"]);
+const dragon={name:"Adult Black Dragon",type:"dragon",cr:14};const scales=sourceMaterial("scale",{name:"Scale",rarity:"rare",tags:["hide","scale"]},dragon).material;assert.equal(scales.rarity,"epic");assert.equal(scales.craftProperties.find(p=>p.kind==="resistance").value,"acid");assert.equal(scales.craftProperties.find(p=>p.kind==="armorBonus").value,1);
+const meat=sourceMaterial("meat",{name:"Meat",rarity:"common",tags:["food","meat"]},dragon).material;assert.equal(meat.foodBonuses[0].kind,"advantage:con");assert.equal(meat.foodBonuses[1].kind,"resist:acid");assert.equal(tierForCR(24),"mythic");assert.equal(filterCatalog([scales,meat],{search:"black dragon",family:"edible"}).length,1);
