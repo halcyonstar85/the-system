@@ -36,7 +36,14 @@ export function installResourceMarkers(api){
   const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view,r=view?.getBoundingClientRect();
   if(r&&(p.x<r.left||p.x>r.right||p.y<r.top||p.y>r.bottom)){el.style.visibility="hidden";return;}
   el.style.visibility="visible";el.style.left=p.x+"px";el.style.top=p.y+"px";
-  if(entry.kind==="corpse"){const edge=screenPoint({x:entry.point.x+entry.scale,y:entry.point.y});el.style.width=el.style.height=Math.max(24,Math.min(84,Math.abs((edge?.x??p.x+48)-p.x)))+"px";}
+  if(entry.kind==="corpse"){
+   // Match a standard one-grid-square gathering tile, at every canvas zoom.
+   const edge=screenPoint({x:entry.point.x+entry.scale,y:entry.point.y});
+   if(!edge||!Number.isFinite(edge.x)){el.style.visibility="hidden";return;}
+   const size=Math.abs(edge.x-p.x);
+   if(size<=0){el.style.visibility="hidden";return;}
+   el.style.width=el.style.height=size+"px";
+  }
  }
  function animate(){
   frame=0;const now=performance.now();let running=false;
@@ -76,8 +83,8 @@ export function installResourceMarkers(api){
    const doc=token.document,center=token.center;
    if(doc.hidden||token.visible===false||!center||!visible(center)||!api.corpseAvailable(doc,actor))continue;
    const key="corpse:"+token.id;keep.add(key);
-   const w=Number(token.w??doc.width*(canvas.scene.grid?.size??100));
-   overlay(key,{x:center.x,y:center.y},"corpse",0,Math.min(w*.85,(canvas.scene.grid?.size??100)*.88));
+   const size=Number(canvas.scene.grid?.size)||100;
+   overlay(key,{x:center.x,y:center.y},"corpse",0,size);
   }
   for(const [key,entry] of overlays){if(!keep.has(key)){entry.el.remove();overlays.delete(key);}else place(entry);}
   if(!frame&&[...fades.values()].some(e=>performance.now()-e.start<FADE))frame=requestAnimationFrame(animate);
