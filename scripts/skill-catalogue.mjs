@@ -1,3 +1,4 @@
+import {subclassKey} from "./progression-source-model.mjs";
 // The System: reviewed 2014-era catalogue. Mechanical documents are resolved locally.
 import {fishingSubclassDoc} from "./fishing-ascensions.mjs";
 export const ID="the-system";
@@ -116,7 +117,7 @@ export async function subclasses(key){
  }}
  const docs=(await Promise.all([...selected.values()].map(v=>fromUuid(v.uuid)))).filter(Boolean);subclassCache.set(key,docs);return docs;
 }
-export async function subclassDoc(key,name){const custom=await fishingSubclassDoc(key,name);if(custom)return custom;const n=norm(specialization(name));return (await subclasses(key)).find(d=>norm(specialization(d.name))===n||norm(d.name)===norm(name));}
+export async function subclassDoc(key,name){const custom=await fishingSubclassDoc(key,name);if(custom)return custom;const n=subclassKey(key,name);return (await subclasses(key)).find(d=>subclassKey(key,d.name)===n||norm(d.name)===norm(name));}
 export function cloneData(doc){const d=doc.toObject();delete d._id;delete d.folder;delete d.ownership;return d;}
 export function classData(doc){const d=cloneData(doc);d.system.levels=1;const a=d.system.advancement??{};const kept=Object.entries(a).filter(([,v])=>v.type!=="Subclass");d.system.advancement=Array.isArray(a)?kept.map(([,v])=>v):Object.fromEntries(kept);return d;}
 // [name, required class for scaling, required feature(s), replaced feature, rarity].

@@ -2,7 +2,7 @@
   "id": "the-system",
   "title": "The System",
   "description": "Tower Saga character creator, skill-line progression, professions, crafting, harvesting and holographic HUD.",
-  "version": "0.1.85",
+  "version": "0.1.86",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
