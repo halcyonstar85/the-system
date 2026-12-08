@@ -707,3 +707,20 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-party-editing .ts-party-scale{display:block;position:absolute;right:-5px;bottom:-5px;width:12px;height:12px;pointer-events:auto;cursor:nwse-resize}
 .ts-party-editing .ts-party-edit-tools{position:fixed;top:65px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid #5287a0;border-radius:4px;background:#101f2dee;pointer-events:auto;box-shadow:0 2px 8px #000a}
 .ts-party-edit-tools button{font-size:12px;line-height:1;min-width:22px;width:22px;height:22px;padding:2px;border:0;background:transparent;color:#cceaff;box-shadow:none}.ts-party-edit-tools small[hidden]{display:none}
+
+/* Compact crafted-item inspection, shared with all character-sheet skins. */
+.ccs-cs .ccs-crafted-tier{font-size:9px;text-transform:capitalize;color:var(--ts-crafted-color);line-height:1.1;}
+.ccs-cs .ccs-crafted-runes{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin:1px 0;max-width:100%;}
+.ccs-cs .ccs-crafted-runes img.ccs-crafted-rune{width:19px!important;height:19px!important;flex:none;object-fit:contain;}
+.ccs-item-tooltip.ccs-crafted-tooltip{width:340px;max-height:85vh;gap:5px;}
+.ccs-crafted-heading{color:var(--ts-crafted-color);font-size:11px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid color-mix(in srgb,var(--ts-crafted-color) 38%,transparent);padding-top:4px;}
+.ccs-crafted-stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:3px 10px;margin:0;font-size:12px;}
+.ccs-crafted-stats dt,.ccs-crafted-stats dd{margin:0;min-width:0;overflow-wrap:anywhere;}
+.ccs-crafted-stats dt{opacity:.82;}
+.ccs-crafted-stats dd{text-align:right;font-weight:600;}
+.ccs-crafted-rune-detail{display:flex;align-items:flex-start;gap:7px;font-size:11px;}
+.ccs-crafted-rune-detail img{width:27px;height:27px;flex:none;object-fit:contain;}
+.ccs-crafted-rune-detail b{display:block;font-size:12px;}
+.ccs-crafted-signature{order:100;font-style:italic;text-align:right;border-top:1px solid color-mix(in srgb,var(--ts-crafted-color) 40%,transparent);padding-top:5px;color:var(--ts-crafted-color);}
+.ccs-crafted-tooltip .ccs-tip-description{min-height:0;flex:0 1 auto;-webkit-line-clamp:9;}
+.ccs-crafted-tooltip .ccs-crafted-signature,.ccs-crafted-tooltip .ccs-crafted-stats,.ccs-crafted-tooltip .ccs-crafted-rune-detail{flex-shrink:0;}
