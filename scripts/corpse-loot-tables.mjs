@@ -1,6 +1,8 @@
 import {normalizeRarity} from "./item-rarity-frame.mjs";
+import {recipeSource} from "./recipe-knowledge.mjs";
 export const LOOT_TIERS=["common","uncommon","rare","epic","legendary","mythic"];
 export const lootTier=r=>LOOT_TIERS.indexOf(normalizeRarity(r)||"common");
+export const recipeDropTier=r=>LOOT_TIERS[Math.min(4,Math.max(0,Math.ceil((Number(r.rank)||1)/2)-1))];
 export const lootBand=cr=>{const n=Math.max(0,Number(cr)||0);return n>=23?4:n>=15?3:n>=7?2:n>=2?1:0;};
 const row=(name,type,tier="common")=>({name,type,tier});
 const gear=[row("Dagger","weapon"),row("Shortsword","weapon"),row("Spear","weapon"),row("Shield","equipment"),row("Leather Armor","equipment")];
@@ -46,12 +48,28 @@ export function lootProfile(info){
  if(/wizard|mage|lich|sorcerer|warlock/.test(name))recipes.push("pendant","ring","resistance");
  return {...p,key,mats:[...new Set(mats)],recipes:[...new Set(recipes)],items};
 }
+const recipeThemes={
+ cooking:["humanoid","giant","fey"],blacksmithing:["humanoid","giant","construct"],alchemy:["humanoid","plant","ooze","fiend","monstrosity"],enchanting:["celestial","fiend","aberration","elemental","construct","fey","dragon"],leatherworking:["humanoid","monstrosity","dragon","giant"],tailoring:["humanoid","fey","monstrosity"],archaeology:["undead","construct","humanoid"]
+};
+export function themedRecipeDrops(info,recipes){
+ const band=lootBand(info.cr),type=lootProfile(info).key,name=String(info.name??"").toLowerCase();
+ return Object.entries(recipes).filter(([id,r])=>{
+  if(recipeSource(r)!=="drop"||lootTier(recipeDropTier(r))>band||lootTier(r.output?.system?.rarity)>band)return false;
+  if(r.lootThemes)return r.lootThemes.includes(type)||r.lootThemes.some(t=>name.includes(t));
+  if(/dragon/.test(id))return type==="dragon";
+  if(/widow|silk|spore|chitin/.test(id))return /spider|drider|fung|myconid|insect/.test(name)||type==="plant"&&/spore/.test(id);
+  if(/infernal|ember/.test(id))return type==="fiend"||type==="elemental";
+  if(/planar|void/.test(id))return ["aberration","elemental","fey"].includes(type);
+  return (recipeThemes[r.profession]??[]).includes(type);
+ }).map(([id])=>id);
+}
 export function lootOdds(info,total){
  const p=lootProfile(info),cr=Math.max(0,Number(info.cr)||0),band=lootBand(cr),dc=10+Math.min(8,band*2),margin=(Number(total)||0)-dc;
  // A poor check reduces the search yield, but does not reroll or erase a corpse.
  const factor=margin<0?.5:margin>=10?1.5:margin>=5?1.25:1;
  const odds={};for(const k of ["coins","mundane","crafted","runes","materials"])odds[k]=clamp(Math.round((p[k]+(k==="coins"?0:Math.min(12,cr*.6)))*factor),0,95);
  odds.magic=clamp(Math.round((p.magic+Math.min(45,cr*2))*factor),0,85);
+ odds.recipe=Math.min(9,Math.max(1,Math.round((2+band)*factor)));
  return {band,dc,margin,odds};
 }
 export function rollLootPlan(info,total,{materials={},recipes={},runes={}}={},rng=Math.random){
@@ -75,6 +93,7 @@ export function rollLootPlan(info,total,{materials={},recipes={},runes={}}={},rn
   if(p.key==="construct"&&eligible.some(id=>id.startsWith("construct-alloy"))){const salvage=eligible.filter(id=>id.startsWith("construct-alloy"));eligible=rng()<.7?[salvage.sort((a,b)=>lootTier(materials[b].rarity)-lootTier(materials[a].rarity))[0]]:eligible;}
   if(eligible.length)rows.push({kind:"material",id:pick(eligible,rng),cap:band,quantity:qty(1,band>=2?3:2)});
  }
+ const recipeCandidates=themedRecipeDrops(info,recipes);if(recipeCandidates.length&&chance("recipe"))rows.push({kind:"recipe",id:pick(recipeCandidates,rng),cap:band,quantity:1});
  if(chance("magic")){
   // Higher bands have access to higher tiers, but low-tier rewards remain more frequent.
   const weighted=[0];for(let i=1;i<=band;i++)for(let j=0;j<Math.max(1,5-i);j++)weighted.push(i);

@@ -1,4 +1,4 @@
-import {lootProfile,lootOdds,lootTier,rollLootPlan,withinLootRange,chestPlacement} from "./corpse-loot-tables.mjs";
+import {lootProfile,lootOdds,lootTier,rollLootPlan,withinLootRange,chestPlacement,themedRecipeDrops} from "./corpse-loot-tables.mjs";
 import {readCreature} from "./material-origins.mjs";
 import {normalizeRarity,rarityAttribute} from "./item-rarity-frame.mjs";
 const ID="the-system",CORPSE="corpseLoot",CHEST="lootChest",CHANNEL="module."+ID;
@@ -74,6 +74,7 @@ export function createCorpseLoot(api){
    try{
     if(r.kind==="material")item=api.material(r.id,c.materials[r.id]);
     else if(r.kind==="rune")item=await api.rune(r.id);
+    else if(r.kind==="recipe")item=api.recipe(r.id);
     else if(r.kind==="crafted"){
      for(const id of r.candidates.slice(0,8)){try{const data=await api.crafted(id);if(eligible(data)){item=data;break;}}catch(e){console.debug(ID,"Skipped crafted loot",id,e.message);}}
     }else if(r.kind==="native"){
@@ -207,7 +208,7 @@ export function createCorpseLoot(api){
  async function preview(){
   if(!game.user.isGM)throw Error("GM only.");const targets=[...game.user.targets];if(targets.length!==1||targets[0].actor?.type!=="npc")throw Error("Target one NPC.");
   const info=readCreature(targets[0].document),p=lootProfile(info),o=lootOdds(info,10+lootOdds(info,0).band*2);
-  dialog("LOOT PROFILE · "+info.name,'<p>CR '+esc(info.cr??"?")+' · '+esc(p.key)+' · Investigation DC '+o.dc+' · Maximum rarity '+esc(cap(["common","uncommon","rare","epic","legendary"][o.band]))+'</p><p>Base chances on a successful check (separate from harvesting):</p><dl>'+Object.entries(o.odds).map(([k,n])=>'<dt>'+esc(cap(k))+'</dt><dd>'+n+'%</dd>').join("")+'</dl><h4>Standard treasure pool</h4><p>'+p.items.map(x=>esc(x.name)).join(", ")+'</p><h4>Preferred crafted items</h4><p>'+p.recipes.map(k=>esc(api.catalog().recipes[k]?.name??k)).join(", ")+'</p><h4>Occasional materials</h4><p>'+p.mats.map(k=>esc(api.catalog().materials[k]?.name??k)).join(", ")+'</p>');
+  dialog("LOOT PROFILE · "+info.name,'<p>CR '+esc(info.cr??"?")+' · '+esc(p.key)+' · Investigation DC '+o.dc+' · Maximum rarity '+esc(cap(["common","uncommon","rare","epic","legendary"][o.band]))+'</p><p>Base chances on a successful check (separate from harvesting):</p><dl>'+Object.entries(o.odds).map(([k,n])=>'<dt>'+esc(cap(k))+'</dt><dd>'+n+'%</dd>').join("")+'</dl><h4>Standard treasure pool</h4><p>'+p.items.map(x=>esc(x.name)).join(", ")+'</p><h4>Preferred crafted items</h4><p>'+p.recipes.map(k=>esc(api.catalog().recipes[k]?.name??k)).join(", ")+'</p><h4>Occasional materials</h4><p>'+p.mats.map(k=>esc(api.catalog().materials[k]?.name??k)).join(", ")+'</p><h4>Rare recipe drops</h4><p>'+(themedRecipeDrops(info,api.catalog().recipes).map(k=>esc(api.catalog().recipes[k]?.name??k)).join(", ")||"None eligible")+'</p>');
  }
  function install(){if(installed)return;installed=true;game.socket.on(CHANNEL,socket);Hooks.on("canvasReady",cleanEmptyChests);Hooks.on("updateUser",cleanEmptyChests);cleanEmptyChests();}
  return {install,hit,interact,preview,openChest};

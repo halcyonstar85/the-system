@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {campfirePosition,woodYield,isTinderbox} from "../scripts/campfire-placement.mjs";
+import {RECIPES} from "../scripts/profession-data.mjs";
+import {mealBaseChange,scaleMealBaseEffects} from "../scripts/meal-base-effects.mjs";
+import {themedRecipeDrops,recipeDropTier} from "../scripts/corpse-loot-tables.mjs";
+assert.equal(woodYield(false),1);assert.equal(woodYield(true),2);assert.equal(woodYield(false,{woodcraft:1}),2);
+assert.ok(isTinderbox({name:"Tinderbox",system:{quantity:1}}));
+const token={x:200,y:200,width:1,height:1},scene={grid:{size:100},width:1000,height:1000};
+assert.equal(campfirePosition(token,scene,[],false),null);assert.ok(campfirePosition(token,scene,[],true));assert.equal(campfirePosition(token,scene,[{x:200,y:200,width:100,height:100}],false),null);
+assert.ok(themedRecipeDrops({type:"dragon",cr:10},RECIPES).includes("ember-pepper-roast"));assert.ok(!themedRecipeDrops({type:"beast",cr:10},RECIPES).includes("ember-pepper-roast"));assert.ok(!themedRecipeDrops({type:"dragon",cr:1},RECIPES).includes("ember-pepper-roast"));
+assert.equal(recipeDropTier(RECIPES["ember-pepper-roast"]),"rare");
+assert.equal(mealBaseChange({kind:"maxhp",value:5}).key,"system.attributes.hp.bonuses.overall");
+assert.equal(scaleMealBaseEffects([{kind:"speed",value:5,label:"+5 ft walking speed",minutes:30}],1,true)[0].value,10);

@@ -1,4 +1,5 @@
 import {ingredientEffect} from "./edible-materials.mjs";
+import {mealBaseChange,mealBaseDescription} from "./meal-base-effects.mjs";
 const ID="the-system";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const locks=new Set();
@@ -21,6 +22,7 @@ export function mealEffects(meal,name,img,now){
  if(/resistance to cold damage/i.test(buff))add("cold","Cold Resistance",meal.minutes,[{key:"system.traits.dr.value",mode:2,value:"cold",priority:20}]);
  else if(/advantage on Constitution saving throws$/i.test(buff))add("con","Constitution Save Advantage",meal.minutes,[{key:"system.abilities.con.save.roll.mode",mode:2,value:"1",priority:20}]);
  else if(buff)add("conditional:"+buff,buff,meal.minutes,[],true);
+ for(const b of meal.baseEffects??[]){const change=mealBaseChange(b);if(change)add("base:"+b.kind,b.label,b.minutes,[change]);}
  for(const b of meal.ingredientBonuses??[]){const change=ingredientEffect(b);if(!change)continue;const kind=b.kind.startsWith("resist:")?b.kind.split(":")[1]:"ingredient:"+b.kind;const existing=rows.findIndex(r=>r.flags[ID].mealEffect.kind===kind);if(existing>=0){const old=rows[existing].flags[ID].mealEffect.expiresAt;if(old===null||old>=now+seconds(b.minutes))continue;rows.splice(existing,1);}add(kind,b.source+" — "+b.label,b.minutes,[change]);}
  if(Number(meal.wisMinutes)>0)add("next-wis","Advantage on Next Wisdom Save",meal.wisMinutes,[{key:"system.abilities.wis.save.roll.mode",mode:2,value:"1",priority:20}]);
  return rows;
@@ -42,7 +44,7 @@ export async function eatMeal(item,meal){
   const recipients=[actor,...(limit>1?targets:[])];
   checkWellFed(recipients);
   for(const a of recipients.slice(1)){if(locks.has(a.uuid))throw Error(a.name+" is already eating.");locks.add(a.uuid);reserved.push(a.uuid);}
-  const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Eat "+item.name},content:"<p>Consume one meal for "+recipients.map(a=>esc(a.name)).join(", ")+".</p><p>Grants "+esc(meal.hp??0)+" temporary HP (does not stack). All recipients become Well Fed until their next long rest."+(meal.buff?" "+esc(meal.buff)+".":"")+(meal.ingredientBonuses??[]).filter(b=>b.kind!=="hp").map(b=>" "+esc(b.source+": "+b.label+(b.minutes?" for "+b.minutes+" minutes":""))+".").join("")+(meal.wisMinutes?" Advantage on the next Wisdom save within "+esc(meal.wisMinutes)+" minutes.":"")+"</p>"});
+  const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Eat "+item.name},content:"<p>Consume one meal for "+recipients.map(a=>esc(a.name)).join(", ")+".</p><p>Grants "+esc(meal.hp??0)+" temporary HP (does not stack). All recipients become Well Fed until their next long rest."+(meal.buff?" "+esc(meal.buff)+".":"")+(meal.baseEffects??[]).map(b=>" "+esc(mealBaseDescription(b))+".").join("")+(meal.ingredientBonuses??[]).filter(b=>b.kind!=="hp").map(b=>" "+esc(b.source+": "+b.label+(b.minutes?" for "+b.minutes+" minutes":""))+".").join("")+(meal.wisMinutes?" Advantage on the next Wisdom save within "+esc(meal.wisMinutes)+" minutes.":"")+"</p>"});
   if(!yes)return false;
   checkWellFed(recipients);
   const source=actor.items.get(item.id),quantity=Number(source?.system.quantity??0);
@@ -73,7 +75,7 @@ export async function eatMeal(item,meal){
    throw error;
   }
   for(const {a,old} of changes)if(old.length)try{await a.deleteEmbeddedDocuments("ActiveEffect",old.map(e=>e.id));}catch(e){console.error(ID,"Could not remove superseded meal effect",e);}
-  try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content:"<h3>"+esc(item.name)+" consumed</h3>"+changes.map(({a,previous,next})=>"<p>"+esc(a.name)+": "+next+" temporary HP"+(next===previous?" (retained)":"")+"</p>").join("")+(meal.buff?"<p>"+esc(meal.buff)+".</p>":"")+(meal.wisMinutes?"<p>Advantage on next Wisdom save within "+esc(meal.wisMinutes)+" minutes.</p>":"")});}catch(e){console.warn(ID,"Meal chat message failed",e);}
+  try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content:"<h3>"+esc(item.name)+" consumed</h3>"+changes.map(({a,previous,next})=>"<p>"+esc(a.name)+": "+next+" temporary HP"+(next===previous?" (retained)":"")+"</p>").join("")+(meal.baseEffects??[]).map(b=>"<p>"+esc(mealBaseDescription(b))+".</p>").join("")+(meal.buff?"<p>"+esc(meal.buff)+".</p>":"")+(meal.wisMinutes?"<p>Advantage on next Wisdom save within "+esc(meal.wisMinutes)+" minutes.</p>":"")});}catch(e){console.warn(ID,"Meal chat message failed",e);}
   return true;
  }finally{for(const uuid of reserved)locks.delete(uuid);}
 }
