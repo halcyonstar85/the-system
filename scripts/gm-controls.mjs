@@ -9,7 +9,7 @@ const subject=()=>resolveGMCharacter(mode,options(),canvas?.tokens?.controlled??
 const groups={
  profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["resetcooking","Reset Cooking Talents"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
  encounter:[["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
- world:[["packs","Build Profession Compendiums"],["progressionpacks","Build Progression Compendiums"],["crystals","Build Fishing Ascensions"],["station","Configure Crafting Station"],["safearea","Configure Safe Rest Area"],["botanical","Botanical Resource Nodes"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["publishlayout","Publish HUD Layout to Players"]]
+ world:[["packs","Build Profession Compendiums"],["progressionpacks","Build Progression Compendiums"],["crystals","Build Fishing Ascensions"],["station","Configure Crafting Station"],["safearea","Configure Safe Rest Area"],["botanical","Botanical Resource Nodes"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
 };
 const button=(domain,action,label,disabled=false,key="")=>'<button type="button" data-domain="'+esc(domain)+'" data-action="'+esc(action)+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
 const block=(title,body)=>'<section class="ts-gm-group"><h3>'+esc(title)+'</h3>'+body+'</section>';
@@ -59,6 +59,7 @@ export function openGMControls(){
    else if(domain==="profession")await api().gmAction(actor,action);
    else if(action==="progressionpacks")await api().buildProgressionPacks();
    else if(action==="publishlayout")await api().publishGMLayout();
+   else if(action==="partyframe")await api().configurePartyFrame();
    else await api().gmAction(null,action);
   }catch(error){console.error(ID,"GM Controls",action,actor?.uuid,error);ui.notifications.error(error.message);}
   finally{busy=false;for(const control of el.querySelectorAll("button,select"))control.disabled=false;render();}
