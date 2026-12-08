@@ -20,12 +20,13 @@ export function harvestStats(material,rank,talents={},profile={}){
  const initial=profile.chance===undefined?(edible?foodBase[rarity]??base:base):Number(profile.chance);
  const chance=bounded((Number.isFinite(initial)?initial:base)+step*(n-1)+bonus,0,100);
  const max=bounded(Math.floor(Number(profile.quantity??1)||1),1,100);
- return {chance,minimum:1,maximum:unique?max:Math.min(100,max+Math.floor((n-1)/3)+extra),unique};
+ const minimum=bounded(Math.floor(Number(profile.minimum??1)||1),1,max);
+ return {chance,minimum,maximum:unique?max:Math.min(100,max+Math.floor((n-1)/3)+extra),unique};
 }
 export function rollHarvest(material,rank,talents,profile,rng=Math.random){
  const stats=harvestStats(material,rank,talents,profile);
  const roll=Math.floor(rng()*100)+1;
  if(roll>stats.chance)return {...stats,roll,quantity:0};
- const quantity=stats.unique?stats.maximum:stats.minimum+Math.floor(rng()*(stats.maximum-stats.minimum+1));
+ const quantity=stats.minimum===stats.maximum?stats.maximum:stats.minimum+Math.floor(rng()*(stats.maximum-stats.minimum+1));
  return {...stats,roll,quantity};
 }

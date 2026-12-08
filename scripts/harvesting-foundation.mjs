@@ -30,5 +30,5 @@ export function parseMaterialLevel(value){
 }
 export function materialLevelLabel(level){return ({0.125:"1/8",0.25:"1/4",0.5:"1/2",0.75:"3/4"})[level]??String(level);}
 export function materialLevel(m){const n=m?.materialLevel??m?.cr;if(n!=null&&n!==""&&Number.isFinite(Number(n)))return Math.max(0,Number(n));return MATERIAL_LEVELS[m?.rarity]??0;}
-export function recipeMinimum(r){return Math.max(0,Number(r?.rank??1)-1);}
+export function recipeMinimum(r){return Math.max(0,Number(r?.minimumMaterialLevel??0)||0);}
 export function qualityEligible(r,key,m){return !!m&&((m.tags??[]).includes("container")||key==="solvent"||key==="coal"||materialLevel(m)>=recipeMinimum(r));}

@@ -26,7 +26,8 @@ export function creatureAffinity(m){
  return ({aberration:"psychic",celestial:"radiant",fiend:"fire",ooze:"acid",undead:"necrotic",plant:"poison"})[m.creatureType]??null;
 }
 export function enrichMaterial(m){
- if(!m)return m;const families=materialFamilies(m),tier=Math.max(0,TIERS.indexOf(m.rarity)),out={...m,families};
+ if(!m)return m;const families=materialFamilies(m),tier=Math.max(0,TIERS.indexOf(m.rarity),Number(m.potencyTier)||0),out={...m,families};
+ if(m.customProperties)return out;
  if(!m.origin||!tier)return out;
  const props=[],damage=creatureAffinity(m),armorBonus=Math.min(3,Math.ceil(tier/3));
  const add=(use,kind,value,label)=>props.push({use,kind,value,label});

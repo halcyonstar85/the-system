@@ -8,7 +8,7 @@ const options=()=>gmCharacterOptions(game.actors??[],canvas?.tokens?.placeables?
 const subject=()=>resolveGMCharacter(mode,options(),canvas?.tokens?.controlled??[]);
 const groups={
  profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["resetcooking","Reset Cooking Talents"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
- encounter:[["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
+ encounter:[["harvestbestiary","Harvesting Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
  world:[["packs","Build Profession Compendiums"],["progressionpacks","Build Progression Compendiums"],["crystals","Build Fishing Ascensions"],["createstation","Create Crafting Station Tile"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
 };
 const button=(domain,action,label,disabled=false,key="")=>'<button type="button" data-domain="'+esc(domain)+'" data-action="'+esc(action)+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';

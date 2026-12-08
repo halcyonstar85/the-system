@@ -15,9 +15,10 @@ export function edibleProfile(info,profile={}){
 }
 export function edibleMaterial(material){
  if(!material?.origin||!(material.tags??[]).some(t=>t==="meat"||t==="edible"||t==="food"))return material;
- const type=material.creatureType,name=material.origin,tier=Math.max(0,TIERS.indexOf(material.rarity));
+ const type=material.creatureType,name=material.origin,tier=Math.max(0,TIERS.indexOf(material.rarity),Number(material.potencyTier)||0);
  const m={...material,tags:[...new Set([...material.tags,"food","organic","edible"])]};
  if(edibleNames[type]&&(m.baseId==="meat"||!m.baseId)){m.name=name+" "+edibleNames[type];if(type==="plant")m.tags=[...new Set([...m.tags,"botanical","plant"])];if(type==="ooze")m.tags=[...new Set([...m.tags,"gel","reagent"])];}
+ if(m.customProperties)return m;
  if(!tier){delete m.foodBonuses;return m;}
  let stat=primary[type]??"con",damage=resistance[type],secondary="speed";
  if(type==="dragon"){

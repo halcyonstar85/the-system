@@ -2,6 +2,7 @@ import {MATERIAL_TIERS,rarityForMaterialLevel} from "./harvesting-foundation.mjs
 import {creatureSize} from "./harvest-claims.mjs";
 import {enrichMaterial,materialFamilies} from "./material-families.mjs";
 import {edibleMaterial} from "./edible-materials.mjs";
+import {compileProperties} from "./inherent-properties.mjs";
 // Source-specific materials use stable IDs and carry their own portable definitions.
 export {MATERIAL_TIERS};
 export const tierIndex=t=>Math.max(0,MATERIAL_TIERS.indexOf(t));
@@ -44,14 +45,16 @@ export function sourceMaterial(baseId,base,creature,rule={}){
  const tags=new Set(base.tags??[]);if(baseId==="meat")tags.add("meat");if(baseId==="hide")tags.add("raw-hide");if(baseId==="scale")tags.add("scale");
  if(type==="dragon"){tags.add("dragon");tags.add("dragon-"+baseId);}
  // Custom named components retain their fixed identity by default; ordinary drops are source-specific.
- if(rule.origin===false)return {id:baseId,material:enrichMaterial({...base,tags:[...tags]})};
+ if(rule.origin===false)return {id:baseId,material:enrichMaterial({...base,tags:[...tags],rarity:rule.rarity??base.rarity,name:rule.name??base.name})};
  if(!source)throw Error("Creature name is missing; cannot assign harvested material provenance.");
  const age=creature.dragonAge||dragonAge(source);
  const fallback=type==="dragon"?({greatwyrm:"mythic",ancient:"legendary",adult:"epic",young:"rare",wyrmling:"common"}[age]??base.rarity):base.rarity;
- const tier=cr===null?(fallback??"common"):tierForCR(cr);
+ const tier=MATERIAL_TIERS.includes(rule.rarity)?rule.rarity:(base.rarity??fallback??"common");
  const id="harvest~"+slug(source)+"~"+slug(type)+"~"+tier+"~"+baseId;
- const name=exact.has(baseId)?base.name:source+" "+(labels[baseId]??base.name);
- return {id,material:enrichMaterial(edibleMaterial({...base,name,rarity:tier,tags:[...tags],baseId,origin:source,creatureType:type,cr}))};
+ const name=rule.name??(exact.has(baseId)&&/drider/i.test(source)?base.name:source+" "+(labels[baseId]??base.name));
+ let material=enrichMaterial(edibleMaterial({...base,name,rarity:tier,tags:[...tags],baseId,origin:source,creatureType:type,cr,materialLevel:cr??undefined,potencyTier:cr===null?tierIndex(tier):tierIndex(tierForCR(cr)),harvestProfileVersion:2}));
+ if(Array.isArray(rule.properties)){const props=compileProperties(tier,material.families,rule.properties);material={...material,...props,customProperties:true};}
+ return {id,material};
 }
 export function ingredientMatches(key,id,material){
  if(!material||!id)return false;
