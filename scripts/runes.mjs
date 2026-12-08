@@ -1,14 +1,14 @@
+import {materialIcon,runeIcon} from "./item-icons.mjs";
 export const RETIRED=new Set(["engineering","inscription","salvaging","herbalism","jewelcrafting"]);
 export const OLD_RECIPES=new Set(["rune","ward","mechanism","web","ink","glyph"]);
 export const TIERS=["common","uncommon","rare","epic","legendary","mythic"];
 const NATIVE=["common","uncommon","rare","veryRare","legendary","artifact"];
 export const nativeRarity=t=>NATIVE[TIERS.indexOf(t)]??"common";
-const image="icons/commodities/gems/gem-faceted-round-blue.webp";
 export const JEWELS={},JEWEL_RECIPES={};
 for(const [i,tier] of TIERS.entries()){
  const label=["Chipped","Polished","Fine","Pristine","Sovereign","Mythic"][i],raw=i===1?"gem":"rawjewel-"+tier,cut="jewel-"+tier;
- if(i!==1)JEWELS[raw]={name:"Uncut "+label+" Jewel",rarity:tier,tags:["gem","uncut-jewel"],img:image};
- JEWELS[cut]={name:label+" Jewel",rarity:tier,tags:["gem","rune-jewel"],img:image};
+ if(i!==1)JEWELS[raw]={name:"Uncut "+label+" Jewel",rarity:tier,tags:["gem","uncut-jewel"],img:materialIcon("gem")};
+ JEWELS[cut]={name:label+" Jewel",rarity:tier,tags:["gem","rune-jewel"],img:materialIcon("gem")};
  JEWEL_RECIPES["cut-"+tier]={profession:"enchanting",name:"Cut "+label+" Jewel",rank:[1,2,4,6,8,10][i],ingredients:{[raw]:1},minutes:15+15*i,output:{material:cut,qty:1},...(i?{talent:i===5?"capstone":"2-"+(i-1)}:{})};
 }
 const def=(name,category,tier,kind,description,rank,talent,ingredients,extra={})=>({name,category,tier,kind,description,rank,talent,ingredients,...extra});
@@ -49,8 +49,8 @@ export function validateRuneSet(recipe,ids,capacity){
  return ids;
 }
 export const runeMaterialId=id=>"runestone-"+id;
-export function runeMaterials(){return Object.fromEntries(Object.entries(RUNES).filter(([,r])=>r.category!=="consumable").map(([id,r])=>[runeMaterialId(id),{name:r.name,rarity:r.tier,tags:["rune","rune-"+r.category,...(r.ancient?["ancient-rune"]:[])],rune:id,description:r.description+(r.ancient?" Ancient Rune — loot only; cannot be manufactured.":""),img:image}]));}
-export function runeConsumable(id){const r=RUNES[id];return {name:r.name,type:"consumable",img:image,system:{type:{value:"other"},source:{rules:"2014"},rarity:nativeRarity(r.tier),quantity:1,description:{value:"<p>"+r.description+"</p>"},uses:{max:"1",spent:0,autoDestroy:false},activities:{tsRuneShatter001:{_id:"tsRuneShatter001",type:"utility",name:"Shatter",activation:{type:"action",value:1},target:{affects:{type:"self"},template:{type:""}},range:{units:"self"}}}},flags:{"the-system":{consumable:{kind:"rune",rune:id}}}};}
+export function runeMaterials(){return Object.fromEntries(Object.entries(RUNES).filter(([,r])=>r.category!=="consumable").map(([id,r])=>[runeMaterialId(id),{name:r.name,rarity:r.tier,tags:["rune","rune-"+r.category,...(r.ancient?["ancient-rune"]:[])],rune:id,description:r.description+(r.ancient?" Ancient Rune — loot only; cannot be manufactured.":""),img:runeIcon()}]));}
+export function runeConsumable(id){const r=RUNES[id];return {name:r.name,type:"consumable",img:runeIcon(),system:{type:{value:"other"},source:{rules:"2014"},rarity:nativeRarity(r.tier),quantity:1,description:{value:"<p>"+r.description+"</p>"},uses:{max:"1",spent:0,autoDestroy:false},activities:{tsRuneShatter001:{_id:"tsRuneShatter001",type:"utility",name:"Shatter",activation:{type:"action",value:1},target:{affects:{type:"self"},template:{type:""}},range:{units:"self"}}}},flags:{"the-system":{consumable:{kind:"rune",rune:id}}}};}
 export function runeRecipes(){return Object.fromEntries(Object.entries(RUNES).filter(([,r])=>!r.ancient).map(([id,r])=>["create-rune-"+id,{profession:"enchanting",name:r.name,rank:r.rank,...(r.talent?{talent:r.talent}:{}),ingredients:r.ingredients,minutes:r.rank>=8?120:r.rank>=6?60:30,output:r.category==="consumable"?runeConsumable(id):{material:runeMaterialId(id),qty:1},runeCategory:r.category}]));}
 export function outputCategory(r){const o=r?.output;if(!o||o.material)return null;if(o.type==="weapon")return "weapon";if(o.type!=="equipment")return null;return r.gearCategory??(["light","medium","heavy","shield","natural"].includes(o.system?.type?.value)||/armor|armour|shield/i.test(o.lookup??o.name??"")?"armor":"accessory");}
 export const runeEligible=(r,id)=>!!RUNES[id]&&RUNES[id].category!=="consumable"&&RUNES[id].category===outputCategory(r);

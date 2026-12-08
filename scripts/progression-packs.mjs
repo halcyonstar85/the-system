@@ -1,3 +1,4 @@
+import {bookIcon,crystalIcon} from "./item-icons.mjs";
 import {bundledCandidates,isolateBundledFeature,convertAstralArms} from "./bundled-progression-features.mjs";
 import {featureKeys,subclassKey,sourceRules,matchingSubclass,matchingFeature,explainMissing,reviewedBookRequests,includeBookRequest,isAstralArmsWeapon} from "./progression-source-model.mjs";
 import {bookTier,cleanBookFeature,crystalTier,nativeRarity,stripUnlockText} from "./progression-rarity.mjs";
@@ -8,7 +9,6 @@ const MIGRATION="progressionRarityMigration";
 const RETIRED_BOOKS=new Set(["book:bardicversatility","book:martialversatility","book:sorcerousversatility","book:primalcompanion"]);
 const PACKS=[["ts-standard-ascensions","The System — Standard Ascension Crystals"],["ts-extended-ascensions","The System — Extended Ascension Crystals"],["ts-general-books","The System — General Skill Books"],["ts-class-books","The System — Class-Specific Skill Books"]];
 let building=false;
-const image={crystal:"icons/commodities/gems/gem-faceted-round-blue.webp",book:"icons/sundries/books/book-embossed-clasp-blue.webp"};
 function clean(d,level){
  const x=cloneData(d);delete x._stats;delete x.sort;delete x.flags;delete x.system.source;delete x.system.prerequisites;
  const node=document.createElement("div");node.innerHTML=x.system.description?.value??"";node.querySelectorAll(".secret").forEach(n=>n.remove());if(x.system.description)x.system.description.value=node.innerHTML;
@@ -118,7 +118,7 @@ export async function buildProgressionPacks(){
  const key="ascension:"+k+":"+norm(specialization(doc.name));
  if(rows[group].some(d=>d.flags[ID].consumable.key===key))continue;
  const display=doc.name+" Ascension Crystal",tier=crystalTier(group===0?"standard":"extended",k);
- rows[group].push(itemData(display,image.crystal,nativeRarity(tier),"<p>Establishes or replaces the "+esc(doc.name)+" specialization of the "+esc(title(k))+" skill line. If the skill line is locked, unlocks it at rank 0 without granting abilities. Base class features begin at rank 1. Subclass features begin at rank "+ASC_RANK[k]+" of this skill line, not total character level.</p>",{kind:"ascension",key,cls:k,name:doc.name,tier}));
+ rows[group].push(itemData(display,crystalIcon(k,tier,doc.name),nativeRarity(tier),"<p>Establishes or replaces the "+esc(doc.name)+" specialization of the "+esc(title(k))+" skill line. If the skill line is locked, unlocks it at rank 0 without granting abilities. Base class features begin at rank 1. Subclass features begin at rank "+ASC_RANK[k]+" of this skill line, not total character level.</p>",{kind:"ascension",key,cls:k,name:doc.name,tier}));
  record(display,doc);
  }}
  }
@@ -131,7 +131,7 @@ export async function buildProgressionPacks(){
  const requirement=[b.cls?"Invested "+title(b.cls)+" rank":null,...b.requires.map(r=>r.replaceAll("|"," or "))].filter(Boolean);
  const html="<p>"+(category===3?"Class-Specific":"General")+" Skill Book. "+title(meta.tier)+". Requires an available Skill Book slot; no minimum character level.</p>"+(requirement.length?"<p><strong>Requirements:</strong> "+esc(requirement.join("; "))+"</p>":"")+(b.replace?"<p><strong>Replaces:</strong> "+esc(b.replace.replaceAll("|"," or "))+"</p>":"")+(feature.system.description?.value??"");
  const display="Skill Book: "+b.name;
- rows[category].push(itemData(display,image.book,meta.rarity,html,{kind:"book",key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace,feature,sourceLevel:meta.sourceLevel,tier:meta.tier}));record(display,doc);
+ rows[category].push(itemData(display,bookIcon(b,doc),meta.rarity,html,{kind:"book",key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace,feature,sourceLevel:meta.sourceLevel,tier:meta.tier}));record(display,doc);
  }
  for(let i=0;i<PACKS.length;i++){const pack=await packFor(...PACKS[i]);await writePack(pack,rows[i]);}
  await audit(sources,missingDetails,c.errors);
