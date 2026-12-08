@@ -85,7 +85,9 @@ export function createCorpseLoot(api){
  }
  async function view(a,tile,userId){
   const data=flag(tile,CHEST);if(tile?.documentName!=="Tile"||!data)throw Error("This loot chest is unavailable.");
-  accessibleCharacter(a,tile.parent,tile,userId,true);return summary(data);
+  accessibleCharacter(a,tile.parent,tile,userId,true);
+  const key="chest:"+tile.uuid;if(data.pending&&!locks.has(key)){locks.add(key);try{const current=clone(flag(tile,CHEST));if(current.pending){const prior=await fromUuid(current.pending.actor);if(prior&&api.receipt(prior,current.pending.id)){const next=applyClaim(current,current.pending);await tile.setFlag(ID,CHEST,next);return summary(next);}}}finally{locks.delete(key);}}
+  return summary(flag(tile,CHEST));
  }
  function applyClaim(data,claim){
   const rows=data.rows.map(r=>r.id===claim.row?{...r,quantity:r.quantity-claim.quantity}:r).filter(r=>r.quantity>0);
@@ -134,7 +136,7 @@ export function createCorpseLoot(api){
  }
  async function openChest(a,uuid,initial=null){
   const key=a.uuid+":"+uuid,prior=openWindows.get(key);if(prior?.isConnected){prior.focus();return;}
-  const data=initial??await request("view",a,uuid),el=dialog("LOOT · "+data.name,'<div data-inventory></div>');openWindows.set(key,el);let busy=false;
+  const data=await request("view",a,uuid),el=dialog("LOOT · "+data.name,'<div data-inventory></div>');openWindows.set(key,el);let busy=false;
   function render(v){if(!el.isConnected)return;el.querySelector("[data-inventory]").innerHTML='<small class="ts-loot-check">Investigation '+esc(v.investigation?.total??"?")+' / DC '+esc(v.investigation?.dc??"?")+'</small>'+(v.pending?'<p>Transfer pending GM review.</p>':"")+(v.rows.length?v.rows.map(r=>'<article class="ts-loot-row"><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(r.name)+'</b><small>'+esc(cap(r.rarity))+' · ×'+r.quantity+'</small></div>'+(r.quantity>1?'<button type="button" data-row="'+esc(r.id)+'" data-quantity="1" '+(v.pending?"disabled":"")+'>1</button>':"")+'<button type="button" data-row="'+esc(r.id)+'" data-quantity="'+r.quantity+'" '+(v.pending?"disabled":"")+'>'+ (r.quantity>1?"Take all":"Take")+'</button></article>').join(""):'<p class="ts-loot-empty">This chest is empty.</p>');}
   render(data);
   const hook=Hooks.on("updateTile",tile=>{if(tile.uuid===uuid&&!busy&&flag(tile,CHEST))render(summary(flag(tile,CHEST)));});

@@ -67,6 +67,7 @@ async function atomic(a,fn){ensure(a);if(locks.has(a.uuid))throw Error("A profes
  // Inventory operations send a complete actor snapshot, not a partial flags object.
  const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][KEY]=s;if(Object.keys(currencyDelta).length){d.system.currency??={};for(const [k,n] of Object.entries(currencyDelta))d.system.currency[k]=Number(d.system.currency[k]??0)+n;}
  await a.performBulkUpdate({actor:d,create:creates,item:[...updates.values()],delete:[...deletes]},{updateOptions:{diff:false,recursive:false}});
+ for(const k of Object.keys(currencyDelta))if(Number(a.system.currency?.[k])!==Number(d.system.currency[k]))throw Error("Coin transfer could not be verified. Ask the GM to inspect the character.");
  const actual=a.getFlag(ID,KEY)??{};
  if(!sameSavedProfessionState(actual,s)){console.error(ID,"Profession state verification mismatch",{actor:a.uuid,fields:[...new Set([...Object.keys(actual),...Object.keys(s)])].filter(k=>!sameSavedProfessionState({[k]:actual[k]},{[k]:s[k]}))});throw Error("Craft or profession data did not save as expected. Inspect the actor before retrying.");}
  return value;
@@ -416,7 +417,7 @@ const corpseLoot=createCorpseLoot({
  catalog,runes:RUNES,material:materialData,
  rune:async id=>{const r=RUNES[id];if(!r)throw Error("Unknown rune.");return r.category==="consumable"?(await outputData(catalog().recipes["create-rune-"+id])).data:materialData(runeMaterialId(id));},
  crafted:async id=>{const r=catalog().recipes[id];if(!r)throw Error("Unknown crafted item.");const out=await outputData(r);out.data.flags??={};out.data.flags[ID]??={};out.data.flags[ID].craftedRecipe=id;return out.data;},
- native:async (name,type)=>{const item=await nativeItem(name,type);const data=normalizePackData(item.toObject(),copy);data.system.equipped=false;data.system.attuned=false;return data;},
+ native:async (name,type)=>{let item;for(const t of [...new Set([type,...(type==="weapon"?[]:["loot","equipment","consumable","container","tool"])])]){try{item=await nativeItem(name,t);break;}catch{}}if(!item)throw Error("Missing installed 2014 loot item: "+name);const data=normalizePackData(item.toObject(),copy);if(["weapon","equipment"].includes(data.type)){data.system.equipped=false;data.system.attuned=false;}return data;},
  clean:data=>validateProfessionItem(normalizePackData(data,copy)),
  receipt:(a,id)=>!!a.getFlag(ID,KEY)?.claims?.[lootReceipt(id)],
  grant:(a,row,q,id)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This loot transfer was already received.");if(row.kind==="currency")tx.credit(row.currency,q);else tx.add(copy(row.item),q);tx.s.claims[lootReceipt(id)]=true;}),
