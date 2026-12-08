@@ -24,19 +24,25 @@ export function mealEffects(meal,name,img,now){
  return rows;
 }
 const mealFlag=e=>e.getFlag(ID,"mealEffect");
+export const isWellFed=actor=>!!actor?.effects?.some(e=>mealFlag(e)?.kind==="well-fed"&&!e.disabled);
+export function wellFedEffect(now){return {name:"Well Fed",img:"icons/consumables/food/bowl-stew-brown.webp",transfer:false,disabled:false,duration:{startTime:now},changes:[],description:"<p>You cannot benefit from another meal until you finish a long rest, even if its temporary HP or other benefits have expired.</p>",flags:{[ID]:{mealEffect:{kind:"well-fed",expiresAt:null,untilLongRest:true}}}};}
+function checkWellFed(recipients){const fed=recipients.filter(isWellFed);if(fed.length)throw Error(fed.map(a=>a.name).join(", ")+" already Well Fed. Finish a long rest before benefiting from another meal.");}
 export function isMeal(item,recipes){return item?.type==="consumable"&&mealPayload(item.getFlag(ID,"meal"),recipes[item.getFlag(ID,"craftedRecipe")],item.getFlag(ID,"masterwork"));}
 export async function eatMeal(item,meal){
  const actor=item?.actor;if(!actor?.isOwner||!item.isOwner||!meal)throw Error("Use this food from an owned character inventory.");
  if(locks.has(actor.uuid))throw Error("A meal is already being used.");
- locks.add(actor.uuid);
+ locks.add(actor.uuid);const reserved=[actor.uuid];
  try{
   const limit=Math.max(1,Math.floor(Number(meal.servings)||1));
   const targets=[...new Map([...game.user.targets].map(t=>t.actor).filter(a=>a?.type==="character"&&a.uuid!==actor.uuid).map(a=>[a.uuid,a])).values()];
   if(limit>1&&targets.length>limit-1)throw Error("This meal serves "+limit+" creatures including the eater. Select fewer targets.");
   if(limit>1&&targets.some(a=>!a.isOwner))throw Error("For shared meals, have the GM use the food while targeting the other recipients.");
   const recipients=[actor,...(limit>1?targets:[])];
-  const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Eat "+item.name},content:"<p>Consume one serving item for "+recipients.map(a=>esc(a.name)).join(", ")+".</p><p>Grants "+esc(meal.hp??0)+" temporary HP (does not stack)."+(meal.buff?" "+esc(meal.buff)+".":"")+(meal.wisMinutes?" Advantage on the next Wisdom save within "+esc(meal.wisMinutes)+" minutes.":"")+"</p>"});
+  checkWellFed(recipients);
+  for(const a of recipients.slice(1)){if(locks.has(a.uuid))throw Error(a.name+" is already eating.");locks.add(a.uuid);reserved.push(a.uuid);}
+  const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Eat "+item.name},content:"<p>Consume one meal for "+recipients.map(a=>esc(a.name)).join(", ")+".</p><p>Grants "+esc(meal.hp??0)+" temporary HP (does not stack). All recipients become Well Fed until their next long rest."+(meal.buff?" "+esc(meal.buff)+".":"")+(meal.wisMinutes?" Advantage on the next Wisdom save within "+esc(meal.wisMinutes)+" minutes.":"")+"</p>"});
   if(!yes)return false;
+  checkWellFed(recipients);
   const source=actor.items.get(item.id),quantity=Number(source?.system.quantity??0);
   if(!source||quantity<1)throw Error("Food is no longer available.");
   const changes=[];
@@ -45,7 +51,8 @@ export async function eatMeal(item,meal){
     const previous=Number(a.system.attributes.hp.temp)||0,next=mealTempHP(previous,meal);
     const row={a,previous,next,created:[],old:[]};changes.push(row);
     if(next!==previous)await a.update({"system.attributes.hp.temp":next});
-    const effects=mealEffects(meal,item.name,item.img,Number(game.time.worldTime)||0);
+    const now=Number(game.time.worldTime)||0;
+    const effects=[wellFedEffect(now),...mealEffects(meal,item.name,item.img,now)];
     for(const effect of effects){
      const kind=effect.flags[ID].mealEffect.kind;
      const matching=a.effects.filter(e=>mealFlag(e)?.kind===kind);
@@ -66,7 +73,7 @@ export async function eatMeal(item,meal){
   for(const {a,old} of changes)if(old.length)try{await a.deleteEmbeddedDocuments("ActiveEffect",old.map(e=>e.id));}catch(e){console.error(ID,"Could not remove superseded meal effect",e);}
   try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor}),content:"<h3>"+esc(item.name)+" consumed</h3>"+changes.map(({a,previous,next})=>"<p>"+esc(a.name)+": "+next+" temporary HP"+(next===previous?" (retained)":"")+"</p>").join("")+(meal.buff?"<p>"+esc(meal.buff)+".</p>":"")+(meal.wisMinutes?"<p>Advantage on next Wisdom save within "+esc(meal.wisMinutes)+" minutes.</p>":"")});}catch(e){console.warn(ID,"Meal chat message failed",e);}
   return true;
- }finally{locks.delete(actor.uuid);}
+ }finally{for(const uuid of reserved)locks.delete(uuid);}
 }
 async function removeMealEffects(a,predicate){
  if(!a?.isOwner)return;
@@ -77,7 +84,7 @@ function cleanup(a,predicate){removeMealEffects(a,predicate).catch(e=>console.er
 export function registerMealHooks(getRecipes){
  Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item,meal=isMeal(item,getRecipes());if(!meal)return;eatMeal(item,meal).catch(e=>ui.notifications.error(e.message));return false;});
  Hooks.on("dnd5e.rollSavingThrow",(rolls,data)=>{if(rolls?.length&&data?.ability==="wis")cleanup(data.subject,(f,e)=>f.kind==="next-wis"&&!e.disabled);});
- Hooks.on("dnd5e.restCompleted",(a,result,config)=>{if((result?.type??config?.type)==="long")cleanup(a,f=>f.untilLongRest);});
+ Hooks.on("dnd5e.restCompleted",(a,result,config)=>{if((config?.type??result?.type)==="long")cleanup(a,f=>f.untilLongRest);});
  const expire=()=>{const gm=game.users.activeGM??game.users.find(u=>u.active&&u.isGM);if(gm&&gm.id!==game.user.id)return;const actors=new Map([...game.actors,...(canvas?.tokens?.placeables??[]).map(t=>t.actor).filter(Boolean)].map(a=>[a.uuid,a]));const now=Number(game.time.worldTime)||0;for(const a of actors.values())cleanup(a,f=>f.expiresAt!==null&&f.expiresAt<=now);};
  Hooks.once("ready",expire);Hooks.on("updateWorldTime",expire);Hooks.on("canvasReady",expire);
 }

@@ -95,9 +95,9 @@ export function cookingMeal(state,recipe,inputs,upgraded,options={}){
  if(m.minutes)m.minutes=Math.round(m.minutes*100)/100;return m;
 }
 export function mealDescription(m){
- const lines=[m.servings===1?"Consume during a short or long rest.":"Up to "+m.servings+" creatures share this meal during a short or long rest."];
+ const lines=[m.servings===1?"Consume to immediately gain the following benefits.":"Up to "+m.servings+" creatures share this meal and immediately gain the following benefits."];
  if(m.hp)lines.push("Each recipient gains "+m.hp+" temporary hit points until their next long rest.");
  if(m.buff)lines.push(m.buff+(m.minutes?" for "+m.minutes+" minutes.":"."));
  if(m.wisMinutes)lines.push("Each recipient has advantage on their next Wisdom saving throw within "+m.wisMinutes+" minutes.");
- return lines.join(" ")+" Temporary hit points do not stack.";
+ return lines.join(" ")+" Temporary hit points do not stack. Each recipient becomes Well Fed and cannot benefit from another meal until completing a long rest.";
 }

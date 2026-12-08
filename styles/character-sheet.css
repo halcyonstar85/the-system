@@ -662,3 +662,9 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-progression .ts-ascension-reserved,.ccs-cs .ts-ascension-reserved,.ts-reward-panel .ts-ascension-reserved{color:#e6c77e;text-shadow:0 0 5px #e6c77e33}
 .ts-crystal-source{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;width:13px;height:16px;margin-left:2px;color:var(--ccs-tone-7,#99dcf5)}
 .ts-crystal-source svg{width:12px;height:15px;overflow:visible;fill:#65b9e72b;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 2px #65b9e755)}
+
+/* Temporary HP: a translucent blue shield over the red health display, independent of skin. */
+.ccs-cs-bar.hp>span:last-child{white-space:nowrap}
+.ccs-cs-bar.hp .ccs-hp-temp{color:#a7dcff;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 0 4px #54b8ff45}
+.ccs-cs-bar.hp>div>.ccs-hp-shield{position:absolute;top:0;bottom:0;display:block;pointer-events:none;border:1px solid #a4e5ff99;border-radius:4px;background:linear-gradient(180deg,#c7efff99,#71baff75 50%,#317edba8);box-shadow:inset 0 0 4px #a5e5ff55;z-index:1}
+.ccs-hp-heart .ccs-heart-shield{position:absolute;inset:0;display:block;pointer-events:none;mask:var(--heart-shape) center/100% 100% no-repeat;clip-path:inset(var(--shield-top) 0 var(--shield-bottom) 0);background:linear-gradient(180deg,#c7efffbb,#71baff99 50%,#317edbcc)}
