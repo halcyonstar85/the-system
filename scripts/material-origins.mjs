@@ -54,7 +54,7 @@ export function sourceMaterial(baseId,base,creature,rule={}){
 }
 export function ingredientMatches(key,id,material){
  if(!material||!id)return false;
- if(!key.startsWith("tag:"))return id===key||material.baseId===key;
+ if(!key.startsWith("tag:"))return id===key||material.baseId===key||material.resourceMaterial&&(key==="herb"&&material.tags?.includes("herb")||key==="fungus"&&material.tags?.includes("fungus"));
  const [,tag,min]=key.split(":");
  return (material.tags??[]).includes(tag)&&(!min||MATERIAL_TIERS.includes(min)&&tierIndex(material.rarity)>=tierIndex(min));
 }

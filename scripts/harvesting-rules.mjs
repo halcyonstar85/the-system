@@ -5,24 +5,16 @@ export function harvestStats(material,rank,talents={},profile={}){
  const n=bounded(Math.floor(Number(rank)||1),1,10),rarity=material.rarity??"common",tags=material.tags??[],[base,step]=HARVEST_ODDS[rarity]??HARVEST_ODDS.common;
  const edible=tags.includes("edible")||tags.includes("food");
  const unique=profile.unique??tags.includes("boss");
- const organic=tags.includes("organic"),hide=tags.includes("hide")||tags.includes("chitin"),essence=tags.includes("essence"),organ=tags.includes("venom")||organic&&!hide,rare=["rare","epic","legendary","mythic"].includes(rarity);
+ const families=material.families??[],hide=families.includes("hide-fiber")||["hide","chitin","scale","fiber","fur","feather","silk"].some(k=>tags.includes(k)),butcher=!hide&&(edible||families.some(k=>["skeletal","reagent","essence"].includes(k))||["organic","bone","reagent","essence","venom"].some(k=>tags.includes(k))),rare=["rare","epic","legendary","mythic"].includes(rarity);
  let bonus=0,extra=0;
- if(organic&&talents["0-0"]){bonus+=10;extra++;}
- if(organ&&talents["0-1"])bonus+=10;
- if(organ&&rare&&talents["0-2"])bonus+=15;
- if(organic&&talents["0-3"])extra++;
- if(hide&&talents["1-0"]){bonus+=10;extra++;}
- if(hide&&rare&&talents["1-1"])bonus+=10;
- if(hide&&rare&&talents["1-2"])bonus+=15;
- if(hide&&talents["1-3"])extra++;
- if(essence&&talents["2-0"])bonus+=5;
- if(essence&&talents["2-1"])bonus+=10;
- if(essence&&rare&&talents["2-2"])bonus+=15;
- if(essence&&talents["2-3"])extra++;
- if(edible&&talents["4-0"]){bonus+=15;extra++;}
- if(edible&&talents["4-1"])bonus+=15;
- if(edible&&rare&&talents["4-2"])bonus+=20;
- if(edible&&talents["4-3"]){bonus+=10;extra+=2;}
+ if(hide&&talents["0-0"]){bonus+=10;extra++;}
+ if(hide&&rare&&talents["0-1"])bonus+=10;
+ if(hide&&rare&&talents["0-2"])bonus+=15;
+ if(hide&&talents["0-3"])extra++;
+ if(butcher&&talents["1-0"]){bonus+=15;extra++;}
+ if(butcher&&talents["1-1"])bonus+=15;
+ if(butcher&&rare&&talents["1-2"])bonus+=20;
+ if(butcher&&talents["1-3"]){bonus+=10;extra+=2;}
  if(talents.capstone){bonus+=10;extra++;}
  const foodBase={common:90,uncommon:75,rare:60,epic:50,legendary:35,mythic:20};
  const initial=profile.chance===undefined?(edible?foodBase[rarity]??base:base):Number(profile.chance);
