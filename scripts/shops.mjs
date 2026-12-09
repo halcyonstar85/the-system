@@ -1,3 +1,4 @@
+import {SHOP_SOUND_CUES,SHOP_SOUND_PRESETS,shopSounds,shopSoundEffect,safeShopAudioPath} from "./shop-sounds.mjs";
 import {gatheringSound,unlockGatheringAudio} from "./gathering-ui.mjs";
 import {validateSaleBasket,basketQuantities,basketGroups,sameTradeState} from "./shop-basket.mjs";
 import {SHOP_PANELS,shopLayout,dragShopPanel,compactShopAppearance,SHOP_LAYOUT_VERSION} from "./shop-layout.mjs";
@@ -9,6 +10,12 @@ import {withinLootRange} from "./corpse-loot-tables.mjs";
 const ID="the-system",FLAG="shop",ICON="modules/the-system/assets/professions/shop-marker.svg";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=x=>foundry.utils.deepClone(x),now=()=>Number(game.time.worldTime??0);
+function playShopCue(config,key){
+ const cue=shopSoundEffect(config,key);if(!cue)return;
+ unlockGatheringAudio();
+ if(cue.effect){gatheringSound(cue.effect,"common",cue.volume);return;}
+ try{const audio=new Audio(cue.path);audio.volume=.35*cue.volume;audio.play().catch(e=>console.debug(ID,"Shop custom sound",e));}catch(e){console.debug(ID,"Shop custom sound",e);}
+}
 const cfg=t=>t?.getFlag?.(ID,FLAG),field=(n,b)=>'<div class="form-group"><label>'+esc(n)+'</label><div class="form-fields">'+b+'</div></div>';
 const select=(n,choices,value)=>'<select name="'+n+'">'+choices.map(([id,label])=>'<option value="'+esc(id)+'" '+(String(value)===String(id)?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select>';
 const input=(n,value,type="text")=>'<input name="'+n+'" type="'+type+'" value="'+esc(value)+'">';
@@ -51,7 +58,7 @@ export async function configureShop(){
  const second=await dialog("Shopfront & Economy",field("Daily reserve (gp)",input("reserve",same?old.reserve/100:size.gold,"number"))+field("Current shop funds (gp)",input("cash",old?old.gold/100:size.gold,"number"))+field("Barter DC",input("dc",same?old.dc:size.dc,"number"))+field("Distinct stock entries",input("stockCount",same?old.stockCount??size.stock:size.stock,"number"))+field("Background image path",input("background",old?.background??""))+field("Shopkeeper image path",input("portrait",old?.portrait??keeper?.img??""))+field("Portrait horizontal position (%)",input("portraitX",compactShopAppearance(old??{}).portraitX,"number"))+field("Portrait vertical position (%)",input("portraitY",old?.portraitY??100,"number"))+field("Portrait height (%)",input("portraitScale",old?.portraitScale??92,"number"))+field("Additional item compendium IDs (comma-separated)",input("extraPacks",old?.extraPacks?.join(",")??""))+field("Generate / replace stock",check("generate",!old))+field("Hidden from players",check("hidden",tile?.hidden??false)),["reserve","cash","dc","stockCount","background","portrait","portraitX","portraitY","portraitScale","extraPacks","generate","hidden"],old?"Save Shop":"Place Shop",580);
  if(!second)return;
  const reserve=int(second.reserve,0,1000000)*100,cash=int(Math.round(Number(second.cash)*100),0,100000000);
- const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,reserve,dc:int(second.dc,5,35),stockCount:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:old?.stock??[],pending:null,artificialFlyStockVersion:old?.artificialFlyStockVersion??0,tinkerBaitStockVersion:old?.tinkerBaitStockVersion??0,layout:compactShopAppearance(old??{}).layout,layoutVersion:SHOP_LAYOUT_VERSION};
+ const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,reserve,dc:int(second.dc,5,35),stockCount:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:old?.stock??[],pending:null,artificialFlyStockVersion:old?.artificialFlyStockVersion??0,tinkerBaitStockVersion:old?.tinkerBaitStockVersion??0,layout:compactShopAppearance(old??{}).layout,layoutVersion:SHOP_LAYOUT_VERSION,sounds:shopSounds(old?.sounds)};
  if(second.generate){if(old&&!await confirmShop("Replace Stock","<p>Replace the current inventory, including items sold by players?</p>","Replace Stock"))return;shop.stock=generateStock(await stockSources(shop),shop).map(r=>({...r,id:foundry.utils.randomID()}));shop.artificialFlyStockVersion=shop.vendor==="fishing"?1:0;shop.tinkerBaitStockVersion=shop.vendor==="fishing"?1:0;if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
  if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
  if(tile){if(cfg(tile)?.pending||JSON.stringify(cfg(tile))!==JSON.stringify(old))throw Error("Shop changed while editing. Reopen settings.");await tile.update({hidden:second.hidden,"flags.the-system.shop":shop});}
@@ -303,15 +310,15 @@ async function browse(actor,tile,category,request){
     const total=entries.reduce((n,e)=>n+e.unit*e.quantity,0);
     const content='<div class="ts-shop-basket-summary">'+entries.map(e=>{const r=rows.find(r=>r.id===e.id);return '<div class="ts-shop-trade-summary"><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>Quantity: '+e.quantity+'</small></div><strong>'+showMoney(e.unit*e.quantity)+'</strong></div>';}).join("")+'</div><div class="ts-shop-basket-total"><b>Total payout</b><strong>'+showMoney(total)+'</strong></div>';
     if(!await confirmShop("Confirm Sale",content,"Sell Selected"))continue;
-    const result=await request(actor,tile,{action:"sellBasket",entries});selected.clear();ui.notifications.info("Sold "+result.quantity+" items for "+showMoney(result.total)+".");continue;
+    const result=await request(actor,tile,{action:"sellBasket",entries});playShopCue(cfg(tile)?.sounds,"trade");selected.clear();ui.notifications.info("Sold "+result.quantity+" items for "+showMoney(result.total)+".");continue;
    }
    const row=rows.find(r=>r.id===v.id);if(!row)throw Error("Select an item.");const q=int(v.quantity,1,row.quantity),unit=shopQuote(row.base,deal)[sell?"sell":"buy"];
    if(!await confirmShop("Confirm "+(sell?"Sale":"Purchase"),'<div class="ts-shop-trade-summary"><img src="'+esc(row.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(row.tier)+'">'+esc(row.name)+'</b><small>Quantity: '+q+'</small></div><strong>'+showMoney(unit*q)+'</strong></div>',sell?"Sell":"Purchase"))continue;
-   await request(actor,tile,{action:sell?"sell":"buy",id:row.id,quantity:q,unit});ui.notifications.info((sell?"Sold ":"Purchased ")+row.name+" ×"+q+".");
+   await request(actor,tile,{action:sell?"sell":"buy",id:row.id,quantity:q,unit});playShopCue(cfg(tile)?.sounds,"trade");ui.notifications.info((sell?"Sold ":"Purchased ")+row.name+" ×"+q+".");
   }catch(e){ui.notifications.warn(e.message);}
  }
 }
-const visualKeys=["portrait","background","portraitX","portraitY","portraitScale","layout","layoutVersion"];
+const visualKeys=["portrait","background","portraitX","portraitY","portraitScale","layout","layoutVersion","sounds"];
 const shopVisuals=s=>Object.fromEntries(visualKeys.map(k=>[k,s[k]]));
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export async function openShop(actor,tile,request){
@@ -320,16 +327,16 @@ export async function openShop(actor,tile,request){
  if(fronts.has(actor.uuid)){fronts.get(actor.uuid).querySelector('[data-shop="close"]')?.click();if(fronts.has(actor.uuid))return;}
  try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);}
  const root=document.createElement("section");root.className="ts-shop-front";root.setAttribute("role","dialog");root.setAttribute("aria-label","Shop");
- let busy=false,closed=false,hook,updateHook,deleteHook,draft=null,baseline=null,drag=null,picker=null,artwork=false;
+ let busy=false,closed=false,hook,updateHook,deleteHook,draft=null,baseline=null,drag=null,picker=null,artwork=false,soundEditor=false;
  function placeWindow(x,y){const rect=root.getBoundingClientRect();storefrontPosition={x:clamp(x,0,Math.max(0,innerWidth-rect.width)),y:clamp(y,0,Math.max(0,innerHeight-100))};root.style.setProperty("--ts-shop-left",storefrontPosition.x+"px");root.style.setProperty("--ts-shop-top",storefrontPosition.y+"px");}
  const resizeWindow=()=>{if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);};window.addEventListener("resize",resizeWindow);
- const close=(chime=false)=>{if(closed)return;if(chime===true)gatheringSound("shop-close");closed=true;window.removeEventListener("resize",resizeWindow);root.remove();picker?.close();if(fronts.get(actor.uuid)===root)fronts.delete(actor.uuid);if(hook!==undefined)Hooks.off("canvasTearDown",hook);if(updateHook!==undefined)Hooks.off("updateTile",updateHook);if(deleteHook!==undefined)Hooks.off("deleteTile",deleteHook);window.removeEventListener("keydown",key);};
+ const close=(chime=false)=>{if(closed)return;if(chime===true)playShopCue(cfg(tile)?.sounds,"leave");closed=true;window.removeEventListener("resize",resizeWindow);root.remove();picker?.close();if(fronts.get(actor.uuid)===root)fronts.delete(actor.uuid);if(hook!==undefined)Hooks.off("canvasTearDown",hook);if(updateHook!==undefined)Hooks.off("updateTile",updateHook);if(deleteHook!==undefined)Hooks.off("deleteTile",deleteHook);window.removeEventListener("keydown",key);};
  const key=e=>{if(e.key==="Escape"&&!busy&&!picker?.rendered&&!document.querySelector(".ts-shop-category")){e.preventDefault();if(draft){draft=null;baseline=null;drag=null;render();}else close(true);}};window.addEventListener("keydown",key);
  const categoryIcons={weapons:"fa-khanda",armor:"fa-shield-halved",gear:"fa-suitcase",ammo:"fa-bullseye",tools:"fa-hammer",potions:"fa-flask",scrolls:"fa-scroll",magic:"fa-wand-magic-sparkles",materials:"fa-cubes",food:"fa-drumstick-bite",gems:"fa-gem",books:"fa-book-open",fishing:"fa-fish",mounts:"fa-horse",clothing:"fa-shirt",goods:"fa-boxes-stacked",misc:"fa-box-open",ascensions:"fa-gem",skills:"fa-book"};
  function panel(key,body){return '<section class="ts-shop-part ts-shop-part-'+key+'" data-shop-panel="'+key+'">'+(draft?'<div class="ts-shop-drag" data-panel-move="'+key+'"><i class="fas fa-arrows-up-down-left-right"></i> '+esc(SHOP_PANELS[key])+'</div>':"")+'<div class="ts-shop-part-body" '+(draft?"inert":"")+'>'+body+'</div>'+(draft?'<span class="ts-shop-resize" data-panel-resize="'+key+'" title="Resize '+esc(SHOP_PANELS[key])+'"></span>':"")+'</section>';}
  function render(){if(closed)return;const current=refreshedShop(cfg(tile),now());if(!current){close();return;}const s=draft?{...current,...draft}:{...current,...compactShopAppearance(current)},keeper=game.actors.get(s.keeper),portrait=visualPath(s.portrait||keeper?.img),bg=visualPath(s.background),gm=game.user.isGM;
   root.classList.toggle("editing",!!draft);
-  const tools=gm?(draft?'<button data-shop="artwork" title="Artwork settings"><i class="fas fa-image"></i> Artwork</button><button data-shop="resetLayout" title="Reset panel layout"><i class="fas fa-table-cells"></i> Reset Layout</button><button data-shop="save" title="Save appearance and layout"><i class="fas fa-check"></i> Save</button><button data-shop="cancel" title="Discard appearance and layout changes"><i class="fas fa-undo"></i> Cancel</button>':'<button data-shop="edit" title="Edit shop"><i class="fas fa-pen-to-square"></i> Edit Shop</button><button data-shop="inventory" title="Manage shop stock"><i class="fas fa-boxes-stacked"></i> Inventory</button>'):"";
+  const tools=gm?(draft?'<button data-shop="artwork" title="Artwork settings"><i class="fas fa-image"></i> Artwork</button><button data-shop="sounds" title="Shop sound settings"><i class="fas fa-volume-high"></i> Sounds</button><button data-shop="resetLayout" title="Reset panel layout"><i class="fas fa-table-cells"></i> Reset Layout</button><button data-shop="save" title="Save appearance and layout"><i class="fas fa-check"></i> Save</button><button data-shop="cancel" title="Discard appearance and layout changes"><i class="fas fa-undo"></i> Cancel</button>':'<button data-shop="edit" title="Edit shop"><i class="fas fa-pen-to-square"></i> Edit Shop</button><button data-shop="inventory" title="Manage shop stock"><i class="fas fa-boxes-stacked"></i> Inventory</button>'):"";
   const title='<small>'+esc(GRADES[s.grade])+' · '+esc(VENDORS[s.vendor]?.name)+(draft?' · EDIT MODE':'')+'</small><h1>'+esc(s.name)+'</h1><span>'+esc(keeper?.name??"Shopkeeper")+'</span>';
   const funds='<div class="ts-shop-balances"><span><i class="fas fa-wallet"></i> Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span><i class="fas fa-coins"></i> Shop funds <b>'+showMoney(s.gold)+'</b></span></div>';
   const deal=currentDeal(s,actor.uuid,now()),available=!s.friendly&&canBarter(s,actor.uuid,now()),attempt=s.barter?.[actor.uuid];
@@ -339,7 +346,11 @@ export async function openShop(actor,tile,request){
   const categories='<h2><i class="fas fa-store"></i> Browse wares</h2><div class="ts-shop-category-grid">'+Object.entries(CATEGORIES).filter(([k])=>s.stock.some(r=>r.category===k&&r.quantity>0)).map(([k,label])=>'<button class="ts-shop-category-card" data-shop="'+k+'"><span class="ts-shop-category-icon"><i class="fas '+(categoryIcons[k]??"fa-box")+'"></i></span><span class="ts-shop-category-name"><b>'+esc(label)+'</b><small>'+s.stock.filter(r=>r.category===k&&r.quantity>0).length+' item types</small></span><i class="fas fa-chevron-right ts-shop-category-arrow"></i></button>').join("")+'</div>';
   const sell='<button class="ts-shop-action ts-shop-sell" data-shop="sell"><span class="ts-shop-action-icon"><i class="fas fa-coins"></i></span><span class="ts-shop-action-copy"><b>Sell Items</b><small>Trade your belongings for coin</small></span><i class="fas fa-chevron-right"></i></button>';
   const art=draft&&artwork?'<aside class="ts-shop-artwork"><h2>Artwork</h2><button data-shop="portrait"><i class="fas fa-user"></i> Change Shopkeeper Image</button><button data-shop="background"><i class="fas fa-image"></i> Change Background</button><button data-shop="clearPortrait">Use NPC Portrait</button><button data-shop="clearBackground">Clear Background</button><label class="ts-shop-size">Portrait size <output>'+Number(s.portraitScale??92)+'%</output><input type="range" min="10" max="200" step="1" value="'+Number(s.portraitScale??92)+'" data-portrait-size></label><button data-shop="reset">Reset Portrait Position & Size</button><button data-shop="inventory"><i class="fas fa-boxes-stacked"></i> Manage Inventory</button></aside>':"";
-  root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" draggable="false" src="'+esc(portrait)+'" alt="">':"")+'<header class="ts-shop-toolbar"><span class="ts-shop-window-grip" data-shop-window-move title="Drag to move the shop window" aria-label="Move shop window"><i class="fas fa-grip"></i></span><div class="ts-shop-header-tools">'+tools+'<button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></div></header>'+panel("title",title)+panel("funds",funds)+panel("categories",categories)+panel("barter",barter)+panel("sell",sell)+(draft?'<div class="ts-shop-edit-hint">Drag the labeled handles to move panels. Drag a corner to resize. Drag the portrait to reposition it.</div>':"")+art;
+  const soundSettings=draft&&soundEditor?'<aside class="ts-shop-artwork ts-shop-sound-editor"><h2><i class="fas fa-volume-high"></i> Shop Sounds</h2>'+Object.entries(SHOP_SOUND_CUES).map(([key,cue])=>{
+   const r=shopSounds(draft.sounds)[key];
+   return '<section class="ts-shop-sound-row" data-cue="'+key+'"><strong>'+esc(cue.label)+'</strong><div class="ts-shop-sound-controls"><select data-sound-mode aria-label="'+esc(cue.label)+' sound">'+Object.entries(SHOP_SOUND_PRESETS).map(([value,name])=>'<option value="'+value+'" '+(r.mode===value?"selected":"")+'>'+esc(name)+'</option>').join("")+'</select><button type="button" data-shop="previewSound" data-cue-key="'+key+'" title="Preview sound" aria-label="Preview '+esc(cue.label)+'"><i class="fas fa-play"></i></button></div>'+(r.mode==="custom"?'<div class="ts-shop-sound-controls"><input type="text" data-sound-path value="'+esc(r.path)+'" placeholder="Audio file path" aria-label="'+esc(cue.label)+' file"><button type="button" data-shop="pickSound" data-cue-key="'+key+'" title="Browse audio files"><i class="fas fa-folder-open"></i></button></div>':'')+'<label class="ts-shop-sound-volume">Volume <output>'+r.volume+'%</output><input type="range" min="0" max="100" step="5" data-sound-volume value="'+r.volume+'"></label></section>';
+  }).join("")+'<button type="button" data-shop="resetSounds"><i class="fas fa-undo"></i> Reset Sounds</button></aside>':"";
+  root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" draggable="false" src="'+esc(portrait)+'" alt="">':"")+'<header class="ts-shop-toolbar"><span class="ts-shop-window-grip" data-shop-window-move title="Drag to move the shop window" aria-label="Move shop window"><i class="fas fa-grip"></i></span><div class="ts-shop-header-tools">'+tools+'<button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></div></header>'+panel("title",title)+panel("funds",funds)+panel("categories",categories)+panel("barter",barter)+panel("sell",sell)+(draft?'<div class="ts-shop-edit-hint">Drag the labeled handles to move panels. Drag a corner to resize. Drag the portrait to reposition it.</div>':"")+art+soundSettings;
   const b=root.querySelector(".ts-shop-backdrop");if(bg)b.style.backgroundImage='url("'+bg.replace(/["\\\n\r]/g,"")+'")';
   positionPortrait(s);positionPanels(s);
  }
@@ -363,12 +374,16 @@ export async function openShop(actor,tile,request){
   else{draft.portraitX=Math.round(clamp(drag.px+dx,-100,200));draft.portraitY=Math.round(clamp(drag.py+dy,-100,200));positionPortrait(draft);}
  });
  for(const name of ["pointerup","pointercancel","lostpointercapture"])root.addEventListener(name,e=>{if(drag?.id===e.pointerId)drag=null;});
- root.addEventListener("input",e=>{if(!game.user.isGM||!draft||!e.target.matches("[data-portrait-size]"))return;draft.portraitScale=Number(e.target.value);root.querySelector(".ts-shop-size output").textContent=draft.portraitScale+"%";positionPortrait(draft);});
- async function chooseImage(key){
+ root.addEventListener("change",e=>{if(!game.user.isGM||!draft)return;const row=e.target.closest("[data-cue]");if(!row)return;const key=row.dataset.cue;if(!Object.hasOwn(SHOP_SOUND_CUES,key))return;draft.sounds=shopSounds(draft.sounds);if(e.target.matches("[data-sound-mode]")){draft.sounds[key].mode=e.target.value;render();}else if(e.target.matches("[data-sound-path]"))draft.sounds[key].path=safeShopAudioPath(e.target.value);});
+ root.addEventListener("input",e=>{if(!game.user.isGM||!draft)return;
+  if(e.target.matches("[data-sound-volume]")){const row=e.target.closest("[data-cue]"),key=row?.dataset.cue;if(!Object.hasOwn(SHOP_SOUND_CUES,key))return;draft.sounds=shopSounds(draft.sounds);draft.sounds[key].volume=Number(e.target.value);row.querySelector("output").textContent=e.target.value+"%";return;}
+  if(e.target.matches("[data-sound-path]")){const key=e.target.closest("[data-cue]")?.dataset.cue;if(Object.hasOwn(SHOP_SOUND_CUES,key)){draft.sounds=shopSounds(draft.sounds);draft.sounds[key].path=safeShopAudioPath(e.target.value);}return;}
+  if(!e.target.matches("[data-portrait-size]"))return;draft.portraitScale=Number(e.target.value);root.querySelector(".ts-shop-size output").textContent=draft.portraitScale+"%";positionPortrait(draft);});
+ async function chooseImage(key,soundKey=null){
   if(!game.user.isGM||!draft)return;
   if(picker){await picker.close();picker=null;}
   const Picker=foundry.applications.apps.FilePicker.implementation;
-  picker=new Picker({type:"image",current:draft[key]||"",classes:["ts-shop-filepicker"],callback:path=>{if(!closed&&draft){draft[key]=visualPath(path);render();}}});
+  picker=new Picker({type:soundKey?"audio":"image",current:soundKey?shopSounds(draft.sounds)[soundKey].path:draft[key]||"",classes:["ts-shop-filepicker"],callback:path=>{if(!closed&&draft){if(soundKey){draft.sounds=shopSounds(draft.sounds);draft.sounds[soundKey]={...draft.sounds[soundKey],mode:"custom",path:safeShopAudioPath(path)};}else draft[key]=visualPath(path);render();}}});
   const instance=picker;
   // Native file pickers can live inside a separate Foundry stacking context.
   // Suspend the shop's topmost layer until this picker actually closes.
@@ -387,20 +402,24 @@ export async function openShop(actor,tile,request){
  root.addEventListener("click",async e=>{
   const button=e.target.closest("button[data-shop]");if(!button||busy)return;const k=button.dataset.shop;
   if(k==="close"){if(draft&&!await confirmShop("Discard Appearance Changes?","<p>Close without saving the shop appearance?</p>","Discard"))return;close(true);return;}
-  if(["edit","cancel","save","portrait","background","clearPortrait","clearBackground","reset","inventory","artwork","resetLayout"].includes(k)){
+  if(["edit","cancel","save","portrait","background","clearPortrait","clearBackground","reset","inventory","artwork","resetLayout","sounds","previewSound","pickSound","resetSounds"].includes(k)){
    if(!game.user.isGM)return;
    try{
-    if(k==="edit"){baseline=shopVisuals(cfg(tile));draft={...clone(baseline),...compactShopAppearance(baseline)};artwork=false;render();return;}
+    if(k==="edit"){baseline=shopVisuals(cfg(tile));draft={...clone(baseline),...compactShopAppearance(baseline),sounds:shopSounds(baseline.sounds)};artwork=false;soundEditor=false;render();return;}
     if(k==="cancel"){await picker?.close();picker=null;draft=null;baseline=null;render();return;}
     if(k==="portrait"||k==="background"){await chooseImage(k);return;}
     if(!draft&&k!=="inventory")return;
-    if(k==="artwork"){artwork=!artwork;render();return;}
+    if(k==="artwork"){artwork=!artwork;soundEditor=false;render();return;}
+    if(k==="sounds"){soundEditor=!soundEditor;artwork=false;render();return;}
+    if(k==="resetSounds"){draft.sounds=shopSounds();render();return;}
+    if(k==="previewSound"){playShopCue(draft.sounds,button.dataset.cueKey);return;}
+    if(k==="pickSound"){const key=button.dataset.cueKey;if(Object.hasOwn(SHOP_SOUND_CUES,key))await chooseImage(null,key);return;}
     if(k==="resetLayout"){draft.layout=shopLayout();draft.layoutVersion=SHOP_LAYOUT_VERSION;render();return;}
     if(k==="clearPortrait"){draft.portrait="";render();return;}
     if(k==="clearBackground"){draft.background="";render();return;}
     if(k==="reset"){Object.assign(draft,{portraitX:25,portraitY:100,portraitScale:92});render();return;}
     busy=true;
-    if(k==="save"){await saveShopFields(tile,baseline,shopVisuals(draft));await picker?.close();picker=null;draft=null;baseline=null;ui.notifications.info("Shop appearance saved.");}
+    if(k==="save"){await saveShopFields(tile,baseline,shopVisuals(draft));await picker?.close();picker=null;draft=null;baseline=null;ui.notifications.info("Shop appearance and sounds saved.");}
     if(k==="inventory"){root.classList.add("browsing");await manageInventory(tile);}
    }catch(err){ui.notifications.warn(err.message);}finally{busy=false;root.classList.remove("browsing");render();}
    return;
@@ -414,7 +433,7 @@ export async function openShop(actor,tile,request){
    }catch(err){ui.notifications.warn(err.message);}finally{busy=false;render();}
    return;
   }
-  busy=true;root.classList.add("browsing");try{await browse(actor,tile,k,request);}catch(err){ui.notifications.warn(err.message);}finally{busy=false;root.classList.remove("browsing");render();}
+  busy=true;root.classList.add("browsing");playShopCue(cfg(tile)?.sounds,"categoryOpen");try{await browse(actor,tile,k,request);}catch(err){ui.notifications.warn(err.message);}finally{if(!closed)playShopCue(cfg(tile)?.sounds,"categoryClose");busy=false;root.classList.remove("browsing");render();}
  });
- hook=Hooks.on("canvasTearDown",()=>close());updateHook=Hooks.on("updateTile",t=>{if(t.uuid===tile.uuid&&!busy&&!draft)render();});deleteHook=Hooks.on("deleteTile",t=>{if(t.uuid===tile.uuid)close();});fronts.set(actor.uuid,root);document.body.append(root);render();if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);if(!closed)gatheringSound("shop-open");
+ hook=Hooks.on("canvasTearDown",()=>close());updateHook=Hooks.on("updateTile",t=>{if(t.uuid===tile.uuid&&!busy&&!draft)render();});deleteHook=Hooks.on("deleteTile",t=>{if(t.uuid===tile.uuid)close();});fronts.set(actor.uuid,root);document.body.append(root);render();if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);if(!closed)playShopCue(cfg(tile)?.sounds,"enter");
 }

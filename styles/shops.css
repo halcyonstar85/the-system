@@ -148,3 +148,12 @@ body .application.ts-holographic-dialog.ts-shop-category:not(.ts-shop-catalog-di
 .ts-shop-basket-summary{display:grid;gap:5px;max-height:48vh;overflow:auto}
 .ts-shop-basket-total{display:flex;justify-content:space-between;align-items:center;padding:10px 2px 2px;border-top:1px solid #86c9ee80;margin-top:10px}
 @media(max-width:560px){.ts-shop-sale-catalog .ts-shop-catalog-head{grid-template-columns:minmax(0,1fr) 33px 48px 72px}.ts-shop-sale-catalog .ts-shop-row{grid-template-columns:14px minmax(0,1fr) 33px 48px 72px}.ts-shop-sale-item{gap:5px}}
+
+.ts-shop-sound-editor{width:min(365px,70%);gap:9px;background:#153a55!important}
+.ts-shop-sound-row{display:grid;gap:5px;padding:8px;border:1px solid #86c9ee55;border-radius:5px;background:#102f49}
+.ts-shop-sound-row strong{font-size:12px;color:#d9efff}
+.ts-shop-sound-controls{display:flex;align-items:center;gap:6px}
+.ts-shop-sound-controls :is(select,input){flex:1;min-width:0;max-width:100%;min-height:29px;background:#102c43;color:#d4efff;border:1px solid #86c9ee80;border-radius:4px;padding:3px 5px;color-scheme:dark}
+.ts-shop-sound-controls button{flex:none;width:32px;min-height:29px;padding:4px}
+.ts-shop-sound-volume{display:grid;grid-template-columns:1fr auto;gap:2px 6px;font-size:11px;color:#b9d9ee}
+.ts-shop-sound-volume input{grid-column:1/-1;width:100%;accent-color:#90d5f7}

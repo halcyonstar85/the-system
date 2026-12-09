@@ -64,10 +64,10 @@ export function unlockGatheringAudio(){
  try{const C=globalThis.AudioContext??globalThis.webkitAudioContext;if(!C)return;if(!audio)audio=new C();if(audio.state==="suspended")audio.resume().catch(()=>{});}catch{}
 }
 // Original local procedural Foley. No network assets or copyrighted recordings.
-export function gatheringSound(kind,rarity="common"){
+export function gatheringSound(kind,rarity="common",gainScale=1){
  try{
   if(!audio||audio.state!=="running")return;
-  const now=audio.currentTime,volume=kind.startsWith("shop-")?.085:kind.startsWith("enchanted-fishing-")?.12:.24,output=audio.createGain();output.gain.value=volume;output.connect(audio.destination);
+  const now=audio.currentTime,volume=kind.startsWith("shop-")?.085:kind.startsWith("enchanted-fishing-")?.12:.24,output=audio.createGain();output.gain.value=volume*Math.max(0,Math.min(1,Number(gainScale)||0));output.connect(audio.destination);
   const noise=(time,duration,frequency,q,amp,mode="bandpass",end=frequency)=>{
    const n=Math.ceil(audio.sampleRate*duration),buffer=audio.createBuffer(1,n,audio.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<n;i++)data[i]=Math.random()*2-1;
    const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();src.buffer=buffer;filter.type=mode;filter.Q.value=q;filter.frequency.setValueAtTime(frequency,time);filter.frequency.exponentialRampToValueAtTime(Math.max(20,end),time+duration);gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(amp,time+.009);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);src.connect(filter);filter.connect(gain);gain.connect(output);src.start(time);src.stop(time+duration);
@@ -78,6 +78,22 @@ export function gatheringSound(kind,rarity="common"){
   if(kind.startsWith("enchanted-fishing-")){
    const ms=playEnchantedFishingCue(kind,now,tone,noise);
    if(ms)setTimeout(()=>output.disconnect(),ms);else output.disconnect();return;
+  }
+  if(kind==="shop-category-open"||kind==="shop-category-close"){
+   const down=kind==="shop-category-open";
+   noise(now,.035,down?2250:3200,1.4,.62,"bandpass",down?850:1450);
+   tone(now,.048,down?190:320,.28,"triangle",down?100:190);
+   noise(now+.035,.023,down?3400:2100,1.2,.24,"bandpass",1200);
+   setTimeout(()=>output.disconnect(),160);return;
+  }
+  if(kind==="shop-transaction"){
+   // Short drawer clack, spring mechanism, and bright register bell.
+   noise(now,.045,850,1,.55,"bandpass",300);tone(now,.075,165,.25,"triangle",85);
+   for(let i=0;i<3;i++)noise(now+.05+i*.029,.025,2100+i*400,1.3,.24,"bandpass",850);
+   for(const [offset,hz,amp] of [[.125,1318.51,.38],[.18,1567.98,.23]]){
+    tone(now+offset,.65,hz,amp);tone(now+offset,.35,hz*2.01,amp*.33);tone(now+offset,.19,hz*2.76,amp*.14);
+   }
+   setTimeout(()=>output.disconnect(),1000);return;
   }
   if(kind==="shop-open"||kind==="shop-close"){
    // Small brass door bell: a short uneven double strike, with gently
