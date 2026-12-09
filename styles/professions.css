@@ -194,3 +194,25 @@
 .ts-trainer-art img{width:100%;height:100%;object-fit:contain;border:0}.ts-trainer-text{min-width:0;display:grid;gap:2px}.ts-trainer-text b{font-size:12px;color:#d5efff;overflow-wrap:anywhere}.ts-trainer-text small{font-size:10px;color:#a3c3d7;overflow-wrap:anywhere}.ts-trainer-text .ts-trainer-status{color:#d7af8e}.ts-trainer-cost{font-size:12px;color:#ebcf91;white-space:nowrap}
 .ts-trainer-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:9px}.ts-trainer-options label,.ts-trainer-config-lesson{display:flex;align-items:center;gap:6px;padding:5px;border:1px solid #79c7e744;border-radius:3px;background:#60baff0b}
 .ts-trainer-config-list details{border:1px solid #79c7e744;border-radius:4px;padding:6px}.ts-trainer-config-list summary{color:#b7e8ff;font-weight:600;cursor:pointer;margin-bottom:6px}.ts-trainer-config-lesson{margin:3px 0;align-items:flex-start}.ts-trainer-config-lesson span{display:grid;gap:2px;min-width:0}.ts-trainer-config-lesson small{font-size:10px;color:#a3c3d7;overflow-wrap:anywhere}
+
+/* Fishing: two parallel paths per specialization, merging at mastery. */
+.ts-fishing-tree{--fish-rail:#688da1;min-width:440px;display:flex;flex-direction:column;align-items:stretch;padding:4px 0 10px}
+.ts-fishing-foundation,.ts-fishing-capstone{display:flex;justify-content:center;position:relative;padding:5px 0 13px}
+.ts-fishing-branches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:relative;padding:12px 0}
+.ts-fishing-branches:before,.ts-fishing-branches:after{content:"";position:absolute;left:16.66%;right:16.66%;border-top:1px solid var(--fish-rail)}
+.ts-fishing-branches:before{top:0}.ts-fishing-branches:after{bottom:0}
+.ts-fishing-branch{display:flex;flex-direction:column;align-items:stretch;min-width:0;position:relative;padding:0 3px}
+.ts-fishing-branch h4{text-align:center;font-size:clamp(10px,1.2vw,14px);min-height:30px;display:grid;place-items:center}
+.ts-fishing-root,.ts-fishing-mastery{display:flex;justify-content:center;position:relative}
+.ts-fishing-fork{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;position:relative;padding:14px 0}
+.ts-fishing-fork:before,.ts-fishing-fork:after{content:"";position:absolute;left:25%;right:25%;height:9px;border:1px solid var(--fish-rail);pointer-events:none}
+.ts-fishing-fork:before{top:0;border-bottom:0}.ts-fishing-fork:after{bottom:0;border-top:0}
+.ts-fishing-fork>div{display:flex;flex-direction:column;gap:16px;position:relative}
+.ts-fishing-fork>div:before{content:"";position:absolute;top:35px;bottom:35px;left:50%;border-left:1px solid var(--fish-rail);z-index:0}
+.ccs-cs.ts-prof-window .ts-fishing-tree .ts-prof-icon-node{margin:0 auto;width:100%;max-width:104px;position:relative;z-index:1}
+.ts-fishing-tree .ts-prof-node:after{display:none!important}
+.ts-fishing-tree .ts-prof-icon-node b{min-height:24px;overflow-wrap:anywhere}
+.ts-fishing-fork .ts-prof-talent-art{width:40px;height:40px}
+.ts-fishing-fork .ts-prof-talent-art i{font-size:20px}
+.ts-fishing-foundation:after,.ts-fishing-root:after,.ts-fishing-mastery:before,.ts-fishing-capstone:before{content:"";position:absolute;left:50%;height:10px;border-left:1px solid var(--fish-rail)}
+.ts-fishing-foundation:after,.ts-fishing-root:after{top:100%}.ts-fishing-mastery:before,.ts-fishing-capstone:before{bottom:100%}

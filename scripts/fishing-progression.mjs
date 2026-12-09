@@ -8,7 +8,7 @@ export const FISHING_TRAINING=[
 ];
 export const FISHING_THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
 export const fishingRank=x=>Math.max(1,FISHING_THRESHOLDS.filter(n=>Number(x)>=n).length);
-export function migrateFishing(s){const p=s.learned?.fishing;if(!p)return s;if(p.talentVersion!==2){p.talents={};p.talentVersion=2;}s.fishingTraining??={};return s;}
+export function migrateFishing(s){const p=s.learned?.fishing;if(!p)return s;if(p.talentVersion!==3){const old=p.talents??{};p.talents={};if(p.talentVersion===2){for(const [from,to] of [["0-0","steady"],["1-0","strongline"],["2-0","luckyhook"]])if(old[from])p.talents[to]=true;}p.talentVersion=3;}s.fishingTraining??={};return s;}
 export function trainingRank(state,entry,items=[]){
  if(!entry)return 0;if(entry.id==="still")return 1;
  return Math.max(Math.min(entry.max,Math.max(0,Math.floor(Number(state?.fishingTraining?.[entry.id])||0))),[...items].some(i=>i.type==="feat"&&i.name===entry.name)?1:0);
@@ -20,11 +20,11 @@ export function trainingOffer(state,entry,items=[]){
  return {known,next,rank,cost,reason};
 }
 export function learnedBasicStyles(state,items=[]){return FISHING_TRAINING.filter(e=>e.kind==="style"&&!e.manual&&trainingRank(state,e,items)>0).map(e=>[e.ability,e.name]);}
-export function fishingXP(level,rank,talents={},first=false,release=false){
+export function fishingXP(level,rank,talents={},first=false,release=false,lunker=false){
  const tier=Math.max(1,Math.ceil((Number(level)||1)/2)),base=4+Math.max(1,Number(level)||1);
- return Math.max(1,Math.floor(base*(tier<rank-2?.35:1)))+(first?3:0)+(talents["0-3"]?2:0)+(release&&talents["2-2"]?2:0);
+ return Math.max(1,Math.floor(base*(tier<rank-2?.35:1)))+(first?3+(talents.fieldnotes?3:0):0)+(talents.patient?2:0)+(release&&talents.conservation?2:0)+(lunker&&talents.bighunter?2:0)+(lunker&&release&&talents.bigrelease?3:0);
 }
-export function fishingTalentBonus(t,{attempt,lunker,known}){return Math.min(2,(attempt===0&&t["0-0"]?1:0)+(lunker&&t["1-0"]?1:0)+(known&&t["0-2"]?1:0));}
-export function fishingTableBonus(t){return (t["2-0"]?3:0)+(t["2-3"]?2:0);}
+export function fishingTalentBonus(t,{attempt,lunker,known,lastFailed=false,final=false}){return Math.min(2,(attempt===0&&t.steady?1:0)+(lunker&&t.strongline?1:0)+(known&&t.familiar?1:0)+(lunker&&lastFailed&&t.recovery?1:0)+(final&&t.seasoned?1:0));}
+export function fishingTableBonus(t){return (t.luckyhook?3:0)+(t.relichunter?2:0);}
 export function dailyTechnique(state,id,day,limit){const r=state.fishingTechniqueUses?.[id];return Math.max(0,limit-(r?.day===day?Number(r.spent)||0:0));}
 export function spendTechnique(state,id,day,limit){if(!dailyTechnique(state,id,day,limit))return false;state.fishingTechniqueUses??={};const r=state.fishingTechniqueUses[id];state.fishingTechniqueUses[id]={day,spent:(r?.day===day?Number(r.spent)||0:0)+1};return true;}

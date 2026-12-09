@@ -1,3 +1,4 @@
+import {fishingWeather} from "./fishing-talents.mjs";
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 import {fishingFX,fishingBiteCue,finishFishingRetrieval} from "./fishing-fx.mjs";
 import {gatheringSound} from "./gathering-ui.mjs";
@@ -127,14 +128,16 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  const ability=options.ability??"wis";if(!availableStyles(a,knowledge).some(([k])=>k===ability))throw Error("Fishing style not learned.");
  let disposition=["keep","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
  const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
- const weather=nodeWeather(spot);
+ const weather=fishingWeather(talents,nodeWeather(spot));
  const day=Number(equipment.day??0),trained=id=>trainingRank(knowledge,FISHING_TRAINING.find(e=>e.id===id),a.items);
  const offer=async(id,name,description,limit)=>{
   if(!choose||!dailyTechnique(knowledge,id,day,limit))return false;
   const action=await choose({kind:"technique",name,subtitle:"Fishing technique",description,charges:dailyTechnique(knowledge,id,day,limit)});
   return action==="use"&&spendTechnique(knowledge,id,day,limit);
  };
- let hook=await roll(fishingDice(100,weather.tableAdv),weather.table+(equipment.tableBonus??0)+bonuses(a,"fishTableBonus")+fishingTableBonus(talents),"Fishing Table");
+ const tableMod=weather.table+(equipment.tableBonus??0)+bonuses(a,"fishTableBonus")+fishingTableBonus(talents);
+ let hook=await roll(fishingDice(100,weather.tableAdv),tableMod,"Fishing Table");
+ if(hook<=100&&talents.capstone){const first=tableResult(table,Math.max(1,hook)),parsed=first?parseCatch(first):null;if((!parsed||parsed.dc===null&&!parsed.uuid)&&spendTechnique(knowledge,"master-waters-empty",day,1))hook=await roll(fishingDice(100,weather.tableAdv),tableMod,"Master of the Waters");}
  if(ability==="cha"&&trained("illusion")&&await offer("illusion","Illusion Bait","Add +"+(trained("illusion")*5)+" to the table roll of "+hook+".",2))hook+=trained("illusion")*5;
  let preferred=options.preferred,forcedCombat=null;
  if(poolCombatChance(spot)>0&&hook<=100){const chance=await roll("1d100",0,"Leviathan Pool — Predator Activity");if(chance<=poolCombatChance(spot)){
@@ -158,16 +161,20 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  const skill=a.system.skills?.sur??{},prof=getNumber(a.system.attributes?.prof),proficiency=getNumber(skill.value)*prof;
  const mod=weather.check+(ability==="str"?0:equipment.tackle?.bonus??0)+getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+baitBonus;
  const known=fishKnowledge(knowledge,item,encounter.dc);let successes=0,attempts=0,abandoned=false,frostUsed=false,observed=false,rerolled=false,observationBonus=0;
- if(!known.known&&(trained("observation")||talents["0-1"])&&await offer("observation","Relaxed Observation","Reveal the fish and its catch requirements for this encounter.",trained("observation")?3:1)){observed=true;observationBonus=Math.max(0,trained("observation")-1); }
+ if(!known.known&&trained("observation")&&await offer("observation","Relaxed Observation","Reveal the fish and its catch requirements for this encounter.",3)){observed=true;observationBonus=Math.max(0,trained("observation")-1); }
  if(choose&&ability!=="str"&&equipment.rod?.frost&&equipment.rod.charges>0){await Promise.resolve();const response=await choose({kind:"frost",name:"Frost Rod",img:equipment.rod.img,subtitle:"Flash Freeze",charges:equipment.rod.charges});frostUsed=response==="freeze";}
  const effectiveDC=Math.max(1,encounter.dc-(frostUsed?5:0));
- while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
-  const checkMod=mod+fishingTalentBonus(talents,{attempt:attempts,lunker:encounter.successes>1,known:known.known})+(attempts===0?observationBonus:0);
-  if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{effectiveDC,remaining:encounter.attempts-attempts,successes,mod:checkMod,last:checks.at(-1),hook,img:fishArtwork(item),observed,revealProgress:!!talents["1-1"]&&encounter.successes>1}))!=="reel"){abandoned=true;break;}
+ let maxAttempts=encounter.attempts,extended=false;
+ while(successes<encounter.successes){
+  if(attempts>=maxAttempts||successes+maxAttempts-attempts<encounter.successes){
+   if(!extended&&!rerolled&&talents.resolve&&encounter.successes>1&&attempts>0&&successes+maxAttempts+1-attempts>=encounter.successes&&spendTechnique(knowledge,"deepwater-resolve",day,1)){extended=true;maxAttempts++;}else break;
+  }
+  const checkMod=mod+fishingTalentBonus(talents,{attempt:attempts,lunker:encounter.successes>1,known:known.known,lastFailed:checks.at(-1)?.success===false,final:attempts===maxAttempts-1})+(attempts===0?observationBonus:0);
+  if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{effectiveDC,remaining:maxAttempts-attempts,successes,mod:checkMod,last:checks.at(-1),hook,img:fishArtwork(item),observed,revealProgress:!!talents.readstruggle&&encounter.successes>1}))!=="reel"){abandoned=true;break;}
   attempts++;let total=await roll(fishingDice(20,weather.checkAdv),checkMod,"Fishing Check "+attempts+(known.dcKnown||observed?" · DC "+effectiveDC:""));
-  if(total<effectiveDC&&!rerolled){
-   const id=trained("fortune")&&dailyTechnique(knowledge,"fortune",day,3)?"fortune":talents["1-2"]&&encounter.successes>1&&dailyTechnique(knowledge,"second-wind",day,1)?"second-wind":talents.capstone?"master-waters":null;
-   if(id&&await offer(id,id==="fortune"?"Altered Fortune":id==="second-wind"?"Second Wind":"Master of the Waters","Reroll the failed check; the new result replaces it.",id==="fortune"?3:1)){rerolled=true;total=await roll(fishingDice(20,weather.checkAdv),checkMod,"Fishing Check Reroll");}
+  if(total<effectiveDC&&!rerolled&&!extended){
+   const id=trained("fortune")&&dailyTechnique(knowledge,"fortune",day,3)?"fortune":null;
+   if(id&&await offer(id,"Altered Fortune","Reroll the failed check; the new result replaces it.",3)){rerolled=true;total=await roll(fishingDice(20,weather.checkAdv),checkMod,"Fishing Check Reroll");}
   }
   const success=total>=effectiveDC;checks.push({total,success});if(success)successes++;
  }
