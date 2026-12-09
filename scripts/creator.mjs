@@ -9,6 +9,7 @@ import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips,clearAncestryTooltips,renderFullAncestry} from "./ancestry-tooltip.mjs";
 import {initializeCreatorToken} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
+import {creatorArtwork} from "./creator-art.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
 import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,NATIVE_BORN_STAMP,birthRecord,setBirthplace,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader,extraGalleryChoice,confirmExtraChoice,fullCharacterName,rerollOrigins,reviewPortraitSources,reviewPortraitMarkup} from "./creator-registry.mjs";
@@ -198,8 +199,8 @@ async function openCreator(){
  return data;
  }));
  advance();phase="Creating draft actor";workflowStatus(el,phase,fullCharacterName(s));
- const art=s.race.img;
- draft=await Actor.create({name:fullCharacterName(s),type:"character",...(art?{img:art}:{}),prototypeToken:{actorLink:true,...(art?{texture:{src:art}}:{})},ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,registeredName:{given:s.name.trim(),surname:s.surname.trim()},...(art?{equipmentArt:{path:art,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...birthRecord(s)}}});
+ const art=creatorArtwork(s.race.img);
+ draft=await Actor.create({name:fullCharacterName(s),type:"character",...(art.portrait?{img:art.portrait}:{}),prototypeToken:{actorLink:true,...(art.token?{texture:{src:art.token}}:{})},ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,registeredName:{given:s.name.trim(),surname:s.surname.trim()},...(art.equipment?{equipmentArt:{path:art.equipment,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...birthRecord(s)}}});
  if(!draft)throw Error("Actor creation canceled.");advance();
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
