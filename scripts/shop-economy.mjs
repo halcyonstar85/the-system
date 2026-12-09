@@ -78,20 +78,20 @@ export function shopQuote(base,deal=false){
  base=Math.max(1,Math.floor(base));return {buy:Math.max(1,Math.ceil(base*(deal?.9:1))),sell:Math.max(1,Math.min(Math.ceil(base*.9),Math.floor(base*(deal?.6:.5))))};
 }
 export function showMoney(cp){const n=Math.max(0,Math.round(cp));if(!n)return "0 gp";return [Math.floor(n/100)?Math.floor(n/100).toLocaleString("en-US")+" gp":"",Math.floor(n%100/10)?Math.floor(n%100/10)+" sp":"",n%10?n%10+" cp":""].filter(Boolean).join(" ");}
-export function refreshedShop(shop,now){return !shop.pending&&now>=Number(shop.lastRefill??now)+86400?{...shop,gold:Math.max(shop.gold,shop.reserve),lastRefill:now,barter:{}}:shop;}
+export function refreshedShop(shop,now){if(!shop)return null;return !shop.pending&&now>=Number(shop.lastRefill??now)+86400?{...shop,gold:Math.max(shop.gold,shop.reserve),lastRefill:now,barter:{}}:shop;}
 export function currentDeal(shop,actor,now){const b=shop.barter?.[actor];return !!shop.friendly||!!(b?.success&&now<b.at+86400);}
 export function canBarter(shop,actor,now){const b=shop.barter?.[actor];return !!shop.friendly||!b||now>=b.at+86400;}
 export function eligibleStock(item,config){
  const vendor=VENDORS[config.vendor],size=SETTLEMENTS[config.settlement];if(!vendor||!size||!PHYSICAL.includes(item.type)||item.system?.source?.rules==="2024")return false;
  const category=itemCategory(item),tier=rarityTier(item),f=flag(item),grade=Number(config.grade)||0,cap=Math.max(size.tier,grade);
  if(!vendor.groups[category]||tier>=5)return false;
- if(category==="ascensions"||category==="skills")return tier<=grade+1&&tier<=4&&(!f.consumable?.sourceLevel||f.consumable.sourceLevel<=[4,8,12,16,20][grade]);
+ if(category==="ascensions"||category==="skills")return tier<=Math.min(4,grade+(category==="ascensions"?1:0))&&(!f.consumable?.sourceLevel||f.consumable.sourceLevel<=[3,6,10,15,19][grade]);
  if(category==="fishing"){
   const bonus=Number(String(f.fishingGear?.name??item.name).match(/\+([123])$/)?.[1]??0);
   if(grade<bonus)return false;
   if(grade===0&&/ice|gravity|obsidian|desert|frost|surf|dredg|vine|flowbracer|trap|stilt/i.test(item.name))return false;
   if(grade<2&&/gravity|obsidian|frost|flowbracer/i.test(item.name))return false;
-  return tier<=Math.max(grade+1,size.tier);
+  return tier<=Math.min(4,grade+1);
  }
  if(tier>cap||marketPrice(item)>size.ceiling*100*Math.max(1,grade))return false;
  if(category==="materials"&&vendor.profession&&Array.isArray(f.materialDefinition?.professions)&&!f.materialDefinition.professions.includes(vendor.profession))return false;
@@ -100,12 +100,13 @@ export function eligibleStock(item,config){
 export function generateStock(items,config,rng=Math.random){
  const size=SETTLEMENTS[config.settlement],vendor=VENDORS[config.vendor],pool=items.filter(i=>eligibleStock(i,config));
  const groups=new Map();for(const i of pool){const k=itemCategory(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}
- const rows=[],seen=new Set(),target=Math.min(size.stock,Math.max(1,config.stockCount||size.stock));
+ const rows=[],seen=new Set(),target=Math.min(200,Math.max(1,config.stockCount||size.stock));
  const take=i=>{const key=i.uuid??i.name;if(seen.has(key))return;seen.add(key);const cat=itemCategory(i),tier=rarityTier(i),bulk=["ammo","food","materials","fishing","goods","potions"].includes(cat)&&tier===0;
- const quantity=["ascensions","skills"].includes(cat)||tier>=2?1:Math.max(1,Math.ceil(rng()*size.quantity/(bulk?1:3)));
+ const quantity=["ascensions","skills"].includes(cat)||tier>=2?1:cat==="fishing"&&/bait/i.test(i.name)?Math.max(12,Math.ceil(rng()*size.quantity*8)):Math.max(1,Math.ceil(rng()*size.quantity/(bulk?1:3)));
  rows.push({key,uuid:i.uuid,name:i.name,img:i.img,type:i.type,category:cat,tier,base:marketPrice(i),quantity});};
  // Guarantee staple bait and baseline tackle where available.
- if(config.vendor==="fishing"){for(const re of [/^Fishing Bait$/i,/^Fishing Tackle$/i]){const i=pool.find(x=>re.test(x.name));if(i&&rows.length<target)take(i);}}
+ if(config.vendor==="fishing"){for(const re of [/^Fishing Bait$/i,/^Fishing Tackle$/i]){const i=pool.find(x=>re.test(x.name));if(i&&rows.length<target)take(i);}if(config.grade>0&&rows.length<target){const advanced=pool.filter(i=>!seen.has(i.uuid??i.name)&&!/bait/i.test(i.name)).sort((a,b)=>rarityTier(b)-rarityTier(a)||marketPrice(b)-marketPrice(a));if(advanced.length)take(advanced[0]);}}
+ if(["ascension","skillbook"].includes(config.vendor)&&config.grade>0&&rows.length<target){const advanced=pool.slice().sort((a,b)=>rarityTier(b)-rarityTier(a)||marketPrice(b)-marketPrice(a));if(advanced.length)take(advanced[0]);}
  const pick=g=>{const candidates=(groups.get(g)??[]).filter(i=>!seen.has(i.uuid??i.name));if(!candidates.length)return false;const weight=i=>1/Math.pow(3,rarityTier(i)),total=candidates.reduce((n,i)=>n+weight(i),0);let n=rng()*total;const chosen=candidates.find(i=>(n-=weight(i))<=0)??candidates.at(-1);take(chosen);return true;};
  for(const g of groups.keys())if(rows.length<target)pick(g);
  while(rows.length<target){const available=[...groups.keys()].filter(g=>groups.get(g).some(i=>!seen.has(i.uuid??i.name)));if(!available.length)break;let n=rng()*available.reduce((s,g)=>s+vendor.groups[g],0);pick(available.find(g=>(n-=vendor.groups[g])<=0)??available.at(-1));}
