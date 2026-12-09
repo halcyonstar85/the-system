@@ -12,6 +12,15 @@ export function portraitImage(path){
 }
 const bestArt=rows=>rows.filter(r=>portraitImage(r.img)).sort((a,b)=>(b.score??0)-(a.score??0))[0]?.img;
 const shifterVariants=new Set(["beasthide","longtooth","swiftstride","wildhunt"]);
+const FISHING_MODULE="io-wsd-fishing",FISHING_PACK=FISHING_MODULE+"."+FISHING_MODULE+"-character-options";
+// The purchased compendium contains complete kin-specific race documents, not
+// separate base race and subrace items. Keep all of them as selectable variants.
+const fishingFamilies={
+ brackilottle:"Lottle",hapigolottle:"Lottle",
+ groakargroakii:"Groakii",groakmagroakii:"Groakii",
+ lotoriteraccling:"Raccling",tanookinsraccling:"Raccling",embertailraccling:"Raccling",
+ starborncavis:"Cavis",capyacavis:"Cavis",tundrafootcavis:"Cavis"
+};
 
 export function ancestryName(raw){
  let n=String(raw??"").trim().replace(/[–—]/g,"-").replace(/\s+/g," ");
@@ -32,6 +41,7 @@ const markFamilies={
 };
 export function ancestryGroup(name){
  const n=ancestryName(name),s=n.toLowerCase();
+ if(Object.hasOwn(fishingFamilies,norm(n)))return fishingFamilies[norm(n)];
  if(/\bhalf[- ]?(elf|orc|human|dwarf|gnome|halfling)\b/.test(s)){
  if(/half[- ]?elf/.test(s))return "Half-Elf";
  if(/half[- ]?orc/.test(s))return "Half-Orc";
@@ -66,7 +76,7 @@ export function raceOptions(records){
  }
  const nativeGroups=new Map(),extraGroups=new Map();
  for(const row of best.values()){
- const group=ancestryGroup(row.name),groups=isNativeAncestry(row.name)?nativeGroups:extraGroups;
+ const group=ancestryGroup(row.name),groups=!row.extraplanar&&isNativeAncestry(row.name)?nativeGroups:extraGroups;
  if(!groups.has(group))groups.set(group,[]);
  groups.get(group).push({...row,img:bestArt(art.get(norm(row.name))??[])});
  }
@@ -79,6 +89,28 @@ export function raceOptions(records){
  const native=NATIVE.map(name=>({name,variants:nativeGroups.get(name)??[],img:bestArt(nativeGroups.get(name)??[])}));
  const extra=[...extraGroups].map(([name,variants])=>({name,variants,img:bestArt(variants)})).sort((a,b)=>a.name.localeCompare(b.name));
  return {native,extra};
+}
+export async function loadPurchasedAncestries(){
+ if(!game.modules.get(FISHING_MODULE)?.active)return [];
+ const pack=game.packs.get(FISHING_PACK);
+ if(!pack){console.warn(ID,"Purchased fishing character options compendium is missing.");return [];}
+ // Use the ordinary index, then read only the ancestry documents. In 6.x some
+ // third-party packs cannot supply deep source fields through getIndex.
+ const index=await pack.getIndex();
+ const candidates=[...index].filter(d=>["race","species"].includes(d.type));
+ const results=await Promise.allSettled(candidates.map(row=>pack.getDocument(row._id??row.id)));
+ const records=[];
+ for(const result of results){
+  if(result.status==="rejected"){console.warn(ID,"Purchased fishing ancestry",result.reason);continue;}
+  const doc=result.value;if(!doc)continue;
+  const data=doc.toObject(),rule=String(data.system?.source?.rules??"");
+  // This particular purchased source supplies 2014 races. Explicit 2024
+  // documents still never enter the creator, even if added in a future update.
+  if(rule==="2024"||/\b2024\b/.test(data.name))continue;
+  records.push({name:doc.name,uuid:doc.uuid??"Compendium."+pack.collection+".Item."+doc.id,img:doc.img,score:30,extraplanar:true});
+ }
+ if(!records.length)console.warn(ID,"No eligible purchased fishing ancestries found.");
+ return records;
 }
 let ancestryCache=null;
 export async function loadAncestries(){
@@ -100,6 +132,7 @@ export async function loadAncestries(){
  });
  }));
  const records=results.flatMap(x=>x.status==="fulfilled"?x.value:[]);
+ try{records.push(...await loadPurchasedAncestries());}catch(error){console.warn(ID,"Fishing ancestry catalogue",error);ui.notifications?.warn("The System: purchased fishing ancestries could not be loaded.");}
  for(const result of results)if(result.status==="rejected")console.warn(ID,"Ancestry index",result.reason);
  if(!records.length)throw Error("No eligible 2014 ancestry records found.");
  const catalog=raceOptions(records);
