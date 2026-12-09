@@ -1,0 +1,6 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createPuzzle,whackRound,crateCheck,publicPuzzle} from "../scripts/puzzle-engine.mjs";
+test("whack validates hits and round IDs; misses and timeouts do not subtract",()=>{let s=createPuzzle("whack","easy",()=>0,{whackHits:3});assert.equal(whackRound(s,{kind:"hit",round:0,index:1}),s);assert.equal(whackRound(s,{kind:"advance",round:0},{now:s.shownAt+1}),s);s=whackRound(s,{kind:"advance",round:0},{now:s.shownAt+s.interval,rng:()=>0});assert.equal(s.hits,0);assert.equal(whackRound(s,{kind:"hit",round:0,index:0}),s);while(!s.solved)s=whackRound(s,{kind:"hit",round:s.round,index:s.target},{rng:()=>0});assert.equal(s.hits,3);assert.equal(publicPuzzle(s).shownAt,undefined);});
+test("assistance only counts on a valid hit",()=>{let s=createPuzzle("whack","normal",()=>0,{whackHits:3});assert.equal(whackRound(s,{kind:"hit",round:0,index:2},{credits:8}),s);assert.equal(whackRound(s,{kind:"hit",round:0,index:0},{credits:8}).hits,3);});
+test("crate checks use configured DC and bounded assistance",()=>{let s=createPuzzle("crate","normal",()=>0,{crateDC:15});assert.equal(crateCheck(s,14).failed,true);assert.equal(crateCheck(s,13,1).solved,true);assert.equal(crateCheck(s,8,10).failed,true);});

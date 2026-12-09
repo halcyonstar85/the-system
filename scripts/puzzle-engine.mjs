@@ -1,7 +1,23 @@
 // Deterministic, solvable puzzles; the GM validates moves against the same rules.
-export const PUZZLE_TYPES={signal:"Signal Synchronization",circuit:"Circuit Restoration",cipher:"Cipher Lock"};
+export const PUZZLE_TYPES={signal:"Signal Synchronization",circuit:"Circuit Restoration",cipher:"Cipher Lock",whack:"Whack-a-Mole",crate:"Smashable Crate"};
 export const DIFFICULTIES={easy:3,normal:4,hard:5};
 const rand=(rng,n)=>Math.floor(rng()*n);
+export const WHACK_RULES={easy:{goal:8,interval:3000},normal:{goal:12,interval:2300},hard:{goal:16,interval:1600}};
+export const CRATE_DC={easy:10,normal:13,hard:16};
+export function whackRound(s,m,{now=Date.now(),rng=Math.random,credits=0}={}){
+ if(s.type!=="whack"||s.solved||s.failed)throw Error("Challenge is not active.");
+ if(!m||!["advance","hit"].includes(m.kind))throw Error("Invalid target action.");
+ if(m.round!==s.round)return s;
+ if(m.kind==="advance"&&now-s.shownAt<s.interval)return s;
+ if(m.kind==="hit"&&(!Number.isInteger(m.index)||m.index!==s.target))return s;
+ const hits=Math.min(s.goal,s.hits+(m.kind==="hit"?1+Math.max(0,Math.floor(credits)):0));
+ return {...s,hits,solved:hits>=s.goal,round:s.round+1,target:hits>=s.goal?-1:(s.target+1+rand(rng,8))%9,shownAt:now};
+}
+export function crateCheck(s,total,credits=0){
+ if(s.type!=="crate"||s.solved||s.failed||!Number.isFinite(total))throw Error("Invalid Strength check.");
+ const bonus=Math.min(6,Math.max(0,Math.floor(Number(credits)||0))*2),solved=total+bonus>=s.dc;
+ return {...s,solved,failed:!solved,total,bonus};
+}
 export function toggleSignal(board,n,i){
  if(!Number.isInteger(i)||i<0||i>=n*n)throw Error("Invalid panel.");
  const next=board.slice(),x=i%n,y=Math.floor(i/n);
@@ -19,8 +35,10 @@ export function cipherFeedback(secret,guess){
  let exact=0;const a=[],b=[];for(let i=0;i<secret.length;i++){if(secret[i]===guess[i])exact++;else{a.push(secret[i]);b.push(guess[i]);}}
  let misplaced=0;for(const x of b){const i=a.indexOf(x);if(i>=0){misplaced++;a.splice(i,1);}}return {exact,misplaced};
 }
-export function createPuzzle(type,difficulty,rng=Math.random){
+export function createPuzzle(type,difficulty,rng=Math.random,settings={}){
  const n=DIFFICULTIES[difficulty];if(!n||!Object.hasOwn(PUZZLE_TYPES,type))throw Error("Invalid puzzle settings.");
+ if(type==="whack"){const rule=WHACK_RULES[difficulty];return {type,n:3,goal:settings.whackHits||rule.goal,interval:rule.interval,hits:0,target:rand(rng,9),round:0,shownAt:Date.now(),solved:false};}
+ if(type==="crate")return {type,n:1,dc:settings.crateDC||CRATE_DC[difficulty],solved:false};
  if(type==="signal"){
   let board=Array(n*n).fill(1);for(let i=0;i<n*n;i++)board=toggleSignal(board,n,rand(rng,n*n));if(board.every(Boolean))board=toggleSignal(board,n,0);
   return {type,n,board,solved:false};
@@ -47,6 +65,8 @@ export function circuitNetworkSolved(board,n,source,target){
 }
 export function puzzleMove(state,move){
  if(state.solved||state.failed)throw Error("This attempt has ended.");
+ if(state.type==="whack")return whackRound(state,move);
+ if(state.type==="crate")throw Error("A Strength check is required.");
  const next={...state};
  if(state.type==="signal"){next.board=toggleSignal(state.board,state.n,move);next.solved=next.board.every(Boolean);}
  else if(state.type==="circuit"){
@@ -58,7 +78,7 @@ export function puzzleMove(state,move){
  }
  return next;
 }
-export function publicPuzzle(state){const {secret,solution,...publicState}=state;return publicState;}
+export function publicPuzzle(state){const {secret,solution,shownAt,...publicState}=state;return publicState;}
 
 // Solve the remaining Lights Out difference over GF(2), without exposing a full solution.
 export function signalHint(board,n){
@@ -69,6 +89,7 @@ export function signalHint(board,n){
  return null;
 }
 export function assistanceHint(state,previous=[]){
+ if(state.type==="whack"||state.type==="crate")return null;
  if(state.type==="signal"){const index=signalHint(state.board,state.n);return index===null?null:{index,text:"Toggle panel "+(index+1)+"."};}
  if(state.type==="circuit"){const index=state.board.findIndex((m,i)=>m!==state.solution[i]);if(index<0)return null;let turns=1;while(turns<4&&rotateMask(state.board[index],turns)!==state.solution[index])turns++;return {index,text:"Rotate segment "+(index+1)+" clockwise "+turns+" time"+(turns===1?"":"s")+"."};}
  const index=state.secret.findIndex((_,i)=>!previous.some(h=>h.index===i));return index<0?null:{index,value:state.secret[index],text:"Symbol "+(index+1)+" has been identified."};
