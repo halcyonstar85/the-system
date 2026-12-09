@@ -1,4 +1,5 @@
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
+import {fishingFX} from "./fishing-fx.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
@@ -33,9 +34,10 @@ export async function fishingPrompt(a,spot){
 }
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.
-export async function fishingStepDialog(step){
+export async function fishingStepDialog(step,fxId=null){
+ if(step.kind==="landed")fishingFX(fxId,"splash");
  const header='<header>'+(step.img?'<img src="'+esc(step.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
- const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>action}));
+ const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>{if(action==="reel")fishingFX(fxId,"reel");if(action==="abandon")fishingFX(fxId,"miss");return action;}}));
  const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":"abandon";
  let body="",buttons=[];
  if(step.kind==="select"){
@@ -51,11 +53,14 @@ export async function fishingStepDialog(step){
  }
  return foundry.applications.api.DialogV2.wait({window:{title:"Fishing Encounter"},position:{width:420},content:'<section class="ts-fishing-panel">'+header+body+'</section>',buttons,close:()=>fallback,rejectClose:false});
 }
-export async function fishingResultDialog(result){
+export async function fishingResultDialog(result,fxId=null){
  const e=result.fishing;if(!e)return;
+ if(e.kind==="escaped")fishingFX(fxId,"miss");else if(e.kind==="fish"||e.kind==="junk"||e.caught)fishingFX(fxId,"splash");
  const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-stat"><span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
  const history=(e.checks??[]).map((v,i)=>'<div class="ts-fish-stat"><span>Check '+(i+1)+'</span><b class="'+(v.success?"good":"bad")+'">'+esc(v.total)+' · '+(v.success?"Success":"Miss")+'</b></div>').join("");
- await foundry.applications.api.DialogV2.prompt({window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>true},rejectClose:false});
+ await foundry.applications.api.DialogV2.prompt({window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{fishingFX(fxId,e.kind==="nothing"?"empty":"miss");return true;}},rejectClose:false});
+ // Closing the dialog is equivalent to continuing, including no-bite retrieval.
+ fishingFX(fxId,e.kind==="nothing"?"empty":"miss");
 }
 function safeFormula(v){return /^[0-9dD+\- ()*/.]+$/.test(v)&&v.length<80?v:"";}
 const getNumber=(v)=>Number.isFinite(Number(v))?Number(v):0;
