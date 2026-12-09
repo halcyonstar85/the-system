@@ -24,3 +24,22 @@ test("environmental bait only boosts its matching table",()=>{
 test("all standard and specialized upgrade recipes plus Frost and Desert",()=>{
  assert.equal(Object.keys(fishingGearRecipes()).length,18);
 });
+
+
+import {fishingLoadout,resolveFishingLoadout,fishingTackle,fishingSpecialRod} from "../scripts/fishing-equipment.mjs";
+test("legacy selections migrate without conflating special rods and tackle",()=>{
+ const gear=[kit("Ice Fishing Tackle +2","ice"),kit("Frost Rod","frost",{attunement:"required",attuned:true})];
+ assert.deepEqual(fishingLoadout(gear,{gear:"ice"}),{tackle:"ice",rod:"",bait:""});
+ assert.deepEqual(fishingLoadout(gear,{gear:"frost"}),{tackle:"",rod:"frost",bait:""});
+ assert.deepEqual(fishingLoadout(gear,{tackle:"ice",rod:"missing"}),{tackle:"ice",rod:"",bait:""});
+ assert.equal(fishingTackle(gear[1]),null);assert.equal(fishingSpecialRod(gear[0]),null);
+});
+test("tackle retains its environmental bonus while Frost Rod supplies its ability and art",()=>{
+ const gear=[kit("Ice Fishing Tackle +2","ice"),kit("Frost Rod","frost",{attunement:"required",attuned:true,uses:{max:3,spent:1}})];
+ const v=resolveFishingLoadout(gear,{tackle:"ice",rod:"frost"},"wis","Ice Fishing Tackle");
+ assert.equal(v.tackle.bonus,2);assert.equal(v.rod.charges,2);assert.equal(v.visual.family,"Frost Rod");
+ assert.equal(resolveFishingLoadout(gear,{tackle:"ice",rod:""},"wis").visual.family,"Ice Fishing Tackle");
+ assert.throws(()=>resolveFishingLoadout(gear,{tackle:"ice",rod:"frost"},"wis","Gravity Fishing Tackle"));
+ assert.throws(()=>resolveFishingLoadout(gear,{tackle:"",rod:"frost"},"wis"));
+ assert.deepEqual(resolveFishingLoadout(gear,{tackle:"ice",rod:"frost"},"str"),{tackle:null,rod:null,visual:null});
+});

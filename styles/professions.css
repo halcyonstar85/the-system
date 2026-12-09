@@ -141,3 +141,34 @@
 .ts-harvest-general-slot .ts-prof-talent-art{width:40px;height:40px}
 
 .ts-best-tabs{border-bottom:1px solid #659dc044;padding-bottom:5px}.ts-best-tabs button{flex:1}.ts-loot-dc{display:flex;align-items:center;gap:8px;margin:8px 0}.ts-loot-dc input{width:65px}.ts-loot-pool{border:1px solid #659dc055;border-radius:4px;margin:6px 0;padding:7px;background:#102a3c88}.ts-loot-pool summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.ts-loot-pool summary span{opacity:.75;font-size:11px}.ts-loot-pool-fields{display:grid;grid-template-columns:minmax(100px,2fr) repeat(3,minmax(45px,.6fr)) minmax(90px,1fr) auto;gap:5px;align-items:end;margin:8px 0}.ts-loot-pool-fields label{display:flex;flex-direction:column;gap:2px}.ts-loot-entry-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:4px;max-height:220px;overflow:auto;margin:8px 0}.ts-loot-entry-list>span,.ts-loot-entry{padding:4px;border:1px solid #659dc033;border-radius:3px}.ts-loot-entry{display:flex;align-items:center;gap:4px;min-width:0}.ts-loot-entry>span,.ts-loot-entry>input:not([type=hidden]){flex:1;min-width:0}.ts-loot-entry>select{max-width:85px}.ts-loot-entry>button{flex:none}.ts-loot-pool [data-loot-new-id],.ts-loot-pool [data-loot-new-name]{flex:1;min-width:0}@media(max-width:750px){.ts-loot-pool-fields{grid-template-columns:repeat(3,minmax(0,1fr))}.ts-loot-entry-list{grid-template-columns:1fr}}
+
+
+/* Fishing loadout remains in the header across every profession tab. */
+.ts-prof-layout main.ts-prof-fishing-main{display:flex;flex-direction:column;overflow:hidden;container-type:inline-size}
+.ts-prof-fishing-main>.ts-prof-heading,.ts-prof-fishing-main>.ts-prof-tabs{flex:none}
+.ts-fishing-tab-content{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding-right:3px}
+.ts-prof-fishing-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);align-items:center;gap:12px}
+.ts-prof-fishing-heading .ts-prof-summary{grid-template-columns:minmax(0,1fr);gap:4px}
+.ts-prof-fishing-heading .ts-prof-summary>span{font-size:11px;color:#b6cedd}
+.ts-fishing-loadout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:5px;border:1px solid #80c8ea55;border-radius:4px;background:var(--ccs-tone-53,#10263899)}
+.ts-prof-window .ts-fishing-slot{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;min-width:0;padding:4px 3px;border:1px solid #659bb555;background:#60baff09;border-radius:3px;box-shadow:inset 0 0 10px #60baff09}
+.ts-prof-window .ts-fishing-slot.equipped{border-color:#76c5ed80;background:#60baff13}
+.ts-prof-window .ts-fishing-slot.unavailable{border-color:#df977d99}
+.ts-fishing-slot-label{font-size:9px;text-transform:uppercase;letter-spacing:.055em;color:#a1cee7;white-space:nowrap}
+.ts-fishing-slot-icon{position:relative;display:grid;place-items:center;width:36px;height:36px;border:1px dashed #70a9c477;border-radius:4px;color:#8ebdd88c}
+.ts-fishing-slot-icon i{font-size:18px}
+.ts-fishing-slot.equipped .ts-fishing-slot-icon{border:0}
+.ts-fishing-slot-icon img{display:block;width:100%;height:100%;object-fit:contain;border-radius:4px}
+.ts-fishing-slot-count{position:absolute;bottom:-3px;right:-3px;background:#102638;border:1px solid #82b9d2;border-radius:3px;padding:0 3px;font-size:9px;line-height:1.35;color:#d5edff}
+.ts-fishing-slot-name,.ts-fishing-slot small{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.ts-fishing-slot-name{font-size:10px;font-weight:600;color:#d7efff}
+.ts-fishing-slot small{font-size:9px;color:#a1bed3}
+.ts-fishing-picker{display:grid;gap:5px;max-height:min(52vh,400px);overflow:auto}
+.ts-fishing-picker .ts-fishing-picker-row{display:grid;grid-template-columns:18px 38px minmax(0,1fr);align-items:center;gap:8px;padding:5px 7px;border:1px solid #80c8ea55;border-radius:4px;background:#60baff0d;cursor:pointer}
+.ts-fishing-picker-row:has(input:checked){border-color:#9dddf5;background:#60baff23}
+.ts-fishing-picker-row.unavailable{opacity:.55;cursor:default}
+.ts-fishing-picker-row img,.ts-fishing-picker-empty{width:38px;height:38px;object-fit:contain;border-radius:4px}
+.ts-fishing-picker-empty{display:grid;place-items:center;color:#9abdd0;background:#60baff0b;border:1px dashed #70a9c477}
+.ts-fishing-picker-row b,.ts-fishing-picker-row small{display:block;overflow-wrap:anywhere}
+.ts-fishing-picker-row small{color:#a8c9dc;font-size:11px}
+@container(max-width:460px){.ts-prof-fishing-heading{grid-template-columns:1fr;gap:6px}.ts-prof-fishing-heading .ts-prof-summary{grid-template-columns:1fr auto}.ts-fishing-loadout{grid-template-columns:repeat(3,minmax(0,1fr))}}

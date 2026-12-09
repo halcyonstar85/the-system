@@ -16,6 +16,6 @@ test("bare-handed noodling has no pole; unknown socket keys fall back safely",()
  assert.equal(fishingRodKey({family:"Frost Rod",bonus:3}),"frost-0");
 });
 test("pose aligns sprite shaft with the cast line, including a vertical cast",()=>{
- assert.equal(rodPose({x:10,y:20},{x:200,y:20}),"translate(10 20) rotate(0) scale(1) translate(-30 -8)");
- assert.equal(rodPose({x:10,y:20},{x:10,y:210}),"translate(10 20) rotate(90) scale(1) translate(-30 -8)");
+ assert.equal(rodPose({x:10,y:20},{x:200,y:20}),"translate(10 20) rotate(0) scale(1 1.65) translate(-30 -8)");
+ assert.equal(rodPose({x:10,y:20},{x:10,y:210}),"translate(10 20) rotate(90) scale(1 1.65) translate(-30 -8)");
 });

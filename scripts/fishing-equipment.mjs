@@ -70,3 +70,31 @@ export async function purchasedGearData(name){
  const doc=await pack.getDocument(row._id??row.id);if(!doc)throw Error("Fishing equipment unavailable: "+name);
  const data=doc.toObject();for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];return data;
 }
+
+
+// Tackle supplies the environmental capability and check bonus. An optional
+// special rod replaces the visual and supplies its own special ability.
+export function fishingTackle(item){const g=fishingGear(item);return g&&!g.frost?g:null;}
+export function fishingSpecialRod(item){const g=fishingGear(item);return g?.frost?g:null;}
+export function fishingLoadout(items,stored={}){
+ const inventory=[...items],find=id=>inventory.find(i=>idOf(i)===id);
+ const legacy=fishingGear(find(stored?.gear));
+ return {
+  tackle:fishingTackle(find(stored?.tackle??(legacy&&!legacy.frost?legacy.id:"")))?.id??"",
+  rod:fishingSpecialRod(find(stored?.rod??(legacy?.frost?legacy.id:"")))?.id??"",
+  bait:fishingBait(find(stored?.bait),"")?.id??""
+ };
+}
+export function resolveFishingLoadout(items,selection={},ability="wis",required=""){
+ const inventory=[...items],find=id=>inventory.find(i=>idOf(i)===id);
+ const tackle=selection.tackle?fishingTackle(find(selection.tackle)):null;
+ const rod=selection.rod?fishingSpecialRod(find(selection.rod)):null;
+ if(selection.tackle&&(!tackle||!tackle.attuned))throw Error("Selected fishing tackle is unavailable.");
+ if(selection.rod&&(!rod||!rod.attuned))throw Error("Selected special rod is unavailable or not attuned.");
+ if(ability==="str"){
+  if(required)throw Error("This location requires "+required+"; use a rod-based fishing style.");
+  return {tackle:null,rod:null,visual:null};
+ }
+ if(!suitableGear(tackle,required))throw Error(required?"Equip "+required+" for this location.":"Equip an owned fishing tackle set before casting.");
+ return {tackle,rod,visual:rod??tackle};
+}

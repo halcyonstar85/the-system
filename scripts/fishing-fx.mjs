@@ -48,7 +48,7 @@ function paint(e,now){
  const dx=q.x-p.x,dy=q.y-p.y,dist=Math.max(1,Math.hypot(dx,dy)),ux=dist>1?dx/dist:1,uy=dy/dist,nx=-uy,ny=ux;
  const hand=add(p,ux*size*.18+nx*size*.12,uy*size*.18+ny*size*.12);
  const flex=e.mode==="cast"?Math.sin(Math.PI*clamp(elapsed/CAST))*size*.13:e.mode==="line"&&e.reelAt&&now-e.reelAt<350?Math.sin((now-e.reelAt)/350*Math.PI)*size*.10:0;
- const tip=add(hand,ux*size*.84+nx*flex,uy*size*.84+ny*flex);
+ const tip=add(hand,ux*size*1.12+nx*flex,uy*size*1.12+ny*flex);
  // Keep the line joined to the rod tip throughout casting and retrieval.
  e.rod.setAttribute("transform",rodPose(hand,tip));
  if(e.mode==="cast"&&elapsed>=CAST)e.mode="line";

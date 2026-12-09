@@ -12,5 +12,5 @@ export function validRodKey(key){return key==="none"||ROD_KEYS.includes(key)?key
 export function rodSpritePath(key){key=validRodKey(key);return key==="none"?null:"modules/the-system/assets/professions/fishing-rods/"+key+".svg";}
 export function rodPose(hand,tip){
  const dx=tip.x-hand.x,dy=tip.y-hand.y,length=Math.hypot(dx,dy),angle=Math.atan2(dy,dx)*180/Math.PI;
- return "translate("+hand.x+" "+hand.y+") rotate("+angle+") scale("+(length/190)+") translate(-30 -8)";
+ return "translate("+hand.x+" "+hand.y+") rotate("+angle+") scale("+(length/190)+" "+(length/190*1.65)+") translate(-30 -8)";
 }

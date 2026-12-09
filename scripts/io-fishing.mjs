@@ -8,7 +8,7 @@ import {fishingRetrieval,retrieveBeforeResult} from "./fishing-wait.mjs";
 import {combatCatchUuid} from "./fishing-combat.mjs";
 import {poolCombatChance,pickCombatRow} from "./leviathan-pools.mjs";
 import {locationEnvironment,environmentLabel,nodeWeather,fishingDice,hasRequiredTackle} from "./fishing-location.mjs";
-import {fishingGear,fishingBait,suitableGear,resolveFishingGear} from "./fishing-equipment.mjs";
+import {fishingTackle,fishingSpecialRod,fishingBait,suitableGear,fishingLoadout,resolveFishingLoadout} from "./fishing-equipment.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
@@ -60,17 +60,21 @@ const styles={wis:"Still Fishing",str:"Noodling",dex:"Fly Fishing",int:"Tinker F
 export function availableStyles(a){return Object.entries(styles).filter(([k,n])=>k==="wis"||a.items.some(i=>i.type==="feat"&&i.name===n));}
 export async function fishingPrompt(a,spot,preferred={}){
  const t=await ioTable(spot);if(!t)return {};
- const gear=a.items.map(fishingGear).filter(g=>suitableGear(g,spot.tackle)).sort((a,b)=>b.bonus-a.bonus);
- const available=availableStyles(a).filter(([ability])=>ability==="str"?!spot.tackle:gear.length>0);
+ const loadout=fishingLoadout(a.items,preferred);
+ const tackle=a.items.map(fishingTackle).filter(g=>suitableGear(g,spot.tackle)).sort((a,b)=>b.bonus-a.bonus);
+ const rods=a.items.map(fishingSpecialRod).filter(g=>g?.attuned);
+ const available=availableStyles(a).filter(([ability])=>ability==="str"?!spot.tackle:tackle.length>0);
  if(!available.length)throw Error(spot.tackle?"Requires "+spot.tackle+".":"You need a fishing tackle set or a learned Noodling style.");
  const bait=a.items.map(i=>fishingBait(i,spot.environment)).filter(Boolean);
+ if(spot.bait!==false&&!bait.length)throw Error("Fishing bait required.");
  const selectOptions=(name,options,selected)=>'<select name="'+name+'">'+options.map(([id,label])=>'<option value="'+esc(id)+'" '+(id===selected?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select>';
- const gearSelect=selectOptions("gearId",gear.length?gear.map(g=>[g.id,g.name+(g.frost?" · "+g.charges+" charges":" · +"+g.bonus+" check")]):[["","Bare hands"]],preferred.gear);
- const baitSelect=selectOptions("baitId",[...(spot.bait===false?[["","No bait"]]:[]),...bait.map(b=>[b.id,b.name+" ×"+a.items.get(b.id)?.system.quantity+(b.table?" · +"+b.table+" table":"")])],preferred.bait);
+ const tackleSelect=selectOptions("tackleId",tackle.length?tackle.map(g=>[g.id,g.name+" · +"+g.bonus+" check"]):[["","Bare hands"]],loadout.tackle);
+ const rodSelect=selectOptions("rodId",[["","Use tackle rod"],...rods.map(g=>[g.id,g.name+" · "+g.charges+" charges"])],loadout.rod);
+ const baitSelect=selectOptions("baitId",[...(spot.bait===false?[["","No bait"]]:[]),...bait.map(b=>[b.id,b.name+" ×"+a.items.get(b.id)?.system.quantity+(b.table?" · +"+b.table+" table":"")])],loadout.bait);
  const weather=spot.weather?.name?("<p>"+esc(spot.weather.name)+" · "+esc(spot.weather.mode==="simple"?spot.weather.simple:spot.weather.precise)+"</p>"):"";
  const choices=available.map(([ability,name])=>({ability,name,bonus:getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(getNumber(a.system.skills?.sur?.value)*getNumber(a.system.attributes?.prof))}));
  const select='<select name="ability">'+choices.map(x=>'<option value="'+esc(x.ability)+'">'+esc(x.name)+' · '+(x.bonus>=0?"+":"")+x.bonus+'</option>').join("")+'</select>';
- return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header>'+weather+'<label>Fishing style</label>'+select+'<label>Tackle / Rod</label>'+gearSelect+'<label>Bait</label>'+baitSelect+'<p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,gearId:b.form.elements.gearId.value,baitId:b.form.elements.baitId.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header>'+weather+'<label>Fishing style</label>'+select+'<label>Tackle</label>'+tackleSelect+'<label>Special rod (optional)</label>'+rodSelect+'<label>Bait</label>'+baitSelect+'<p>Noodling uses neither tackle nor rod bonuses.</p><p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,tackleId:b.form.elements.tackleId.value,rodId:b.form.elements.rodId.value,baitId:b.form.elements.baitId.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.
@@ -152,9 +156,9 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  }
  const item=await fromUuid(encounter.uuid);if(item?.documentName!=="Item")throw Error("The fish compendium entry is unavailable.");
  const skill=a.system.skills?.sur??{},prof=getNumber(a.system.attributes?.prof),proficiency=getNumber(skill.value)*prof;
- const mod=weather.check+(ability==="str"?0:equipment.gear?.bonus??0)+getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(talents["0-1"]?1:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
+ const mod=weather.check+(ability==="str"?0:equipment.tackle?.bonus??0)+getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(talents["0-1"]?1:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
  const known=fishKnowledge(knowledge,item,encounter.dc);let successes=0,attempts=0,abandoned=false,frostUsed=false;
- if(choose&&ability!=="str"&&equipment.gear?.frost&&equipment.gear.charges>0){await Promise.resolve();const response=await choose({kind:"frost",name:"Frost Rod",img:equipment.gear.img,subtitle:"Flash Freeze",charges:equipment.gear.charges});frostUsed=response==="freeze";}
+ if(choose&&ability!=="str"&&equipment.rod?.frost&&equipment.rod.charges>0){await Promise.resolve();const response=await choose({kind:"frost",name:"Frost Rod",img:equipment.rod.img,subtitle:"Flash Freeze",charges:equipment.rod.charges});frostUsed=response==="freeze";}
  const effectiveDC=Math.max(1,encounter.dc-(frostUsed?5:0));
  while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
   if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{effectiveDC,remaining:encounter.attempts-attempts,successes,mod,last:checks.at(-1),hook,img:fishArtwork(item)}))!=="reel"){abandoned=true;break;}
