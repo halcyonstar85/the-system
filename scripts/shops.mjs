@@ -253,7 +253,19 @@ export async function openShop(actor,tile,request){
   const Picker=foundry.applications.apps.FilePicker.implementation;
   picker=new Picker({type:"image",current:draft[key]||"",classes:["ts-shop-filepicker"],callback:path=>{if(!closed&&draft){draft[key]=visualPath(path);render();}}});
   const instance=picker;
-  try{await instance.render({force:true});instance.element?.classList?.add("ts-shop-filepicker");}catch(e){picker=null;throw e;}
+  // Native file pickers can live inside a separate Foundry stacking context.
+  // Suspend the shop's topmost layer until this picker actually closes.
+  const restoreLayer=()=>{if(picker===instance){picker=null;root.classList.remove("selecting-art");}};
+  const nativeClose=instance.close.bind(instance);
+  instance.close=async(...args)=>{try{return await nativeClose(...args);}finally{restoreLayer();}};
+  root.classList.add("selecting-art");
+  try{
+   const v2=instance instanceof foundry.applications.api.ApplicationV2;
+   await instance.render(v2?{force:true}:true);
+   const el=instance.element?.[0]??instance.element;
+   el?.classList?.add("ts-shop-filepicker");
+   instance.bringToTop?.();
+  }catch(e){try{await instance.close();}finally{restoreLayer();}throw e;}
  }
  root.addEventListener("click",async e=>{
   const button=e.target.closest("button[data-shop]");if(!button||busy)return;const k=button.dataset.shop;

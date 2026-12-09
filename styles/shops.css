@@ -27,3 +27,7 @@
 .ts-stock-line input[type=number]{width:100%;min-width:0;color:#d4efff;background:#17394e;border:1px solid #659dc080}.ts-stock-line input[type=checkbox]{justify-self:center}
 
 .ts-shop-entry{border:1px solid #79c7e744;border-radius:4px;background:#60baff08}.ts-shop-entry .ts-shop-row{border:0}.ts-shop-description{font-size:12px;color:#c4eaff;padding:3px 9px 7px 64px}.ts-shop-description summary{cursor:pointer;color:#9ddfff}.ts-shop-description div{white-space:pre-wrap;line-height:1.45;padding:6px 0;overflow-wrap:anywhere}
+
+/* FilePicker may be rendered in a separate, lower Foundry UI stacking context.
+   Temporarily yield the overlay's topmost layer while the native picker is open. */
+body:has(.ts-shop-front.selecting-art) .ts-shop-front{z-index:1!important;pointer-events:none!important}
