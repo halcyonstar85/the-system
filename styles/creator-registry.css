@@ -31,3 +31,22 @@
 #ts-creator.ts-creation-session .ts-audit-checks .fa-check{color:#8de4bd}
 #ts-creator.ts-creation-session .ts-audit-checks .fa-exclamation-triangle{color:#f8bd88}
 @media(max-width:660px){#ts-creator.ts-creation-session .ts-creator-combined{grid-template-columns:1fr}#ts-creator.ts-creation-session .ts-creator-inline-extra{max-height:none;grid-template-rows:minmax(160px,300px) auto}#ts-creator.ts-creation-session .ts-creator-name{align-items:stretch;flex-direction:column;gap:4px}#ts-creator.ts-creation-session .ts-origin-grid{grid-template-columns:1fr}}
+
+/* Full-size extraplanar overlay, independent of the identity page's scroll area. */
+#ts-creator.ts-creation-session .ts-extra-overlay{position:absolute;inset:0;z-index:10;background:#060e19;display:flex;align-items:center;justify-content:center}
+#ts-creator.ts-creation-session .ts-extra-overlay .ts-window.ts-extra-gallery{width:min(1380px,96vw);height:min(940px,94vh);padding:20px}
+#ts-creator.ts-creation-session .ts-extra-gallery>main{overflow:hidden;padding:14px 0}
+#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-layout{height:100%;grid-template-columns:minmax(0,1fr) minmax(300px,37%);gap:14px}
+#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-list .ts-grid{grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px}
+#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-list .ts-grid>button>img{height:190px;width:100%;object-fit:contain}
+#ts-creator.ts-creation-session .ts-extra-gallery .ts-variant-grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+#ts-creator.ts-creation-session .ts-extra-gallery .ts-variant-grid>button>img{height:210px;width:100%;object-fit:contain}
+#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-detail{overflow-y:auto}
+#ts-creator.ts-creation-session .ts-extra-gallery .ts-grid>button{font-size:13px;line-height:1.3}
+#ts-creator.ts-creation-session .ts-extra-gallery header p{margin:4px 0 0;color:#b0d8ed}
+#ts-creator.ts-creation-session .ts-extra-selection{display:flex;gap:16px;align-items:center;margin-top:12px}
+#ts-creator.ts-creation-session .ts-extra-selection>img{width:115px;height:150px;object-fit:contain;border:0}
+#ts-creator.ts-creation-session .ts-extra-selection>div{flex:1;min-width:0}
+#ts-creator.ts-creation-session .ts-extra-selection .ts-stamp{margin:8px 0;transform:none}
+#ts-creator.ts-creation-session .ts-extra-selection button{min-height:35px;padding:5px 12px}
+@media(max-width:700px){#ts-creator.ts-creation-session .ts-extra-gallery>main{overflow:auto}#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-layout{height:auto;grid-template-columns:1fr;grid-template-rows:minmax(220px,45vh) auto}#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-list .ts-grid{grid-template-columns:repeat(auto-fill,minmax(105px,1fr))}#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-list .ts-grid>button>img{height:140px}}
