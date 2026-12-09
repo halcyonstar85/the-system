@@ -36,7 +36,7 @@ export function createPuzzle(type,difficulty,rng=Math.random){
   const source=path[0],target=path.at(-1);
   let scrambled=board.map(m=>rotateMask(m,rand(rng,4)));
   if(circuitNetworkSolved(scrambled,n,source,target))scrambled[source]=rotateMask(scrambled[source]);
-  return {type,n,board:scrambled,source,target,solved:false};
+  return {type,n,board:scrambled,source,target,solution:board,solved:false};
  }
  return {type,n,secret:Array.from({length:n},()=>rand(rng,6)),history:[],limit:n+5,solved:false};
 }
@@ -58,4 +58,22 @@ export function puzzleMove(state,move){
  }
  return next;
 }
-export function publicPuzzle(state){const {secret,...publicState}=state;return publicState;}
+export function publicPuzzle(state){const {secret,solution,...publicState}=state;return publicState;}
+
+// Solve the remaining Lights Out difference over GF(2), without exposing a full solution.
+export function signalHint(board,n){
+ const count=n*n,rows=Array.from({length:count},(_,i)=>Array.from({length:count+1},(_,j)=>j===count?1-board[i]:Number(i===j||Math.abs(i%n-j%n)+Math.abs(Math.floor(i/n)-Math.floor(j/n))===1)));
+ const pivots=[];let r=0;
+ for(let c=0;c<count;c++){const k=rows.findIndex((row,i)=>i>=r&&row[c]);if(k<0)continue;[rows[r],rows[k]]=[rows[k],rows[r]];for(let i=0;i<count;i++)if(i!==r&&rows[i][c])for(let j=c;j<=count;j++)rows[i][j]^=rows[r][j];pivots.push(c);r++;}
+ for(let i=0;i<r;i++)if(rows[i][count])return pivots[i];
+ return null;
+}
+export function assistanceHint(state,previous=[]){
+ if(state.type==="signal"){const index=signalHint(state.board,state.n);return index===null?null:{index,text:"Toggle panel "+(index+1)+"."};}
+ if(state.type==="circuit"){const index=state.board.findIndex((m,i)=>m!==state.solution[i]);if(index<0)return null;let turns=1;while(turns<4&&rotateMask(state.board[index],turns)!==state.solution[index])turns++;return {index,text:"Rotate segment "+(index+1)+" clockwise "+turns+" time"+(turns===1?"":"s")+"."};}
+ const index=state.secret.findIndex((_,i)=>!previous.some(h=>h.index===i));return index<0?null:{index,value:state.secret[index],text:"Symbol "+(index+1)+" has been identified."};
+}
+export function puzzleRewardConfig(p){
+ const mode=p.rewardMode??(p.item?(p.gold?"both":"item"):p.gold?"gold":"none");
+ return {mode,gold:["gold","both"].includes(mode)?Number(p.gold)||0:0,item:["item","both"].includes(mode)?String(p.item??""):"",quantity:Number(p.quantity)||1};
+}

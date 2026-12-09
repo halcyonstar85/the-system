@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createPuzzle,puzzleMove,publicPuzzle,assistanceHint,puzzleRewardConfig} from "../scripts/puzzle-engine.mjs";
+test("signal assistance supplies a valid sequence to solve generated puzzles",()=>{for(const difficulty of ["easy","normal","hard"]){for(let i=0;i<20;i++){let s=createPuzzle("signal",difficulty);for(let j=0;j<s.n*s.n&&!s.solved;j++){const h=assistanceHint(s);assert.ok(h);s=puzzleMove(s,h.index);}assert.equal(s.solved,true);}}});
+test("circuit assistance supplies a correct rotation and keeps solution private",()=>{let s=createPuzzle("circuit","hard");assert.equal(publicPuzzle(s).solution,undefined);for(let i=0;i<s.n*s.n&&!s.solved;i++){const h=assistanceHint(s);assert.ok(h);while(s.board[h.index]!==s.solution[h.index])s=puzzleMove(s,h.index);}assert.equal(s.solved,true);});
+test("cipher assistance reveals distinct symbols; no secret in public state",()=>{const s=createPuzzle("cipher","normal",()=>.5),h=assistanceHint(s),h2=assistanceHint(s,[h]);assert.equal(h.value,3);assert.equal(h2.index,1);assert.equal(publicPuzzle(s).secret,undefined);});
+test("reward modes exclude unselected reward fields and preserve legacy rewards",()=>{assert.deepEqual(puzzleRewardConfig({rewardMode:"none",gold:10,item:"x",quantity:2}),{mode:"none",gold:0,item:"",quantity:2});assert.equal(puzzleRewardConfig({gold:5,item:"x"}).mode,"both");assert.equal(puzzleRewardConfig({rewardMode:"item",gold:10,item:"x"}).gold,0);});
