@@ -728,3 +728,17 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-item-tooltip.ccs-fish-tooltip{width:340px;max-height:85vh;}
 .ccs-fish-tooltip .ccs-tip-description,.ccs-fish-special{white-space:pre-line;overflow-wrap:anywhere;}
 .ccs-fish-tooltip .ccs-tip-description{-webkit-line-clamp:14;}
+
+.ts-fishing-panel{display:flex;flex-direction:column;gap:10px;padding:8px;color:var(--ccs-tone-0,#cceaff);background:var(--ccs-tone-58,#102638);border:1px solid var(--ccs-tone-59,#659dc0);border-radius:5px}
+.ts-fishing-panel header{display:flex;align-items:center;gap:12px;border-bottom:1px solid #659dc066;padding-bottom:10px}
+.ts-fishing-panel header img{width:64px;height:64px;object-fit:contain;border:1px solid #659dc0;border-radius:4px}
+.ts-fishing-panel header i{font-size:32px;color:#8bd9ff}
+.ts-fishing-panel header strong{font-size:18px;display:block;color:#b6e5ff}
+.ts-fishing-panel header small{display:block;opacity:.8}
+.ts-fishing-panel select{width:100%}
+.ts-fishing-panel .ts-fish-stat{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px}
+.ts-fish-progress{display:flex;gap:4px}
+.ts-fish-progress span{flex:1;height:9px;background:#29465a;border-radius:3px}
+.ts-fish-progress span.complete{background:#6bd28a}
+.ts-fishing-panel .good{color:#6bd28a}.ts-fishing-panel .bad{color:#ff8b8b}
+.ts-fish-last{padding:7px;background:#07182799;border:1px solid #659dc066;border-radius:3px;text-align:center}

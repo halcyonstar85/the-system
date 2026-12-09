@@ -27,9 +27,35 @@ const styles={wis:"Still Fishing",str:"Noodling",dex:"Fly Fishing",int:"Tinker F
 export function availableStyles(a){return Object.entries(styles).filter(([k,n])=>k==="wis"||a.items.some(i=>i.type==="feat"&&i.name===n));}
 export async function fishingPrompt(a,spot){
  const t=await ioTable(spot);if(!t)return {};
- const preferred=rows(t).filter(r=>parseCatch(r).dc!==null).map(r=>[r.id??r._id,parseCatch(r).name]);
- const select=(name,list)=>'<select name="'+name+'">'+list.map(([v,n])=>'<option value="'+esc(v)+'">'+esc(n)+'</option>').join("")+'</select>';
- return foundry.applications.api.DialogV2.wait({window:{title:"Fishing · "+spot.name},content:"<p>"+esc(t.name)+"</p><label>Fishing style</label>"+select("ability",availableStyles(a))+'<label>On a successful catch</label>'+select("disposition",[["keep","Keep the fish"],["harvest","Harvest for materials"],["release","Catch and release"]])+'<label>Preferred catch (if table roll exceeds 100)</label>'+select("preferred",preferred)+"<p>Fishing uses the selected style’s ability modifier and Survival proficiency. Special catch effects are resolved by the GM.</p>",buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>Object.fromEntries(["ability","disposition","preferred"].map(k=>[k,b.form.elements[k].value]))},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ const choices=availableStyles(a).map(([ability,name])=>({ability,name,bonus:getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(getNumber(a.system.skills?.sur?.value)*getNumber(a.system.attributes?.prof))}));
+ const select='<select name="ability">'+choices.map(x=>'<option value="'+esc(x.ability)+'">'+esc(x.name)+' · '+(x.bonus>=0?"+":"")+x.bonus+'</option>').join("")+'</select>';
+ return foundry.applications.api.DialogV2.wait({window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header><label>Fishing style</label>'+select+'<p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+}
+// Only presentation and player choices run on the requesting client. All dice,
+// reward decisions and attempt counts remain authoritative on the GM.
+export async function fishingStepDialog(step){
+ const header='<header>'+(step.img?'<img src="'+esc(step.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
+ const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>action}));
+ const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":"abandon";
+ let body="",buttons=[];
+ if(step.kind==="select"){
+  body='<p>Exceptional cast! Choose a catch.</p><select name="fish">'+(step.choices??[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("")+'</select>';
+  buttons=[{action:"select",label:"Hook Fish",callback:(_e,b)=>b.form.elements.fish.value}];
+ }else if(step.kind==="check"){
+  const needed=step.required,remaining=step.remaining,done=step.successes;
+  body='<div class="ts-fish-progress">'+Array.from({length:Math.min(needed,30)},(_,i)=>'<span class="'+(i<done?"complete":"")+'"></span>').join("")+'</div><div class="ts-fish-stat"><span>Successful checks</span><b>'+done+' / '+needed+'</b></div><div class="ts-fish-stat"><span>Attempts remaining</span><b>'+remaining+'</b></div><div class="ts-fish-stat"><span>Catch DC</span><b>'+step.dc+'</b></div><div class="ts-fish-stat"><span>Fishing modifier</span><b>'+(step.mod>=0?"+":"")+step.mod+'</b></div>'+(step.last?'<div class="ts-fish-last '+(step.last.success?"good":"bad")+'">Last check: '+step.last.total+' — '+(step.last.success?"Success":"Miss")+'</div>':'');
+  buttons=safeButtons([["reel","Make Fishing Check"],["abandon","Let It Go"]]);
+ }else if(step.kind==="landed"){
+  body='<div class="ts-fish-last good">Catch secured!</div><div class="ts-fish-stat"><span>Weight</span><b>'+esc(step.weight)+' lb</b></div><div class="ts-fish-stat"><span>Fish level</span><b>'+esc(step.level)+'</b></div><p>Choose what to do with your catch.</p>';
+  buttons=safeButtons([["keep","Keep"],["harvest","Harvest"],["release","Release"]]);
+ }
+ return foundry.applications.api.DialogV2.wait({window:{title:"Fishing Encounter"},position:{width:420},content:'<section class="ts-fishing-panel">'+header+body+'</section>',buttons,close:()=>fallback,rejectClose:false});
+}
+export async function fishingResultDialog(result){
+ const e=result.fishing;if(!e)return;
+ const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-stat"><span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
+ const history=(e.checks??[]).map((v,i)=>'<div class="ts-fish-stat"><span>Check '+(i+1)+'</span><b class="'+(v.success?"good":"bad")+'">'+esc(v.total)+' · '+(v.success?"Success":"Miss")+'</b></div>').join("");
+ await foundry.applications.api.DialogV2.prompt({window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>true},rejectClose:false});
 }
 function safeFormula(v){return /^[0-9dD+\- ()*/.]+$/.test(v)&&v.length<80?v:"";}
 const getNumber=(v)=>Number.isFinite(Number(v))?Number(v):0;
@@ -37,12 +63,14 @@ function bonuses(a,key){
  const direct=a.system?.[key];if(direct!==undefined&&Number.isFinite(Number(direct)))return Number(direct);
  let n=0;for(const effect of a.allApplicableEffects?.()??[]){if(effect.disabled||effect.isSuppressed||effect.active===false)continue;for(const change of effect.changes??[]){if(change.key==="system."+key&&Number(change.mode)===2)n+=getNumber(change.value);}}return n;
 }
-export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0){
+export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null){
  const ability=options.ability??"wis";if(!availableStyles(a).some(([k])=>k===ability))throw Error("Fishing style not learned.");
- const disposition=["keep","harvest","release"].includes(options.disposition)?options.disposition:"keep",rolls=[];
+ let disposition=["keep","harvest","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
  const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
  const hook=await roll("1d100 + @mod",bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
- let row=hook>100?rows(table).find(r=>(r.id??r._id)===options.preferred&&parseCatch(r).dc!==null)??rows(table).filter(r=>parseCatch(r).dc!==null).at(-1):tableResult(table,Math.max(1,hook));
+ let preferred=options.preferred;
+ if(hook>100&&choose){const choices=rows(table).filter(r=>parseCatch(r).dc!==null).map(r=>({id:r.id??r._id,name:parseCatch(r).name}));preferred=await choose({kind:"select",name:"Exceptional Cast",subtitle:"Fishing table: "+hook,choices});}
+ let row=hook>100?rows(table).find(r=>(r.id??r._id)===preferred&&parseCatch(r).dc!==null)??rows(table).filter(r=>parseCatch(r).dc!==null).at(-1):tableResult(table,Math.max(1,hook));
  if(!row)return {kind:"nothing",rolls,message:"Nothing bites."};
  let encounter=parseCatch(row);
  if(encounter.dc===null){
@@ -58,9 +86,10 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  const mod=getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
  let successes=0,attempts=0;
  while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
-  attempts++;if(await roll("1d20 + @mod",mod,"Fishing Check "+attempts+" · DC "+encounter.dc)>=encounter.dc)successes++;
+  if(choose&&await choose({kind:"check",name:item.name,img:item.img,subtitle:(encounter.successes>1?"Lunker hooked":"Fish hooked")+" · Table roll "+hook,required:encounter.successes,remaining:encounter.attempts-attempts,successes,dc:encounter.dc,mod,last:checks.at(-1)})!=="reel")break;
+  attempts++;const total=await roll("1d20 + @mod",mod,"Fishing Check "+attempts+" · DC "+encounter.dc),success=total>=encounter.dc;checks.push({total,success});if(success)successes++;
  }
- const result={rolls,item,encounter,successes,attempts,disposition};
+ const result={rolls,item,encounter,successes,attempts,disposition,checks};
  if(successes<encounter.successes)return {...result,kind:"escaped",message:item.name+" escaped ("+successes+"/"+encounter.successes+" successes)."};
  const doc=new DOMParser().parseFromString(item.system.description?.value??"","text/html");
  const weightText=doc.querySelector(".weight")?.textContent??"",formula=safeFormula(weightText.match(/\[\[\/r\s+([^\]]+)\]\]/i)?.[1]?.trim()??"");
@@ -70,6 +99,8 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  // Special catch effects are never silently executed; some replace the catch entirely.
  const special=doc.querySelector(".fish-effect")?.textContent?.trim()??"";
  if(special)return {...result,kind:"manual",caught:true,weight,level,multiplier,message:"Hooked and landed "+item.name+" — special catch, GM resolution required.",source:item.uuid,special};
+ if(choose){const choice=await choose({kind:"landed",name:item.name,img:item.img,subtitle:encounter.successes>1?"Lunker landed":"Fish landed",weight,level});disposition=["keep","harvest","release"].includes(choice)?choice:"keep";}
+ result.disposition=disposition;
  let carveSuccess=true;if(disposition==="harvest")carveSuccess=await roll("1d20 + @mod",getNumber(a.system.abilities?.wis?.mod)+Math.floor(proficiency),"Carve Check")>=(level<=4?10:level<=10?15:level<=16?20:25);
  return {...result,kind:"fish",weight,level,multiplier,carveSuccess,message:item.name+" · "+weight+" lb"+(encounter.successes>1?" · Lunker":"")};
 }

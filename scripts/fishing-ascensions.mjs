@@ -23,14 +23,13 @@ export function crystalData(cls){const d=FISHING_SUBCLASSES[cls];if(!d)throw Err
 async function getPack(collection,label){let pack=game.packs.get(collection);if(!pack){pack=await foundry.documents.collections.CompendiumCollection.createCompendium({name:collection.split(".").at(-1),label,type:"Item",package:"world",ownership:{PLAYER:"OBSERVER",ASSISTANT:"OWNER"}});}if(!pack)throw Error("Could not create "+label);return pack;}
 async function upsert(pack,data,flag,key){const docs=await pack.getDocuments(),old=docs.find(i=>i.getFlag(ID,flag)===key);if(old){await Item.updateDocuments([{...data,_id:old.id}],{pack:pack.collection});return pack.getDocument(old.id);}return (await Item.createDocuments([data],{pack:pack.collection}))[0];}
 let busy=false;
-export async function buildFishingAscensions(){if(!game.user.isGM)throw Error("GM only.");if(busy)return;busy=true;let pack,crystals;try{pack=await getPack(PACK,"The System — Fishing Subclasses");crystals=await getPack(CRYSTALS,"The System — Fishing Ascension Crystals");if(pack.locked)await pack.configure({locked:false});if(crystals.locked)await crystals.configure({locked:false});
+export async function buildFishingAscensions(){if(!game.user.isGM)throw Error("GM only.");if(busy)return;busy=true;let pack,crystals;try{const purchased=await syncPurchasedFishingCrystals({force:true});pack=await getPack(PACK,"The System — Fishing Subclasses");crystals=await getPack(CRYSTALS,"The System — Fishing Ascension Crystals");if(pack.locked)await pack.configure({locked:false});if(crystals.locked)await crystals.configure({locked:false});
  for(const [cls,d] of Object.entries(FISHING_SUBCLASSES)){const groups=new Map();for(const [level,name,description] of d.features){const key=cls+":"+name;const feature=await upsert(pack,{name,type:"feat",img:bookIcon({name,cls}),system:{type:{value:"class",subtype:""},source:{rules:"2014"},description:{value:"<p>"+description+"</p>"}},flags:{[ID]:{fishingFeature:key}}},"fishingFeature",key);if(!groups.has(level))groups.set(level,[]);groups.get(level).push({uuid:feature.uuid,optional:false});}
  const old=(await pack.getDocuments()).find(i=>i.getFlag(ID,"fishingSubclass")===cls),existing=Object.values(old?.toObject().system?.advancement??{});
  const advancement=[...groups].map(([level,items])=>({_id:existing.find(x=>x.level===level&&x.type==="ItemGrant")?._id??foundry.utils.randomID(),type:"ItemGrant",level,title:"Subclass Features",configuration:{items,optional:false},value:{}}));
  await upsert(pack,{name:d.name,type:"subclass",img:crystalIcon(cls,crystalTier("fishing",cls),d.name),system:{identifier:d.identifier,classIdentifier:cls,source:{rules:"2014"},description:{value:"<p>"+d.description+"</p>"},advancement},flags:{[ID]:{fishingSubclass:cls}}},"fishingSubclass",cls);
  const c=crystalData(cls);c.flags[ID].fishingCrystal=cls;await upsert(crystals,c,"fishingCrystal",cls);}
- for(const data of await ioFishingCrystals()){data.flags[ID].fishingCrystal="io:"+data.flags[ID].consumable.cls;await upsert(crystals,data,"fishingCrystal",data.flags[ID].fishingCrystal);}
- ui.notifications.info("Fishing subclass and ascension compendiums created or updated.");return true;
+ ui.notifications.info("Fishing subclass and ascension compendiums created or updated. "+purchased.count+" purchased crystals.");return {missing:purchased.missing??[]};
  }finally{if(pack)await pack.configure({locked:true});if(crystals)await crystals.configure({locked:true});busy=false;}}
 export async function fishingSubclassDoc(cls,name){const external=(await purchasedSubclasses()).find(x=>x.cls===cls&&norm(x.doc.name)===norm(name));if(external){const doc=external.doc;if(doc.system.classIdentifier===cls)return doc;const data=doc.toObject();data.system.classIdentifier=cls;return new CONFIG.Item.documentClass(data,{pack:doc.pack});}const d=FISHING_SUBCLASSES[cls];if(!d||String(name).toLowerCase().replace(/[^a-z0-9]/g,"")!==d.name.toLowerCase().replace(/[^a-z0-9]/g,""))return null;const pack=game.packs.get(PACK);if(!pack)throw Error("Ask the GM to build the fishing subclass compendiums in Professions.");const row=(await pack.getIndex({fields:["type","system.identifier"]})).find(i=>i.type==="subclass"&&i.system.identifier===d.identifier);if(!row)throw Error("Fishing subclass missing. Rebuild the fishing compendiums.");return pack.getDocument(row._id);}
 
@@ -38,9 +37,8 @@ const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
 async function purchasedSubclasses(){
  if(!game.modules.get("io-wsd-fishing")?.active)return [];
  const pack=game.packs.get(OPTIONS);if(!pack)return [];
- const index=await pack.getIndex({fields:["type"]});
- const docs=(await Promise.all(index.filter(i=>i.type==="subclass").map(i=>pack.getDocument(i._id??i.id)))).filter(Boolean);
- return docs.map(doc=>({doc,cls:doc.system.classIdentifier||(norm(doc.name)==="leviathanhunter"?"ranger":"")})).filter(x=>x.cls&&x.doc.system.source?.rules==="2014");
+ const docs=await pack.getDocuments();
+ return docs.filter(doc=>doc.type==="subclass").map(doc=>{const source=doc.toObject().system??{};return {doc,cls:source.classIdentifier||(norm(doc.name)==="leviathanhunter"?"ranger":""),rules:source.source?.rules};}).filter(x=>x.cls&&x.rules!=="2024");
 }
 export async function ioFishingCrystals(){
  const ranks={barbarian:3,bard:3,cleric:1,druid:2,fighter:3,monk:3,paladin:3,ranger:3,rogue:3,sorcerer:1,warlock:1,wizard:2};
@@ -48,4 +46,35 @@ export async function ioFishingCrystals(){
   const tier=crystalTier("fishing",cls),name=doc.name;
   return {name:name+" Ascension Crystal",img:crystalIcon(cls,tier,name),type:"consumable",system:{type:{value:"other"},quantity:1,rarities:[nativeRarity(tier)],description:{value:"<p>Unlocks the "+name+" specialization. A new skill line starts at rank 0. Specialization requires "+ranks[cls]+" invested ranks.</p><p>@UUID["+doc.uuid+"]</p>"},uses:{max:"1",spent:0,autoDestroy:false}},flags:{[ID]:{rewardTier:tier,consumable:{kind:"ascension",key:"ascension:"+cls+":"+norm(doc.system.identifier||name),cls,name,tier},purchasedFishingSource:doc.uuid}}};
  });
+}
+
+let syncing=null;
+export async function syncPurchasedFishingCrystals({force=false}={}){
+ if(!game.user.isGM)throw Error("GM only.");
+ if(!game.modules.get("io-wsd-fishing")?.active)return {count:0,missing:[]};
+ if(syncing)return syncing;
+ syncing=(async()=>{
+  const desired=await ioFishingCrystals();
+  if(!desired.length)throw Error("No fishing subclasses found in the purchased character options compendium.");
+  const pack=await getPack(CRYSTALS,"The System — Fishing Ascension Crystals");
+  const existing=await pack.getDocuments(),byKey=new Map(existing.map(d=>[d.getFlag(ID,"consumable")?.key,d]));
+  const missing=[],wasLocked=pack.locked;
+  const writes=desired.filter(d=>force||!byKey.has(d.flags[ID].consumable.key));
+  if(writes.length){
+   try{if(wasLocked)await pack.configure({locked:false});
+    for(const data of writes){
+     const key=data.flags[ID].consumable.key,old=byKey.get(key);
+     data.flags[ID].fishingCrystal="io:"+data.flags[ID].consumable.cls;
+     try{if(old)await Item.updateDocuments([{...data,_id:old.id}],{pack:pack.collection});else await Item.createDocuments([data],{pack:pack.collection});}catch(e){console.error(ID,"Fishing crystal",data.name,e);}
+    }
+   }finally{if(wasLocked)await pack.configure({locked:true});}
+  }
+  const saved=new Set((await pack.getDocuments()).map(d=>d.getFlag(ID,"consumable")?.key));
+  for(const data of desired)if(!saved.has(data.flags[ID].consumable.key))missing.push(data.name);
+  const count=desired.length-missing.length;
+  if(missing.length||desired.length!==12)ui.notifications.warn("Fishing crystals: "+count+"/12 available. "+(missing.length?"Missing: "+missing.join(", "):"Check the purchased module's subclass entries."));
+  else if(force||writes.length)ui.notifications.info("Fishing crystals: 12/12 available in The System — Fishing Ascension Crystals.");
+  return {count,missing};
+ })();
+ try{return await syncing;}finally{syncing=null;}
 }
