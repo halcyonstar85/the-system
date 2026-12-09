@@ -387,7 +387,7 @@ const serializeFishingRecord=createResourceQueue();
 let resourceMigration=null;
 function usedNode(spot,scene=canvas.scene){return resourceUsed(scene,spot,day());}
 function gatheringContext(a,s,k,spot,centers=gatheringCenters(a),scene=canvas.scene,ignorePending=false){
- const p=s.learned[k],record=resourceRecord(scene,spot,day());return {centers,radius:(scene?.grid?.size??100)*2,rank:p?rankOf(p.xp,k):0,talents:p?.talents??{},used:record.used+(!ignorePending&&k==="fishing"?fishingReservations(record).length:0),pending:!ignorePending&&!!record.pending};
+ const p=s.learned[k],record=resourceRecord(scene,spot,day());return {centers,radius:(scene?.grid?.size??100)*2,rank:p?rankOf(p.xp,k):0,talents:p?.talents??{},used:record.used,reserved:!ignorePending&&k==="fishing"?fishingReservations(record).length:0,pending:!ignorePending&&!!record.pending};
 }
 function checkSpot(a,id,k,scene,requester){
  const spot=spots(scene).find(x=>x.id===id&&x.profession===k);if(!spot)throw Error("Gathering spot not available in this scene.");
@@ -485,7 +485,7 @@ async function resolveConcurrentFishing(a,scene,id,requester,requestId,options){
    if(a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)]?.id===requestId)throw Error("This fishing attempt was already completed.");
    snapshot=JSON.stringify(a.toObject());
    const next=reserveFishingRecord(record,requestId,a.uuid,capacity);
-   await writeResourceRecord(scene,spot,next);reserved=true;return next;
+   reserved=true;await writeResourceRecord(scene,spot,next);return next;
   });
   result=await resolveFishingReward(a,scene,id,requester,requestId,reservation.period,options);
   const completed=await serializeFishingRecord(scene.id,async()=>{
