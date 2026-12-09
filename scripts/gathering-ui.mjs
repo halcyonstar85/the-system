@@ -122,7 +122,8 @@ export function hitGatherNode(point,nodes,tileFor,gridSize=100){
  }return hits.sort((a,b)=>a.distance-b.distance)[0]?.node??null;
 }
 export function installGatherClicks(api){
- let pressed=null,busy=false,board=null,oldCursor="";
+ let pressed=null,board=null,oldCursor="";const busy=new Set();
+ const blocked=c=>busy.has(c.actor.uuid)&&!c.cancel;
  function clearCursor(){if(board){board.style.cursor=oldCursor;board=null;}}
  function candidate(e){
   if(!canvas?.ready||!canvas.scene||!canvas.tokens?.active||game.paused&&!game.user.isGM||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return null;
@@ -139,16 +140,16 @@ export function installGatherClicks(api){
   return {actor:actors[0],node:n,scene:canvas.scene.id,view,cancel};
  }
  document.addEventListener("pointerdown",e=>{
-  unlockGatheringAudio();if(e.button!==0)return;let c;try{c=candidate(e);}catch{return;}if(!c||busy&&!c.cancel)return;pressed={...c,pointer:e.pointerId,x:e.clientX,y:e.clientY};e.preventDefault();e.stopImmediatePropagation();
+  unlockGatheringAudio();if(e.button!==0)return;let c;try{c=candidate(e);}catch{return;}if(!c||blocked(c))return;pressed={...c,pointer:e.pointerId,x:e.clientX,y:e.clientY};e.preventDefault();e.stopImmediatePropagation();
  },true);
  document.addEventListener("pointerup",e=>{
   if(!pressed||pressed.pointer!==e.pointerId)return;const start=pressed;pressed=null;e.preventDefault();e.stopImmediatePropagation();
-  if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6||busy&&!start.cancel)return;let c;try{c=candidate(e);}catch{return;}
+  if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6||blocked(start))return;let c;try{c=candidate(e);}catch{return;}
   if(!c||c.scene!==start.scene||c.actor.uuid!==start.actor.uuid||c.node.id!==start.node.id)return;
   if(start.cancel){if(c.cancel)Promise.resolve(api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message));return;}
-  if(busy)return;busy=true;Promise.resolve(c.special?api.special(c.actor,c.node):api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message)).finally(()=>busy=false);
+  if(blocked(c))return;busy.add(c.actor.uuid);Promise.resolve(c.special?api.special(c.actor,c.node):api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message)).finally(()=>busy.delete(c.actor.uuid));
  },true);
  document.addEventListener("pointercancel",()=>{pressed=null;clearCursor();},true);
- document.addEventListener("pointermove",e=>{if(pressed)return;let c;try{c=candidate(e);}catch{}if(c&&(!busy||c.cancel)){if(board!==c.view){clearCursor();board=c.view;oldCursor=board.style.cursor;}board.style.cursor="pointer";}else clearCursor();},true);
+ document.addEventListener("pointermove",e=>{if(pressed)return;let c;try{c=candidate(e);}catch{}if(c&&!blocked(c)){if(board!==c.view){clearCursor();board=c.view;oldCursor=board.style.cursor;}board.style.cursor="pointer";}else clearCursor();},true);
  window.addEventListener("blur",()=>{pressed=null;clearCursor();});
 }

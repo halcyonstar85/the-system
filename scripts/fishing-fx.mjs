@@ -1,4 +1,5 @@
 import {canvasView,mapToClient} from "./map-geometry.mjs";
+import {bobberLanding} from "./fishing-concurrency.mjs";
 import {gatheringSound,unlockGatheringAudio} from "./gathering-ui.mjs";
 const ID="the-system",CHANNEL="module."+ID,NS="http://www.w3.org/2000/svg";
 const local=new Map(),active=new Map(),finished=new Map();
@@ -94,7 +95,9 @@ export function installFishingFX(){if(installed)return;installed=true;game.socke
 export function beginFishingFX(anchor,spot){
  if(!anchor||!finite(spot))return null;
  unlockGatheringAudio();const id=foundry.utils.randomID(24);
- local.set(id,{...anchor,id,user:game.user.id,x:spot.x,y:spot.y,seq:0,mode:"ready"});
+ const grid=Number(canvas.scene?.grid?.size)||100,d=canvas.scene?.dimensions??{},left=Number(d.sceneX??0),top=Number(d.sceneY??0),width=Number(d.sceneWidth??canvas.scene?.width??0),height=Number(d.sceneHeight??canvas.scene?.height??0);
+ const point=bobberLanding(spot,grid,[...active.values()].filter(e=>e.sceneId===anchor.sceneId&&["line","cast","ready"].includes(e.mode)),{left,top,right:left+width,bottom:top+height});
+ local.set(id,{...anchor,id,user:game.user.id,x:point.x,y:point.y,seq:0,mode:"ready"});
  fishingFX(id,"ready");return id;
 }
 export function fishingFX(id,action){

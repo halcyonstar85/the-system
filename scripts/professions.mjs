@@ -2,7 +2,7 @@ import {encounterRole,rollHarvestCrystal,chooseProgressionReward} from "./progre
 import {hitCraftingStation,stationOptions,chooseStationProfession,closeStationPicker} from "./station-interaction.mjs";
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,miningRank,miningTalentDescription,miningForkSpent,purchaseMiningRank,migrateMining,miningYield,miningXP,smeltingRefunds,smeltingQuantity} from "./mining-talents.mjs";
 import {resolveLootBestiary,validateLootTable} from "./loot-bestiary.mjs";
-import {resourceRecord,resourceUsed,receiptKey,writeResourceRecord,reserveRecord,completeRecord,sceneActors,migrateSceneUses,nodePeriod} from "./shared-resource-uses.mjs";
+import {resourceRecord,resourceUsed,receiptKey,writeResourceRecord,reserveRecord,completeRecord,sceneActors,migrateSceneUses,nodePeriod,fishingReservations,resourcePending,reserveFishingRecord,settleFishingRecord,createResourceQueue} from "./shared-resource-uses.mjs";
 import {installResourceMarkers} from "./resource-markers.mjs";
 import {migrateDefaultNodeArt} from "./resource-node-art.mjs";
 import {editMiningNodes,sceneMiningNodes,createStationTile,editFishingNodes,sceneFishingNodes} from "./scene-crafting-tiles.mjs";
@@ -382,11 +382,12 @@ function gatheringCenters(a){
  const tokens=(canvas?.tokens?.placeables??[]).filter(t=>t.actor?.uuid===a.uuid&&(!t.document.hidden||game.user.isGM));
  const controlled=tokens.filter(t=>t.controlled);return (controlled.length?controlled:tokens).map(t=>t.center).filter(c=>Number.isFinite(c?.x)&&Number.isFinite(c?.y));
 }
-const sharedNodeLocks=new Set();
+const sharedNodeLocks=new Set(),activeFishingRequests=new Map(),activeFishingActors=new Set();
+const serializeFishingRecord=createResourceQueue();
 let resourceMigration=null;
 function usedNode(spot,scene=canvas.scene){return resourceUsed(scene,spot,day());}
 function gatheringContext(a,s,k,spot,centers=gatheringCenters(a),scene=canvas.scene,ignorePending=false){
- const p=s.learned[k],record=resourceRecord(scene,spot,day());return {centers,radius:(scene?.grid?.size??100)*2,rank:p?rankOf(p.xp,k):0,talents:p?.talents??{},used:record.used,pending:!ignorePending&&!!record.pending};
+ const p=s.learned[k],record=resourceRecord(scene,spot,day());return {centers,radius:(scene?.grid?.size??100)*2,rank:p?rankOf(p.xp,k):0,talents:p?.talents??{},used:record.used+(!ignorePending&&k==="fishing"?fishingReservations(record).length:0),pending:!ignorePending&&!!record.pending};
 }
 function checkSpot(a,id,k,scene,requester){
  const spot=spots(scene).find(x=>x.id===id&&x.profession===k);if(!spot)throw Error("Gathering spot not available in this scene.");
@@ -396,6 +397,16 @@ function checkSpot(a,id,k,scene,requester){
  return {spot,centers};
 }
 async function recoverResource(scene,spot,record){
+ if(spot.profession==="fishing")return serializeFishingRecord(scene.id,async()=>{
+  let current=resourceRecord(scene,spot,day()),changed=false;
+  for(const pending of fishingReservations(current)){
+   if(activeFishingRequests.has(pending.id))continue;
+   const actor=await fromUuid(pending.actor),receipt=actor?.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
+   if(receipt?.id===pending.id){current=settleFishingRecord(current,pending.id,receipt);changed=true;}
+  }
+  if(changed)await writeResourceRecord(scene,spot,current);
+  return current;
+ });
  if(!record.pending)return record;
  const actor=await fromUuid(record.pending.actor);
  const receipt=actor?.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
@@ -422,6 +433,7 @@ async function resolveResource(a,scene,id,k,userId,requestId,direct=false,option
  if(activeGM()?.id!==game.user.id||!requester?.active||a?.type!=="character"||!a.testUserPermission(requester,"OWNER")||scene?.documentName!=="Scene"||!["harvesting","mining","fishing","archaeology"].includes(k))throw Error("An owned character and valid resource are required.");
  if(locks.has(a.uuid))throw Error("This character already has a profession operation in progress.");
  if(resourceMigration)await resourceMigration;
+ if(k==="fishing")return resolveConcurrentFishing(a,scene,id,requester,requestId,options);
  const key=scene.id+":"+id;
  if(sharedNodeLocks.has(key))throw Error("Someone is already gathering at this node.");
  sharedNodeLocks.add(key);
@@ -453,6 +465,56 @@ async function resolveResource(a,scene,id,k,userId,requestId,direct=false,option
   throw e;
  }finally{sharedNodeLocks.delete(key);}
 }
+// Only reservation and settlement are serialized. Separate actors may be
+// inside fishing dialogs at the same node without blocking each other.
+async function resolveConcurrentFishing(a,scene,id,requester,requestId,options){
+ if(activeFishingActors.has(a.uuid)||locks.has(a.uuid)||activeFishingRequests.has(requestId))throw Error("This character is already fishing.");
+ activeFishingActors.add(a.uuid);activeFishingRequests.set(requestId,a.uuid);
+ let spot=null,reserved=false,snapshot=null,result=null;
+ try{
+  spot=checkSpot(a,id,"fishing",scene,requester).spot;
+  await recoverResource(scene,spot,resourceRecord(scene,spot,day()));
+  const reservation=await serializeFishingRecord(scene.id,async()=>{
+   if(activeGM()?.id!==game.user.id)throw Error("GM authority changed.");
+   const access=checkSpot(a,id,"fishing",scene,requester);spot=access.spot;
+   const record=resourceRecord(scene,spot,day()),capacity=Number(spot.uses??1);
+   if(record.used>=capacity)throw Error("This fishing spot is exhausted.");
+   if(record.used+fishingReservations(record).length>=capacity)throw Error("All remaining casts are currently reserved by other anglers.");
+   const status=gatheringAccess(spot,gatheringContext(a,professionState(a),"fishing",spot,access.centers,scene));
+   if(!status.allowed)throw Error(status.reason);
+   if(a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)]?.id===requestId)throw Error("This fishing attempt was already completed.");
+   snapshot=JSON.stringify(a.toObject());
+   const next=reserveFishingRecord(record,requestId,a.uuid,capacity);
+   await writeResourceRecord(scene,spot,next);reserved=true;return next;
+  });
+  result=await resolveFishingReward(a,scene,id,requester,requestId,reservation.period,options);
+  const completed=await serializeFishingRecord(scene.id,async()=>{
+   if(activeGM()?.id!==game.user.id)throw Error("GM authority changed.");
+   const receipt=a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
+   if(receipt?.id!==requestId)throw Error("Missing fishing receipt.");
+   const next=settleFishingRecord(resourceRecord(scene,spot,day()),requestId,receipt);
+   await writeResourceRecord(scene,spot,next);reserved=false;return next;
+  });
+  await retireResource(scene,spot,completed);
+  return result;
+ }catch(error){
+  if(reserved&&spot){
+   let completed=null;
+   try{
+    await serializeFishingRecord(scene.id,async()=>{
+     if(activeGM()?.id!==game.user.id)throw Error("GM authority changed.");
+     const current=resourceRecord(scene,spot,day()),receipt=a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
+     if(!fishingReservations(current).some(p=>p.id===requestId)){if(receipt?.id===requestId)completed=current;return;}
+     if(receipt?.id===requestId){completed=settleFishingRecord(current,requestId,receipt);await writeResourceRecord(scene,spot,completed);}
+     else if(snapshot===JSON.stringify(a.toObject()))await writeResourceRecord(scene,spot,settleFishingRecord(current,requestId));
+     else throw Error("Character changed during the reserved fishing attempt.");
+    });
+   }catch(recovery){console.warn(ID,"Fishing reservation requires review",scene.name,spot.name,recovery);throw Error(error.message+" This cast may be reserved pending GM review.");}
+   if(completed){await retireResource(scene,spot,completed);if(result)return result;throw Error("Fishing reward already committed; check your inventory.");}
+  }
+  throw error;
+ }finally{activeFishingRequests.delete(requestId);activeFishingActors.delete(a.uuid);}
+}
 async function requestResource(a,id,k,direct=false,options={}){
  ensure(a);const scene=canvas.scene;if(!scene)throw Error("Open the resource scene.");
  const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required to resolve shared gathering.");
@@ -467,7 +529,7 @@ async function requestResource(a,id,k,direct=false,options={}){
 function verifyReservedResource(a,scene,id,k,requester,requestId,period,original){
  if(activeGM()?.id!==game.user.id)throw Error("GM authority changed.");
  const access=checkSpot(a,id,k,scene,requester),current=access.spot,record=resourceRecord(scene,current,day());
- if(nodePeriod(current,day())!==period||record.pending?.id!==requestId||JSON.stringify(current)!==JSON.stringify(original))throw Error("Resource or day changed during gathering. Retry.");
+ if(nodePeriod(current,day())!==period||(k==="fishing"?!fishingReservations(record).some(p=>p.id===requestId&&p.actor===a.uuid):record.pending?.id!==requestId)||JSON.stringify(current)!==JSON.stringify(original))throw Error("Resource or day changed during gathering. Retry.");
  return current;
 }
 export async function harvestNearbyPlant(a){
@@ -549,7 +611,7 @@ export async function fish(a,id){
   ui.notifications.info("Waiting for a bite. Click the same fishing spot again to reel in.");
   if(!await waitForBite(session)){fishingFX(fxId,"empty");return null;}
   if(canvas.scene?.id!==session.scene)throw Error("Fishing scene changed.");
-  const result=await requestResource(a,id,"fishing",true,{...options,fxId});
+  let result;try{result=await requestResource(a,id,"fishing",true,{...options,fxId});}catch(error){await finishFishingRetrieval(fxId,"empty");throw error;}
   if(result.fishing){await fishingResultDialog(result,fxId);return result;}
   if(result.success){await finishFishingRetrieval(fxId,"splash");await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},content:'<section class="ts-fishing-panel"><p>'+esc(result.message)+"</p></section>",ok:{label:"Continue",callback:()=>true},rejectClose:false});try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}}
   else{await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},content:'<section class="ts-fishing-panel"><p>'+esc(result.message)+"</p></section>",ok:{label:"Continue",callback:()=>true},rejectClose:false});fishingFX(fxId,"empty");}
@@ -1021,7 +1083,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
  // Only the active GM deletes the resource document; clients only animate it.
  const retiringNodes=new Set(),retirementQueues=new Map();
  async function retireResource(scene,spot,record){
-  if(record.pending||record.used<Number(spot.uses??1)||activeGM()?.id!==game.user.id)return;
+  if(resourcePending(record)||record.used<Number(spot.uses??1)||activeGM()?.id!==game.user.id)return;
   const key=scene.id+":"+spot.id;if(retiringNodes.has(key))return;retiringNodes.add(key);
   try{
    if(spot.tileId)await new Promise(resolve=>setTimeout(resolve,950));
@@ -1031,7 +1093,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
     const current=spots(scene,true).find(n=>n.id===spot.id&&n.profession===spot.profession);
     if(!current)return;
     const saved=resourceRecord(scene,current,day());
-    if(saved.pending||saved.used<Number(current.uses??1))return;
+    if(resourcePending(saved)||saved.used<Number(current.uses??1))return;
     if(current.leviathan){
      const tile=scene.tiles.get(current.tileId);
      if(!tile)throw Error("Leviathan Pool tile missing.");
