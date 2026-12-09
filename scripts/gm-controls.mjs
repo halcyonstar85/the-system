@@ -2,6 +2,7 @@ import {selectedMonsters,setEncounterRole} from "./encounter-roles.mjs";
 import {encounterRole,encounterRoleMode} from "./progression-loot.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
 import {gmCharacterOptions,resolveGMCharacter} from "./gm-selection.mjs";
+import {chooseMapPlacement} from "./map-placement.mjs";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let root=null,mode="auto",tab="progression",busy=false,queued=false,buildingAll=false;
 const api=()=>game.modules.get(ID).api;
@@ -11,7 +12,7 @@ const subject=()=>resolveGMCharacter(mode,options(),canvas?.tokens?.controlled??
 const groups={
  profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["fishingtrainer","Fishing Trainer"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
  encounter:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
- world:[["buildall","Build All Compendiums"],["createstation","Create Crafting Station Tile"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
+ world:[["buildall","Build All Compendiums"],["createstation","Create Crafting Station Tile"],["placecreature","Place Creature"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
 };
 const button=(domain,action,label,disabled=false,key="")=>'<button type="button" data-domain="'+esc(domain)+'" data-action="'+esc(action)+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
 const block=(title,body)=>'<section class="ts-gm-group"><h3>'+esc(title)+'</h3>'+body+'</section>';
@@ -57,6 +58,18 @@ export async function buildAllCompendiums(){
   return {results,issues:lines};
  }finally{buildingAll=false;}
 }
+async function placeCreature(){
+ gm();const scene=canvas.scene;if(!scene)throw Error("Open a scene first.");
+ const actors=[...game.actors].filter(a=>a.type==="npc").sort((a,b)=>a.name.localeCompare(b.name));
+ if(!actors.length)throw Error("Import an NPC into the Actors directory first.");
+ const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Place Creature"},position:{width:420},content:'<div class="form-group"><label>Creature</label><select name="actor">'+actors.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join("")+'</select></div><div class="form-group"><label>Hidden from players</label><input name="hidden" type="checkbox"></div>',buttons:[{action:"place",label:"Place on Map",callback:(_e,b)=>({actor:b.form.elements.actor.value,hidden:b.form.elements.hidden.checked})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ if(!choice)return;
+ const actor=game.actors.get(choice.actor);if(!actor)throw Error("Creature no longer exists.");
+ const token=await actor.getTokenDocument({hidden:choice.hidden},{parent:scene}),grid=Number(scene.grid?.size)||100;
+ const p=await chooseMapPlacement(scene,{width:Number(token.width)*grid,height:Number(token.height)*grid,src:token.texture?.src,name:actor.name,hidden:choice.hidden});
+ if(!p)return;if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
+ const data=token.toObject();delete data._id;await scene.createEmbeddedDocuments("Token",[{...data,...p}]);
+}
 function schedule(){if(!root?.isConnected||queued)return;queued=true;requestAnimationFrame(()=>{queued=false;render();});}
 function close(){root?.remove();root=null;}
 export function openGMControls(){
@@ -79,6 +92,7 @@ export function openGMControls(){
    if(domain==="progression")await api().runGMProgression(actor,action,key);
    else if(domain==="profession")await api().gmAction(actor,action);
    else if(["roleauto","rolenormal","roleboss","roleminion"].includes(action))await setEncounterRole(action.slice(4));
+   else if(action==="placecreature")await placeCreature();
    else if(action==="buildall")await buildAllCompendiums();
    else if(action==="publishlayout")await api().publishGMLayout();
    else if(action==="partyframe")await api().configurePartyFrame();
