@@ -4,4 +4,8 @@
 
 ### Dwarf, gnome and halfling variants — first batch
 
-Portrait files (manual upload required for this release): `hill-dwarf.webp`, `mountain-dwarf.webp`, `duergar.webp`, `mark-of-warding-dwarf.webp`, `forest-gnome.webp`, `rock-gnome.webp`, `deep-gnome.webp`, `mark-of-scribing-gnome.webp`, `lightfoot-halfling.webp`, `stout-halfling.webp`. The new `duergar.webp` replaces the existing asset. Ghostwise, Mark of Healing and Mark of Hospitality halfling portraits are not yet mapped.
+Portrait files (first batch upload verified): `hill-dwarf.webp`, `mountain-dwarf.webp`, `duergar.webp`, `mark-of-warding-dwarf.webp`, `forest-gnome.webp`, `rock-gnome.webp`, `deep-gnome.webp`, `mark-of-scribing-gnome.webp`, `lightfoot-halfling.webp`, `stout-halfling.webp`. The new `duergar.webp` replaces the existing asset. 
+
+### Halfling variants — final batch
+
+Portrait mappings added; manual upload required: `ghostwise-halfling.webp`, `mark-of-healing-halfling.webp`, `mark-of-hospitality-halfling.webp`.

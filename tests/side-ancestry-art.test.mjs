@@ -88,3 +88,13 @@ test("new portrait mappings preserve native and immigrant rules and compendium i
  const c=applySidePortraits(raceOptions(input));assert.deepEqual(c.native.flatMap(g=>g.variants.map(v=>v.uuid)).sort(),["hill","mountain","forest","rock","lightfoot","stout"].sort());assert.deepEqual(c.extra.flatMap(g=>g.variants.map(v=>v.uuid)).sort(),["duergar","warding","scribe"].sort());
  for(const v of [...c.native,...c.extra].flatMap(g=>g.variants))assert.equal(v.img,sidePortrait(v.name));
 });
+
+
+test("remaining halfling portraits resolve exact and imported variant names",()=>{
+ const cases={"Ghostwise Halfling":"ghostwise-halfling","Halfling (Ghostwise)":"ghostwise-halfling","Halfling (Ghostwise Halfling)":"ghostwise-halfling","Ghostwise Halfling (SCAG)":"ghostwise-halfling","Mark of Healing Halfling":"mark-of-healing-halfling","Halfling (Mark of Healing)":"mark-of-healing-halfling","Mark of Healing":"mark-of-healing-halfling","Mark of Hospitality Halfling":"mark-of-hospitality-halfling","Halfling (Mark of Hospitality)":"mark-of-hospitality-halfling","Mark of Hospitality":"mark-of-hospitality-halfling"};
+ for(const [name,file] of Object.entries(cases))assert.equal(sidePortrait(name),"modules/the-system/assets/race-portraits/"+file+".webp",name);
+ const c=applySidePortraits(raceOptions([{name:"Ghostwise Halfling",uuid:"ghostwise",score:10},{name:"Mark of Healing Halfling",uuid:"healing",score:10},{name:"Mark of Hospitality Halfling",uuid:"hospitality",score:10}]));
+ assert.deepEqual(c.native.flatMap(g=>g.variants.map(v=>v.uuid)),["ghostwise"]);
+ assert.deepEqual(c.extra.flatMap(g=>g.variants.map(v=>v.uuid)).sort(),["healing","hospitality"]);
+ for(const v of [...c.native,...c.extra].flatMap(g=>g.variants))assert.equal(v.img,sidePortrait(v.name));
+});
