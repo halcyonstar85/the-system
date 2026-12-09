@@ -3,7 +3,7 @@ import {enrichMaterial} from "./material-families.mjs";
 import {normalizeRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 import {craftedItemView} from "./crafted-item-view.mjs";
 const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
-export function lootTooltipData(row,state=null){
+export function lootTooltipData(row,state=null,{revealAll=false}={}){
  if(row.kind==="currency")return {type:"Currency",description:"Coinage is added directly to your character's currency."};
  const item=row.item??{},s=item.system??{},spell=item.flags?.["the-system"]?.lootSpell,stats=[];
  if(s.identified===false)return {type:cap(item.type),description:s.unidentified?.description??""};
@@ -15,7 +15,7 @@ export function lootTooltipData(row,state=null){
  if(Number(s.uses?.max)>0)stats.push("Uses: "+Math.max(0,Number(s.uses.max)-Number(s.uses.spent??0))+"/"+s.uses.max);
  if(spell)stats.push(spell.level===0?"Cantrip":"Level "+spell.level+" spell");
  const material=item.flags?.["the-system"]?.materialDefinition,id=item.flags?.["the-system"]?.material;
- const info=material&&id?materialInfo(id,enrichMaterial(material),state):null;
+ const info=material&&id?materialInfo(id,enrichMaterial(material),state,[],{revealAll}):null;
  const description=info?materialInfoHTML(info,{heading:false}):s.description?.value??"";
  return {type:cap(item.type),stats:equipment?[]:stats,equipment,description,...(info?{materialProperties:materialPropertySummary(info)}:{}),spell:spell?{name:spell.name,description:spell.description}:null};
 }

@@ -191,12 +191,12 @@ async function gearMenu(item,event){
  if(visible&&canOfferCopy(item))buttons.push({action:"copyspell",label:"Copy to Spellbook",icon:"fas fa-book-open"});
  const choice=await foundry.applications.api.DialogV2.wait({window:{title:name},content:"",buttons,close:()=>null});
  if(choice==="copyspell")await copyScrollToSpellbook(item);
- else if(choice==="chat")await item.displayCard();
+ else if(choice==="chat"){const info=materialView(item,item.actor);if(info&&game.user.isGM)await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:item.actor}),content:materialInfoHTML(info),whisper:[game.user.id]});else await item.displayCard();}
  else if(choice==="description")item.sheet.render(true);
  else if(choice==="use")await useItemOptions(item,event,windows.get(item.actor?.uuid));
 }
 const rawFoodItem=item=>!!game.modules.get(ID)?.api?.isRawFood?.(item);
-function materialView(item,a){if(!item?.getFlag(ID,"material"))return null;return game.modules.get(ID)?.api?.materialTooltip?.(item,a)??materialInfo(item.getFlag(ID,"material"),item.getFlag(ID,"materialDefinition")??{name:item.name,rarity:item.system?.rarity},a?.getFlag(ID,"professions"));}
+function materialView(item,a){if(!item?.getFlag(ID,"material"))return null;return game.modules.get(ID)?.api?.materialTooltip?.(item,a)??materialInfo(item.getFlag(ID,"material"),item.getFlag(ID,"materialDefinition")??{name:item.name,rarity:item.system?.rarity},a?.getFlag(ID,"professions"),[],{revealAll:game.user.isGM});}
 function showItemDescription(a,item){if(!item)return;const info=materialView(item,a);if(info&&!game.user.isGM)return foundry.applications.api.DialogV2.prompt({window:{title:item.name},content:materialInfoHTML(info,{heading:false}),ok:{label:"Close",callback:()=>true},rejectClose:false});return item.sheet.render(true);}
 let activeTooltip=null;
 function installItemTips(w){
@@ -419,7 +419,7 @@ function installItemContext(w){
  add("Edit","edit",()=>openItemSheet(a,item,true),owned&&(game.user.isGM||!item.getFlag(ID,"material")));
  add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&item.canDuplicate!==false);
  add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&item.canDelete!==false);
- add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info)}):item.displayCard();});
+ add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info),...(game.user.isGM?{whisper:[game.user.id]}:{})}):item.displayCard();});
  if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
   else if(isSpellScroll(item)&&identified){
  add("Cast Spell Scroll","scroll",(e)=>castSpellScroll(item,e),owned,"action");

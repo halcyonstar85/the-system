@@ -29,9 +29,9 @@ export function componentDescription(rarity){
  const r=normalizeRarity(rarity)||"common";
  return (/^[aeiou]/i.test(r)?"An ":"A ")+r+" component.";
 }
-export function materialInfo(id,m,state,professions=[]){
- const properties=materialBonuses(m),hasProperties=properties.length>0,known=hasProperties&&knowsMaterialProperties(state,id,m),rarity=normalizeRarity(m?.rarity)||"common";
- const propertyRows=properties.map(b=>propertyKnown(state,id,m,b)?{known:true,...b}:{known:false});
+export function materialInfo(id,m,state,professions=[],{revealAll=false}={}){
+ const properties=materialBonuses(m),hasProperties=properties.length>0,known=hasProperties&&(revealAll||knowsMaterialProperties(state,id,m)),rarity=normalizeRarity(m?.rarity)||"common";
+ const propertyRows=properties.map(b=>(revealAll||propertyKnown(state,id,m,b))?{known:true,...b}:{known:false});
  return {name:m?.name??"Material",rarity,color:RARITY_COLORS[rarity],level:materialLevelLabel(materialLevel(m)),families:materialFamilies(m).map(k=>MATERIAL_FAMILIES[k]),professions:[...new Set(professions)].sort(),hasProperties,known,propertyRows,bonuses:propertyRows.filter(b=>b.known).map(({use,label})=>({use,label})),description:hasProperties?"":componentDescription(rarity)};
 }
 export function materialPropertySummary(info){

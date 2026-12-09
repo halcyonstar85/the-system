@@ -29,3 +29,13 @@ test("non-edible raw materials cannot reveal properties by eating",()=>{
  }
 });
 test("plain edible food has no secret property",()=>{const m={name:"Meat",rarity:"common",tags:["food"]};assert.equal(isRawEdible(m),true);assert.equal(learnFirstMaterialProperty({},"meat",m),null);});
+
+test("GM can inspect rune properties without an actor or discovery; default remains hidden",()=>{
+ const rune={name:"Ancient Rune of the Phoenix",rarity:"legendary",rune:"ancient-phoenix",description:"Regain 3d8+5 HP."};
+ const state={};
+ assert.equal(materialPropertySummary(materialInfo("phoenix",rune,null,[],{revealAll:true})),"Regain 3d8+5 HP.");
+ assert.equal(materialPropertySummary(materialInfo("phoenix",rune,state)),"?");
+ assert.equal(state.knownMaterialProperties,undefined);
+ assert.match(materialInfoHTML(materialInfo("phoenix",rune,null,[],{revealAll:true})),/3d8\+5 HP/);
+ assert.doesNotMatch(materialInfoHTML(materialInfo("phoenix",rune,null)),/3d8/);
+});
