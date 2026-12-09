@@ -15,3 +15,12 @@ test("abandoning an encounter does not grant discovery; landing or prior catch r
 });
 
 test("legacy escaped DC records also unlock the image",()=>{const p=present({fishKnowledge:{"io-catfish":{caught:false,dcs:[11]}}});assert.equal(p.img,"fish.webp");assert.equal(p.name,"Unknown Fish");});
+
+test("discovery fanfare is earned on first landing only, even after previous escape",()=>{
+ const state={};assert.equal(!!learnFishEncounter(state,{item,encounter,kind:"escaped",attempts:1}).newDiscovery,false);
+ assert.equal(learnFishEncounter(state,{item,encounter,kind:"fish",disposition:"release",attempts:2}).newDiscovery,true);
+ assert.equal(learnFishEncounter(state,{item,encounter,kind:"fish",attempts:2}).newDiscovery,false);
+ assert.equal(learnFishEncounter({fishLog:{"io-catfish":{count:1}}},{item,encounter,kind:"fish"}).newDiscovery,false);
+ assert.equal(learnFishEncounter({},{item,encounter,kind:"manual",caught:true}).newDiscovery,true);
+ assert.equal(!!learnFishEncounter({},{kind:"junk",item}).newDiscovery,false);
+});

@@ -21,7 +21,7 @@ export function learnFishEncounter(state,result){
  const entry=state.fishKnowledge[key]??={caught:false,dcs:[]};
  entry.caught=entry.caught||caught;entry.seen=true;
  entry.dcs=[...new Set([...(entry.dcs??[]),dc])];
- return {learnedDC:!caught&&!previous.dcKnown,learnedSeen:!caught&&!previous.seen};
+ return {learnedDC:!caught&&!previous.dcKnown,learnedSeen:!caught&&!previous.seen,newDiscovery:caught&&!previous.known};
 }
 export function fishingCheckPresentation(state,item,encounter,{remaining,successes,mod,last,hook,img}){
  const knowledge=fishKnowledge(state,item,encounter.dc);

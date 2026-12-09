@@ -1,5 +1,6 @@
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 import {fishingFX,fishingBiteCue,finishFishingRetrieval} from "./fishing-fx.mjs";
+import {gatheringSound} from "./gathering-ui.mjs";
 import {fishArtwork} from "./fish-artwork.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
@@ -74,7 +75,10 @@ export async function fishingResultDialog(result,fxId=null){
   if(note.startsWith(prefix))note=note.slice(prefix.length).replace(/^\s*·\s*/,"").trim();
  }
  const details=stat("Weight",e.weight==null?null:e.weight+" lb")+stat("Fish level",e.level)+stat("Catch DC",e.dc)+stat("Catch type",e.lunker?"Lunker":null);
- const content='<section class="ts-fishing-panel ts-fish-result-card"><div class="ts-fish-result-hero"><div class="ts-fish-result-art">'+art+'</div><div class="ts-fish-result-info">'+hook+'<div class="ts-fish-result-data"><strong class="ts-fish-result-name">'+esc(e.name??"Fishing")+'</strong><small class="ts-fish-result-outcome">'+esc(e.outcome??"")+'</small>'+details+(note?'<p class="ts-fish-result-note">'+esc(note)+'</p>':"")+(history?'<div class="ts-fish-result-heading">Fishing checks</div>'+history:"")+'</div></div></div>'+(rows?'<section class="ts-fish-result-rewards"><div class="ts-fish-result-heading">Rewards</div>'+rows+'</section>':"")+'</section>';
+ const discovery=e.newDiscovery===true;
+ const banner=discovery?'<div class="ts-fish-discovery-banner" role="status"><i class="fas fa-star" aria-hidden="true"></i><div><strong>New Fish Discovered!</strong><small>Added to Discoveries</small></div><i class="fas fa-star" aria-hidden="true"></i></div>':"";
+ const content='<section class="ts-fishing-panel ts-fish-result-card'+(discovery?" ts-fish-new-discovery":"")+'">'+banner+'<div class="ts-fish-result-hero"><div class="ts-fish-result-art">'+art+'</div><div class="ts-fish-result-info">'+hook+'<div class="ts-fish-result-data"><strong class="ts-fish-result-name">'+esc(e.name??"Fishing")+'</strong><small class="ts-fish-result-outcome">'+esc(e.outcome??"")+'</small>'+details+(note?'<p class="ts-fish-result-note">'+esc(note)+'</p>':"")+(history?'<div class="ts-fish-result-heading">Fishing checks</div>'+history:"")+'</div></div></div>'+(rows?'<section class="ts-fish-result-rewards"><div class="ts-fish-result-heading">Rewards</div>'+rows+'</section>':"")+'</section>';
+ if(discovery)gatheringSound("fish-discovery");
  await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:490},content,ok:{label:"Continue",callback:()=>{if(!early)fishingFX(fxId,retrieval);return true;}},rejectClose:false});
  // Empty and failed casts still wait for acknowledgement before retrieval.
  if(!early)fishingFX(fxId,retrieval);
