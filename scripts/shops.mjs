@@ -197,11 +197,20 @@ const fronts=new Map();
 function visualPath(s){const v=String(s??"");return /^(?:javascript|data:text\/html):/i.test(v)?"":v;}
 function visibleName(i){return i.system?.identified===false?i.system.unidentified?.name||"Unidentified item":i.name;}
 function rarityColor(t){return ["#c1c5c9","#6bd28a","#75b0ff","#d39aff","#ffbe59","#ff7379"][t]??"#c1c5c9";}
+function shopDescription(item){
+ if(!item)return "Description unavailable.";
+ const system=item.system??{},value=system.identified===false?system.unidentified?.description:system.description?.value;
+ const doc=new DOMParser().parseFromString(String(value??""),"text/html");
+ for(const node of doc.querySelectorAll("script,style"))node.remove();
+ for(const node of doc.querySelectorAll("p,li,div,br,h1,h2,h3,h4,tr"))node.append("\n");
+ return (doc.body.textContent??"").trim()||"No description provided.";
+}
 async function browse(actor,tile,category,request){
  while(tile.parent?.tiles?.get(tile.id)&&shopInRange(actor,tile)){
   if(cfg(tile)?.pending){try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);return;}if(cfg(tile)?.pending){ui.notifications.warn("Shop is synchronizing. Reopen to retry.");return;}}
   const s=refreshedShop(cfg(tile),now()),deal=currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>r.category===category&&r.quantity>0);
-  const html='<div class="ts-shop-ledger"><span>Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span>Shop funds <b>'+showMoney(s.gold)+'</b></span></div><div class="ts-shop-list">'+(rows.length?rows.map(r=>{const unit=shopQuote(r.base,deal)[sell?"sell":"buy"];return '<label class="ts-shop-row"><input type="radio" name="item" value="'+esc(r.id)+'"><img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>In stock: '+r.quantity+'</small></span><strong>'+showMoney(unit)+'</strong></label>';}).join(""):"<p>No items available.</p>")+'</div>'+field("Quantity",input("quantity",1,"number"))+(deal?'<p class="ts-shop-deal">Favorable prices active</p>':"");
+  const descriptions=new Map(await Promise.all(rows.map(async r=>{try{return [r.id,shopDescription(sell?actor.items.get(r.id):r.data??await fromUuid(r.uuid))];}catch{return [r.id,"Description unavailable."];}})));
+  const html='<div class="ts-shop-ledger"><span>Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span>Shop funds <b>'+showMoney(s.gold)+'</b></span></div><div class="ts-shop-list">'+(rows.length?rows.map(r=>{const unit=shopQuote(r.base,deal)[sell?"sell":"buy"];return '<div class="ts-shop-entry"><label class="ts-shop-row"><input type="radio" name="item" value="'+esc(r.id)+'"><img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>In stock: '+r.quantity+'</small></span><strong>'+showMoney(unit)+'</strong></label><details class="ts-shop-description"><summary>Item description</summary><div>'+esc(descriptions.get(r.id))+'</div></details></div>';}).join(""):"<p>No items available.</p>")+'</div>'+field("Quantity",input("quantity",1,"number"))+(deal?'<p class="ts-shop-deal">Favorable prices active</p>':"");
   const v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:520},content:html,buttons:[{action:"trade",label:sell?"Sell":"Buy",callback:(_e,b)=>({action:"trade",id:b.form.querySelector('input[name="item"]:checked')?.value,quantity:Number(b.form.elements.quantity.value)})},{action:"barter",label:"Barter",callback:()=>({action:"barter"})},{action:"close",label:"Back",callback:()=>null}],close:()=>null});
   if(!v)return;
   try{

@@ -25,3 +25,5 @@
 .ts-stock-line{padding:5px;border:1px solid #79c7e744;background:#60baff0b;border-radius:4px}
 .ts-stock-line>div{display:flex;align-items:center;gap:8px;min-width:0}.ts-stock-line img{width:34px;height:34px;object-fit:contain;border:1px solid #79c7e744;border-radius:4px}.ts-stock-line b,.ts-stock-line small{display:block;overflow-wrap:anywhere}.ts-stock-line small{font-size:11px;color:#a6c5d7}
 .ts-stock-line input[type=number]{width:100%;min-width:0;color:#d4efff;background:#17394e;border:1px solid #659dc080}.ts-stock-line input[type=checkbox]{justify-self:center}
+
+.ts-shop-entry{border:1px solid #79c7e744;border-radius:4px;background:#60baff08}.ts-shop-entry .ts-shop-row{border:0}.ts-shop-description{font-size:12px;color:#c4eaff;padding:3px 9px 7px 64px}.ts-shop-description summary{cursor:pointer;color:#9ddfff}.ts-shop-description div{white-space:pre-wrap;line-height:1.45;padding:6px 0;overflow-wrap:anywhere}
