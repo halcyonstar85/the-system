@@ -61,6 +61,7 @@ import {spawnCombatCatch} from "./fishing-combat.mjs";
 import {bossSpawnKey} from "./leviathan-pools.mjs";
 import {hasRequiredTackle} from "./fishing-location.mjs";
 import {fishingGear,fishingBait,resolveFishingGear,fishingGearRecipes,purchasedGearData} from "./fishing-equipment.mjs";
+import {fishingRodKey} from "./fishing-rod-art.mjs";
 import {beginFishingFX,fishingFX,installFishingFX,finishFishingRetrieval} from "./fishing-fx.mjs";
 import {fishingJunkPlan,salvageMaterialPrice} from "./fishing-salvage.mjs";
 import {fishPreparation,fishMaterialReward} from "./fish-preparation.mjs";
@@ -604,9 +605,12 @@ export async function fish(a,id){
  if(spot.bait!==false&&!a.items.some(i=>fishingBait(i,spot.environment)||ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0))throw Error("Fishing bait required.");
  const session={node:id,scene:scene.id,phase:"setup",cancel:null};fishingActors.set(a.uuid,session);let fxId=null;
  try{
-  const anchor=gatheringRewardAnchor(a,spot);fxId=beginFishingFX(anchor,spot);
-  const options=await fishingPrompt(a,spot,professionState(a).fishingEquipment??{});if(!options)return null;
-  if(anchor&&canvas.scene?.id!==anchor.sceneId)throw Error("Fishing scene changed.");
+  const anchor=gatheringRewardAnchor(a,spot),preferred=professionState(a).fishingEquipment??{};
+  const options=await fishingPrompt(a,spot,preferred);if(!options)return null;
+  if(canvas.scene?.id!==session.scene)throw Error("Fishing scene changed.");
+  const gearId=options.gearId??preferred.gear;
+  const gear=gearId?fishingGear(a.items.get(gearId)):null;
+  fxId=beginFishingFX(anchor,spot,fishingRodKey(gear,options.ability));
   fishingFX(fxId,"cast");
   ui.notifications.info("Waiting for a bite. Click the same fishing spot again to reel in.");
   if(!await waitForBite(session)){fishingFX(fxId,"empty");return null;}

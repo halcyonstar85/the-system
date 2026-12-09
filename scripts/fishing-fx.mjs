@@ -1,5 +1,6 @@
 import {canvasView,mapToClient} from "./map-geometry.mjs";
 import {bobberLanding} from "./fishing-concurrency.mjs";
+import {validRodKey,rodSpritePath,rodPose} from "./fishing-rod-art.mjs";
 import {gatheringSound,unlockGatheringAudio} from "./gathering-ui.mjs";
 const ID="the-system",CHANNEL="module."+ID,NS="http://www.w3.org/2000/svg";
 const local=new Map(),active=new Map(),finished=new Map();
@@ -26,13 +27,11 @@ function newEntry(m){
  const float=shape(lineGroup,"circle",{r:3.5,fill:"#d45d45",stroke:"#fff5d6","stroke-width":1});
  const ripple=shape(lineGroup,"circle",{fill:"none",stroke:"#b4eaff","stroke-width":1.4});
  const splash=shape(group,"g",{}),drops=Array.from({length:7},()=>shape(splash,"path",{stroke:"#d7f7ff","stroke-width":1.8,"stroke-linecap":"round",fill:"none"}));
- const rod=shape(group,"g",{}),rodShadow=shape(rod,"path",{stroke:"#201b16",fill:"none","stroke-width":5,"stroke-linecap":"round"});
- const rodBody=shape(rod,"path",{stroke:"#c89855",fill:"none","stroke-width":2.8,"stroke-linecap":"round"});
- const grip=shape(rod,"path",{stroke:"#55382b","stroke-width":5,"stroke-linecap":"round"});
- const reel=shape(rod,"circle",{r:4.5,fill:"#78858a",stroke:"#232b2f","stroke-width":1.4});
- const eye=shape(rod,"circle",{r:2,fill:"none",stroke:"#e0d9be","stroke-width":1.2});
+ const rodKey=validRodKey(m.rodKey),art=rodSpritePath(rodKey);
+ const rod=shape(group,"image",{x:0,y:0,width:224,height:24,preserveAspectRatio:"none"});
+ if(art)rod.setAttribute("href",art);else rod.style.display="none";
  document.body.append(svg);
- return {...m,svg,group,lineGroup,lineShadow,line,float,ripple,splash,drops,rodShadow,rodBody,grip,reel,eye,mode:"ready",start:performance.now(),updated:performance.now(),endAfter:false};
+ return {...m,svg,group,lineGroup,lineShadow,line,float,ripple,splash,drops,rod,rodKey,mode:"ready",start:performance.now(),updated:performance.now(),endAfter:false};
 }
 function circle(el,p,r){el.setAttribute("cx",p.x);el.setAttribute("cy",p.y);if(r!==undefined)el.setAttribute("r",r);}
 function paint(e,now){
@@ -49,14 +48,12 @@ function paint(e,now){
  const dx=q.x-p.x,dy=q.y-p.y,dist=Math.max(1,Math.hypot(dx,dy)),ux=dist>1?dx/dist:1,uy=dy/dist,nx=-uy,ny=ux;
  const hand=add(p,ux*size*.18+nx*size*.12,uy*size*.18+ny*size*.12);
  const flex=e.mode==="cast"?Math.sin(Math.PI*clamp(elapsed/CAST))*size*.13:e.mode==="line"&&e.reelAt&&now-e.reelAt<350?Math.sin((now-e.reelAt)/350*Math.PI)*size*.10:0;
- const tip=add(hand,ux*size*.68+nx*flex,uy*size*.68+ny*flex);
- const bend=add(hand,ux*size*.43+nx*(flex*.3-size*.045),uy*size*.43+ny*(flex*.3-size*.045));
- const rodPath="M "+xy(hand)+" Q "+xy(bend)+" "+xy(tip);
- path(e.rodShadow,rodPath);path(e.rodBody,rodPath);path(e.grip,"M "+xy(hand)+" L "+xy(lerp(hand,bend,.29)));
- circle(e.reel,add(lerp(hand,bend,.2),nx*size*.045,ny*size*.045),Math.max(2,size*.055));circle(e.eye,tip,Math.max(1.1,size*.022));
+ const tip=add(hand,ux*size*.84+nx*flex,uy*size*.84+ny*flex);
+ // Keep the line joined to the rod tip throughout casting and retrieval.
+ e.rod.setAttribute("transform",rodPose(hand,tip));
  if(e.mode==="cast"&&elapsed>=CAST)e.mode="line";
  const deployed=e.mode==="line"||e.mode==="cast"||e.mode==="retrieve";
- e.lineGroup.style.display=deployed?"":"none";
+ e.lineGroup.style.display=deployed&&e.rodKey!=="none"?"":"none";
  const t=e.mode==="cast"?clamp(elapsed/CAST):e.mode==="retrieve"?1-clamp(elapsed/REEL):1;
  const end=lerp(tip,q,t),arc=e.mode==="cast"?Math.sin(Math.PI*t)*Math.min(38,dist*.15):0;
  const bite=e.mode==="line"&&e.biteAt!=null?clamp((now-e.biteAt)/BITE):1;
@@ -92,12 +89,12 @@ function receive(m){
  if(active.size&&!raf)raf=requestAnimationFrame(tick);
 }
 export function installFishingFX(){if(installed)return;installed=true;game.socket?.on(CHANNEL,receive);Hooks.on("canvasTearDown",clear);}
-export function beginFishingFX(anchor,spot){
+export function beginFishingFX(anchor,spot,rodKey="standard-0"){
  if(!anchor||!finite(spot))return null;
  unlockGatheringAudio();const id=foundry.utils.randomID(24);
  const grid=Number(canvas.scene?.grid?.size)||100,d=canvas.scene?.dimensions??{},left=Number(d.sceneX??0),top=Number(d.sceneY??0),width=Number(d.sceneWidth??canvas.scene?.width??0),height=Number(d.sceneHeight??canvas.scene?.height??0);
  const point=bobberLanding(spot,grid,[...active.values()].filter(e=>e.sceneId===anchor.sceneId&&["line","cast","ready"].includes(e.mode)),{left,top,right:left+width,bottom:top+height});
- local.set(id,{...anchor,id,user:game.user.id,x:point.x,y:point.y,seq:0,mode:"ready"});
+ local.set(id,{...anchor,id,user:game.user.id,x:point.x,y:point.y,rodKey:validRodKey(rodKey),seq:0,mode:"ready"});
  fishingFX(id,"ready");return id;
 }
 export function fishingFX(id,action){
