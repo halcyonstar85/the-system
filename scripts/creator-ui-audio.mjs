@@ -5,8 +5,8 @@ export function creatorCue(button){
  if(!button||button.disabled||button.getAttribute("aria-disabled")==="true")return null;
  if(button.classList.contains("ts-fingerprint"))return "scan";
  const d=button.dataset;
- if(d.action==="next"||d.act==="next"||d.alloc==="next"||d.final==="create"||d.confirm==="yes")return "confirm";
- if(["back","close","cancel"].includes(d.action)||["back","cancel"].includes(d.act)||["back","cancel"].includes(d.alloc)||d.final==="back"||d.final==="discard"||d.confirm==="no"||"attuneCancel" in d)return "back";
+ if(d.extraAction==="confirm"||d.action==="next"||d.act==="next"||d.alloc==="next"||d.final==="create"||d.confirm==="yes")return "confirm";
+ if(d.extraAction==="cancel"||["back","close","cancel"].includes(d.action)||["back","cancel"].includes(d.act)||["back","cancel"].includes(d.alloc)||d.final==="back"||d.final==="discard"||d.confirm==="no"||"attuneCancel" in d)return "back";
  return "select";
 }
 async function play(cue){

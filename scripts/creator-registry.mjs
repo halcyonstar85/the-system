@@ -68,7 +68,7 @@ export function auditReferences(items){
 }
 export function auditIdentity(actor,s,origin,p,training){
  const items=[...actor.items],issues=[],flag=(i,k)=>i.getFlag?.("the-system",k),match=(types,name)=>items.filter(i=>types.includes(i.type)&&i.name===name);
- if(actor.name!==s.name.trim()||match(["race","species"],s.race.name).length!==1||match(["background"],s.background.name).length!==1)issues.push("Identity, ancestry or background is missing.");
+ if(actor.name!==fullCharacterName(s)||match(["race","species"],s.race.name).length!==1||match(["background"],s.background.name).length!==1)issues.push("Identity, ancestry or background is missing.");
  const cls=items.filter(i=>i.type==="class");if(cls.length!==1||Number(cls[0]?.system.levels)!==1||String(cls[0]?.system.identifier??cls[0]?.name).toLowerCase().replace(/[^a-z0-9]/g,"")!==s.class.key)issues.push("Initial class or level is incorrect.");
  if(origin&&!match(["subclass"],origin).length)issues.push("Initial specialization is missing.");
  if(p?.initial!==s.class.key||p?.level!==1||!p?.lines?.[s.class.key])issues.push("Initial attunement is missing.");
@@ -91,7 +91,7 @@ export function registerCreatorIdentity(root,selection){identitySessions.set(roo
 export function identityHeader(s,{editable=false}={}){
  const o=originRecord(s);
  const details=[["Ancestry",s.race?.name],["Class",s.class?.name],["Background",s.background?.name],["Homeworld",s.group==="Extraplanar"&&s.bornOnOrenthis===true?"Orenthis · Native born":o?o.planet+" · Universe "+o.universe:null]].filter(([,v])=>v);
- return '<div class="ts-registration-header">'+(editable?'<label class="ts-registration-name">What is your name?<input id="ts-name" maxlength="100" value="'+esc(s.name)+'" placeholder="Enter your name"></label>':'<div class="ts-registration-name"><small>CHARACTER</small><strong>'+esc(s.name?.trim()||"Unnamed character")+'</strong></div>')+(details.length?'<div class="ts-registration-details">'+details.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join("")+'</div>':"")+'</div>';
+ return '<div class="ts-registration-header">'+(editable?'<div class="ts-registration-name-fields"><label class="ts-registration-name">What is your name?<input id="ts-name" maxlength="100" value="'+esc(s.name)+'" placeholder="Enter your name"></label><label class="ts-registration-name">Surname (optional)<input id="ts-surname" maxlength="100" value="'+esc(s.surname)+'" placeholder="Enter surname"></label></div>':'<div class="ts-registration-name"><small>CHARACTER</small><strong>'+esc(fullCharacterName(s)||"Unnamed character")+'</strong></div>')+(details.length?'<div class="ts-registration-details">'+details.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join("")+'</div>':"")+'</div>';
 }
 export function attachCreatorIdentity(root){
  const s=identitySessions.get(root),header=root.querySelector(":scope > .ts-window > header");
@@ -99,4 +99,25 @@ export function attachCreatorIdentity(root){
  const marker=header.querySelector("[data-identity-slot]");
  if(marker){marker.outerHTML=identityHeader(s,{editable:marker.dataset.identitySlot==="edit"});}
  else header.insertAdjacentHTML("beforeend",identityHeader(s));
+}
+
+
+export function extraGalleryChoice(family,preferred=null){
+ return {family:family??null,race:family?.variants.find(v=>v.uuid===preferred?.uuid)??(family?.variants.length===1?family.variants[0]:null)};
+}
+export function confirmExtraChoice(s,choice){
+ const race=choice?.family?.variants.find(v=>v.uuid===choice.race?.uuid);
+ if(!race)return false;
+ s.group="Extraplanar";s.extraGroup=choice.family.name;s.race=race;return true;
+}
+export function fullCharacterName(s){return [s.name,s.surname].map(v=>String(v??"").trim()).filter(Boolean).join(" ");}
+export function rerollOrigins(s,rng=Math.random){
+ if(s.group!=="Extraplanar"||s.bornOnOrenthis!==false)return false;
+ const used=new Set((s.origins??[]).map(o=>o.universe));
+ s.origins=generateOrigins(rng).map(o=>{
+  let [n,l]=o.universe.split("-");n=Number(n);
+  while(used.has(n+"-"+l))n++;
+  const universe=n+"-"+l;used.add(universe);return {...o,universe};
+ });
+ s.originIndex=null;s.planetName="";return true;
 }
