@@ -28,3 +28,21 @@ export function basketGroups(lines){
 export function sameTradeState(a,b){
  return !!a&&!!b&&a.wallet===b.wallet&&(Array.isArray(a.quantities)||Array.isArray(b.quantities)?Array.isArray(a.quantities)&&Array.isArray(b.quantities)&&a.quantities.length===b.quantities.length&&a.quantities.every((q,i)=>q===b.quantities[i]):a.quantity===b.quantity);
 }
+
+export function validatePurchaseBasket(entries,stock,quote,availableGold){
+ if(!Array.isArray(entries)||!entries.length)throw Error("Select items to purchase.");
+ if(entries.length>stock.length)throw Error("Invalid purchase selection.");
+ const seen=new Set(),lines=[];let total=0;
+ for(const entry of entries){
+  if(typeof entry?.id!=="string"||seen.has(entry.id))throw Error("Invalid or duplicate purchase item.");
+  seen.add(entry.id);
+  const row=stock.find(r=>r.id===entry.id),q=entry.quantity;
+  if(!row||!Number.isSafeInteger(q)||q<1||q>10000||q>Number(row.quantity))throw Error("Item or quantity unavailable.");
+  const unit=quote(row.base);
+  if(!Number.isSafeInteger(unit)||unit<1||unit!==entry.unit)throw Error("Price changed. Reopen the offer.");
+  total+=unit*q;if(!Number.isSafeInteger(total))throw Error("Invalid purchase total.");
+  lines.push({id:entry.id,row,q,base:row.base,unit});
+ }
+ if(total>availableGold)throw Error("Not enough money for the selected items.");
+ return {lines,total};
+}
