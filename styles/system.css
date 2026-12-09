@@ -221,3 +221,16 @@
 #ts-creator .ts-background-training p{margin:0 0 6px}
 #ts-creator .ts-background-training select{display:block;width:100%;max-width:320px;background:#0b1d2a;color:#d4e9ed;border:1px solid #789eac;min-height:32px;margin-top:5px}
 @media(max-width:660px){#ts-creator .ts-choice-header{gap:5px}#ts-creator .ts-choice-counter{padding:4px}}
+
+/* Ancestry inspection floats above the scrollable creator grids, not inside a card. */
+#ts-creator .ts-ancestry-tooltip{position:fixed;z-index:5;pointer-events:none;width:min(365px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:hidden;display:flex;flex-direction:column;gap:5px;padding:11px 13px;border:1px solid #91daffb8;border-radius:5px;background:linear-gradient(145deg,#17364bf5,#0a1c2ef8);box-shadow:0 0 14px #60baff35,inset 0 0 16px #55bfff0b;color:#d4efff;font:12px/1.3 system-ui,sans-serif;text-align:left;overflow-wrap:anywhere}
+#ts-creator .ts-ancestry-tip-title{font-size:16px;color:#c8eaff}
+#ts-creator .ts-ancestry-tooltip p{margin:0;color:#c6def5}
+#ts-creator .ts-ancestry-tip-heading{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#9ec9e6;border-top:1px solid #a7ddff4f;padding-top:5px}
+#ts-creator .ts-ancestry-tooltip dl{display:grid;grid-template-columns:minmax(84px,.8fr) minmax(0,1.4fr);gap:3px 9px;margin:0}
+#ts-creator .ts-ancestry-tooltip dt{color:#9ebfd7;margin:0}
+#ts-creator .ts-ancestry-tooltip dd{color:#e0f2ff;margin:0;text-align:right;font-weight:600}
+#ts-creator .ts-ancestry-tip-feature{display:flex;flex-direction:column;gap:1px}
+#ts-creator .ts-ancestry-tip-feature b{color:#a9ddff}
+#ts-creator .ts-ancestry-tip-feature span{color:#c6def5;font-size:11px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#ts-creator .ts-ancestry-tooltip small{font-size:10px;letter-spacing:0}

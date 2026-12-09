@@ -6,6 +6,7 @@ import {initialize,initialOrigin,applyInitialOrigin,rememberInitialFeatures} fro
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
+import {bindAncestryTooltips} from "./ancestry-tooltip.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -57,7 +58,10 @@ async function openCreator(){
  const baseStages=["ancestry","class","attributes","background","identity"];
  const stages=()=>s.extraVisited?["ancestry","extraplanar",...baseStages.slice(1)]:baseStages;
  const label={ancestry:"Ancestry",extraplanar:"Extraplanar Ancestry",class:"Class",attributes:"Attributes",background:"Background",identity:"Identity"};
- const card=(e,attr,selected,disabled=false,sub="")=>'<button type="button" '+attr+' class="'+(selected?"selected":"")+'" '+(disabled?"disabled":"")+'><img src="'+esc(e.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(e.name)+(sub?'<small>'+esc(sub)+'</small>':"")+'</button>';
+ const card=(e,attr,selected,disabled=false,sub="")=>{
+ const race=attr.startsWith("data-variant=")?e:((attr.startsWith("data-group=")||attr.startsWith("data-extra="))&&e.name!=="Extraplanar"&&e.variants?.length===1?e.variants[0]:null);
+ return '<button type="button" '+attr+(race?' data-ancestry-tip="'+esc(race.uuid)+'"':"")+' class="'+(selected?"selected":"")+'" '+(disabled?"disabled":"")+'><img src="'+esc(e.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(e.name)+(sub?'<small>'+esc(sub)+'</small>':"")+'</button>';
+ };
  function selectGroup(g){s.group=g.name;s.extraGroup=null;s.extraVisited=false;s.race=g.name==="Extraplanar"?null:g.variants.length===1?g.variants[0]:null;}
  function selectExtra(g){s.extraGroup=g.name;s.race=g.variants.length===1?g.variants[0]:null;}
  function variantGrid(g){if(!g)return '<div class="ts-variant-empty">Select an ancestry.</div>';if(g.variants.length===1)return '<h3>'+esc(g.variants[0].name)+'</h3>';return '<h3>'+esc(g.name)+'</h3><p class="ts-variant-prompt">Choose a variant to continue.</p><div class="ts-grid ts-variant-grid">'+g.variants.map((v,i)=>card(v,'data-variant="'+i+'"',s.race?.uuid===v.uuid)).join("")+'</div>';}
@@ -89,6 +93,7 @@ async function openCreator(){
  }else body='<label>Character name<input id="ts-name" value="'+esc(s.name)+'"></label>';
  const list=stages();
  workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div></header><main><h2>'+label[step]+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+(step!=="identity"?'<button data-action="fate">⚄ Let the Fates Decide</button>':"")+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
+ if(step==="ancestry"||step==="extraplanar")bindAncestryTooltips(el,[...ancestries.native,...ancestries.extra].flatMap(g=>g.variants));
  const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;
  el.querySelector("#ts-background-kit")?.addEventListener("change",e=>{s.kit=e.target.value||null;el.querySelector('[data-action="next"]').disabled=!valid();});
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
