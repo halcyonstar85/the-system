@@ -1,0 +1,6 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {locationEnvironment,weatherModifiers,nodeWeather,fishingDice,hasRequiredTackle} from "../scripts/fishing-location.mjs";
+test("separate forest and plains location tables",()=>{assert.equal(locationEnvironment("hE7iZ37sG8yTgJso"),"forest");assert.equal(locationEnvironment("sP1YYxstzCTY28O3"),"plains");});
+test("weather modes apply to separate rolls",()=>{const simple="Disadvantage on Fishing Table Rolls Disadvantage on Fishing Checks",precise="-15 to Fishing Table Rolls -3 to Fishing Checks";assert.deepEqual(weatherModifiers(simple,precise,"precise"),{table:-15,check:-3,tableAdv:0,checkAdv:0});assert.deepEqual(weatherModifiers(simple,precise,"simple"),{table:0,check:0,tableAdv:-1,checkAdv:-1});assert.equal(fishingDice(100,-1),"2d100kl1 + @mod");assert.equal(fishingDice(20,1),"2d20kh1 + @mod");assert.equal(nodeWeather({}).table,0);});
+test("optional tackle checks support upgraded equipment",()=>{assert.ok(hasRequiredTackle([],""));assert.ok(hasRequiredTackle([{name:"Ice Fishing Tackle +2",type:"equipment",system:{quantity:1}}],"Ice Fishing Tackle"));assert.equal(hasRequiredTackle([{name:"Fishing Tackle",type:"container",system:{quantity:1}}],"Ice Fishing Tackle"),false);});

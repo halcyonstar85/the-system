@@ -6,6 +6,7 @@ import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
 import {fishingRetrieval,retrieveBeforeResult} from "./fishing-wait.mjs";
 import {combatCatchUuid} from "./fishing-combat.mjs";
+import {locationEnvironment,environmentLabel,nodeWeather,fishingDice,hasRequiredTackle} from "./fishing-location.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
@@ -17,15 +18,17 @@ export function parseCatch(row){
 }
 export function lunkerMultiplier(attempts,successes){return Math.max(.5,1+(successes-1)-.5*(attempts-successes));}
 export function tableResult(table,total){return rows(table).find(r=>Number(r.range?.[0])<=total&&Number(r.range?.[1])>=total);}
-export async function ioTableOptions(){
+export async function ioLocationOptions(){
  if(!ioActive())return [];
  const pack=game.packs.get(TABLES),docs=await pack.getDocuments();
- return docs.filter(t=>rows(t).some(r=>parseCatch(r).dc!==null)).map(t=>[t.id,t.name+(t.folder?.name?" — "+t.folder.name:"")]).sort((a,b)=>a[1].localeCompare(b[1]));
+ return docs.filter(t=>rows(t).some(r=>parseCatch(r).dc!==null)).map(t=>({id:t.id,name:t.name,environment:locationEnvironment(t.folder?.id??t.toObject().folder)})).sort((a,b)=>a.name.localeCompare(b.name));
 }
+export async function ioTableOptions(){return (await ioLocationOptions()).map(t=>[t.id,environmentLabel(t.environment)+" — "+t.name]);}
+export function configuredFishingTable(spot){return spot.ioTable==="legacy"?"":spot.ioTable||defaults[spot.environment??"freshwater"]||"";}
 export async function ioTable(spot){
- if(!ioActive())return null;
  if(spot.ioTable==="legacy")return null;
- const id=spot.ioTable||defaults[spot.environment??"freshwater"];if(!id)return null;
+ if(!ioActive()){if(spot.ioTable)throw Error("Activate the purchased fishing module to use this spot.");return null;}
+ const id=configuredFishingTable(spot);if(!id)return null;
  const t=await game.packs.get(TABLES).getDocument(id);
  if(!t||!rows(t).some(r=>parseCatch(r).dc!==null))throw Error("Fishing table unavailable. Reconfigure this node.");
  return t;
@@ -34,9 +37,11 @@ const styles={wis:"Still Fishing",str:"Noodling",dex:"Fly Fishing",int:"Tinker F
 export function availableStyles(a){return Object.entries(styles).filter(([k,n])=>k==="wis"||a.items.some(i=>i.type==="feat"&&i.name===n));}
 export async function fishingPrompt(a,spot){
  const t=await ioTable(spot);if(!t)return {};
+ if(!hasRequiredTackle(a.items,spot.tackle))throw Error("Requires "+spot.tackle+".");
+ const weather=spot.weather?.name?("<p>"+esc(spot.weather.name)+" · "+esc(spot.weather.mode==="simple"?spot.weather.simple:spot.weather.precise)+"</p>"):"";
  const choices=availableStyles(a).map(([ability,name])=>({ability,name,bonus:getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(getNumber(a.system.skills?.sur?.value)*getNumber(a.system.attributes?.prof))}));
  const select='<select name="ability">'+choices.map(x=>'<option value="'+esc(x.ability)+'">'+esc(x.name)+' · '+(x.bonus>=0?"+":"")+x.bonus+'</option>').join("")+'</select>';
- return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header><label>Fishing style</label>'+select+'<p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header>'+weather+'<label>Fishing style</label>'+select+'<p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.
@@ -90,11 +95,12 @@ function bonuses(a,key){
  const direct=a.system?.[key];if(direct!==undefined&&Number.isFinite(Number(direct)))return Number(direct);
  let n=0;for(const effect of a.allApplicableEffects?.()??[]){if(effect.disabled||effect.isSuppressed||effect.active===false)continue;for(const change of effect.changes??[]){if(change.key==="system."+key&&Number(change.mode)===2)n+=getNumber(change.value);}}return n;
 }
-export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null,knowledge={}){
+export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null,knowledge={},spot={}){
  const ability=options.ability??"wis";if(!availableStyles(a).some(([k])=>k===ability))throw Error("Fishing style not learned.");
  let disposition=["keep","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
  const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
- const hook=await roll("1d100 + @mod",bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
+ const weather=nodeWeather(spot);
+ const hook=await roll(fishingDice(100,weather.tableAdv),weather.table+bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
  let preferred=options.preferred;
  if(hook>100&&choose){const choices=rows(table).filter(r=>parseCatch(r).dc!==null).map((r,i)=>{const fish=parseCatch(r),k=fishKnowledge(knowledge,fish.uuid,fish.dc);return {id:r.id??r._id,name:k.known?fish.name:"Unknown Fish "+(i+1)+(k.dcKnown?" · DC "+fish.dc:"")};});preferred=await choose({kind:"select",name:"Exceptional Cast",subtitle:"Fishing table: "+hook,choices});}
  let row=hook>100?rows(table).find(r=>(r.id??r._id)===preferred&&parseCatch(r).dc!==null)??rows(table).filter(r=>parseCatch(r).dc!==null).at(-1):tableResult(table,Math.max(1,hook));
@@ -110,11 +116,11 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  }
  const item=await fromUuid(encounter.uuid);if(item?.documentName!=="Item")throw Error("The fish compendium entry is unavailable.");
  const skill=a.system.skills?.sur??{},prof=getNumber(a.system.attributes?.prof),proficiency=getNumber(skill.value)*prof;
- const mod=getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(talents["0-1"]?1:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
+ const mod=weather.check+getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(talents["0-1"]?1:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
  const known=fishKnowledge(knowledge,item,encounter.dc);let successes=0,attempts=0,abandoned=false;
  while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
   if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{remaining:encounter.attempts-attempts,successes,mod,last:checks.at(-1),hook,img:fishArtwork(item)}))!=="reel"){abandoned=true;break;}
-  attempts++;const total=await roll("1d20 + @mod",mod,"Fishing Check "+attempts+(known.dcKnown?" · DC "+encounter.dc:"")),success=total>=encounter.dc;checks.push({total,success});if(success)successes++;
+  attempts++;const total=await roll(fishingDice(20,weather.checkAdv),mod,"Fishing Check "+attempts+(known.dcKnown?" · DC "+encounter.dc:"")),success=total>=encounter.dc;checks.push({total,success});if(success)successes++;
  }
  const result={rolls,item,encounter,successes,attempts,disposition,checks,abandoned,previouslyKnown:known.known};
  if(successes<encounter.successes)return {...result,kind:"escaped",message:known.known?item.name+(abandoned?" was let go.":" escaped ("+successes+"/"+encounter.successes+" successes)."):abandoned?"You let the unidentified fish go.":"The unidentified fish escaped."};

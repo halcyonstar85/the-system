@@ -68,7 +68,7 @@ export function installResourceMarkers(api){
      }else if(entry){restore(entry);fades.delete(node.tileId);}
     }
    }
-   if((actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
+   if(!node.locationRules&&(actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
     const key="rank:"+node.id;keep.add(key);
     const tile=node.tileId?canvas.scene.tiles.get(node.tileId):null;
     overlay(key,{x:node.x,y:node.y-Number(tile?.height??canvas.scene.grid?.size??100)*.39},"rank",node.rank??1,0);

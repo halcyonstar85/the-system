@@ -58,6 +58,7 @@ import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,fishingStepDialog,fish
 import {learnFishEncounter,fishKnowledge} from "./fishing-knowledge.mjs";
 import {waitForBite,usesFishingBait} from "./fishing-wait.mjs";
 import {spawnCombatCatch} from "./fishing-combat.mjs";
+import {hasRequiredTackle} from "./fishing-location.mjs";
 import {beginFishingFX,fishingFX,installFishingFX,finishFishingRetrieval} from "./fishing-fx.mjs";
 import {fishingJunkPlan,salvageMaterialPrice} from "./fishing-salvage.mjs";
 import {fishPreparation,fishMaterialReward} from "./fish-preparation.mjs";
@@ -967,8 +968,9 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");
   const bait=tx.items.find(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0);
   if(spot.bait!==false&&!bait)throw Error("Fishing bait required.");
+  if(!hasRequiredTackle(tx.items,spot.tackle))throw Error("Requires "+spot.tackle+".");
   catchSpot={...spot};
-  encounter=await resolveIOFishing(a,table,options,p.talents??{},materialDefinition(bait)?.masterwork?1:0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null,s);
+  encounter=await resolveIOFishing(a,table,options,p.talents??{},materialDefinition(bait)?.masterwork?1:0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null,s,spot);
   verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);
   s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
   if(bait&&usesFishingBait(encounter))tx.take(bait,1);
