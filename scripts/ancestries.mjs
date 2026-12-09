@@ -154,5 +154,19 @@ export async function loadAncestries(){
  for(const v of g.variants)v.img??=g.img;
  }
  }
+ // S.I.D.E. portrait assets are presentation-only; retain original compendium art
+ // when the portrait pack has not yet been installed.
+ const portraitNames=new Set("human variant-human dwarf gnome halfling elf half-elf half-orc dragonborn tiefling aasimar aarakocra goliath firbolg genasi tabaxi kenku lizardfolk triton tortle kobold orc yuan-ti-pureblood goblin hobgoblin bugbear changeling shifter warforged duergar kalashtar scourge-aasimar".split(" "));
+ const portraitSlug=n=>String(n).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+ const portraitRoot="modules/the-system/assets/race-portraits/";
+ const portraitFor=n=>{const slug=portraitSlug(n);return portraitNames.has(slug)?portraitRoot+slug+".webp":null;};
+ // Probe a single asset; do not replace valid portraits with missing files.
+ let sidePortraits=false;
+ try{const response=await fetch(portraitRoot+"human.webp",{method:"HEAD",cache:"default",signal:AbortSignal.timeout(1500)});sidePortraits=response.ok&&/^image\//i.test(response.headers.get("content-type")??"");}catch{}
+ if(sidePortraits)for(const g of all){
+  const groupArt=portraitFor(g.name);
+  g.img=groupArt??g.img;
+  for(const v of g.variants)v.img=portraitFor(v.name)??groupArt??v.img;
+ }
  ancestryCache=catalog;return ancestryCache;
 }
