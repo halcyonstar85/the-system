@@ -7,9 +7,8 @@ import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.m
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips,clearAncestryTooltips,renderFullAncestry} from "./ancestry-tooltip.mjs";
-import {initializeCreatorToken} from "./creator-art.mjs";
+import {initializeCreatorToken,creatorArtwork} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
-import {creatorArtwork} from "./creator-art.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
 import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,NATIVE_BORN_STAMP,birthRecord,setBirthplace,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader,extraGalleryChoice,confirmExtraChoice,fullCharacterName,rerollOrigins,reviewPortraitSources,reviewPortraitMarkup} from "./creator-registry.mjs";
@@ -223,7 +222,7 @@ async function openCreator(){
  if(decision==="back")throw creatorBack(review.cursor);
  if(decision!=="create"){await draft.delete();draft=null;el.remove();return;}
  workflowStatus(el,"Finalizing registration","Saving initial features and preparing deployment.");await rememberInitialFeatures(draft);
- if(art){workflowStatus(el,"Generating character token","Applying selected ancestry artwork.");await initializeCreatorToken(draft,art);}
+ if(art.token){workflowStatus(el,"Generating character token","Applying selected ancestry artwork.");await initializeCreatorToken(draft,art.token);}
  // Finalize only after the prototype texture is ready. The GM-side update hook
  // handles scene placement for players who cannot create tokens themselves.
  await draft.update({"system.currency.gp":50,"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
