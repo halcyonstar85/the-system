@@ -8,6 +8,7 @@ import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workf
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips} from "./ancestry-tooltip.mjs";
 import {initializeCreatorToken} from "./creator-art.mjs";
+import "./creator-spawn.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -141,7 +142,7 @@ async function openCreator(){
  }));
  phase="Creating draft actor";workflowStatus(el,phase,s.name.trim());
  const art=s.race.img;
- draft=await Actor.create({name:s.name.trim(),type:"character",...(art?{img:art}:{}),prototypeToken:{actorLink:true,...(art?{texture:{src:art}}:{})},ownership:{default:0,[game.user.id]:3},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,...(art?{equipmentArt:{path:art,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar"}}});
+ draft=await Actor.create({name:s.name.trim(),type:"character",...(art?{img:art}:{}),prototypeToken:{actorLink:true,...(art?{texture:{src:art}}:{})},ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,...(art?{equipmentArt:{path:art,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar"}}});
  if(!draft)throw Error("Actor creation canceled.");
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
@@ -163,9 +164,11 @@ async function openCreator(){
  if(decision==="back")throw creatorBack(review.cursor);
  if(decision!=="create"){await draft.delete();draft=null;el.remove();return;}
  await rememberInitialFeatures(draft);
- await draft.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true});
+ if(art){workflowStatus(el,"Generating character token","Applying selected ancestry artwork.");await initializeCreatorToken(draft,art);}
+ // Finalize only after the prototype texture is ready. The GM-side update hook
+ // handles scene placement for players who cannot create tokens themselves.
+ await draft.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
  const actor=draft;draft=null;
- if(art){workflowStatus(el,"Generating character token","Applying selected ancestry artwork.");await initializeCreatorToken(actor,art);}
  el.remove();
  try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}
  ui.notifications.info("Character created.");return;
