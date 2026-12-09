@@ -13,6 +13,7 @@ export const GRADES=["Basic","Intermediate","Advanced","Expert","Master"];
 export const CATEGORIES={weapons:"Weapons",armor:"Armor & Shields",gear:"Adventuring Gear",ammo:"Ammunition",tools:"Tools & Kits",potions:"Potions & Remedies",scrolls:"Scrolls",magic:"Magic Items",materials:"Crafting Materials",food:"Food & Supplies",gems:"Gems & Valuables",books:"Books & Recipes",fishing:"Fishing Equipment",mounts:"Mounts & Transport",clothing:"Clothing",goods:"Trade Goods",misc:"Miscellaneous",ascensions:"Ascension Crystals",skills:"Skill Books"};
 const v=(name,groups,profession=null)=>({name,groups,profession});
 export const VENDORS={
+ sideAuthorized:v("S.I.D.E. Authorized Shop",{weapons:1,armor:1,gear:1,ammo:1,tools:1,books:1,food:1,clothing:1,misc:1,mounts:1,goods:1,potions:1}),
  general:v("General Store",{gear:8,food:6,ammo:3,tools:2,clothing:2,goods:3,potions:1}),
  blacksmith:v("Blacksmith",{weapons:5,armor:6,tools:3,materials:4,ammo:2},"blacksmithing"),
  weaponsmith:v("Weaponsmith",{weapons:9,ammo:5,materials:2,magic:1}),armorer:v("Armorer",{armor:10,materials:3,magic:1}),
@@ -82,7 +83,37 @@ export function showMoney(cp){const n=Math.max(0,Math.round(cp));if(!n)return "0
 export function refreshedShop(shop,now){if(!shop)return null;return !shop.pending&&now>=Number(shop.lastRefill??now)+86400?{...shop,gold:Math.max(shop.gold,shop.reserve),lastRefill:now,barter:Object.fromEntries(Object.entries(shop.barter??{}).filter(([,b])=>now<Number(b.at)+86400))}:shop;}
 export function currentDeal(shop,actor,now){const b=shop.barter?.[actor];return !!shop.friendly||!!(b?.success&&now<b.at+86400);}
 export function canBarter(shop,actor,now){const b=shop.barter?.[actor];return !!shop.friendly||!b||now>=b.at+86400;}
+
+export const SIDE_VENDOR="sideAuthorized";
+const sideNorm=n=>String(n??"").toLowerCase().replace(/[’']/g,"").replace(/[^a-z0-9]/g,"");
+const startingPacks=["Burglar's Pack","Diplomat's Pack","Dungeoneer's Pack","Entertainer's Pack","Explorer's Pack","Priest's Pack","Scholar's Pack"];
+export const sidePackName=name=>startingPacks.some(n=>sideNorm(n)===sideNorm(name));
+const sideAllowed=new Set(("abacus|acid vial|acid|alchemists fire|alchemists fire flask|antitoxin|arrow|arrows|arrows (20)|blowgun needles|blowgun needles (50)|crossbow bolts|crossbow bolts (20)|sling bullets|sling bullets (20)|backpack|ball bearings|ball bearings (bag of 1000)|ball bearings (1000)|barrel|basket|bedroll|bell|blanket|block and tackle|book|bottle glass|glass bottle|bucket|caltrops|caltrops (bag of 20)|caltrops (20)|candle|case crossbow bolt|crossbow bolt case|case map or scroll|map or scroll case|map case|scroll case|chain|chain (10 feet)|chalk|chalk (1 piece)|chest|climbers kit|clothes common|common clothes|clothes costume|costume clothes|clothes fine|fine clothes|clothes travelers|travelers clothes|component pouch|crowbar|fishing tackle|flask or tankard|flask|tankard|grappling hook|hammer|hammer sledge|sledgehammer|healers kit|holy water|holy water flask|hourglass|hunting trap|ink|ink (1 ounce bottle)|ink pen|pen|jug or pitcher|jug|pitcher|ladder|ladder (10 foot)|lamp|lantern bullseye|bullseye lantern|lantern hooded|hooded lantern|lock|magnifying glass|manacles|mess kit|mirror steel|steel mirror|oil|oil flask|paper|paper (one sheet)|parchment|parchment (one sheet)|perfume|perfume vial|pick miners|miners pick|pick|piton|poison basic|basic poison|pole|pole (10 foot)|pot iron|iron pot|pouch|quiver|ram portable|portable ram|ration|rations|rations (1 day)|robes|robe|rope hempen|hempen rope|rope hempen (50 feet)|hempen rope (50 feet)|rope silk|silk rope|rope silk (50 feet)|silk rope (50 feet)|sack|scale merchants|merchants scale|sealing wax|shovel|signal whistle|whistle|signet ring|soap|spellbook|spikes iron|iron spikes|iron spikes (10)|spyglass|tent|tent two person|two person tent|tinderbox|torch|vial|waterskin|whetstone|crystal|orb|rod|staff|wand|arcane focus|druidic focus|sprig of mistletoe|mistletoe|totem|wooden staff|yew wand|holy symbol|amulet|emblem|reliquary|prayer book|prayer wheel|vestments|incense|disguise kit|forgery kit|herbalism kit|gaming set|dice set|playing card set|musical instrument|thieves tools|poisoners kit|potion of healing|healing potion|shield|scimitar|shortsword|longsword|greatsword|rapier|dagger|club|greatclub|handaxe|javelin|light hammer|mace|quarterstaff|sickle|spear|light crossbow|crossbow light|dart|shortbow|sling|battleaxe|flail|glaive|greataxe|halberd|lance|maul|morningstar|pike|trident|war pick|warhammer|whip|blowgun|hand crossbow|crossbow hand|heavy crossbow|crossbow heavy|longbow|net|padded armor|padded|leather armor|leather|studded leather armor|studded leather|hide armor|hide|chain shirt|scale mail|breastplate|half plate|half plate armor|ring mail|chain mail|splint|splint armor|plate|plate armor").split("|").map(sideNorm));
+export function sideEligibleStock(i){
+ const s=i.system??{},f=flag(i),name=sideNorm(i.name),category=itemCategory(i);
+ if(!PHYSICAL.includes(i.type)||s.source?.rules==="2024"||/2024|2025/.test(String(i.pack??""))||s.identified===false||rarityTier(i)>0||Array.from(s.properties??[]).includes("mgc")||s.magical||f.material||f.materialDefinition||f.consumable||f.craftedRecipe||f.artisanKit||f.fishingGear||f.artificialFly||f.tinkerBait)return false;
+ if(sidePackName(i.name))return ["container","backpack"].includes(i.type);
+ if(category==="tools"&&i.type==="tool")return marketPrice(i)>1;
+ // Recognize common source naming for focuses, ammunition, and measurements.
+ if(sideAllowed.has(name))return true;
+ if(/^(?:arcanefocus|druidicfocus|holysymbol)(?:crystal|orb|rod|staff|wand|sprigofmistletoe|totem|woodenstaff|yewwand|amulet|emblem|reliquary)$/.test(name))return true;
+ if(/^(?:crystal|orb|rod|staff|wand|sprigofmistletoe|totem|woodenstaff|yewwand|amulet|emblem|reliquary)(?:arcanefocus|druidicfocus|holysymbol)$/.test(name))return true;
+ if(/^(?:arrows?|crossbowbolts?|slingbullets?|blowgunneedles|rations?|hempenrope|silkrope|chain|chalk|paper|parchment|ironspikes|ballbearings|caltrops|oil|holywater)\d*(?:feet|ft|day|days|piece|pieces|bagof\d+|flask|vial|sheet)?$/.test(name))return true;
+ return false;
+}
+export function sideStartingStock(items){
+ const rows=[],seen=new Set();
+ for(const i of items.filter(sideEligibleStock).sort((a,b)=>a.name.localeCompare(b.name))){
+  const key=sideNorm(i.name);if(seen.has(key))continue;seen.add(key);
+  const category=sidePackName(i.name)?"gear":itemCategory(i);
+  rows.push({key:"side:"+key,uuid:i.uuid,name:i.name,img:i.img,type:i.type,category,tier:0,base:marketPrice(i),quantity:["ammo","food"].includes(category)?1000:100});
+ }
+ return rows;
+}
+export function missingSidePacks(items){return startingPacks.filter(name=>!items.some(i=>sideNorm(i.name)===sideNorm(name)&&sideEligibleStock(i)));}
+
 export function eligibleStock(item,config){
+ if(config.vendor===SIDE_VENDOR)return sideEligibleStock(item);
  const vendor=VENDORS[config.vendor],size=SETTLEMENTS[config.settlement];if(!vendor||!size||!PHYSICAL.includes(item.type)||item.system?.source?.rules==="2024")return false;
  const category=itemCategory(item),tier=rarityTier(item),f=flag(item),grade=Number(config.grade)||0,cap=Math.max(size.tier,grade);
  if(!vendor.groups[category]||tier>=5)return false;
@@ -109,6 +140,7 @@ export function tinkerBaitStock(config){
  return tinkerBaitItems().filter(i=>grade>=(TINKER_BAIT.find(b=>b.id===flag(i).tinkerBait)?.grade??0)).map(i=>({key:"tinker-bait:"+flag(i).tinkerBait,name:i.name,img:i.img,type:i.type,category:"fishing",tier:0,base:marketPrice(i),quantity,data:i}));
 }
 export function generateStock(items,config,rng=Math.random){
+ if(config.vendor===SIDE_VENDOR)return sideStartingStock(items);
  const size=SETTLEMENTS[config.settlement],vendor=VENDORS[config.vendor],pool=items.filter(i=>!flag(i).artificialFly&&!flag(i).tinkerBait&&eligibleStock(i,config));
  const groups=new Map();for(const i of pool){const k=itemCategory(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}
  const rows=[],seen=new Set(),target=Math.min(200,Math.max(1,config.stockCount||size.stock));
