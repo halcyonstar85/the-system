@@ -1,0 +1,85 @@
+import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
+export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
+const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
+const defaults={freshwater:"MsHGXhoWCzcUDWrH",underground:"EXrE6C1IFrtXMTM5",frozen:"QSOi9NRZmYMlXr9f",fey:"MT6KZDLy2k7YuyNK",extraplanar:"7Vpeiv3M8l3Gi6JI",infernal:"xog84NDGgOAcVW2v"};
+const rows=t=>[...(t.results??[])],description=r=>String(r?.description??r?.text??""),plain=s=>String(s??"").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ").trim();
+export function parseCatch(row){
+ const text=plain(description(row)),ref=text.match(/@UUID\[([^\]]+)\]\{([^}]+)\}/),dc=text.match(/Fishing DC:\s*(\d+)/i),attempts=text.match(/Attempts:\s*(\d+)/i),successes=text.match(/Successes:\s*(\d+)/i);
+ return {uuid:ref?.[1]??row?.documentUuid??"",name:ref?.[2]??row?.name??text,dc:dc?Number(dc[1]):null,attempts:Number(attempts?.[1]??1),successes:Number(successes?.[1]??1),text};
+}
+export function lunkerMultiplier(attempts,successes){return Math.max(.5,1+(successes-1)-.5*(attempts-successes));}
+export function tableResult(table,total){return rows(table).find(r=>Number(r.range?.[0])<=total&&Number(r.range?.[1])>=total);}
+export async function ioTableOptions(){
+ if(!ioActive())return [];
+ const pack=game.packs.get(TABLES),docs=await pack.getDocuments();
+ return docs.filter(t=>rows(t).some(r=>parseCatch(r).dc!==null)).map(t=>[t.id,t.name+(t.folder?.name?" — "+t.folder.name:"")]).sort((a,b)=>a[1].localeCompare(b[1]));
+}
+export async function ioTable(spot){
+ if(!ioActive())return null;
+ if(spot.ioTable==="legacy")return null;
+ const id=spot.ioTable||defaults[spot.environment??"freshwater"];if(!id)return null;
+ const t=await game.packs.get(TABLES).getDocument(id);
+ if(!t||!rows(t).some(r=>parseCatch(r).dc!==null))throw Error("Fishing table unavailable. Reconfigure this node.");
+ return t;
+}
+const styles={wis:"Still Fishing",str:"Noodling",dex:"Fly Fishing",int:"Tinker Fishing",cha:"Enchanted Fishing"};
+export function availableStyles(a){return Object.entries(styles).filter(([k,n])=>k==="wis"||a.items.some(i=>i.type==="feat"&&i.name===n));}
+export async function fishingPrompt(a,spot){
+ const t=await ioTable(spot);if(!t)return {};
+ const preferred=rows(t).filter(r=>parseCatch(r).dc!==null).map(r=>[r.id??r._id,parseCatch(r).name]);
+ const select=(name,list)=>'<select name="'+name+'">'+list.map(([v,n])=>'<option value="'+esc(v)+'">'+esc(n)+'</option>').join("")+'</select>';
+ return foundry.applications.api.DialogV2.wait({window:{title:"Fishing · "+spot.name},content:"<p>"+esc(t.name)+"</p><label>Fishing style</label>"+select("ability",availableStyles(a))+'<label>On a successful catch</label>'+select("disposition",[["keep","Keep the fish"],["harvest","Harvest for materials"],["release","Catch and release"]])+'<label>Preferred catch (if table roll exceeds 100)</label>'+select("preferred",preferred)+"<p>Fishing uses the selected style’s ability modifier and Survival proficiency. Special catch effects are resolved by the GM.</p>",buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>Object.fromEntries(["ability","disposition","preferred"].map(k=>[k,b.form.elements[k].value]))},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+}
+function safeFormula(v){return /^[0-9dD+\- ()*/.]+$/.test(v)&&v.length<80?v:"";}
+const getNumber=(v)=>Number.isFinite(Number(v))?Number(v):0;
+function bonuses(a,key){
+ const direct=a.system?.[key];if(direct!==undefined&&Number.isFinite(Number(direct)))return Number(direct);
+ let n=0;for(const effect of a.allApplicableEffects?.()??[]){if(effect.disabled||effect.isSuppressed||effect.active===false)continue;for(const change of effect.changes??[]){if(change.key==="system."+key&&Number(change.mode)===2)n+=getNumber(change.value);}}return n;
+}
+export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0){
+ const ability=options.ability??"wis";if(!availableStyles(a).some(([k])=>k===ability))throw Error("Fishing style not learned.");
+ const disposition=["keep","harvest","release"].includes(options.disposition)?options.disposition:"keep",rolls=[];
+ const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
+ const hook=await roll("1d100 + @mod",bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
+ let row=hook>100?rows(table).find(r=>(r.id??r._id)===options.preferred&&parseCatch(r).dc!==null)??rows(table).filter(r=>parseCatch(r).dc!==null).at(-1):tableResult(table,Math.max(1,hook));
+ if(!row)return {kind:"nothing",rolls,message:"Nothing bites."};
+ let encounter=parseCatch(row);
+ if(encounter.dc===null){
+  if(!encounter.uuid)return {kind:"nothing",rolls,message:"Nothing bites."};
+  const junk=await fromUuid(encounter.uuid);
+  if(junk?.documentName!=="RollTable")return {kind:"manual",rolls,message:"GM resolve: "+encounter.name,source:encounter.uuid};
+  const formula=safeFormula(junk.formula??"");if(!formula)throw Error("Unsupported junk table formula.");
+  const junkRoll=await roll(formula,0,"Fishing Junk Table"),jr=parseCatch(tableResult(junk,junkRoll)),item=jr.uuid?await fromUuid(jr.uuid):null;
+  return item?.documentName==="Item"?{kind:"junk",rolls,item,message:"Recovered "+item.name}:{kind:"manual",rolls,message:"GM resolve junk result: "+jr.name,source:jr.uuid};
+ }
+ const item=await fromUuid(encounter.uuid);if(item?.documentName!=="Item")throw Error("The fish compendium entry is unavailable.");
+ const skill=a.system.skills?.sur??{},prof=getNumber(a.system.attributes?.prof),proficiency=getNumber(skill.value)*prof;
+ const mod=getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
+ let successes=0,attempts=0;
+ while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
+  attempts++;if(await roll("1d20 + @mod",mod,"Fishing Check "+attempts+" · DC "+encounter.dc)>=encounter.dc)successes++;
+ }
+ const result={rolls,item,encounter,successes,attempts,disposition};
+ if(successes<encounter.successes)return {...result,kind:"escaped",message:item.name+" escaped ("+successes+"/"+encounter.successes+" successes)."};
+ const doc=new DOMParser().parseFromString(item.system.description?.value??"","text/html");
+ const weightText=doc.querySelector(".weight")?.textContent??"",formula=safeFormula(weightText.match(/\[\[\/r\s+([^\]]+)\]\]/i)?.[1]?.trim()??"");
+ const weight=formula?await roll(formula,0,"Catch Weight"):getNumber(item.system.weight?.value);
+ const levelText=doc.querySelector(".level")?.textContent??"",level=getNumber(levelText.match(/Level\s+(\d+)/i)?.[1])||1;
+ const multiplier=lunkerMultiplier(encounter.attempts,encounter.successes);
+ // Special catch effects are never silently executed; some replace the catch entirely.
+ const special=doc.querySelector(".fish-effect")?.textContent?.trim()??"";
+ if(special)return {...result,kind:"manual",caught:true,weight,level,multiplier,message:"Hooked and landed "+item.name+" — special catch, GM resolution required.",source:item.uuid,special};
+ let carveSuccess=true;if(disposition==="harvest")carveSuccess=await roll("1d20 + @mod",getNumber(a.system.abilities?.wis?.mod)+Math.floor(proficiency),"Carve Check")>=(level<=4?10:level<=10?15:level<=16?20:25);
+ return {...result,kind:"fish",weight,level,multiplier,carveSuccess,message:item.name+" · "+weight+" lb"+(encounter.successes>1?" · Lunker":"")};
+}
+export function caughtItem(result){
+ const item=result.item,data=item.toObject();for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];
+ data.system.quantity=1;
+ if(result.kind==="fish"){data.system.weight={value:result.weight,units:"lb"};if(data.system.price)data.system.price.value=Math.floor(Number(data.system.price.value??0)*result.multiplier);data.flags??={};data.flags[ID]??={};data.flags[ID].fishingCatch={source:item.uuid,weight:result.weight,lunker:result.encounter.successes>1,multiplier:result.multiplier};}
+ return data;
+}
+export function catchMaterial(result){
+ const item=result.item,tier=itemRarity(item)||"common";
+ return {id:"io-fish-"+item.id,definition:{name:item.name+" Meat",rarity:tier,tags:["fish","food","meat"],img:item.img,description:"Fish harvested from a successful fishing encounter."},quantity:Math.max(1,Math.min(12,Math.ceil(result.weight/5*(result.carveSuccess?1:.5))))};
+}

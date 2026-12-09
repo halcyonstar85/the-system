@@ -1,4 +1,5 @@
 import {crystalIcon,bookIcon} from "./item-icons.mjs";
+import {OPTIONS} from "./io-fishing.mjs";
 import {crystalTier,nativeRarity} from "./progression-rarity.mjs";
 const ID="the-system", PACK="world.ts-fishing-subclasses", CRYSTALS="world.ts-fishing-ascensions";
 export const FISHING_SUBCLASSES={
@@ -28,6 +29,23 @@ export async function buildFishingAscensions(){if(!game.user.isGM)throw Error("G
  const advancement=[...groups].map(([level,items])=>({_id:existing.find(x=>x.level===level&&x.type==="ItemGrant")?._id??foundry.utils.randomID(),type:"ItemGrant",level,title:"Subclass Features",configuration:{items,optional:false},value:{}}));
  await upsert(pack,{name:d.name,type:"subclass",img:crystalIcon(cls,crystalTier("fishing",cls),d.name),system:{identifier:d.identifier,classIdentifier:cls,source:{rules:"2014"},description:{value:"<p>"+d.description+"</p>"},advancement},flags:{[ID]:{fishingSubclass:cls}}},"fishingSubclass",cls);
  const c=crystalData(cls);c.flags[ID].fishingCrystal=cls;await upsert(crystals,c,"fishingCrystal",cls);}
+ for(const data of await ioFishingCrystals()){data.flags[ID].fishingCrystal="io:"+data.flags[ID].consumable.cls;await upsert(crystals,data,"fishingCrystal",data.flags[ID].fishingCrystal);}
  ui.notifications.info("Fishing subclass and ascension compendiums created or updated.");return true;
  }finally{if(pack)await pack.configure({locked:true});if(crystals)await crystals.configure({locked:true});busy=false;}}
-export async function fishingSubclassDoc(cls,name){const d=FISHING_SUBCLASSES[cls];if(!d||String(name).toLowerCase().replace(/[^a-z0-9]/g,"")!==d.name.toLowerCase().replace(/[^a-z0-9]/g,""))return null;const pack=game.packs.get(PACK);if(!pack)throw Error("Ask the GM to build the fishing subclass compendiums in Professions.");const row=(await pack.getIndex({fields:["type","system.identifier"]})).find(i=>i.type==="subclass"&&i.system.identifier===d.identifier);if(!row)throw Error("Fishing subclass missing. Rebuild the fishing compendiums.");return pack.getDocument(row._id);}
+export async function fishingSubclassDoc(cls,name){const external=(await purchasedSubclasses()).find(x=>x.cls===cls&&norm(x.doc.name)===norm(name));if(external){const doc=external.doc;if(doc.system.classIdentifier===cls)return doc;const data=doc.toObject();data.system.classIdentifier=cls;return new CONFIG.Item.documentClass(data,{pack:doc.pack});}const d=FISHING_SUBCLASSES[cls];if(!d||String(name).toLowerCase().replace(/[^a-z0-9]/g,"")!==d.name.toLowerCase().replace(/[^a-z0-9]/g,""))return null;const pack=game.packs.get(PACK);if(!pack)throw Error("Ask the GM to build the fishing subclass compendiums in Professions.");const row=(await pack.getIndex({fields:["type","system.identifier"]})).find(i=>i.type==="subclass"&&i.system.identifier===d.identifier);if(!row)throw Error("Fishing subclass missing. Rebuild the fishing compendiums.");return pack.getDocument(row._id);}
+
+const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
+async function purchasedSubclasses(){
+ if(!game.modules.get("io-wsd-fishing")?.active)return [];
+ const pack=game.packs.get(OPTIONS);if(!pack)return [];
+ const index=await pack.getIndex({fields:["type"]});
+ const docs=(await Promise.all(index.filter(i=>i.type==="subclass").map(i=>pack.getDocument(i._id??i.id)))).filter(Boolean);
+ return docs.map(doc=>({doc,cls:doc.system.classIdentifier||(norm(doc.name)==="leviathanhunter"?"ranger":"")})).filter(x=>x.cls&&x.doc.system.source?.rules==="2014");
+}
+export async function ioFishingCrystals(){
+ const ranks={barbarian:3,bard:3,cleric:1,druid:2,fighter:3,monk:3,paladin:3,ranger:3,rogue:3,sorcerer:1,warlock:1,wizard:2};
+ return (await purchasedSubclasses()).map(({doc,cls})=>{
+  const tier=crystalTier("fishing",cls),name=doc.name;
+  return {name:name+" Ascension Crystal",img:crystalIcon(cls,tier,name),type:"consumable",system:{type:{value:"other"},quantity:1,rarities:[nativeRarity(tier)],description:{value:"<p>Unlocks the "+name+" specialization. A new skill line starts at rank 0. Specialization requires "+ranks[cls]+" invested ranks.</p><p>@UUID["+doc.uuid+"]</p>"},uses:{max:"1",spent:0,autoDestroy:false}},flags:{[ID]:{rewardTier:tier,consumable:{kind:"ascension",key:"ascension:"+cls+":"+norm(doc.system.identifier||name),cls,name,tier},purchasedFishingSource:doc.uuid}}};
+ });
+}
