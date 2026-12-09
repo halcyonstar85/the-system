@@ -167,7 +167,7 @@ async function openCreator(){
  if(art){workflowStatus(el,"Generating character token","Applying selected ancestry artwork.");await initializeCreatorToken(draft,art);}
  // Finalize only after the prototype texture is ready. The GM-side update hook
  // handles scene placement for players who cannot create tokens themselves.
- await draft.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
+ await draft.update({"system.currency.gp":50,"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
  const actor=draft;draft=null;
  el.remove();
  try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}
