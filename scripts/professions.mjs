@@ -55,7 +55,8 @@ import {openHarvestBestiary} from "./harvest-bestiary-window.mjs";
 import {thresholdsFor,professionTitle,normalizeProfessionXP,rankOf,pointsOf,talentReady,talentId,PROFESSIONS,MATERIALS,PROFILES,RECIPES,FISH_TABLES,CONTRACTS} from "./profession-data.mjs";
 import {buildFishingAscensions,crystalData,ioFishingCrystals,syncPurchasedFishingCrystals} from "./fishing-ascensions.mjs";
 import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
-import {learnFishEncounter} from "./fishing-knowledge.mjs";
+import {learnFishEncounter,fishKnowledge} from "./fishing-knowledge.mjs";
+import {waitForBite,usesFishingBait} from "./fishing-wait.mjs";
 import {beginFishingFX,fishingFX,installFishingFX} from "./fishing-fx.mjs";
 import {fishingJunkPlan,salvageMaterialPrice} from "./fishing-salvage.mjs";
 import {fishPreparation,fishMaterialReward} from "./fish-preparation.mjs";
@@ -515,10 +516,10 @@ export async function gather(a,id,k,{direct=false}={}){
 }
 function pick(xs){return xs[Math.floor(Math.random()*xs.length)];}
 async function resolveFishingReward(a,scene,id,requester,requestId,period,options={}){const {spot}=checkSpot(a,id,"fishing",scene,requester);const table=await ioTable(spot);if(table)return resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options);let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const bait=tx.items.find(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0);if(spot.bait!==false&&!bait)throw Error("Fishing bait required.");
- const mod=Number(a.system.abilities.wis.mod??0)+(has(s,"fishing","0-0")?2:0)+(materialDefinition(bait)?.masterwork?1:0);roll=await new Roll("1d20 + @mod",{mod}).evaluate();let success=roll.total>=Number(spot.dc??10);
+ const mod=Number(a.system.abilities.wis.mod??0)+(has(s,"fishing","0-0")?2:0)+(has(s,"fishing","0-1")?1:0)+(materialDefinition(bait)?.masterwork?1:0);roll=await new Roll("1d20 + @mod",{mod}).evaluate();let success=roll.total>=Number(spot.dc??10);
  const reroll="fish-reroll:"+day();if(!success&&has(s,"fishing","0-3")&&!s.claims[reroll]){s.claims[reroll]=true;roll=await new Roll("1d20 + @mod",{mod}).evaluate();success=roll.total>=Number(spot.dc??10);}
  verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
- if(bait&&(success||!has(s,"fishing","0-1")))tx.take(bait,1);if(!success)return {message:"Nothing bites.",success};
+ if(bait&&success)tx.take(bait,1);if(!success)return {message:"Nothing bites.",success};
  const table=catalog().fishTables[spot.environment??"freshwater"];if(!table?.length)throw Error("Missing fish table.");const material=pick(table),qty=1+(has(s,"fishing","0-2")&&Math.random()<.25?1:0);grantMaterial(tx,material,qty);discover(s,"fishing",material);earned(s,"fishing",5,spot.rank??1);
  const log=s.fishLog[material]??={count:0,largest:0,environments:[]};log.count+=qty;log.largest=Math.max(log.largest,Math.round((.5+Math.random()*9.5)*10)/10);if(!log.environments.includes(spot.environment??"freshwater"))log.environments.push(spot.environment??"freshwater");
  let message=catalog().materials[material].name+" ×"+qty;const rewards=[rewardRow(material,catalog().materials[material],qty,materialIcon(material,catalog().materials[material]))];
@@ -527,22 +528,29 @@ async function resolveFishingReward(a,scene,id,requester,requestId,period,option
  if(spot.lunker&&has(s,"fishing","1-0")&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker sighted! GM resolves the encounter.";s.claims["lunker:"+scene.id+":"+spot.id]=true;}
  if(spot.worldfish&&has(s,"fishing","2-3")&&rankOf(p.xp)>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
  return {message,success,rewards};});try{await roll?.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Fishing"});await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
-const fishingActors=new Set();
+const fishingActors=new Map();
+function canCancelFishing(a,node){const s=fishingActors.get(a.uuid);return s?.phase==="waiting"&&s.node===node.id&&s.scene===canvas.scene?.id;}
+Hooks.on("canvasTearDown",()=>{for(const session of fishingActors.values())if(session.phase==="waiting")session.cancel?.();});
 export async function fish(a,id){
  const spot=spots().find(n=>n.id===id&&n.profession==="fishing");if(!spot)throw Error("Fishing spot unavailable.");
- if(fishingActors.has(a.uuid))throw Error("This character is already fishing.");
- fishingActors.add(a.uuid);let fxId=null;
+ const current=fishingActors.get(a.uuid);if(current){if(canCancelFishing(a,spot)){current.cancel?.();return null;}throw Error("This character is already fishing.");}
+ ensure(a);const scene=canvas.scene;const access=checkSpot(a,id,"fishing",scene,game.user);const status=gatheringAccess(spot,gatheringContext(a,professionState(a),"fishing",spot,access.centers,scene));if(!status.allowed)throw Error(status.reason);
+ if(spot.bait!==false&&!a.items.some(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0))throw Error("Fishing bait required.");
+ const session={node:id,scene:scene.id,phase:"setup",cancel:null};fishingActors.set(a.uuid,session);let fxId=null;
  try{
   const anchor=gatheringRewardAnchor(a,spot);fxId=beginFishingFX(anchor,spot);
   const options=await fishingPrompt(a,spot);if(!options)return null;
   if(anchor&&canvas.scene?.id!==anchor.sceneId)throw Error("Fishing scene changed.");
   fishingFX(fxId,"cast");
+  ui.notifications.info("Waiting for a bite. Click the same fishing spot again to reel in.");
+  if(!await waitForBite(session)){fishingFX(fxId,"empty");return null;}
+  if(canvas.scene?.id!==session.scene)throw Error("Fishing scene changed.");
   const result=await requestResource(a,id,"fishing",true,{...options,fxId});
   if(result.fishing){await fishingResultDialog(result,fxId);return result;}
-  if(result.success){fishingFX(fxId,"splash");try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}}
+  if(result.success){await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},content:'<section class="ts-fishing-panel"><p>'+esc(result.message)+"</p></section>",ok:{label:"Continue",callback:()=>true},rejectClose:false});fishingFX(fxId,"splash");try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}}
   else{await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},content:'<section class="ts-fishing-panel"><p>'+esc(result.message)+"</p></section>",ok:{label:"Continue",callback:()=>true},rejectClose:false});fishingFX(fxId,"empty");}
   return result;
- }finally{fishingFX(fxId,"end");fishingActors.delete(a.uuid);}
+ }finally{session.cancel?.();fishingFX(fxId,"end");fishingActors.delete(a.uuid);}
 }
 export async function rewardLunker(a){gm();return atomic(a,tx=>{if(!tx.s.learned.fishing)throw Error("Learn Fishing first.");if(tx.s.claims["harpooner-crystal"])throw Error("Legendary lunker reward already claimed.");tx.add(crystalData("fighter"),1);earned(tx.s,"fishing",25);tx.s.claims["harpooner-crystal"]=true;});}
 export async function finishContract(a,id){gm();return atomic(a,tx=>{const c=catalog().contracts[id];if(!c||!tx.s.learned[c.profession])throw Error("Profession not learned.");if(tx.s.contracts[id])throw Error("Contract already completed.");let need=positive(c.quantity);const items=tx.items.filter(i=>c.material?ingredientMatches(c.material,i.flags?.[ID]?.material,materialDefinition(i)):i.flags?.[ID]?.craftedRecipe===c.recipe);for(const i of items){const n=Math.min(need,Number(i.system.quantity??0));if(n>0){tx.take(i,n);need-=n;}if(!need)break;}if(need)throw Error("Contract supplies missing.");tx.s.contracts[id]=true;earned(tx.s,c.profession,c.xp??20);});}
@@ -669,7 +677,7 @@ async function interactCraftingStation(a,node){
 function registerProfessionAPI(){const module=game.modules.get(ID);Object.assign(module.api??={},{dropItem:corpseLoot.dropItem,canDropItem:corpseLoot.canDropItem,isRawFood,eatRawMaterial,isPreparableFish:item=>!!fishPreparation(item),prepareFish,useMeal:item=>{const meal=isMeal(item,catalog().recipes);return meal?eatMeal(item,meal):false;},isMeal:item=>!!isMeal(item,catalog().recipes),openProfessions,toggleProfessions,gmAction,fullMaterialCatalog,showCentralCatalog,professionState,initializeProfessions,initializeBackgroundTraining,installHarvestAbility,learnProfession,useProfessionBook,buyProfessionTalent,resetCookingTalents,awardProfessionXP,setProfessionXP,teachRecipe,giveMaterial,craftRecipe,claimProject,harvestEncounter,harvestTarget,harvestNearbyPlant,reviewHarvestClaim,placeCookingFire,gather,fish,rewardLunker,finishContract,buildFishingAscensions,buildProfessionPacks,exportCreatureMaterials,inspectHarvestTarget,showHarvestBestiary,materialUses,materialTooltip,configureCraftingStation,configureSafeArea,createStationTile,editMiningNodes:()=>editMiningNodes(catalog().materials),shatterRune});}
 registerMealHooks(()=>catalog().recipes);
 Hooks.once("init",()=>{game.settings.register(ID,BESTIARY_SETTING,{scope:"world",config:false,type:Object,default:{records:{},overrides:{},lootOverrides:{}}});game.settings.register(ID,CFG,{scope:"world",config:false,type:Object,default:{},onChange:()=>{catalogCache=undefined;for(const w of windows.values())queueProfRender(w);}});registerProfessionAPI();});
-Hooks.once("ready",()=>{registerProfessionAPI();if(game.user.id===activeGM()?.id)syncPurchasedFishingCrystals().catch(e=>{console.error(ID,"Fishing crystal sync",e);ui.notifications.warn("Fishing crystals: "+e.message);});repairCraftedRarities().catch(e=>console.warn(ID,"Crafted rarity recovery",e));repairFishArtwork().catch(e=>console.warn(ID,"Fish artwork repair",e));corpseLoot.install();installResourceMarkers({nodes:spots,state:professionState,used:usedNode,corpseAvailable:corpseLoot.markerAvailable});installRuneFX();installFishingFX();prepareSharedResources().catch(e=>console.warn(ID,"Shared resource migration",e));migrateDefaultNodeArt(catalog().materials).catch(e=>console.warn(ID,"Resource marker migration",e));repairExistingShatterEffects().catch(e=>console.warn(ID,"Shatter Rune effect repair",e));installGatherClicks({specialAt:(a,point)=>corpseLoot.hit(a,point)??hitCraftingStation(a,point,sceneContext),special:(a,node)=>node.profession==="craftingStation"?interactCraftingStation(a,node):corpseLoot.interact(a,node),nodes:spots,access:(a,n)=>gatheringAccess(n,gatheringContext(a,professionState(a),n.profession,n)),gather:(a,n)=>n.profession==="fishing"?fish(a,n.id):gather(a,n.id,n.profession,{direct:true})});try{game.socket?.on(CHANNEL,professionSocket);}catch(e){console.error(ID,"Profession socket setup failed",e);}if(game.user.id===activeGM()?.id&&PROF_PACKS.some(([name])=>!game.packs.get("world."+name)))ui.notifications.info("The System: use Build All Compendiums in GM Controls to create any missing profession packs.");});
+Hooks.once("ready",()=>{registerProfessionAPI();if(game.user.id===activeGM()?.id)syncPurchasedFishingCrystals().catch(e=>{console.error(ID,"Fishing crystal sync",e);ui.notifications.warn("Fishing crystals: "+e.message);});repairCraftedRarities().catch(e=>console.warn(ID,"Crafted rarity recovery",e));repairFishArtwork().catch(e=>console.warn(ID,"Fish artwork repair",e));corpseLoot.install();installResourceMarkers({nodes:spots,state:professionState,used:usedNode,corpseAvailable:corpseLoot.markerAvailable});installRuneFX();installFishingFX();prepareSharedResources().catch(e=>console.warn(ID,"Shared resource migration",e));migrateDefaultNodeArt(catalog().materials).catch(e=>console.warn(ID,"Resource marker migration",e));repairExistingShatterEffects().catch(e=>console.warn(ID,"Shatter Rune effect repair",e));installGatherClicks({cancelFishing:canCancelFishing,specialAt:(a,point)=>corpseLoot.hit(a,point)??hitCraftingStation(a,point,sceneContext),special:(a,node)=>node.profession==="craftingStation"?interactCraftingStation(a,node):corpseLoot.interact(a,node),nodes:spots,access:(a,n)=>gatheringAccess(n,gatheringContext(a,professionState(a),n.profession,n)),gather:(a,n)=>n.profession==="fishing"?fish(a,n.id):gather(a,n.id,n.profession,{direct:true})});try{game.socket?.on(CHANNEL,professionSocket);}catch(e){console.error(ID,"Profession socket setup failed",e);}if(game.user.id===activeGM()?.id&&PROF_PACKS.some(([name])=>!game.packs.get("world."+name)))ui.notifications.info("The System: use Build All Compendiums in GM Controls to create any missing profession packs.");});
 Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item?.getFlag(ID,"professionAbility")!=="harvest"||!item.actor)return;harvestTarget(item.actor).catch(e=>ui.notifications.error(e.message));return false;});
 Hooks.on("renderApplicationV2",app=>{const i=app.document;if(i?.getFlag?.(ID,"professionAbility")!=="harvest"||!i.actor||!i.isOwner)return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ts-harvest-action"))return;const b=document.createElement("button");b.type="button";b.className="ts-harvest-action header-control";b.title="Harvest targeted enemy";b.innerHTML='<i class="fas fa-hand"></i>';b.onclick=()=>harvestTarget(i.actor).catch(e=>ui.notifications.error(e.message));h.append(b);});
 function queueProfRender(w){if(!w||w.busy||w.renderQueued||!w.root.isConnected)return;w.renderQueued=true;requestAnimationFrame(()=>{w.renderQueued=false;if(w.root.isConnected&&!w.busy)renderProf(w);});}
@@ -961,11 +969,10 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   encounter=await resolveIOFishing(a,table,options,p.talents??{},materialDefinition(bait)?.masterwork?1:0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null,s);
   verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);
   s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
-  const landed=encounter.kind==="fish"||encounter.kind==="junk"||encounter.caught;
-  if(bait&&(landed||!has(s,"fishing","0-1")))tx.take(bait,1);
+  if(bait&&usesFishingBait(encounter))tx.take(bait,1);
   const rewards=[];let message=encounter.message;
-  const learned=learnFishEncounter(s,encounter);if(learned.learnedDC)message+=" · Catch DC learned for future encounters.";
-  const unknown=encounter.kind==="escaped"&&!encounter.previouslyKnown;
+  const learned=learnFishEncounter(s,encounter);if(learned.learnedSeen)message+=" · You got a look at the fish.";if(learned.learnedDC)message+=" · Catch DC learned for future encounters.";
+  const unknown=encounter.kind==="escaped"&&!encounter.previouslyKnown,knowledge=encounter.item&&encounter.encounter?fishKnowledge(s,encounter.item,encounter.encounter.dc):null;
   if(encounter.kind==="junk"){
    const plan=fishingJunkPlan(encounter.item);
    if(plan?.material){
@@ -985,7 +992,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
    else message+=" · Released";
    if(encounter.encounter.successes>1&&Math.random()<.03){const crystals=await ioFishingCrystals();if(crystals.length){const crystal=crystals[Math.floor(Math.random()*crystals.length)];tx.add(crystal,1);rewards.push(rewardRow(crystal.flags[ID].consumable.key,{name:crystal.name,rarity:itemRarity(crystal)},1,crystal.img));message+=" · Ascension Crystal discovered!";}}
   }
-  return {success:rewards.length>0,rewards,message,fishing:{kind:encounter.kind,caught:!!encounter.caught,unknown,name:unknown?"Unknown Fish":encounter.item?.name??"Fishing",img:unknown?null:encounter.item?fishArtwork(encounter.item):null,outcome:encounter.kind==="fish"?"Catch secured":encounter.kind==="escaped"?"Fish escaped":encounter.kind==="junk"?"Junk recovered":encounter.kind==="manual"?"GM resolution required":"No bite",checks:encounter.checks??[]}};
+  return {success:rewards.length>0,rewards,message,fishing:{kind:encounter.kind,caught:!!encounter.caught,unknown,name:unknown?"Unknown Fish":encounter.item?.name??"Fishing",img:encounter.item&&(!unknown||knowledge?.seen)?fishArtwork(encounter.item):null,dc:encounter.kind==="escaped"&&knowledge?.dcKnown?encounter.encounter.dc:null,outcome:encounter.kind==="fish"?"Catch secured":encounter.kind==="escaped"?"Fish escaped":encounter.kind==="junk"?"Junk recovered":encounter.kind==="manual"?"GM resolution required":"No bite",checks:encounter.checks??[]}};
  });
  try{for(const {roll,label} of encounter.rolls){const conceal=encounter.kind==="escaped"&&!encounter.previouslyKnown&&label==="Fishing Table";await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:label,...(conceal?{whisper:game.users.filter(u=>u.isGM).map(u=>u.id)}:{})});}await announcement(a,"Fishing",result.message);if(encounter.kind==="manual"){await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),whisper:game.users.filter(u=>u.isGM).map(u=>u.id),content:"<p>"+esc(encounter.message)+"</p>"+(encounter.source?"<p>"+esc("@UUID["+encounter.source+"]")+"</p>":"")+(encounter.special?"<p>"+esc(encounter.special)+"</p>":"")});}}catch(e){console.warn(ID,"Fishing chat failed",e);}
  return result;

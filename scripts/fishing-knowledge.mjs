@@ -8,7 +8,7 @@ export function fishKnowledgeKey(item){
 export function fishKnowledge(state,item,dc){
  const key=fishKnowledgeKey(item),record=key?state?.fishKnowledge?.[key]:null;
  const known=!!key&&(Number(state?.fishLog?.[key]?.count)>0||record?.caught===true);
- return {known,dcKnown:known||(record?.dcs??[]).includes(Number(dc))};
+ return {known,seen:known||record?.seen===true||!!record?.dcs?.length,dcKnown:known||(record?.dcs??[]).includes(Number(dc))};
 }
 export function learnFishEncounter(state,result){
  if(!result?.item||!result.encounter)return {learnedDC:false};
@@ -19,13 +19,13 @@ export function learnFishEncounter(state,result){
  const previous=fishKnowledge(state,result.item,dc);
  state.fishKnowledge??={};
  const entry=state.fishKnowledge[key]??={caught:false,dcs:[]};
- entry.caught=entry.caught||caught;
+ entry.caught=entry.caught||caught;entry.seen=true;
  entry.dcs=[...new Set([...(entry.dcs??[]),dc])];
- return {learnedDC:!caught&&!previous.dcKnown};
+ return {learnedDC:!caught&&!previous.dcKnown,learnedSeen:!caught&&!previous.seen};
 }
 export function fishingCheckPresentation(state,item,encounter,{remaining,successes,mod,last,hook,img}){
  const knowledge=fishKnowledge(state,item,encounter.dc);
- return {kind:"check",unknown:!knowledge.known,name:knowledge.known?item.name:"Unknown Fish",img:knowledge.known?img:null,
- subtitle:knowledge.known?(encounter.successes>1?"Lunker hooked":"Fish hooked")+" · Table roll "+hook:"Something is on the line",
+ return {kind:"check",unknown:!knowledge.known,name:knowledge.known?item.name:"Unknown Fish",img:knowledge.seen?img:null,
+ subtitle:knowledge.known?(encounter.successes>1?"Lunker hooked":"Fish hooked")+" · Table roll "+hook:knowledge.seen?"You have seen this fish before":"Something is on the line",
  required:knowledge.known?encounter.successes:null,remaining:knowledge.known?remaining:null,successes:knowledge.known?successes:null,dc:knowledge.dcKnown?encounter.dc:null,mod,last};
 }

@@ -41,7 +41,7 @@ export const PROFESSIONS={
  harvesting:{...p("Harvesting","gather","knife","Perfect Harvest",...HARVEST_BRANCHES),neutralTalents:HARVEST_NEUTRALS,capstoneDescription:HARVEST_CAPSTONE.description},
  mining:{...p("Mining","gather","pickaxe",MINING_CAPSTONE.name,...MINING_BRANCHES),neutralTalents:MINING_NEUTRALS,capstoneDescription:MINING_CAPSTONE.description},
  fishing:p("Fishing","secondary","fish","Master of the Waters",
- b("Angling",["Steady Cast","+2 to fishing checks."],["Efficient Bait","Bait is retained on a failed cast."],["Double Catch","25% chance of another ordinary fish."],["Perfect Cast","Reroll a failed cast once per day."]),
+ b("Angling",["Steady Cast","+2 to fishing checks."],["Efficient Bait","+1 to fishing checks."],["Double Catch","25% chance of another ordinary fish."],["Perfect Cast","Reroll a failed cast once per day."]),
  b("Lunker Hunting",["Big Game","Unlock lunker sightings at eligible spots."],["Strong Line","+2 on lunker checks."],["Monster Angler","Unlock legendary lunker sightings."],["Living Legend","Unlock exceptional lunker rewards."]),
  b("Treasure Fishing",["Lucky Hook","5% chance of ordinary treasure at eligible spots."],["Deep Waters","Access deep fishing spots."],["Relic Hunter","Improve treasure chance by 5%."],["Fortune Seeker","Unlock exceptional treasure rewards."])),
  cooking:{...p("Cooking","secondary","utensils","Culinary Legend",...COOKING_BRANCHES),capstoneDescription:COOKING_CAPSTONE},

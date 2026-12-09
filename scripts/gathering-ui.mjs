@@ -133,19 +133,20 @@ export function installGatherClicks(api){
   if((canvas.tokens.placeables??[]).some(t=>t.visible!==false&&(!t.document.hidden||game.user.isGM)&&point.x>=t.document.x&&point.x<=t.document.x+Number(t.w??t.document.width*(canvas.scene.grid?.size??100))&&point.y>=t.document.y&&point.y<=t.document.y+Number(t.h??t.document.height*(canvas.scene.grid?.size??100))))return null;
   const n=hitGatherNode(point,api.nodes(),id=>canvas.scene.tiles.get(id),canvas.scene.grid?.size??100);if(!n||!["harvesting","mining","fishing","archaeology"].includes(n.profession))return null;
   if(!game.user.isGM&&canvas.visibility?.tokenVision&&(!canvas.visibility.testVisibility({x:n.x,y:n.y},{tolerance:2})))return null;
-  const status=api.access(actors[0],n);if(!status.allowed)return null;
-  return {actor:actors[0],node:n,scene:canvas.scene.id,view};
+  const cancel=!!api.cancelFishing?.(actors[0],n);if(!cancel){const status=api.access(actors[0],n);if(!status.allowed)return null;}
+  return {actor:actors[0],node:n,scene:canvas.scene.id,view,cancel};
  }
  document.addEventListener("pointerdown",e=>{
-  unlockGatheringAudio();if(e.button!==0||busy)return;let c;try{c=candidate(e);}catch{return;}if(!c)return;pressed={...c,pointer:e.pointerId,x:e.clientX,y:e.clientY};e.preventDefault();e.stopImmediatePropagation();
+  unlockGatheringAudio();if(e.button!==0)return;let c;try{c=candidate(e);}catch{return;}if(!c||busy&&!c.cancel)return;pressed={...c,pointer:e.pointerId,x:e.clientX,y:e.clientY};e.preventDefault();e.stopImmediatePropagation();
  },true);
  document.addEventListener("pointerup",e=>{
   if(!pressed||pressed.pointer!==e.pointerId)return;const start=pressed;pressed=null;e.preventDefault();e.stopImmediatePropagation();
-  if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6||busy)return;let c;try{c=candidate(e);}catch{return;}
+  if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6||busy&&!start.cancel)return;let c;try{c=candidate(e);}catch{return;}
   if(!c||c.scene!==start.scene||c.actor.uuid!==start.actor.uuid||c.node.id!==start.node.id)return;
-  busy=true;Promise.resolve(c.special?api.special(c.actor,c.node):api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message)).finally(()=>busy=false);
+  if(start.cancel){if(c.cancel)Promise.resolve(api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message));return;}
+  if(busy)return;busy=true;Promise.resolve(c.special?api.special(c.actor,c.node):api.gather(c.actor,c.node)).catch(err=>ui.notifications.warn(err.message)).finally(()=>busy=false);
  },true);
  document.addEventListener("pointercancel",()=>{pressed=null;clearCursor();},true);
- document.addEventListener("pointermove",e=>{if(pressed||busy)return;let c;try{c=candidate(e);}catch{}if(c){if(board!==c.view){clearCursor();board=c.view;oldCursor=board.style.cursor;}board.style.cursor="pointer";}else clearCursor();},true);
+ document.addEventListener("pointermove",e=>{if(pressed)return;let c;try{c=candidate(e);}catch{}if(c&&(!busy||c.cancel)){if(board!==c.view){clearCursor();board=c.view;oldCursor=board.style.cursor;}board.style.cursor="pointer";}else clearCursor();},true);
  window.addEventListener("blur",()=>{pressed=null;clearCursor();});
 }

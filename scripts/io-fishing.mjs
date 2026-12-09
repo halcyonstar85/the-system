@@ -3,6 +3,7 @@ import {fishingFX} from "./fishing-fx.mjs";
 import {fishArtwork} from "./fish-artwork.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
+import {fishingRetrieval} from "./fishing-wait.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
@@ -38,9 +39,8 @@ export async function fishingPrompt(a,spot){
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.
 export async function fishingStepDialog(step,fxId=null){
- if(step.kind==="landed")fishingFX(fxId,"splash");
- const header='<header>'+(step.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':step.img?'<img src="'+esc(step.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
- const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>{if(action==="reel")fishingFX(fxId,"reel");if(action==="abandon")fishingFX(fxId,"miss");return action;}}));
+ const header='<header>'+(step.img?'<img src="'+esc(step.img)+'" alt="">':step.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
+ const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>{if(action==="reel")fishingFX(fxId,"reel");return action;}}));
  const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":"abandon";
  let body="",buttons=[];
  if(step.kind==="select"){
@@ -58,12 +58,12 @@ export async function fishingStepDialog(step,fxId=null){
 }
 export async function fishingResultDialog(result,fxId=null){
  const e=result.fishing;if(!e)return;
- if(e.kind==="escaped")fishingFX(fxId,"miss");else if(e.kind==="fish"||e.kind==="junk"||e.caught)fishingFX(fxId,"splash");
+ const retrieval=fishingRetrieval(e);
  const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-stat"><span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
  const history=(e.checks??[]).map((v,i)=>'<div class="ts-fish-stat"><span>Check '+(i+1)+'</span><b class="'+(v.success?"good":"bad")+'">'+esc(v.total)+' · '+(v.success?"Success":"Miss")+'</b></div>').join("");
- await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':e.img?'<img src="'+esc(e.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{fishingFX(fxId,e.kind==="nothing"?"empty":"miss");return true;}},rejectClose:false});
+ await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':e.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+(e.dc!=null?'<div class="ts-fish-stat"><span>Catch DC</span><b>'+esc(e.dc)+'</b></div>':"")+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{fishingFX(fxId,retrieval);return true;}},rejectClose:false});
  // Closing the dialog is equivalent to continuing, including no-bite retrieval.
- fishingFX(fxId,e.kind==="nothing"?"empty":"miss");
+ fishingFX(fxId,retrieval);
 }
 function safeFormula(v){return /^[0-9dD+\- ()*/.]+$/.test(v)&&v.length<80?v:"";}
 const getNumber=(v)=>Number.isFinite(Number(v))?Number(v):0;
@@ -91,7 +91,7 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  }
  const item=await fromUuid(encounter.uuid);if(item?.documentName!=="Item")throw Error("The fish compendium entry is unavailable.");
  const skill=a.system.skills?.sur??{},prof=getNumber(a.system.attributes?.prof),proficiency=getNumber(skill.value)*prof;
- const mod=getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
+ const mod=getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(talents["0-1"]?1:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
  const known=fishKnowledge(knowledge,item,encounter.dc);let successes=0,attempts=0,abandoned=false;
  while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
   if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{remaining:encounter.attempts-attempts,successes,mod,last:checks.at(-1),hook,img:fishArtwork(item)}))!=="reel"){abandoned=true;break;}
