@@ -1,0 +1,102 @@
+/* Character creation only. Every surface has an opaque base; highlights
+   and glows are decorative layers, never translucent window backgrounds. */
+#ts-creator.ts-creation-session{
+ --ts-cc-base:#091827;--ts-cc-panel:#112d42;--ts-cc-line:#4988aa;--ts-cc-cyan:#a2edff;
+ background:#060e19;color:#d8efff;isolation:isolate;
+}
+#ts-creator.ts-creation-session .ts-window,
+#ts-creator.ts-creation-session .ts-window:not(.ts-attunement){
+ background:radial-gradient(ellipse at 82% 0%,#1b405b 0%,transparent 50%),linear-gradient(145deg,#132d43,#091827 65%,#0a1d30);
+ border:1px solid #82c8ec;border-radius:15px;
+ box-shadow:0 0 0 1px #0a2033,0 0 0 5px #10283b,0 0 0 6px #376787,0 0 38px #42baff30,inset 0 1px 0 #b6e7ff60,0 24px 70px #000a;
+}
+#ts-creator.ts-creation-session .ts-window:before,
+#ts-creator.ts-creation-session .ts-window:not(.ts-attunement):before{
+ inset:6px;border:1px solid #365b76;border-radius:9px;background:none;opacity:1;
+}
+#ts-creator.ts-creation-session .ts-window:not(.ts-attunement):after{
+ right:18px;top:18px;width:190px;height:145px;opacity:.12;
+ background:repeating-linear-gradient(0deg,transparent 0 10px,#78c9f2 10px 11px);
+ mask-image:linear-gradient(135deg,transparent,#000 45%,transparent 90%);
+}
+#ts-creator.ts-creation-session .ts-window>header{
+ background:linear-gradient(100deg,#142f45,#1c405a 66%,#122b40);
+ border:1px solid #426f8c;border-radius:9px;padding:14px 17px;
+ box-shadow:inset 0 1px 0 #a1d6ed33,0 3px 9px #0003;
+}
+#ts-creator.ts-creation-session .ts-window>header h1{
+ font-family:inherit;font-weight:650;letter-spacing:3px;color:#d8f6ff;text-shadow:0 0 12px #6dcfff55;margin:7px 0 4px;
+}
+#ts-creator.ts-creation-session .ts-window>header small{color:#a7d2ec;letter-spacing:1.5px}
+#ts-creator.ts-creation-session .ts-window>main{scrollbar-color:#4b8fb1 #0b1c2b;scrollbar-width:thin}
+#ts-creator.ts-creation-session .ts-window>main h2{font-family:inherit;font-weight:650;color:#d0edff;letter-spacing:.65px}
+#ts-creator.ts-creation-session .ts-window>footer{border-color:#46728c;padding:14px 3px 0;gap:10px;flex-wrap:wrap}
+#ts-creator.ts-creation-session .ts-window>footer button{flex:1 1 100px;font-size:13px;min-height:42px}
+#ts-creator.ts-creation-session .ts-attunement footer button{flex:0 1 120px}
+/* Controls: solid, rounded cyan-edged keycaps with a short press response. */
+#ts-creator.ts-creation-session button:not(.ts-fingerprint),
+#ts-creator.ts-creation-session .ts-grid>button,
+#ts-creator.ts-creation-session .ts-window>footer button{
+ background:linear-gradient(180deg,#244b65 0%,#17384f 48%,#10293e 100%);
+ color:#d1efff;border:1px solid #5893b2;border-radius:9px;
+ box-shadow:inset 0 1px 0 #b5edff45,inset 0 -2px 0 #071624,0 3px 5px #0005;
+ transition:background .14s ease,border-color .14s ease,box-shadow .14s ease,color .14s ease,filter .10s ease;
+}
+#ts-creator.ts-creation-session .ts-grid>button{
+ background:radial-gradient(ellipse at 50% 0%,#264b62 0%,#17344b 54%,#11293d 100%);padding:10px 8px;
+}
+#ts-creator.ts-creation-session .ts-grid>button:before{top:5px;left:5px;width:10px;height:10px;border-color:#8dcced;border-radius:3px 0 0 0}
+#ts-creator.ts-creation-session .ts-grid>button.selected{
+ background:radial-gradient(ellipse at 50% 0%,#376d89,#214960 65%,#18364c);border-color:#99e6ff;
+ box-shadow:inset 0 0 0 1px #7cd2ed50,inset 0 0 20px #75e1ff1a,0 0 9px #51cfff40;
+}
+#ts-creator.ts-creation-session .ts-grid>button.selected:after{color:#b4f6ff;font-size:12px;text-shadow:0 0 8px #66dcff;right:8px;top:7px}
+#ts-creator.ts-creation-session .ts-window>footer button:is([data-action="next"],[data-act="next"],[data-alloc="next"],[data-final="create"],[data-confirm="yes"]):not(:disabled){
+ background:linear-gradient(180deg,#326b89,#214e6a 55%,#15384e);border-color:#8cd6f5;color:#e6faff;font-weight:700;
+ box-shadow:inset 0 1px 0 #d8f6ff66,0 0 9px #59c7ff35;
+}
+#ts-creator.ts-creation-session button:not(:disabled):not(.ts-fingerprint):is(:hover,:focus-visible),
+#ts-creator.ts-creation-session .ts-grid>button:not(:disabled):is(:hover,:focus-visible),
+#ts-creator.ts-creation-session .ts-window>footer button:not(:disabled):is(:hover,:focus-visible),
+#ts-creator.ts-creation-session .ts-window>footer button:is([data-action="next"],[data-act="next"],[data-alloc="next"],[data-final="create"],[data-confirm="yes"]):not(:disabled):is(:hover,:focus-visible){
+ background:linear-gradient(180deg,#4285a6,#285e7b 52%,#1a415b);border-color:#c3f5ff;color:#fff;
+ box-shadow:inset 0 1px 0 #e0f8ff88,inset 0 0 14px #94eaff30,0 0 12px #5acfff70,0 3px 8px #0005;
+}
+#ts-creator.ts-creation-session button:focus-visible{outline:2px solid #e4faff;outline-offset:2px}
+#ts-creator.ts-creation-session button:not(:disabled):not(.ts-fingerprint):active{
+ filter:brightness(1.15);box-shadow:inset 0 2px 5px #081c2d,inset 0 0 10px #82e7ff50,0 0 5px #6fdfff60;
+}
+#ts-creator.ts-creation-session button:disabled:not(.ts-fingerprint),
+#ts-creator.ts-creation-session .ts-grid>button:disabled:not(.ts-fingerprint),
+#ts-creator.ts-creation-session .ts-window>footer button:disabled{
+ opacity:1;background:#142433;color:#8da3b4;border-color:#3c5366;box-shadow:none;cursor:not-allowed;
+}
+#ts-creator.ts-creation-session .ts-grid>button:disabled img{filter:grayscale(.7) brightness(.65)}
+#ts-creator.ts-creation-session .ts-grid>button:disabled:before{border-color:#4a6577}
+#ts-creator.ts-creation-session .ts-window>footer button:is([data-final="discard"],[data-action="close"],[data-act="cancel"]):not(:disabled){border-color:#81616a}
+#ts-creator.ts-creation-session .ts-window>footer button:is([data-final="discard"],[data-action="close"],[data-act="cancel"]):not(:disabled):hover{border-color:#e4a6af;background:linear-gradient(180deg,#65404b,#392b3b)}
+/* Preserve artwork dimensions, wrapping and the existing split-grid layouts. */
+#ts-creator.ts-creation-session aside,
+#ts-creator.ts-creation-session aside.ts-ancestry-detail,
+#ts-creator.ts-creation-session .ts-choice-description{
+ background:linear-gradient(135deg,#18364c,#102638);border:1px solid #426f8b;border-left:2px solid #82bddb;border-radius:9px;box-shadow:inset 0 1px 0 #b9eaff1a,0 3px 8px #0003;
+}
+#ts-creator.ts-creation-session .ts-stat{background:linear-gradient(100deg,#122c40,#19374d);border:1px solid #355974;border-radius:8px;margin-bottom:6px;padding:9px 12px}
+#ts-creator.ts-creation-session .ts-stat b{color:#b7efff;text-shadow:0 0 8px #77d6ff30}
+#ts-creator.ts-creation-session :is(input,select,textarea){background:#0b1d2c;color:#d9f0ff;border:1px solid #5989a7;border-radius:7px;box-shadow:inset 0 1px 5px #0005}
+#ts-creator.ts-creation-session :is(input,select,textarea):focus{outline:1px solid #a4eaff;box-shadow:0 0 8px #58c5f340}
+#ts-creator.ts-creation-session select option{background:#132d41;color:#d9f0ff}
+#ts-creator.ts-creation-session .ts-background-training{background:#1b3c4c;border:1px solid #648e89;border-radius:7px}
+#ts-creator.ts-creation-session .ts-choice-counter{background:#102a3e;border:1px solid #6095b2;border-radius:8px}
+#ts-creator.ts-creation-session .ts-creator-progress{gap:5px}
+#ts-creator.ts-creation-session .ts-creator-progress span{background:#102537;border:1px solid #385770;border-top:2px solid #476d88;border-radius:5px;padding:7px;color:#8eacbf}
+#ts-creator.ts-creation-session .ts-creator-progress span.complete{background:#183b4d;border-color:#4e8498;color:#b9dceb}
+#ts-creator.ts-creation-session .ts-creator-progress span.current{background:#24506a;border-color:#9adfff;color:#e6f8ff;box-shadow:0 0 7px #6acfff40}
+#ts-creator.ts-creation-session .ts-ancestry-tooltip{background:linear-gradient(145deg,#18384e,#0b1d30);border-radius:9px;border-color:#87c8e8}
+#ts-creator.ts-creation-session .ts-attunement button.ts-fingerprint{background:#102a3d;border:1px solid #4c819e;border-radius:10px;box-shadow:inset 0 0 15px #153c53}
+#ts-creator.ts-creation-session .ts-attunement.ready button.ts-fingerprint:not(:disabled):hover{background:#1d435b;border-color:#a0e6ff;box-shadow:0 0 12px #5bcfff55,inset 0 0 20px #76d5ff20}
+#ts-creator.ts-creation-session .ts-attunement.scanning button.ts-fingerprint{background:#21506b;border-color:#b8eeff}
+#ts-creator.ts-creation-session [role="alert"]{border-color:#b37680}
+#ts-creator.ts-creation-session [role="alert"] h2{color:#ffc4c9}
+@media(max-width:660px){#ts-creator.ts-creation-session .ts-window>header{padding:10px}#ts-creator.ts-creation-session .ts-window>footer{gap:6px}#ts-creator.ts-creation-session .ts-window>footer button{flex-basis:85px;min-height:36px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){#ts-creator.ts-creation-session button{transition:none!important}}

@@ -9,6 +9,7 @@ import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips} from "./ancestry-tooltip.mjs";
 import {initializeCreatorToken} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
+import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -46,7 +47,7 @@ async function openCreator(){
  loading=true;
  let el;
  try{
- el=workflowWindow();el.classList.add("ts-creation-session");
+ el=workflowWindow();el.classList.add("ts-creation-session");bindCreatorSounds(el);
  const [ancestries,classes]=await attunementIntro(el,async()=>{
   const data=await Promise.all([loadAncestries(),initialClassCatalog()]);
   if(!data[1].length||!towerBackgrounds.length)throw Error("Missing 2014 class or background compendium content.");
@@ -209,6 +210,6 @@ async function openCreator(){
  bind();
  }catch(e){el?.remove();if(e.message!=="Catalogue loading canceled."){console.error(ID,e);ui.notifications.error("The System: "+e.message);}}finally{loading=false;}
 }
-Hooks.once("init",()=>{game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable for imported 2014 content.",scope:"world",config:true,type:Boolean,default:false});game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});});
+Hooks.once("init",()=>{game.settings.register(ID,"creatorSounds",{name:"Character creation button sounds",hint:"Play short tactile clicks in the character creator.",scope:"client",config:true,type:Boolean,default:true});game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable for imported 2014 content.",scope:"world",config:true,type:Boolean,default:false});game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});});
 Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openCreator}));
 Hooks.on("renderActorDirectory",(app,html)=>{const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;if(game.user.can("ACTOR_CREATE")&&!root.querySelector(".ts-launch")){const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.onclick=openCreator;const header=root.querySelector(".directory-header,header.directory-header,.directory-controls,.header-actions");if(header)header.after(b);else {const list=root.querySelector(".directory-list");if(list)list.before(b);else root.append(b);}}});
