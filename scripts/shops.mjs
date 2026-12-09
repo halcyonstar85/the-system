@@ -1,3 +1,4 @@
+import {validateSaleBasket,basketQuantities,basketGroups,sameTradeState} from "./shop-basket.mjs";
 import {SHOP_PANELS,shopLayout,dragShopPanel,compactShopAppearance,SHOP_LAYOUT_VERSION} from "./shop-layout.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
 import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,artificialFlyStock} from "./shop-economy.mjs";
@@ -117,10 +118,11 @@ const locks=new Set();
 const hasReceipt=(actor,id)=>actor?.getFlag(ID,"shopReceipts")?.[id]===true||actor?.getFlag(ID,"shopReceipt")===id;
 function actorTradeState(actor,check){
  if(!actor||!check)return null;
+ if(Array.isArray(check.groups))return {wallet:walletValue(actor.system.currency),quantities:basketQuantities([...actor.items],check.groups)};
  const quantity=check.itemId?Number(actor.items.get(check.itemId)?.system.quantity??0):[...actor.items].filter(i=>i.name===check.name&&i.type===check.type).reduce((n,i)=>n+Number(i.system.quantity??0),0);
  return {wallet:walletValue(actor.system.currency),quantity};
 }
-const matches=(a,b)=>!!a&&!!b&&a.wallet===b.wallet&&a.quantity===b.quantity;
+const matches=sameTradeState;
 // Explicitly delete the journal rather than merging a null into the stored object.
 async function clearPending(tile,state){
  const {pending,...shop}=state;
@@ -141,6 +143,32 @@ async function recoverShop(tile){
  await clearPending(tile,result==="committed"?p.after:p.before);
  return result;
 }
+async function sellBasket(actor,tile,requester,request,atomic,old,shop){
+ const deal=currentDeal(shop,actor.uuid,now()),quote=base=>shopQuote(base,deal).sell;
+ const {lines,total}=validateSaleBasket(request.entries,[...actor.items],marketPrice,quote,PHYSICAL,shop.gold);
+ const next=clone(shop);next.gold-=total;
+ for(const line of lines){
+  const data=cleanItem(line.item);data.system.price={value:line.base/100,denomination:"gp"};
+  next.stock.push({id:foundry.utils.randomID(),name:data.name,img:data.img,type:data.type,category:itemCategory(data),tier:rarityTier(data),base:line.base,quantity:line.q,data});
+ }
+ const id=foundry.utils.randomID(24),groups=basketGroups(lines),check={groups};
+ check.before=actorTradeState(actor,check);check.after={wallet:check.before.wallet+total,quantities:check.before.quantities.map((q,i)=>q-groups[i].quantity)};
+ const quantity=lines.reduce((n,l)=>n+l.q,0),result={quantity,types:lines.length,total};
+ const pending={id,actor:actor.uuid,description:"Sell "+quantity+" items ("+lines.length+" types) for "+showMoney(total),before:shop,after:next,check};
+ if(JSON.stringify(cfg(tile))!==JSON.stringify(old)||!shopInRange(actor,tile,requester))throw Error("Shop changed. Reopen the offer.");
+ await tile.setFlag(ID,FLAG,{...shop,pending});
+ try{
+  await atomic(actor,tx=>{
+   const live=validateSaleBasket(request.entries,tx.items,marketPrice,quote,PHYSICAL,shop.gold);
+   if(live.total!==total||live.lines.some((l,i)=>l.base!==lines[i].base||l.item.name!==lines[i].item.name||l.item.type!==lines[i].item.type))throw Error("Items changed. Reopen the offer.");
+   for(const line of live.lines)tx.take(line.item,line.q);
+   tx.shopMoney(total);tx.shopReceipt(id);
+  });
+ }catch(e){console.error(ID,"Shop basket interrupted",id,e);if(await recoverShop(tile)==="committed")return result;throw Error("Sale cancelled; no items or coins transferred. "+e.message);}
+ if(!hasReceipt(actor,id)){if(await recoverShop(tile)==="committed")return result;throw Error("Sale cancelled; no items or coins transferred.");}
+ try{await clearPending(tile,next);}catch(e){console.warn(ID,"Sale saved; shop synchronization will retry",id,e);}
+ return result;
+}
 export async function resolveShopAction(actor,tile,requester,request,atomic){
  if(!requester?.active||!actor?.testUserPermission(requester,"OWNER")||actor.type!=="character"||!shopInRange(actor,tile,requester)||requester.viewedScene&&requester.viewedScene!==tile.parent.id)throw Error("Select your character near the shop.");
  if(locks.has(tile.uuid))throw Error("Shop is processing another transaction. Try again.");
@@ -159,6 +187,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
    shop.barter??={};shop.barter[key]={at:now(),success:roll.total>=shop.dc};await tile.setFlag(ID,FLAG,shop);return {success:roll.total>=shop.dc,total:roll.total};
   }
   if(request.action==="refresh"){if(JSON.stringify(old)!==JSON.stringify(shop))await tile.setFlag(ID,FLAG,shop);return {};}
+  if(request.action==="sellBasket")return await sellBasket(actor,tile,requester,request,atomic,old,shop);
   if(!["buy","sell"].includes(request.action))throw Error("Invalid shop action.");
   const q=int(request.quantity,1,10000),deal=currentDeal(shop,key,now()),buy=request.action==="buy";
   let row,item,data,base;
@@ -197,6 +226,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
  }finally{locks.delete(tile.uuid);}
 }
 const fronts=new Map();
+let storefrontPosition=null;
 function visualPath(s){const v=String(s??"");return /^(?:javascript|data:text\/html):/i.test(v)?"":v;}
 function visibleName(i){return i.system?.identified===false?i.system.unidentified?.name||"Unidentified item":i.name;}
 function rarityColor(t){return ["#c1c5c9","#6bd28a","#75b0ff","#d39aff","#ffbe59","#ff7379"][t]??"#c1c5c9";}
@@ -225,16 +255,54 @@ function installShopTips(scope,actor,resolve){
  window.addEventListener("resize",hide);
  return ()=>{hide();for(const [name,fn] of handlers)document.removeEventListener(name,fn,true);window.removeEventListener("resize",hide);cache.clear();};
 }
+function selectedSale(form,rows,deal){
+ return [...form.querySelectorAll('input[name="item"]:checked')].map(input=>{
+  const row=rows.find(r=>r.id===input.value),quantity=Number(input.closest(".ts-shop-row").querySelector("[data-sale-quantity]").value);
+  if(!row||!Number.isSafeInteger(quantity)||quantity<1||quantity>Math.min(row.quantity,10000))throw Error("Enter a valid quantity for each selected item.");
+  return {id:row.id,quantity,unit:shopQuote(row.base,deal).sell};
+ });
+}
+function installSaleTotal(scope,rows,deal){
+ const selector='[data-shop-sale-scope="'+scope+'"]';
+ const update=e=>{
+  const catalog=e.target?.closest?.(selector);if(!catalog)return;
+  const row=e.target.closest(".ts-shop-row");
+  if(e.target.matches("[data-sale-quantity]")){const check=row?.querySelector('input[name="item"]');if(check)check.checked=true;}
+  const out=catalog.querySelector("[data-sale-total]");
+  try{const entries=selectedSale(catalog,rows,deal);out.textContent=showMoney(entries.reduce((n,r)=>n+r.unit*r.quantity,0));catalog.querySelector("[data-sale-count]").textContent=entries.length+" selected";}
+  catch{out.textContent="Invalid quantity";}
+ };
+ document.addEventListener("input",update,true);document.addEventListener("change",update,true);
+ return ()=>{document.removeEventListener("input",update,true);document.removeEventListener("change",update,true);};
+}
 async function browse(actor,tile,category,request){
+ let selected=new Map();
  while(tile.parent?.tiles?.get(tile.id)&&shopInRange(actor,tile)){
   if(cfg(tile)?.pending){try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);return;}if(cfg(tile)?.pending){ui.notifications.warn("Shop is synchronizing. Reopen to retry.");return;}}
   const s=refreshedShop(cfg(tile),now()),deal=currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>r.category===category&&r.quantity>0);
   const tipScope=foundry.utils.randomID(24);
-  const html='<section class="ts-shop-catalog"><div class="ts-shop-catalog-meta"><span>'+rows.length+' '+(rows.length===1?"item type":"item types")+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise</span><span>'+(sell?"Owned":"Stock")+'</span><span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{const unit=shopQuote(r.base,deal)[sell?"sell":"buy"];return '<label class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="radio" name="item" value="'+esc(r.id)+'" aria-label="'+esc(r.name)+'"><img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span class="ts-shop-item-name"><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b></span><span class="ts-shop-stock-count">'+r.quantity+'</span><strong>'+showMoney(unit)+'</strong></label>';}).join(""):'<div class="ts-shop-empty"><i class="fas fa-box-open"></i><p>No items available.</p></div>')+'</div><div class="ts-shop-catalog-controls"><label for="'+tipScope+'-quantity">Quantity</label><input id="'+tipScope+'-quantity" name="quantity" type="number" min="1" max="10000" step="1" value="1"><small>Hover over an item for details.</small></div></section>';
+  const html='<section class="ts-shop-catalog'+(sell?' ts-shop-sale-catalog':'')+'" data-shop-sale-scope="'+tipScope+'"><div class="ts-shop-catalog-meta"><span>'+rows.length+' '+(rows.length===1?"item type":"item types")+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise</span><span>'+(sell?"Owned":"Stock")+'</span>'+(sell?'<span>Sell qty</span>':'')+'<span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{
+   const unit=shopQuote(r.base,deal)[sell?"sell":"buy"],saved=selected.get(r.id),name=esc(r.name),id=tipScope+"-"+r.id,img='<img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt="">',nameMarkup='<b style="color:'+rarityColor(r.tier)+'">'+name+'</b>';
+   if(sell)return '<div class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="checkbox" id="'+esc(id)+'" name="item" value="'+esc(r.id)+'" aria-label="'+name+'" '+(saved?"checked":"")+'><label class="ts-shop-sale-item" for="'+esc(id)+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span></label><span class="ts-shop-stock-count">'+r.quantity+'</span><input class="ts-shop-sale-quantity" aria-label="Quantity to sell: '+name+'" data-sale-quantity type="number" min="1" max="'+Math.min(r.quantity,10000)+'" step="1" value="'+Math.max(1,Math.min(r.quantity,10000,saved?.quantity??1))+'"><strong>'+showMoney(unit)+'</strong></div>';
+   return '<label class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="radio" name="item" value="'+esc(r.id)+'" aria-label="'+name+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span><span class="ts-shop-stock-count">'+r.quantity+'</span><strong>'+showMoney(unit)+'</strong></label>';
+  }).join(""):'<div class="ts-shop-empty"><i class="fas fa-box-open"></i><p>No items available.</p></div>')+'</div>'+(sell?'<div class="ts-shop-catalog-controls ts-shop-sale-total"><small data-sale-count>'+rows.filter(r=>selected.has(r.id)).length+' selected</small><label>Total payout</label><strong data-sale-total>'+showMoney(rows.filter(r=>selected.has(r.id)).reduce((n,r)=>n+Math.min(r.quantity,10000,selected.get(r.id).quantity)*shopQuote(r.base,deal).sell,0))+'</strong></div>':'<div class="ts-shop-catalog-controls"><label for="'+tipScope+'-quantity">Quantity</label><input id="'+tipScope+'-quantity" name="quantity" type="number" min="1" max="10000" step="1" value="1"><small>Hover over an item for details.</small></div>')+'</section>';
   const disposeTips=installShopTips(tipScope,actor,id=>{const row=rows.find(r=>r.id===id);return row?(sell?actor.items.get(id):row.data??fromUuid(row.uuid)):null;});
-  let v;try{v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-catalog-dialog"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:580},content:html,buttons:[{action:"trade",label:sell?"Sell Items":"Purchase",callback:(_e,b)=>({action:"trade",id:b.form.querySelector('input[name="item"]:checked')?.value,quantity:Number(b.form.elements.quantity.value)})},{action:"close",label:"Back",callback:()=>null}],close:()=>null});}finally{disposeTips();}
+  const disposeSale=sell?installSaleTotal(tipScope,rows,deal):()=>{};
+  let v;try{v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-catalog-dialog"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:sell?650:580},content:html,buttons:[{action:"trade",label:sell?"Sell Selected":"Purchase",callback:(_e,b)=>{
+   if(sell){try{return {entries:selectedSale(b.form,rows,deal)};}catch(e){return {error:e.message};}}
+   return {action:"trade",id:b.form.querySelector('input[name="item"]:checked')?.value,quantity:Number(b.form.elements.quantity.value)};
+  }},{action:"close",label:"Back",callback:()=>null}],close:()=>null});}finally{disposeTips();disposeSale();}
   if(!v)return;
   try{
+   if(sell){
+    if(v.error)throw Error(v.error);
+    const entries=v.entries??[];selected=new Map(entries.map(e=>[e.id,e]));
+    if(!entries.length)throw Error("Select items to sell.");
+    const total=entries.reduce((n,e)=>n+e.unit*e.quantity,0);
+    const content='<div class="ts-shop-basket-summary">'+entries.map(e=>{const r=rows.find(r=>r.id===e.id);return '<div class="ts-shop-trade-summary"><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>Quantity: '+e.quantity+'</small></div><strong>'+showMoney(e.unit*e.quantity)+'</strong></div>';}).join("")+'</div><div class="ts-shop-basket-total"><b>Total payout</b><strong>'+showMoney(total)+'</strong></div>';
+    if(!await confirmShop("Confirm Sale",content,"Sell Selected"))continue;
+    const result=await request(actor,tile,{action:"sellBasket",entries});selected.clear();ui.notifications.info("Sold "+result.quantity+" items for "+showMoney(result.total)+".");continue;
+   }
    const row=rows.find(r=>r.id===v.id);if(!row)throw Error("Select an item.");const q=int(v.quantity,1,row.quantity),unit=shopQuote(row.base,deal)[sell?"sell":"buy"];
    if(!await confirmShop("Confirm "+(sell?"Sale":"Purchase"),'<div class="ts-shop-trade-summary"><img src="'+esc(row.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(row.tier)+'">'+esc(row.name)+'</b><small>Quantity: '+q+'</small></div><strong>'+showMoney(unit*q)+'</strong></div>',sell?"Sell":"Purchase"))continue;
    await request(actor,tile,{action:sell?"sell":"buy",id:row.id,quantity:q,unit});ui.notifications.info((sell?"Sold ":"Purchased ")+row.name+" ×"+q+".");
@@ -250,7 +318,9 @@ export async function openShop(actor,tile,request){
  try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);}
  const root=document.createElement("section");root.className="ts-shop-front";root.setAttribute("role","dialog");root.setAttribute("aria-label","Shop");
  let busy=false,closed=false,hook,updateHook,deleteHook,draft=null,baseline=null,drag=null,picker=null,artwork=false;
- const close=()=>{closed=true;root.remove();picker?.close();if(fronts.get(actor.uuid)===root)fronts.delete(actor.uuid);if(hook!==undefined)Hooks.off("canvasTearDown",hook);if(updateHook!==undefined)Hooks.off("updateTile",updateHook);if(deleteHook!==undefined)Hooks.off("deleteTile",deleteHook);window.removeEventListener("keydown",key);};
+ function placeWindow(x,y){const rect=root.getBoundingClientRect();storefrontPosition={x:clamp(x,0,Math.max(0,innerWidth-rect.width)),y:clamp(y,0,Math.max(0,innerHeight-100))};root.style.setProperty("--ts-shop-left",storefrontPosition.x+"px");root.style.setProperty("--ts-shop-top",storefrontPosition.y+"px");}
+ const resizeWindow=()=>{if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);};window.addEventListener("resize",resizeWindow);
+ const close=()=>{closed=true;window.removeEventListener("resize",resizeWindow);root.remove();picker?.close();if(fronts.get(actor.uuid)===root)fronts.delete(actor.uuid);if(hook!==undefined)Hooks.off("canvasTearDown",hook);if(updateHook!==undefined)Hooks.off("updateTile",updateHook);if(deleteHook!==undefined)Hooks.off("deleteTile",deleteHook);window.removeEventListener("keydown",key);};
  const key=e=>{if(e.key==="Escape"&&!busy&&!picker?.rendered&&!document.querySelector(".ts-shop-category")){e.preventDefault();if(draft){draft=null;baseline=null;drag=null;render();}else close();}};window.addEventListener("keydown",key);
  const categoryIcons={weapons:"fa-khanda",armor:"fa-shield-halved",gear:"fa-suitcase",ammo:"fa-bullseye",tools:"fa-hammer",potions:"fa-flask",scrolls:"fa-scroll",magic:"fa-wand-magic-sparkles",materials:"fa-cubes",food:"fa-drumstick-bite",gems:"fa-gem",books:"fa-book-open",fishing:"fa-fish",mounts:"fa-horse",clothing:"fa-shirt",goods:"fa-boxes-stacked",misc:"fa-box-open",ascensions:"fa-gem",skills:"fa-book"};
  function panel(key,body){return '<section class="ts-shop-part ts-shop-part-'+key+'" data-shop-panel="'+key+'">'+(draft?'<div class="ts-shop-drag" data-panel-move="'+key+'"><i class="fas fa-arrows-up-down-left-right"></i> '+esc(SHOP_PANELS[key])+'</div>':"")+'<div class="ts-shop-part-body" '+(draft?"inert":"")+'>'+body+'</div>'+(draft?'<span class="ts-shop-resize" data-panel-resize="'+key+'" title="Resize '+esc(SHOP_PANELS[key])+'"></span>':"")+'</section>';}
@@ -266,21 +336,26 @@ export async function openShop(actor,tile,request){
   const categories='<h2><i class="fas fa-store"></i> Browse wares</h2><div class="ts-shop-category-grid">'+Object.entries(CATEGORIES).filter(([k])=>s.stock.some(r=>r.category===k&&r.quantity>0)).map(([k,label])=>'<button class="ts-shop-category-card" data-shop="'+k+'"><span class="ts-shop-category-icon"><i class="fas '+(categoryIcons[k]??"fa-box")+'"></i></span><span class="ts-shop-category-name"><b>'+esc(label)+'</b><small>'+s.stock.filter(r=>r.category===k&&r.quantity>0).length+' item types</small></span><i class="fas fa-chevron-right ts-shop-category-arrow"></i></button>').join("")+'</div>';
   const sell='<button class="ts-shop-action ts-shop-sell" data-shop="sell"><span class="ts-shop-action-icon"><i class="fas fa-coins"></i></span><span class="ts-shop-action-copy"><b>Sell Items</b><small>Trade your belongings for coin</small></span><i class="fas fa-chevron-right"></i></button>';
   const art=draft&&artwork?'<aside class="ts-shop-artwork"><h2>Artwork</h2><button data-shop="portrait"><i class="fas fa-user"></i> Change Shopkeeper Image</button><button data-shop="background"><i class="fas fa-image"></i> Change Background</button><button data-shop="clearPortrait">Use NPC Portrait</button><button data-shop="clearBackground">Clear Background</button><label class="ts-shop-size">Portrait size <output>'+Number(s.portraitScale??92)+'%</output><input type="range" min="10" max="200" step="1" value="'+Number(s.portraitScale??92)+'" data-portrait-size></label><button data-shop="reset">Reset Portrait Position & Size</button><button data-shop="inventory"><i class="fas fa-boxes-stacked"></i> Manage Inventory</button></aside>':"";
-  root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" draggable="false" src="'+esc(portrait)+'" alt="">':"")+'<header class="ts-shop-toolbar"><div class="ts-shop-header-tools">'+tools+'<button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></div></header>'+panel("title",title)+panel("funds",funds)+panel("categories",categories)+panel("barter",barter)+panel("sell",sell)+(draft?'<div class="ts-shop-edit-hint">Drag the labeled handles to move panels. Drag a corner to resize. Drag the portrait to reposition it.</div>':"")+art;
+  root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" draggable="false" src="'+esc(portrait)+'" alt="">':"")+'<header class="ts-shop-toolbar"><span class="ts-shop-window-grip" data-shop-window-move title="Drag to move the shop window" aria-label="Move shop window"><i class="fas fa-grip"></i></span><div class="ts-shop-header-tools">'+tools+'<button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></div></header>'+panel("title",title)+panel("funds",funds)+panel("categories",categories)+panel("barter",barter)+panel("sell",sell)+(draft?'<div class="ts-shop-edit-hint">Drag the labeled handles to move panels. Drag a corner to resize. Drag the portrait to reposition it.</div>':"")+art;
   const b=root.querySelector(".ts-shop-backdrop");if(bg)b.style.backgroundImage='url("'+bg.replace(/["\\\n\r]/g,"")+'")';
   positionPortrait(s);positionPanels(s);
  }
  function positionPortrait(s){const img=root.querySelector(".ts-shop-portrait");if(img){img.style.left=(s.portraitX??25)+"%";img.style.top=(s.portraitY??100)+"%";img.style.height=(s.portraitScale??92)+"%";}}
  function positionPanels(s){for(const [key,r] of Object.entries(shopLayout(s.layout))){const node=root.querySelector('[data-shop-panel="'+key+'"]');if(node)Object.assign(node.style,{left:r.x+"%",top:r.y+"%",width:r.w+"%",height:r.h+"%"});}}
  root.addEventListener("pointerdown",e=>{
-  if(!game.user.isGM||!draft||busy||e.button!==0)return;
+  if(busy||e.button!==0)return;
+  const grip=e.target.closest("[data-shop-window-move]");
+  if(grip){e.preventDefault();const rect=root.getBoundingClientRect();drag={id:e.pointerId,window:true,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top};grip.setPointerCapture(e.pointerId);return;}
+  if(!game.user.isGM||!draft)return;
   const handle=e.target.closest("[data-panel-move],[data-panel-resize]"),img=e.target.closest(".ts-shop-portrait");if(!handle&&!img)return;
   e.preventDefault();const rect=root.getBoundingClientRect();if(!rect.width||!rect.height)return;
   if(handle){const key=handle.dataset.panelMove??handle.dataset.panelResize;drag={id:e.pointerId,x:e.clientX,y:e.clientY,w:rect.width,h:rect.height,key,resize:!!handle.dataset.panelResize,initial:{...draft.layout[key]}};handle.setPointerCapture(e.pointerId);}
   else{drag={id:e.pointerId,x:e.clientX,y:e.clientY,w:rect.width,h:rect.height,px:Number(draft.portraitX??25),py:Number(draft.portraitY??100)};img.setPointerCapture(e.pointerId);}
  });
  root.addEventListener("pointermove",e=>{
-  if(!drag||!draft||drag.id!==e.pointerId)return;const dx=100*(e.clientX-drag.x)/drag.w,dy=100*(e.clientY-drag.y)/drag.h;
+  if(!drag||drag.id!==e.pointerId)return;
+  if(drag.window){placeWindow(drag.left+e.clientX-drag.x,drag.top+e.clientY-drag.y);return;}
+  if(!draft)return;const dx=100*(e.clientX-drag.x)/drag.w,dy=100*(e.clientY-drag.y)/drag.h;
   if(drag.key){draft.layout[drag.key]=dragShopPanel(drag.key,drag.initial,dx,dy,drag.resize);positionPanels(draft);}
   else{draft.portraitX=Math.round(clamp(drag.px+dx,-100,200));draft.portraitY=Math.round(clamp(drag.py+dy,-100,200));positionPortrait(draft);}
  });
@@ -338,5 +413,5 @@ export async function openShop(actor,tile,request){
   }
   busy=true;root.classList.add("browsing");try{await browse(actor,tile,k,request);}catch(err){ui.notifications.warn(err.message);}finally{busy=false;root.classList.remove("browsing");render();}
  });
- hook=Hooks.on("canvasTearDown",close);updateHook=Hooks.on("updateTile",t=>{if(t.uuid===tile.uuid&&!busy&&!draft)render();});deleteHook=Hooks.on("deleteTile",t=>{if(t.uuid===tile.uuid)close();});fronts.set(actor.uuid,root);document.body.append(root);render();
+ hook=Hooks.on("canvasTearDown",close);updateHook=Hooks.on("updateTile",t=>{if(t.uuid===tile.uuid&&!busy&&!draft)render();});deleteHook=Hooks.on("deleteTile",t=>{if(t.uuid===tile.uuid)close();});fronts.set(actor.uuid,root);document.body.append(root);render();if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);
 }
