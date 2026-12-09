@@ -463,6 +463,7 @@ function installItemContext(w){
  add("View Item","eye",()=>openItemSheet(a,item));
  add("Edit","edit",()=>openItemSheet(a,item,true),owned&&(game.user.isGM||!item.getFlag(ID,"material")));
  add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&item.canDuplicate!==false);
+ add("Drop Item","box-open",()=>game.modules.get(ID).api.dropItem(item),owned&&!!game.modules.get(ID)?.api?.canDropItem?.(item),"action");
  add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&item.canDelete!==false);
  add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info),...(game.user.isGM?{whisper:[game.user.id]}:{})}):item.displayCard();});
  if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
