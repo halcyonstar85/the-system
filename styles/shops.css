@@ -119,3 +119,10 @@ body .application.ts-holographic-dialog.ts-shop-catalog-dialog .window-content b
 body .application.ts-holographic-dialog.ts-shop-catalog-dialog .window-content button[data-action=trade]{background:linear-gradient(#3d80a8,#2a5e83)!important;border-color:#a7e5ff!important;color:#fff!important}
 body .application.ts-holographic-dialog.ts-shop-catalog-dialog .window-content button:not(:disabled):is(:hover,:focus-visible){background:#3c7198!important;border-color:#d1f4ff!important;box-shadow:0 0 8px #7fd4ff70!important}
 @media(max-width:560px){.ts-shop-catalog-head{grid-template-columns:minmax(0,1fr) 36px 72px;gap:6px}.ts-shop-catalog .ts-shop-row{grid-template-columns:14px 32px minmax(0,1fr) 36px 72px;gap:6px;padding:5px}.ts-shop-catalog .ts-shop-row img{width:32px;height:32px}.ts-shop-catalog .ts-shop-item-name b{font-size:12px}.ts-shop-catalog .ts-shop-row strong{font-size:11px}.ts-shop-catalog-controls{flex-wrap:wrap}}
+
+/* Compact storefront: leave the right third of the map available for play.
+   Explicit dimensions avoid global window sizing rules stretching the overlay. */
+body>.ts-shop-front{inset:1vh auto 1vh .5vw!important;width:66.2vw!important;max-width:calc(100vw - 1vw)!important;height:auto!important;max-height:98vh!important;margin:0!important;box-sizing:border-box}
+body>.ts-shop-front .ts-shop-backdrop{background-position:left center}
+body>.ts-shop-front .ts-shop-veil{background:linear-gradient(90deg,#0a172010 0%,#0c1c2a33 45%,#0b19267a 100%)}
+@media(max-width:1000px){body>.ts-shop-front{width:calc(100vw - 1vw)!important}}

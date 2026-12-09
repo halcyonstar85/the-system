@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {SHOP_PANELS,shopLayout,dragShopPanel} from "../scripts/shop-layout.mjs";
+import {SHOP_PANELS,shopLayout,dragShopPanel,compactShopAppearance,SHOP_LAYOUT_VERSION} from "../scripts/shop-layout.mjs";
 test("old shops get complete, bounded default panel layout",()=>{const layout=shopLayout();assert.deepEqual(Object.keys(layout),Object.keys(SHOP_PANELS));for(const r of Object.values(layout)){assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=100&&r.y+r.h<=100);}});
 test("individual layout elements move without resizing and resize without moving",()=>{const r={x:20,y:20,w:30,h:30};assert.deepEqual(dragShopPanel("categories",r,15,-10),{x:35,y:10,w:30,h:30});assert.deepEqual(dragShopPanel("categories",r,10,20,true),{x:20,y:20,w:40,h:50});});
 test("panel bounds and minimum sizes prevent lost controls",()=>{const r={x:20,y:20,w:30,h:30};assert.deepEqual(dragShopPanel("categories",r,100,100),{x:70,y:70,w:30,h:30});assert.deepEqual(dragShopPanel("categories",r,-100,-100,true),{x:20,y:20,w:18,h:15});assert.deepEqual(dragShopPanel("categories",r,100,100,true),{x:20,y:20,w:80,h:80});});
+
+test("new and legacy-default shops use compact storefront layout",()=>{const legacy={title:{x:2,y:2,w:53,h:14},funds:{x:65,y:16,w:33,h:12},categories:{x:65,y:30,w:33,h:50},barter:{x:65,y:82,w:33,h:8},sell:{x:65,y:91,w:33,h:7}};assert.deepEqual(compactShopAppearance({layout:legacy,portraitX:25}).layout,shopLayout());assert.deepEqual(compactShopAppearance({}).layout,shopLayout());assert.equal(compactShopAppearance({}).layoutVersion,SHOP_LAYOUT_VERSION);});
+test("custom wide layouts retain positions on the retained canvas and fit the narrower edge",()=>{const old={portraitX:15,layout:{categories:{x:32,y:25,w:33,h:30},funds:{x:75,y:7,w:23,h:10}}};const a=compactShopAppearance(old);assert.equal(a.layout.categories.x,48);assert.equal(a.layout.categories.w,49.5);assert.equal(a.portraitX,22.5);assert.equal(a.layout.funds.x+a.layout.funds.w,100);assert.deepEqual(compactShopAppearance(a),a);});
