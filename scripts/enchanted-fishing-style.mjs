@@ -1,6 +1,6 @@
 export const ENCHANTED_STYLES=Object.freeze({
  sorcerer:{name:"Sorcerer",icon:"fa-wand-sparkles",description:"Pearlescent violet and blue charm magic, dancing arcane sigils, and a graceful magical hand.",colors:["#d6b2ff","#69bdff","#f4f5ff"],glyphs:["✧","◇","✦","♡"]},
- bard:{name:"Bard",icon:"fa-music",description:"Musical notes and harmonic bands of gold and teal energy, with a hand formed of resonant magic.",colors:["#ffe0a0","#65e0d4","#fff9d8"],glyphs:["♪","♫","♩","♬"]},
+ bard:{name:"Bard",icon:"fa-music",description:"Musical notes and harmonic bands of gold and teal energy, with a swirling cradle of musical notes carrying the catch.",colors:["#ffe0a0","#65e0d4","#fff9d8"],glyphs:["♪","♫","♩","♬"]},
  warlock:{name:"Warlock",icon:"fa-fire",description:"Twisted crimson and smoky violet infernal magic, ember sigils, and a clawed spectral hand.",colors:["#ff765a","#9d55d4","#ffc38a"],glyphs:["✦","△","◈","✧"]}
 });
 export const ENCHANTED_CAST=850,ENCHANTED_REEL=1400;

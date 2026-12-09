@@ -15,11 +15,15 @@ export function createEnchantedFX(parent,key){
  const glints=Array.from({length:12},(_,i)=>node(surface,"circle",{r:2,fill:info.colors[i%3]}));
  const instrument=node(performer,"g");if(key==="bard"){node(instrument,"ellipse",{cx:0,cy:5,rx:9,ry:13,fill:"#c79a50",stroke:"#fff0b3","stroke-width":1.4});node(instrument,"path",{d:"M -2 -5 L 8 -26 L 12 -25 L 4 0 M 1 -3 L 9 -25",stroke:"#ffe5a5","stroke-width":2.5,fill:"none"});node(instrument,"circle",{cx:0,cy:2,r:3,fill:"#744d30"});}
  const aura=node(performer,"circle",{fill:"none",stroke:info.colors[0],"stroke-width":1.5});
- const returnGroup=node(root,"g"),hand=node(returnGroup,"image",{x:-32,y:-40,width:64,height:64,href:"modules/the-system/assets/professions/enchanted-fishing/"+key+"-hand.svg"}),fish=node(returnGroup,"g");
+ const returnGroup=node(root,"g"),hand=key==="bard"?null:node(returnGroup,"image",{x:-32,y:-40,width:64,height:64,href:"modules/the-system/assets/professions/enchanted-fishing/"+key+"-hand.svg"});
+ const music=key==="bard"?node(returnGroup,"g"):null;
+ const musicBands=music?Array.from({length:3},(_,i)=>node(music,"path",{fill:"none",stroke:info.colors[i],"stroke-width":2,"stroke-linecap":"round"})):[];
+ const carrierNotes=music?Array.from({length:9},(_,i)=>glyph(music,i)):[];
+ const fish=node(returnGroup,"g");
  node(fish,"path",{d:"M -14 0 Q -4 -9 10 0 Q -4 9 -14 0 L -22 -7 L -22 7Z",fill:"#b9dbe8",stroke:"#eff9ff","stroke-width":1.1});node(fish,"circle",{cx:6,cy:-1,r:1.5,fill:"#24465d"});
  const drops=Array.from({length:12},()=>node(returnGroup,"path",{fill:"none",stroke:"#d3f5ff","stroke-width":2,"stroke-linecap":"round"}));
  const trails=Array.from({length:9},(_,i)=>glyph(returnGroup,i));show(root,false);
- return {key,info,root,cast,stream,surface,performer,instrument,aura,bands,traveling,symbols,rings,glints,returnGroup,hand,fish,drops,trails};
+ return {key,info,root,cast,stream,surface,performer,instrument,aura,bands,traveling,symbols,rings,glints,returnGroup,hand,music,musicBands,carrierNotes,fish,drops,trails};
 }
 export function paintEnchantedFX(f,{mode,elapsed,action,now,hand:origin,target,size,bite=0,reel=0}){
  const m=enchantedMotion(mode,elapsed,action),{key}=f;
@@ -39,7 +43,18 @@ export function paintEnchantedFX(f,{mode,elapsed,action,now,hand:origin,target,s
  show(f.returnGroup,m.hand);if(!m.hand)return;
  const t=m.progress,at=pt(origin,target,m.returnTravel);at.y-=size*(.10+.14*Math.sin(Math.PI*t));
  f.returnGroup.setAttribute("opacity",Math.min(1,t*12,(1-t)*10));
- trans(f.hand,at,Math.max(.34,size/100),Math.sin(time*5)*5);
+ if(f.hand)trans(f.hand,at,Math.max(.34,size/100),Math.sin(time*5)*5);
+ if(f.music){
+  // A rotating cradle of music supports the fish instead of a spectral hand.
+  const center={x:at.x+size*.03,y:at.y+size*.16},phase=time*4.5;
+  for(let i=0;i<f.musicBands.length;i++){
+   const points=Array.from({length:25},(_,j)=>{const a=j/24*TAU+phase+i*TAU/3,r=size*(.24+i*.035);return {x:center.x+Math.cos(a)*r,y:center.y+Math.sin(a)*r*.48+Math.sin(a*2+phase)*size*.055};});
+   f.musicBands[i].setAttribute("d","M "+points.map(xy).join(" L "));
+   f.musicBands[i].setAttribute("opacity",.4+i*.13);
+   f.musicBands[i].setAttribute("stroke-width",Math.max(1.2,size*.022));
+  }
+  f.carrierNotes.forEach((el,i)=>{const a=i/f.carrierNotes.length*TAU+phase,r=size*(.23+.04*Math.sin(phase+i));trans(el,{x:center.x+Math.cos(a)*r,y:center.y+Math.sin(a)*r*.58-size*.06},Math.max(.48,size/88),Math.sin(a)*16);el.setAttribute("opacity",.7+.3*Math.sin(a)**2);});
+ }
  trans(f.fish,{x:at.x+size*.03,y:at.y+size*.16},Math.max(.4,size/95),Math.sin(time*26)*23);
  f.drops.forEach((el,i)=>{const u=(t*4+i/12)%1,a=i/12*TAU,r=size*(.06+.25*u),p={x:at.x+Math.cos(a)*r,y:at.y+size*.18+Math.sin(a)*r-Math.sin(Math.PI*u)*size*.15};el.setAttribute("d","M "+xy(p)+" l "+(Math.cos(a)*size*.06)+" "+(Math.sin(a)*size*.06));el.setAttribute("opacity",1-u);});
  f.trails.forEach((el,i)=>{const u=Math.min(1,m.returnTravel+i*.035),p=pt(origin,target,u);trans(el,{x:p.x+nx*Math.sin(time*4+i)*size*.1,y:p.y+ny*Math.sin(time*4+i)*size*.1-size*.1},Math.max(.25,size/150));el.setAttribute("opacity",(1-i/9)*.65);});
