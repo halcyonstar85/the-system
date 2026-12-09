@@ -1,3 +1,4 @@
+import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
 import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,artificialFlyStock} from "./shop-economy.mjs";
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
@@ -198,21 +199,39 @@ const fronts=new Map();
 function visualPath(s){const v=String(s??"");return /^(?:javascript|data:text\/html):/i.test(v)?"":v;}
 function visibleName(i){return i.system?.identified===false?i.system.unidentified?.name||"Unidentified item":i.name;}
 function rarityColor(t){return ["#c1c5c9","#6bd28a","#75b0ff","#d39aff","#ffbe59","#ff7379"][t]??"#c1c5c9";}
-function shopDescription(item){
- if(!item)return "Description unavailable.";
- const system=item.system??{},value=system.identified===false?system.unidentified?.description:system.description?.value;
- const doc=new DOMParser().parseFromString(String(value??""),"text/html");
- for(const node of doc.querySelectorAll("script,style"))node.remove();
- for(const node of doc.querySelectorAll("p,li,div,br,h1,h2,h3,h4,tr"))node.append("\n");
- return (doc.body.textContent??"").trim()||"No description provided.";
+// Resolve only hovered merchandise. Use the exact inventory renderer and the
+// browsing character's material knowledge, including for sold-in item snapshots.
+function installShopTips(scope,actor,resolve){
+ let hover=null,tip=null,timer=0,serial=0;
+ const cache=new Map();
+ const hide=()=>{clearTimeout(timer);serial++;hover=null;tip?.remove();tip=null;};
+ const target=e=>{const node=e.target?.closest?.("[data-shop-tip]");return node?.closest("[data-shop-tip-scope]")?.dataset.shopTipScope===scope?node:null;};
+ async function show(node,token){
+  try{
+   const id=node.dataset.shopTip;
+   if(!cache.has(id))cache.set(id,Promise.resolve().then(()=>resolve(id)));
+   let item=await cache.get(id);
+   if(token!==serial||hover!==node||!node.isConnected)return;
+   if(!item)return;
+   if(typeof item.getFlag!=="function"){const data=item;item={...data,getFlag:(namespace,key)=>data.flags?.[namespace]?.[key]};}
+   tip=renderItemTooltip({item,a:actor});tip.classList.add("ts-shop-hover-tooltip");document.body.append(tip);placeItemTooltip(tip,node);
+  }catch(e){console.debug(ID,"Shop item tooltip unavailable",e);}
+ }
+ const begin=(e,delay)=>{const node=target(e);if(!node||node===hover)return;hide();hover=node;const token=serial;timer=setTimeout(()=>show(node,token),delay);};
+ const over=e=>begin(e,350),focus=e=>begin(e,0),out=e=>{if(hover&&!hover.contains(e.relatedTarget))hide();};
+ const handlers=[["pointerover",over],["pointerout",out],["focusin",focus],["focusout",out],["pointerdown",hide],["scroll",hide],["keydown",hide]];
+ for(const [name,fn] of handlers)document.addEventListener(name,fn,true);
+ window.addEventListener("resize",hide);
+ return ()=>{hide();for(const [name,fn] of handlers)document.removeEventListener(name,fn,true);window.removeEventListener("resize",hide);cache.clear();};
 }
 async function browse(actor,tile,category,request){
  while(tile.parent?.tiles?.get(tile.id)&&shopInRange(actor,tile)){
   if(cfg(tile)?.pending){try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);return;}if(cfg(tile)?.pending){ui.notifications.warn("Shop is synchronizing. Reopen to retry.");return;}}
   const s=refreshedShop(cfg(tile),now()),deal=currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>r.category===category&&r.quantity>0);
-  const descriptions=new Map(await Promise.all(rows.map(async r=>{try{return [r.id,shopDescription(sell?actor.items.get(r.id):r.data??await fromUuid(r.uuid))];}catch{return [r.id,"Description unavailable."];}})));
-  const html='<div class="ts-shop-ledger"><span>Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span>Shop funds <b>'+showMoney(s.gold)+'</b></span></div><div class="ts-shop-list">'+(rows.length?rows.map(r=>{const unit=shopQuote(r.base,deal)[sell?"sell":"buy"];return '<div class="ts-shop-entry"><label class="ts-shop-row"><input type="radio" name="item" value="'+esc(r.id)+'"><img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>In stock: '+r.quantity+'</small></span><strong>'+showMoney(unit)+'</strong></label><details class="ts-shop-description"><summary>Item description</summary><div>'+esc(descriptions.get(r.id))+'</div></details></div>';}).join(""):"<p>No items available.</p>")+'</div>'+field("Quantity",input("quantity",1,"number"))+(deal?'<p class="ts-shop-deal">Favorable prices active</p>':"");
-  const v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:520},content:html,buttons:[{action:"trade",label:sell?"Sell":"Buy",callback:(_e,b)=>({action:"trade",id:b.form.querySelector('input[name="item"]:checked')?.value,quantity:Number(b.form.elements.quantity.value)})},{action:"barter",label:"Barter",callback:()=>({action:"barter"})},{action:"close",label:"Back",callback:()=>null}],close:()=>null});
+  const tipScope=foundry.utils.randomID(24);
+  const html='<div class="ts-shop-ledger"><span>Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span>Shop funds <b>'+showMoney(s.gold)+'</b></span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{const unit=shopQuote(r.base,deal)[sell?"sell":"buy"];return '<label class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="radio" name="item" value="'+esc(r.id)+'"><img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>In stock: '+r.quantity+'</small></span><strong>'+showMoney(unit)+'</strong></label>';}).join(""):"<p>No items available.</p>")+'</div>'+field("Quantity",input("quantity",1,"number"))+(deal?'<p class="ts-shop-deal">Favorable prices active</p>':"");
+  const disposeTips=installShopTips(tipScope,actor,id=>{const row=rows.find(r=>r.id===id);return row?(sell?actor.items.get(id):row.data??fromUuid(row.uuid)):null;});
+  let v;try{v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:520},content:html,buttons:[{action:"trade",label:sell?"Sell":"Buy",callback:(_e,b)=>({action:"trade",id:b.form.querySelector('input[name="item"]:checked')?.value,quantity:Number(b.form.elements.quantity.value)})},{action:"barter",label:"Barter",callback:()=>({action:"barter"})},{action:"close",label:"Back",callback:()=>null}],close:()=>null});}finally{disposeTips();}
   if(!v)return;
   try{
    if(v.action==="barter"){const r=await request(actor,tile,{action:"barter"});ui.notifications.info(r.success?"Barter successful. Better prices available.":"Barter failed.");continue;}
