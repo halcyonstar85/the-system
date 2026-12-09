@@ -66,7 +66,7 @@ export function isNativeAncestry(name){
  const n=ancestryName(name),group=ancestryGroup(n);
  return NATIVE.includes(group)&&!/\bmark of\b|\bdragonmark(?:ed)?\b/i.test(n)&&norm(n)!=="duergar";
 }
-const excludedAncestries=new Set(["simichybrid","reborn","kender","autognome","centaur","giff"]);
+const excludedAncestries=new Set(["simichybrid","reborn","kender","autognome","centaur","giff","dhampir","verdan"]);
 export function raceOptions(records){
  const best=new Map(),art=new Map();
  for(const row of records){
