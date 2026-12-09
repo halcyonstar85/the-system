@@ -889,3 +889,11 @@ body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel))
 .ts-enchanted-style-picker .ts-fish-style-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ts-enchanted-style-sorcerer i{color:#d6b2ff!important}.ts-enchanted-style-bard i{color:#ffe0a0!important}.ts-enchanted-style-warlock i{color:#ff9074!important}
 .ts-enchanted-style-sorcerer:has(input:checked) span{border-color:#d6b2ff;background:#926bd235}.ts-enchanted-style-bard:has(input:checked) span{border-color:#ffe0a0;background:#d5ae5930}.ts-enchanted-style-warlock:has(input:checked) span{border-color:#ff9074;background:#ac4a4130}
+
+/* Full-height equipment paperdoll; artisan kit shares the right equipment grid. */
+.ccs-cs .ccs-paper-doll{grid-template-rows:auto auto;align-items:stretch}
+.ccs-cs .ccs-paper-doll>.ccs-gear-center{min-height:0;align-self:stretch}
+.ccs-cs .ccs-paper-doll>.ccs-gear-center>button.ccs-gear-portrait{min-height:260px;flex:1 1 auto}
+.ccs-cs .ccs-paper-doll>.ccs-gear-attunement{grid-column:1/-1;grid-row:2;justify-self:center}
+.ccs-cs:has(.ccs-paper-doll) .ccs-cs-content{max-height:460px}
+@container (max-width:450px){.ccs-character-window .ccs-paper-doll>.ccs-gear-center{grid-row:1;grid-column:1/-1}.ccs-character-window .ccs-paper-doll>.ccs-gear-center>button.ccs-gear-portrait{min-height:220px}.ccs-character-window .ccs-paper-doll>.ccs-gear-attunement{grid-row:3}}

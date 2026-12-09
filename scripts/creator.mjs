@@ -7,6 +7,7 @@ import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.m
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips} from "./ancestry-tooltip.mjs";
+import {initializeCreatorToken} from "./creator-art.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -139,7 +140,8 @@ async function openCreator(){
  return data;
  }));
  phase="Creating draft actor";workflowStatus(el,phase,s.name.trim());
- draft=await Actor.create({name:s.name.trim(),type:"character",prototypeToken:{actorLink:true},ownership:{default:0,[game.user.id]:3},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar"}}});
+ const art=s.race.img;
+ draft=await Actor.create({name:s.name.trim(),type:"character",...(art?{img:art}:{}),prototypeToken:{actorLink:true,...(art?{texture:{src:art}}:{})},ownership:{default:0,[game.user.id]:3},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,...(art?{equipmentArt:{path:art,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar"}}});
  if(!draft)throw Error("Actor creation canceled.");
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
@@ -162,7 +164,9 @@ async function openCreator(){
  if(decision!=="create"){await draft.delete();draft=null;el.remove();return;}
  await rememberInitialFeatures(draft);
  await draft.update({"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true});
- const actor=draft;draft=null;el.remove();
+ const actor=draft;draft=null;
+ if(art){workflowStatus(el,"Generating character token","Applying selected ancestry artwork.");await initializeCreatorToken(actor,art);}
+ el.remove();
  try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}
  ui.notifications.info("Character created.");return;
  }catch(err){

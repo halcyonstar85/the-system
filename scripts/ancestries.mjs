@@ -66,10 +66,11 @@ export function isNativeAncestry(name){
  const n=ancestryName(name),group=ancestryGroup(n);
  return NATIVE.includes(group)&&!/\bmark of\b|\bdragonmark(?:ed)?\b/i.test(n)&&norm(n)!=="duergar";
 }
+const excludedAncestries=new Set(["simichybrid","reborn","kender","autognome","centaur","giff"]);
 export function raceOptions(records){
  const best=new Map(),art=new Map();
  for(const row of records){
- const name=ancestryName(row.name),key=norm(name);if(!key||key==="customlineage")continue;
+ const name=ancestryName(row.name),key=norm(name);if(!key||key==="customlineage"||excludedAncestries.has(key)||excludedAncestries.has(norm(ancestryGroup(name))))continue;
  if(!art.has(key))art.set(key,[]);art.get(key).push(row);
  const score=row.score??0;
  if(!best.has(key)||best.get(key).score<score||best.get(key).score===score&&key==="duergar"&&/\bduergar\b/i.test(row.name)&&!/\bduergar\b/i.test(best.get(key).originalName??""))best.set(key,{...row,name,score,originalName:row.name});
@@ -160,11 +161,11 @@ export async function loadAncestries(){
 }
 
 // Presentation only: the compendium UUID and rules record are unchanged.
-const SIDE_PORTRAITS=new Set(["aarakocra","aasimar","bugbear","changeling","dragonborn","duergar","dwarf","elf","firbolg","genasi","gnome","goblin","goliath","half-elf","half-orc","halfling","hobgoblin","human","kalashtar","kenku","kobold","lizardfolk","orc","scourge-aasimar","shifter","tabaxi","tiefling","tortle","triton","variant-human","warforged","yuan-ti-pureblood"]);
+const SIDE_PORTRAITS=new Set(["aarakocra","aasimar","bugbear","cavis","changeling","dragonborn","duergar","dwarf","elf","fairy","firbolg","genasi","gith","gnome","goblin","goliath","groakii","hadozee","half-elf","half-orc","halfling","harengon","hexblood","hobgoblin","human","kalashtar","kenku","kobold","leonin","lizardfolk","lottle","loxodon","minotaur","orc","owlin","plasmoid","raccling","satyr","scourge-aasimar","shifter","tabaxi","thri-kreen","tiefling","tortle","triton","variant-human","vedalken","warforged","yuan-ti-pureblood"]);
 const sidePortraitRoot="modules/the-system/assets/race-portraits/";
 export function sidePortrait(name){
  const slug=ancestryName(name).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
- const key=slug==="yuan-ti"?"yuan-ti-pureblood":slug;
+ const key=({"yuan-ti":"yuan-ti-pureblood","leonine":"leonin","veldalken":"vedalken","thrikreen":"thri-kreen"})[slug]??slug;
  return SIDE_PORTRAITS.has(key)?sidePortraitRoot+key+".webp":null;
 }
 export function applySidePortraits(catalog){
