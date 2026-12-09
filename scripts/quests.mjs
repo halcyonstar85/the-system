@@ -1,3 +1,4 @@
+import {tileBounds} from "./map-geometry.mjs";
 import {chooseMapPlacement} from "./map-placement.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
 const ID="the-system",FLAG="quests",CAT="questCatalog",CHANNEL="module."+ID;
@@ -14,6 +15,10 @@ const primaryGM=()=>game.users.activeGM??[...game.users].find(u=>u.isGM&&u.activ
 const isGM=()=>game.user.isGM&&primaryGM()?.id===game.user.id;
 const actorList=()=>[...new Map([...game.actors,...(canvas?.scene?.tokens??[])].map(x=>x.documentName==="Token"?x.actor:x).filter(a=>a?.type==="character").map(a=>[a.uuid,a])).values()].sort((a,b)=>a.name.localeCompare(b.name));
 const owned=()=>actorList().filter(a=>a.isOwner);
+export function controlledQuestActors(tokens){return [...new Map((tokens??[]).filter(t=>t.actor?.type==="character"&&t.actor.isOwner&&!t.document.hidden).map(t=>[t.actor.uuid,t.actor])).values()];}
+const selectedQuestActors=()=>controlledQuestActors(canvas?.tokens?.controlled??[]);
+export function questOfferRecipients(user,actors,selected){return user.isGM?selected:actors;}
+export function eligibleQuestTrigger(t,{authority=false,gmControlled=false,gmMoved=false,playerOwned=false}={}){return !!(authority&&!t.hidden&&t.actor?.type==="character"&&(gmControlled||gmMoved||playerOwned));}
 const byActor=async uuid=>{if(!uuid)return null;const a=await fromUuid(uuid);return a?.documentName==="Actor"&&a.type==="character"?a:null;};
 const catchUI=e=>{console.error(ID,"Quests",e);ui.notifications.error(e.message??String(e));};
 const options=(rows,value)=>rows.map(([k,v])=>'<option value="'+esc(k)+'" '+(k===value?"selected":"")+'>'+esc(v)+'</option>').join("");
@@ -24,7 +29,7 @@ const details=q=>'<div class="ts-q-description">'+esc(q.description)+'</div>'+ob
 export function questStatus(q){return q?.status==="active"&&q.objectives?.length&&q.objectives.every(o=>o.done)?"completed":q?.status;}
 export function questDistance(a,b,grid,distance){const dx=Math.max(0,a.x-b.x-b.width,b.x-a.x-a.width),dy=Math.max(0,a.y-b.y-b.height,b.y-a.y-a.height);return Math.hypot(dx,dy)/grid*distance;}
 const tokenRect=(t,scene)=>({x:Number(t.x),y:Number(t.y),width:Number(t.width)*(Number(scene.grid?.size)||100),height:Number(t.height)*(Number(scene.grid?.size)||100)});
-const tileRect=t=>({x:Number(t.x),y:Number(t.y),width:Number(t.width),height:Number(t.height)});
+const tileRect=t=>tileBounds(t)??{x:Number(t.x),y:Number(t.y),width:Number(t.width),height:Number(t.height)};
 const inRange=(a,b,scene,r)=>questDistance(a,b,Number(scene.grid?.size)||100,Number(scene.grid?.distance)||5)<=r;
 const actorTokens=(a,scene)=>[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden);
 const near=(a,b,scene,r)=>actorTokens(a,scene).some(t=>inRange(tokenRect(t,scene),b,scene,r));
@@ -34,7 +39,7 @@ async function offer(a,template,giver=null){
  if(!game.user.isGM)throw Error("GM only.");
  return serial(a,async()=>{if(entries(a)[template.id])return false;
  const q={...foundry.utils.deepClone(template),giver:giver?{name:giver.name,img:giver.img}:null,status:"offered",objectives:template.objectives.map(o=>({...o,done:false})),offeredAt:Date.now()};
- await a.setFlag(ID,FLAG+"."+q.id,q);return true;});
+ await a.setFlag(ID,FLAG+"."+q.id,q);scheduleOffers();return true;});
 }
 async function respond(a,id,accept){
  if(!a.isOwner)throw Error("You do not own this character.");
@@ -50,8 +55,7 @@ const logs=new Map(),hudActorKey=()=>ID+":quest-hud-actor:"+game.world.id+":"+ga
 let hud=null,hudActor=null,manager=null;
 function presentOffers(){
  if(currentOffer?.root.isConnected)return;
- for(const a of owned()){
-  if(game.user.isGM&&playerOwners(a).length)continue;
+ for(const a of questOfferRecipients(game.user,owned(),selectedQuestActors())){
   const q=Object.values(entries(a)).find(q=>q.status==="offered");if(!q)continue;
   const root=document.createElement("dialog");root.className="ts-q-offer ccs-skin-dialog";root.setAttribute("aria-label",q.title);
   root.innerHTML='<header><small>THE SYSTEM // '+esc(TYPES[q.type]).toUpperCase()+'</small><h2>'+esc(q.title)+'</h2><div>'+esc(a.name)+'</div></header>'+(q.giver?'<div class="ts-q-giver"><img src="'+esc(q.giver.img||"icons/svg/mystery-man.svg")+'" alt=""><div><small>QUEST GIVER</small><b>'+esc(q.giver.name)+'</b></div></div>':"")+'<main>'+details(q)+'</main><footer>'+button("accept",q.type==="system"?"Confirm":"Accept Quest")+(q.type==="system"?"":button("decline","Decline"))+'</footer>';
@@ -61,7 +65,7 @@ function presentOffers(){
  }
 }
 function closeOffer(){const o=currentOffer;currentOffer=null;if(o){o.root.close();o.root.remove();}}
-function scheduleOffers(){if(offerQueued)return;offerQueued=true;queueMicrotask(()=>{offerQueued=false;if(currentOffer&&entries(currentOffer.actor)[currentOffer.id]?.status!=="offered")closeOffer();presentOffers();});}
+function scheduleOffers(){if(offerQueued)return;offerQueued=true;queueMicrotask(()=>{offerQueued=false;if(currentOffer&&(entries(currentOffer.actor)[currentOffer.id]?.status!=="offered"||game.user.isGM&&!selectedQuestActors().some(a=>a.uuid===currentOffer.actor.uuid)))closeOffer();presentOffers();});}
 function drag(root,handle,save){
  handle.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,input,select,textarea"))return;e.preventDefault();const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;handle.setPointerCapture(e.pointerId);
  const move=e=>{root.style.left=Math.max(0,Math.min(innerWidth-root.offsetWidth,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(innerHeight-root.offsetHeight,e.clientY-dy))+"px";};
@@ -160,8 +164,9 @@ export function openQuestManager(a=null){
 }
 
 // Hidden tile proximity: evaluated only by the primary GM, on movement/create, not every frame.
-async function checkToken(t){
- if(!isGM()||t.hidden||t.actor?.type!=="character"||!playerOwners(t.actor).length)return;
+async function checkToken(t,{gmMoved=false,gmSelected=false}={}){
+ const gmControlled=gmSelected||(canvas?.tokens?.controlled??[]).some(token=>token.document?.uuid===t.uuid);
+ if(!eligibleQuestTrigger(t,{authority:isGM(),gmControlled,gmMoved,playerOwned:t.actor?.type==="character"&&playerOwners(t.actor).length>0}))return;
  const scene=t.parent;if(scene?.documentName!=="Scene")return;const definitions=catalog(),a=t.actor;
  for(const tile of scene.tiles){const id=tile.getFlag(ID,"questTrigger")?.id,q=definitions[id];if(!q||q.type!=="dynamic"||entries(a)[id])continue;if(inRange(tokenRect(t,scene),tileRect(tile),scene,q.range))await offer(a,q);}
 }
@@ -186,13 +191,13 @@ export async function interactQuestGiver(a,node){
 Hooks.once("init",()=>game.settings.register(ID,CAT,{scope:"world",config:false,type:Object,default:{},onChange:()=>{if(manager?.root.isConnected)paintManager();}}));
 Hooks.once("ready",async()=>{
  const m=game.modules.get(ID);Object.assign(m.api??={},{openQuestLog,openQuestManager,placeQuestTile});
- game.socket.on(CHANNEL,async msg=>{if(msg?.type!=="questNPCRequest"||!isGM())return;try{await npcOffer(await byActor(msg.actor),await fromUuid(msg.token),game.users.get(msg.user));}catch(err){console.error(ID,"Quest NPC",err);}});
+ game.socket.on(CHANNEL,async msg=>{if(!isGM())return;try{if(msg?.type==="questNPCRequest")await npcOffer(await byActor(msg.actor),await fromUuid(msg.token),game.users.get(msg.user));else if(msg?.type==="questGMSelection"&&game.users.get(msg.user)?.isGM){const t=await fromUuid(msg.token);if(t?.documentName==="Token")await checkToken(t,{gmSelected:true});}}catch(err){console.error(ID,"Quest request",err);}});
  try{const uuid=localStorage.getItem(hudActorKey());hudActor=uuid?await byActor(uuid):null;}catch{}if(!hudActor?.isOwner)hudActor=preferredActor();paintHUD();scheduleOffers();
 });
 Hooks.on("updateActor",refresh);
-Hooks.on("updateToken",(t,change)=>{if("x"in change||"y"in change||"hidden"in change)checkToken(t).catch(catchUI);if(t.actor?.isOwner&&t.actor.type==="character")refresh(t.actor);});
+Hooks.on("updateToken",(t,change,_options,userId)=>{if("x"in change||"y"in change||"hidden"in change)checkToken(t,{gmMoved:!!game.users.get(userId)?.isGM}).catch(catchUI);if(t.actor?.isOwner&&t.actor.type==="character")refresh(t.actor);});
 Hooks.on("createToken",t=>checkToken(t).catch(catchUI));
 Hooks.on("createTile",t=>{if(isGM()&&t.getFlag(ID,"questTrigger"))for(const token of t.parent?.tokens??[])checkToken(token).catch(catchUI);});
 Hooks.on("canvasReady",()=>{if(isGM())for(const t of canvas.scene?.tokens??[])checkToken(t).catch(catchUI);if(!hudActor?.isOwner)hudActor=preferredActor();paintHUD();scheduleOffers();});
-Hooks.on("controlToken",(t,controlled)=>{if(controlled&&t.actor?.type==="character"&&t.actor.isOwner){hudActor=t.actor;paintHUD();}});
+Hooks.on("controlToken",(t,controlled)=>{if(controlled&&t.actor?.type==="character"&&t.actor.isOwner){hudActor=t.actor;paintHUD();if(game.user.isGM){if(isGM())checkToken(t.document,{gmSelected:true}).catch(catchUI);else if(primaryGM())game.socket.emit(CHANNEL,{type:"questGMSelection",token:t.document.uuid,user:game.user.id});}}scheduleOffers();});
 Hooks.on("deleteActor",a=>{logs.get(a.uuid)?.root.remove();logs.delete(a.uuid);if(hudActor?.uuid===a.uuid){hudActor=null;paintHUD();}});
