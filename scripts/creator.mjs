@@ -11,7 +11,7 @@ import {initializeCreatorToken} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
-import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,NATIVE_BORN_STAMP,birthRecord,setBirthplace,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader,extraGalleryChoice,confirmExtraChoice,fullCharacterName,rerollOrigins} from "./creator-registry.mjs";
+import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,NATIVE_BORN_STAMP,birthRecord,setBirthplace,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader,extraGalleryChoice,confirmExtraChoice,fullCharacterName,rerollOrigins,reviewPortraitSources,reviewPortraitMarkup} from "./creator-registry.mjs";
 import {state as progressionState} from "./progression.mjs";
 import {auditStartingMagic,hasMissingFeatChoices} from "./advancement.mjs";
 const ID="the-system";
@@ -51,7 +51,9 @@ function confirmCharacter(actor,selection,review){
  const names=type=>actor.items.filter(i=>i.type===type).map(i=>esc(i.name)).sort().join(", ")||"None";
  const spells=actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0||i.system.prepared>0||!i.system.canPrepare)).map(i=>esc(i.name)).sort().join(", ")||"None";
  const details='<h3>Occupational Training</h3><p>'+esc(backgroundTrainingText(selection.background.id))+(selection.kit?" · "+esc(STATION_TYPES[selection.kit]):"")+'</p><h3>Specialization</h3><p>'+names("subclass")+'</p><h3>Features & Feats</h3><p>'+names("feat")+'</p><h3>Cantrips & Available Spells</h3><p>'+spells+'</p>';
- workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. // AUDIT VERIFIED</small><h1>'+esc(actor.name)+'</h1></header><main><aside><h3>'+esc(selection.race.name)+' · '+esc(selection.class.name)+' · '+esc(selection.background.name)+'</h3><p>'+esc(scores)+'</p><p>HP '+esc(actor.system.attributes.hp.max)+'</p><h3>Skill Proficiencies</h3><p>'+esc(skills.join(", "))+'</p>'+details+'</aside>'+originProfile(actor,"review")+'</main><footer><button data-final="discard">Discard Character</button><button data-final="back">Back</button><button data-final="create">Create Character</button></footer></div>');
+ workflowPage(el,'<div class="ts-window ts-creator-review"><header><small>S.I.D.E. // AUDIT VERIFIED</small><h1>'+esc(actor.name)+'</h1></header><main class="ts-review-layout">'+reviewPortraitMarkup(actor,selection)+'<section class="ts-review-summary" tabindex="0" aria-label="Character summary"><aside><h3>'+esc(selection.race.name)+' · '+esc(selection.class.name)+' · '+esc(selection.background.name)+'</h3><p>'+esc(scores)+'</p><p>HP '+esc(actor.system.attributes.hp.max)+'</p><h3>Skill Proficiencies</h3><p>'+esc(skills.join(", "))+'</p>'+details+'</aside>'+originProfile(actor,"review")+'</section></main><footer><button data-final="discard">Discard Character</button><button data-final="back">Back</button><button data-final="create">Create Character</button></footer></div>');
+ const portrait=el.querySelector(".ts-review-race-image"),sources=reviewPortraitSources(actor,selection);let sourceIndex=0;
+ if(portrait){const next=()=>{if(++sourceIndex<sources.length)portrait.src=sources[sourceIndex];};portrait.addEventListener("error",next,{signal:controller.signal});if(portrait.complete&&!portrait.naturalWidth)next();}
  el.addEventListener("click",e=>{const action=e.target.closest("button")?.dataset.final;if(!action)return;controller.abort();workflowPending(el);resolve(action);},{signal:controller.signal});
  });
 }

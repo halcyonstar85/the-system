@@ -121,3 +121,13 @@ export function rerollOrigins(s,rng=Math.random){
  });
  s.originIndex=null;s.planetName="";return true;
 }
+
+
+const REVIEW_FALLBACK="icons/svg/mystery-man.svg";
+export function reviewPortraitSources(actor,selection){
+ return [...new Set([selection?.race?.img,actor?.getFlag?.("the-system","equipmentArt")?.path,actor?.img,REVIEW_FALLBACK].filter(p=>typeof p==="string"&&p.trim()).map(p=>p.trim()))];
+}
+export function reviewPortraitMarkup(actor,selection){
+ const [src]=reviewPortraitSources(actor,selection);
+ return '<figure class="ts-review-portrait"><div class="ts-review-portrait-label"><i class="fas fa-id-card" aria-hidden="true"></i> S.I.D.E. // IDENTITY RECORD</div><div class="ts-review-portrait-frame"><img class="ts-review-race-image" src="'+esc(src)+'" alt="'+esc(selection.race.name)+' portrait"></div><figcaption><strong>'+esc(selection.race.name)+'</strong><small><i class="fas fa-check-circle" aria-hidden="true"></i> ANCESTRY VERIFIED</small></figcaption></figure>';
+}

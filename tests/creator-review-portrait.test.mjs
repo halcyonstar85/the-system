@@ -1,0 +1,5 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {reviewPortraitSources,reviewPortraitMarkup} from "../scripts/creator-registry.mjs";
+test("review uses the exact ancestry variation rather than actor or generic art",()=>{const actor={img:"actor.webp",getFlag:()=>({path:"equipment.webp"})};const selection={race:{name:"Drow",img:"drow.webp"}};assert.deepEqual(reviewPortraitSources(actor,selection),["drow.webp","equipment.webp","actor.webp","icons/svg/mystery-man.svg"]);assert.match(reviewPortraitMarkup(actor,selection),/src="drow.webp"/);assert.match(reviewPortraitMarkup(actor,selection),/Drow portrait/);});
+test("missing art falls back to saved equipment, actor art, then a placeholder",()=>{assert.deepEqual(reviewPortraitSources({img:"same.webp",getFlag:()=>({path:"same.webp"})},{race:{img:" "}}),["same.webp","icons/svg/mystery-man.svg"]);assert.deepEqual(reviewPortraitSources({},{}),["icons/svg/mystery-man.svg"]);assert.match(reviewPortraitMarkup({}, {race:{name:"<Elf>"}}),/&lt;Elf&gt;/);});

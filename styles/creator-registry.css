@@ -84,3 +84,17 @@
 #ts-creator.ts-creation-session .ts-extra-gallery footer [data-extra-action="confirm"]:not(:disabled):hover{background:linear-gradient(180deg,#478dab,#245470);box-shadow:0 0 16px #62cfff88}
 #ts-creator.ts-creation-session .ts-origin-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #ts-creator.ts-creation-session .ts-origin-heading button{min-height:32px;padding:5px 12px}
+
+/* Final confirmation: full-body ancestry art stays visible while the summary scrolls. */
+#ts-creator.ts-creation-session .ts-creator-review>main.ts-review-layout{display:grid;grid-template-columns:minmax(190px,29%) minmax(0,1fr);gap:14px;overflow:hidden;align-items:stretch;padding:14px 0}
+#ts-creator.ts-creation-session .ts-review-portrait{display:flex;flex-direction:column;min-height:0;min-width:0;margin:0;padding:10px;border:1px solid #5488a7;border-radius:10px;background:linear-gradient(145deg,#17384f,#0b2033);box-shadow:inset 0 1px 0 #b1e7ff30;overflow:hidden}
+#ts-creator.ts-creation-session .ts-review-portrait-label{font-size:10px;letter-spacing:1px;color:#a9d9ef;padding:4px 0 10px;text-align:center;flex:none}
+#ts-creator.ts-creation-session .ts-review-portrait-frame{display:flex;align-items:center;justify-content:center;flex:1 1 0;min-height:0;min-width:0;padding:7px;background:radial-gradient(ellipse at 50% 35%,#25475e,#0a1b2c 75%);border:1px solid #365f78;border-radius:7px;overflow:hidden}
+#ts-creator.ts-creation-session .ts-review-race-image{display:block;width:100%;height:100%;min-height:0;object-fit:contain;object-position:center;border:0;border-radius:0;box-shadow:none}
+#ts-creator.ts-creation-session .ts-review-portrait figcaption{display:grid;gap:6px;padding:12px 2px 3px;text-align:center;flex:none}
+#ts-creator.ts-creation-session .ts-review-portrait figcaption strong{font-size:19px;color:#d5f4ff;overflow-wrap:anywhere}
+#ts-creator.ts-creation-session .ts-review-portrait figcaption small{font-size:10px;color:#9adfbe;letter-spacing:.8px}
+#ts-creator.ts-creation-session .ts-review-summary{overflow-y:auto;min-width:0;min-height:0;padding:0 5px 0 0;scrollbar-color:#4b8fb1 #0b1c2b;scrollbar-width:thin}
+#ts-creator.ts-creation-session .ts-review-summary>aside{margin:0 0 12px;overflow-wrap:anywhere}
+#ts-creator.ts-creation-session .ts-review-summary:focus-visible{outline:1px solid #9bdcff;outline-offset:-1px}
+@media(max-width:650px){#ts-creator.ts-creation-session .ts-creator-review>main.ts-review-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(100px,34%) minmax(0,1fr);gap:8px}#ts-creator.ts-creation-session .ts-review-portrait{display:grid;grid-template-columns:minmax(80px,35%) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:5px 10px;padding:7px}#ts-creator.ts-creation-session .ts-review-portrait-label{grid-column:2;grid-row:1;text-align:left;padding:0}#ts-creator.ts-creation-session .ts-review-portrait-frame{grid-column:1;grid-row:1/3;padding:3px}#ts-creator.ts-creation-session .ts-review-portrait figcaption{grid-column:2;grid-row:2;text-align:left;align-content:center;padding:0}#ts-creator.ts-creation-session .ts-review-portrait figcaption strong{font-size:16px}}
