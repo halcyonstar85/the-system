@@ -154,19 +154,25 @@ export async function loadAncestries(){
  for(const v of g.variants)v.img??=g.img;
  }
  }
- // S.I.D.E. portrait assets are presentation-only; retain original compendium art
- // when the portrait pack has not yet been installed.
- const portraitNames=new Set("human variant-human dwarf gnome halfling elf half-elf half-orc dragonborn tiefling aasimar aarakocra goliath firbolg genasi tabaxi kenku lizardfolk triton tortle kobold orc yuan-ti-pureblood goblin hobgoblin bugbear changeling shifter warforged duergar kalashtar scourge-aasimar".split(" "));
- const portraitSlug=n=>String(n).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
- const portraitRoot="modules/the-system/assets/race-portraits/";
- const portraitFor=n=>{const slug=portraitSlug(n);return portraitNames.has(slug)?portraitRoot+slug+".webp":null;};
- // Probe a single asset; do not replace valid portraits with missing files.
- let sidePortraits=false;
- try{const response=await fetch(portraitRoot+"human.webp",{method:"HEAD",cache:"default",signal:AbortSignal.timeout(1500)});sidePortraits=response.ok&&/^image\//i.test(response.headers.get("content-type")??"");}catch{}
- if(sidePortraits)for(const g of all){
-  const groupArt=portraitFor(g.name);
-  g.img=groupArt??g.img;
-  for(const v of g.variants)v.img=portraitFor(v.name)??groupArt??v.img;
- }
+ // Use bundled S.I.D.E. portraits without an additional network probe.
+ applySidePortraits(catalog);
  ancestryCache=catalog;return ancestryCache;
+}
+
+// Presentation only: the compendium UUID and rules record are unchanged.
+const SIDE_PORTRAITS=new Set(["aarakocra","aasimar","bugbear","changeling","dragonborn","duergar","dwarf","elf","firbolg","genasi","gnome","goblin","goliath","half-elf","half-orc","halfling","hobgoblin","human","kalashtar","kenku","kobold","lizardfolk","orc","scourge-aasimar","shifter","tabaxi","tiefling","tortle","triton","variant-human","warforged","yuan-ti-pureblood"]);
+const sidePortraitRoot="modules/the-system/assets/race-portraits/";
+export function sidePortrait(name){
+ const slug=ancestryName(name).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+ const key=slug==="yuan-ti"?"yuan-ti-pureblood":slug;
+ return SIDE_PORTRAITS.has(key)?sidePortraitRoot+key+".webp":null;
+}
+export function applySidePortraits(catalog){
+ for(const group of [...catalog.native,...catalog.extra]){
+  const family=sidePortrait(group.name);
+  const exact=group.variants.length===1?sidePortrait(group.variants[0].name):null;
+  group.img=exact??family??group.img;
+  for(const variant of group.variants)variant.img=sidePortrait(variant.name)??family??variant.img;
+ }
+ return catalog;
 }
