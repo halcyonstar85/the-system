@@ -85,7 +85,7 @@ export async function fishingPrompt(a,spot,preferred={},state={},equipBait=null)
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.
 export async function fishingStepDialog(step,fxId=null){
- if(step.kind==="check"||step.kind==="select"||step.kind==="frost"||step.kind==="technique")await fishingBiteCue(fxId);
+ if(step.kind==="check"||step.kind==="frost"||step.kind==="landed"||step.kind==="technique"&&step.hooked!==false)await fishingBiteCue(fxId);
  const header='<header>'+(step.img?'<img src="'+esc(step.img)+'" alt="">':step.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
  const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>{if(action==="reel")fishingFX(fxId,"reel");return action;}}));
  const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":(step.kind==="frost"||step.kind==="technique")?"skip":"abandon";
@@ -146,7 +146,7 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  const day=Number(equipment.day??0),trained=id=>trainingRank(knowledge,FISHING_TRAINING.find(e=>e.id===id),a.items);
  const offer=async(id,name,description,limit)=>{
   if(!choose||!dailyTechnique(knowledge,id,day,limit))return false;
-  const action=await choose({kind:"technique",name,subtitle:"Fishing technique",description,charges:dailyTechnique(knowledge,id,day,limit)});
+  const action=await choose({kind:"technique",hooked:id!=="illusion",name,subtitle:"Fishing technique",description,charges:dailyTechnique(knowledge,id,day,limit)});
   return action==="use"&&spendTechnique(knowledge,id,day,limit);
  };
  const tableMod=weather.table+(equipment.tableBonus??0)+bonuses(a,"fishTableBonus")+fishingTableBonus(talents);

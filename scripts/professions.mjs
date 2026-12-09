@@ -67,7 +67,7 @@ import {FISHING_TRAINING,migrateFishing,trainingOffer,trainingRank,fishingXP,fis
 import {configureProfessionTrainer,trainerConfig,trainerInRange,trainerOffers,hitProfessionTrainer,trainerWindow} from "./profession-trainers.mjs";
 import {hitShop,openShop,resolveShopAction} from "./shops.mjs";
 import {changeWallet} from "./shop-economy.mjs";
-import {beginFishingFX,fishingFX,installFishingFX,finishFishingRetrieval} from "./fishing-fx.mjs";
+import {beginFishingFX,fishingFX,installFishingFX,finishFishingRetrieval,fishingBiteCue} from "./fishing-fx.mjs";
 import {fishingJunkPlan,salvageMaterialPrice} from "./fishing-salvage.mjs";
 import {fishPreparation,fishMaterialReward} from "./fish-preparation.mjs";
 import {fishArtwork,repairFishArtwork} from "./fish-artwork.mjs";
@@ -669,7 +669,7 @@ export async function fish(a,id){
   if(canvas.scene?.id!==session.scene)throw Error("Fishing scene changed.");
   let result;try{result=await requestResource(a,id,"fishing",true,{...options,fxId});}catch(error){await finishFishingRetrieval(fxId,"empty");throw error;}
   if(result.fishing){await fishingResultDialog(result,fxId);return result;}
-  if(result.success){await finishFishingRetrieval(fxId,"splash");await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},content:'<section class="ts-fishing-panel"><p>'+esc(result.message)+"</p></section>",ok:{label:"Continue",callback:()=>true},rejectClose:false});try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}}
+  if(result.success){await fishingBiteCue(fxId);await finishFishingRetrieval(fxId,"splash");await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},content:'<section class="ts-fishing-panel"><p>'+esc(result.message)+"</p></section>",ok:{label:"Continue",callback:()=>true},rejectClose:false});try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}}
   else{await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},content:'<section class="ts-fishing-panel"><p>'+esc(result.message)+"</p></section>",ok:{label:"Continue",callback:()=>true},rejectClose:false});fishingFX(fxId,"empty");}
   return result;
  }finally{session.cancel?.();fishingFX(fxId,"end");fishingActors.delete(a.uuid);}
