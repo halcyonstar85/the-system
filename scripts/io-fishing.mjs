@@ -2,6 +2,7 @@ import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 import {fishingFX} from "./fishing-fx.mjs";
 import {fishArtwork} from "./fish-artwork.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
+import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
@@ -38,7 +39,7 @@ export async function fishingPrompt(a,spot){
 // reward decisions and attempt counts remain authoritative on the GM.
 export async function fishingStepDialog(step,fxId=null){
  if(step.kind==="landed")fishingFX(fxId,"splash");
- const header='<header>'+(step.img?'<img src="'+esc(step.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
+ const header='<header>'+(step.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':step.img?'<img src="'+esc(step.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
  const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>{if(action==="reel")fishingFX(fxId,"reel");if(action==="abandon")fishingFX(fxId,"miss");return action;}}));
  const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":"abandon";
  let body="",buttons=[];
@@ -47,7 +48,7 @@ export async function fishingStepDialog(step,fxId=null){
   buttons=[{action:"select",label:"Hook Fish",callback:(_e,b)=>b.form.elements.fish.value}];
  }else if(step.kind==="check"){
   const needed=step.required,remaining=step.remaining,done=step.successes;
-  body='<div class="ts-fish-progress">'+Array.from({length:Math.min(needed,30)},(_,i)=>'<span class="'+(i<done?"complete":"")+'"></span>').join("")+'</div><div class="ts-fish-stat"><span>Successful checks</span><b>'+done+' / '+needed+'</b></div><div class="ts-fish-stat"><span>Attempts remaining</span><b>'+remaining+'</b></div><div class="ts-fish-stat"><span>Catch DC</span><b>'+step.dc+'</b></div><div class="ts-fish-stat"><span>Fishing modifier</span><b>'+(step.mod>=0?"+":"")+step.mod+'</b></div>'+(step.last?'<div class="ts-fish-last '+(step.last.success?"good":"bad")+'">Last check: '+step.last.total+' — '+(step.last.success?"Success":"Miss")+'</div>':'');
+  body='<div class="ts-fish-progress'+(step.unknown?" unknown":"")+'">'+(step.unknown?'<span></span>':Array.from({length:Math.min(needed,30)},(_,i)=>'<span class="'+(i<done?"complete":"")+'"></span>').join(""))+'</div><div class="ts-fish-stat"><span>Successful checks</span><b>'+(step.unknown?"? / ?":done+" / "+needed)+'</b></div><div class="ts-fish-stat"><span>Attempts remaining</span><b>'+(remaining??"?")+'</b></div><div class="ts-fish-stat"><span>Catch DC</span><b>'+(step.dc??"?")+'</b></div><div class="ts-fish-stat"><span>Fishing modifier</span><b>'+(step.mod>=0?"+":"")+step.mod+'</b></div>'+(step.last?'<div class="ts-fish-last '+(step.last.success?"good":"bad")+'">Last check: '+step.last.total+' — '+(step.last.success?"Success":"Miss")+'</div>':'');
   buttons=safeButtons([["reel","Make Fishing Check"],["abandon","Let It Go"]]);
  }else if(step.kind==="landed"){
   body='<div class="ts-fish-last good">Catch secured!</div><div class="ts-fish-stat"><span>Weight</span><b>'+esc(step.weight)+' lb</b></div><div class="ts-fish-stat"><span>Fish level</span><b>'+esc(step.level)+'</b></div><p>Choose what to do with your catch.</p>';
@@ -60,7 +61,7 @@ export async function fishingResultDialog(result,fxId=null){
  if(e.kind==="escaped")fishingFX(fxId,"miss");else if(e.kind==="fish"||e.kind==="junk"||e.caught)fishingFX(fxId,"splash");
  const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-stat"><span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
  const history=(e.checks??[]).map((v,i)=>'<div class="ts-fish-stat"><span>Check '+(i+1)+'</span><b class="'+(v.success?"good":"bad")+'">'+esc(v.total)+' · '+(v.success?"Success":"Miss")+'</b></div>').join("");
- await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{fishingFX(fxId,e.kind==="nothing"?"empty":"miss");return true;}},rejectClose:false});
+ await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':e.img?'<img src="'+esc(e.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{fishingFX(fxId,e.kind==="nothing"?"empty":"miss");return true;}},rejectClose:false});
  // Closing the dialog is equivalent to continuing, including no-bite retrieval.
  fishingFX(fxId,e.kind==="nothing"?"empty":"miss");
 }
@@ -70,13 +71,13 @@ function bonuses(a,key){
  const direct=a.system?.[key];if(direct!==undefined&&Number.isFinite(Number(direct)))return Number(direct);
  let n=0;for(const effect of a.allApplicableEffects?.()??[]){if(effect.disabled||effect.isSuppressed||effect.active===false)continue;for(const change of effect.changes??[]){if(change.key==="system."+key&&Number(change.mode)===2)n+=getNumber(change.value);}}return n;
 }
-export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null){
+export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null,knowledge={}){
  const ability=options.ability??"wis";if(!availableStyles(a).some(([k])=>k===ability))throw Error("Fishing style not learned.");
  let disposition=["keep","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
  const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
  const hook=await roll("1d100 + @mod",bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
  let preferred=options.preferred;
- if(hook>100&&choose){const choices=rows(table).filter(r=>parseCatch(r).dc!==null).map(r=>({id:r.id??r._id,name:parseCatch(r).name}));preferred=await choose({kind:"select",name:"Exceptional Cast",subtitle:"Fishing table: "+hook,choices});}
+ if(hook>100&&choose){const choices=rows(table).filter(r=>parseCatch(r).dc!==null).map((r,i)=>{const fish=parseCatch(r),k=fishKnowledge(knowledge,fish.uuid,fish.dc);return {id:r.id??r._id,name:k.known?fish.name:"Unknown Fish "+(i+1)+(k.dcKnown?" · DC "+fish.dc:"")};});preferred=await choose({kind:"select",name:"Exceptional Cast",subtitle:"Fishing table: "+hook,choices});}
  let row=hook>100?rows(table).find(r=>(r.id??r._id)===preferred&&parseCatch(r).dc!==null)??rows(table).filter(r=>parseCatch(r).dc!==null).at(-1):tableResult(table,Math.max(1,hook));
  if(!row)return {kind:"nothing",rolls,message:"Nothing bites."};
  let encounter=parseCatch(row);
@@ -91,13 +92,13 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  const item=await fromUuid(encounter.uuid);if(item?.documentName!=="Item")throw Error("The fish compendium entry is unavailable.");
  const skill=a.system.skills?.sur??{},prof=getNumber(a.system.attributes?.prof),proficiency=getNumber(skill.value)*prof;
  const mod=getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
- let successes=0,attempts=0;
+ const known=fishKnowledge(knowledge,item,encounter.dc);let successes=0,attempts=0,abandoned=false;
  while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
-  if(choose&&await choose({kind:"check",name:item.name,img:fishArtwork(item),subtitle:(encounter.successes>1?"Lunker hooked":"Fish hooked")+" · Table roll "+hook,required:encounter.successes,remaining:encounter.attempts-attempts,successes,dc:encounter.dc,mod,last:checks.at(-1)})!=="reel")break;
-  attempts++;const total=await roll("1d20 + @mod",mod,"Fishing Check "+attempts+" · DC "+encounter.dc),success=total>=encounter.dc;checks.push({total,success});if(success)successes++;
+  if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{remaining:encounter.attempts-attempts,successes,mod,last:checks.at(-1),hook,img:fishArtwork(item)}))!=="reel"){abandoned=true;break;}
+  attempts++;const total=await roll("1d20 + @mod",mod,"Fishing Check "+attempts+(known.dcKnown?" · DC "+encounter.dc:"")),success=total>=encounter.dc;checks.push({total,success});if(success)successes++;
  }
- const result={rolls,item,encounter,successes,attempts,disposition,checks};
- if(successes<encounter.successes)return {...result,kind:"escaped",message:item.name+" escaped ("+successes+"/"+encounter.successes+" successes)."};
+ const result={rolls,item,encounter,successes,attempts,disposition,checks,abandoned,previouslyKnown:known.known};
+ if(successes<encounter.successes)return {...result,kind:"escaped",message:known.known?item.name+(abandoned?" was let go.":" escaped ("+successes+"/"+encounter.successes+" successes)."):abandoned?"You let the unidentified fish go.":"The unidentified fish escaped."};
  const doc=new DOMParser().parseFromString(item.system.description?.value??"","text/html");
  const weightText=doc.querySelector(".weight")?.textContent??"",formula=safeFormula(weightText.match(/\[\[\/r\s+([^\]]+)\]\]/i)?.[1]?.trim()??"");
  const weight=formula?await roll(formula,0,"Catch Weight"):getNumber(item.system.weight?.value);

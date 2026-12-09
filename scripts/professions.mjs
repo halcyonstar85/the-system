@@ -55,6 +55,7 @@ import {openHarvestBestiary} from "./harvest-bestiary-window.mjs";
 import {thresholdsFor,professionTitle,normalizeProfessionXP,rankOf,pointsOf,talentReady,talentId,PROFESSIONS,MATERIALS,PROFILES,RECIPES,FISH_TABLES,CONTRACTS} from "./profession-data.mjs";
 import {buildFishingAscensions,crystalData,ioFishingCrystals,syncPurchasedFishingCrystals} from "./fishing-ascensions.mjs";
 import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
+import {learnFishEncounter} from "./fishing-knowledge.mjs";
 import {beginFishingFX,fishingFX,installFishingFX} from "./fishing-fx.mjs";
 import {fishingJunkPlan,salvageMaterialPrice} from "./fishing-salvage.mjs";
 import {fishPreparation,fishMaterialReward} from "./fish-preparation.mjs";
@@ -957,12 +958,14 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");
   const bait=tx.items.find(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0);
   if(spot.bait!==false&&!bait)throw Error("Fishing bait required.");
-  encounter=await resolveIOFishing(a,table,options,p.talents??{},materialDefinition(bait)?.masterwork?1:0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null);
+  encounter=await resolveIOFishing(a,table,options,p.talents??{},materialDefinition(bait)?.masterwork?1:0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null,s);
   verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);
   s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
   const landed=encounter.kind==="fish"||encounter.kind==="junk"||encounter.caught;
   if(bait&&(landed||!has(s,"fishing","0-1")))tx.take(bait,1);
   const rewards=[];let message=encounter.message;
+  const learned=learnFishEncounter(s,encounter);if(learned.learnedDC)message+=" · Catch DC learned for future encounters.";
+  const unknown=encounter.kind==="escaped"&&!encounter.previouslyKnown;
   if(encounter.kind==="junk"){
    const plan=fishingJunkPlan(encounter.item);
    if(plan?.material){
@@ -982,9 +985,9 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
    else message+=" · Released";
    if(encounter.encounter.successes>1&&Math.random()<.03){const crystals=await ioFishingCrystals();if(crystals.length){const crystal=crystals[Math.floor(Math.random()*crystals.length)];tx.add(crystal,1);rewards.push(rewardRow(crystal.flags[ID].consumable.key,{name:crystal.name,rarity:itemRarity(crystal)},1,crystal.img));message+=" · Ascension Crystal discovered!";}}
   }
-  return {success:rewards.length>0,rewards,message,fishing:{kind:encounter.kind,caught:!!encounter.caught,name:encounter.item?.name??"Fishing",img:encounter.item?fishArtwork(encounter.item):null,outcome:encounter.kind==="fish"?"Catch secured":encounter.kind==="escaped"?"Fish escaped":encounter.kind==="junk"?"Junk recovered":encounter.kind==="manual"?"GM resolution required":"No bite",checks:encounter.checks??[]}};
+  return {success:rewards.length>0,rewards,message,fishing:{kind:encounter.kind,caught:!!encounter.caught,unknown,name:unknown?"Unknown Fish":encounter.item?.name??"Fishing",img:unknown?null:encounter.item?fishArtwork(encounter.item):null,outcome:encounter.kind==="fish"?"Catch secured":encounter.kind==="escaped"?"Fish escaped":encounter.kind==="junk"?"Junk recovered":encounter.kind==="manual"?"GM resolution required":"No bite",checks:encounter.checks??[]}};
  });
- try{for(const {roll,label} of encounter.rolls)await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:label});await announcement(a,"Fishing",result.message);if(encounter.kind==="manual"){await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),whisper:game.users.filter(u=>u.isGM).map(u=>u.id),content:"<p>"+esc(encounter.message)+"</p>"+(encounter.source?"<p>"+esc("@UUID["+encounter.source+"]")+"</p>":"")+(encounter.special?"<p>"+esc(encounter.special)+"</p>":"")});}}catch(e){console.warn(ID,"Fishing chat failed",e);}
+ try{for(const {roll,label} of encounter.rolls){const conceal=encounter.kind==="escaped"&&!encounter.previouslyKnown&&label==="Fishing Table";await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:label,...(conceal?{whisper:game.users.filter(u=>u.isGM).map(u=>u.id)}:{})});}await announcement(a,"Fishing",result.message);if(encounter.kind==="manual"){await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),whisper:game.users.filter(u=>u.isGM).map(u=>u.id),content:"<p>"+esc(encounter.message)+"</p>"+(encounter.source?"<p>"+esc("@UUID["+encounter.source+"]")+"</p>":"")+(encounter.special?"<p>"+esc(encounter.special)+"</p>":"")});}}catch(e){console.warn(ID,"Fishing chat failed",e);}
  return result;
 }
 

@@ -844,3 +844,6 @@ body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel))
 body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .window-content button:disabled{opacity:.45;}
 body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) :is(.dialog-buttons,.form-footer){gap:6px;margin-top:8px;padding:0;}
 body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .ts-fish-last{background:#60baff0d;border-color:#a2d7ff42;}
+
+.ts-fishing-panel .ts-fish-unknown{display:grid;place-items:center;flex:none;width:64px;height:64px;border:1px solid #659dc0;border-radius:4px;background:#60baff0d;color:#a9ddff;font:600 35px/1 system-ui;text-shadow:0 0 12px #60baff55}
+.ts-fish-progress.unknown span{background:repeating-linear-gradient(135deg,#29465a 0,#29465a 5px,#20384b 5px,#20384b 10px)}
