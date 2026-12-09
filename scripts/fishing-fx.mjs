@@ -113,3 +113,9 @@ export function fishingFX(id,action){
   e.biteShown=true;fishingFX(id,"bite");
   await new Promise(resolve=>setTimeout(resolve,BITE+60));
  }
+
+export async function finishFishingRetrieval(id,action){
+ const e=local.get(id);if(!e||e.mode!=="line")return;
+ fishingFX(id,action);
+ await new Promise(resolve=>setTimeout(resolve,REEL+60));
+}

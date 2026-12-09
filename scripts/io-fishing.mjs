@@ -1,9 +1,9 @@
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
-import {fishingFX,fishingBiteCue} from "./fishing-fx.mjs";
+import {fishingFX,fishingBiteCue,finishFishingRetrieval} from "./fishing-fx.mjs";
 import {fishArtwork} from "./fish-artwork.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
-import {fishingRetrieval} from "./fishing-wait.mjs";
+import {fishingRetrieval,retrieveBeforeResult} from "./fishing-wait.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
@@ -60,12 +60,13 @@ export async function fishingStepDialog(step,fxId=null){
 export async function fishingResultDialog(result,fxId=null){
  const e=result.fishing;if(!e)return;
  if(e.kind==="junk"||e.kind==="manual"||e.kind==="fish")await fishingBiteCue(fxId);
- const retrieval=fishingRetrieval(e);
+ const retrieval=fishingRetrieval(e),early=retrieveBeforeResult(e);
+ if(early)await finishFishingRetrieval(fxId,retrieval);
  const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-stat"><span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
  const history=(e.checks??[]).map((v,i)=>'<div class="ts-fish-stat"><span>Check '+(i+1)+'</span><b class="'+(v.success?"good":"bad")+'">'+esc(v.total)+' · '+(v.success?"Success":"Miss")+'</b></div>').join("");
- await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':e.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+(e.dc!=null?'<div class="ts-fish-stat"><span>Catch DC</span><b>'+esc(e.dc)+'</b></div>':"")+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{fishingFX(fxId,retrieval);return true;}},rejectClose:false});
- // Closing the dialog is equivalent to continuing, including no-bite retrieval.
- fishingFX(fxId,retrieval);
+ await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':e.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+(e.dc!=null?'<div class="ts-fish-stat"><span>Catch DC</span><b>'+esc(e.dc)+'</b></div>':"")+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{if(!early)fishingFX(fxId,retrieval);return true;}},rejectClose:false});
+ // Empty and failed casts still wait for acknowledgement before retrieval.
+ if(!early)fishingFX(fxId,retrieval);
 }
 function safeFormula(v){return /^[0-9dD+\- ()*/.]+$/.test(v)&&v.length<80?v:"";}
 const getNumber=(v)=>Number.isFinite(Number(v))?Number(v):0;

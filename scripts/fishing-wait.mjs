@@ -11,3 +11,6 @@ export function waitForBite(session,ms=fishingWaitMs()){
 }
 export function usesFishingBait(result){return ["fish","junk","escaped","manual"].includes(result?.kind)||result?.caught===true;}
 export function fishingRetrieval(result){return result?.kind==="escaped"?"miss":usesFishingBait(result)?"splash":"empty";}
+
+// Successful catches have already been confirmed before the reward summary.
+export function retrieveBeforeResult(result){return result?.kind==="fish"||result?.kind==="junk"||result?.caught===true;}
