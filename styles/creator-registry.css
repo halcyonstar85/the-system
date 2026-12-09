@@ -115,3 +115,6 @@
 #ts-creator.ts-creation-session .ts-ancestry-full-feature h4{font-family:inherit;font-size:15px;font-weight:700;letter-spacing:.2px;color:#afe9ff;margin:0 0 7px;border:0}
 #ts-creator.ts-creation-session .ts-ancestry-full-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55;color:#d1e5f3;max-height:none;overflow:visible}
 @media(max-width:700px){#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-full-panel{min-height:220px;max-height:45vh}#ts-creator.ts-creation-session .ts-ancestry-full-content{padding:10px}}
+
+/* Defensive suppression during full-record review. */
+#ts-creator.ts-creation-session .ts-extra-gallery:has(.ts-ancestry-full-panel) .ts-ancestry-tooltip{display:none!important}

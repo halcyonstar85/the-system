@@ -74,23 +74,32 @@ function summary(entry){
  return cache.get(entry.uuid);
 }
 function node(parent,tag,text,cls){const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;parent.append(el);return el;}
+const tooltipBindings=new WeakMap();
+export function clearAncestryTooltips(root){
+ tooltipBindings.get(root)?.();
+ tooltipBindings.delete(root);
+}
 export function bindAncestryTooltips(root,entries){
+ clearAncestryTooltips(root);
+ if(root.querySelector(".ts-ancestry-full-panel"))return;
+ const controller=new AbortController(),options={signal:controller.signal};
  const byId=new Map(entries.map(e=>[e.uuid,e]));
  const windowEl=root.querySelector(".ts-window");if(!windowEl)return;
  let active=null,tip=null,timer=null,seq=0;
+ tooltipBindings.set(root,()=>{controller.abort();hide();});
  function hide(){seq++;clearTimeout(timer);if(active?.getAttribute("aria-describedby")==="ts-ancestry-tooltip")active.removeAttribute("aria-describedby");active=null;tip?.remove();tip=null;}
  function position(button){if(!tip)return;const b=button.getBoundingClientRect(),r=tip.getBoundingClientRect(),gap=10;
   const x=b.right+r.width+gap<=innerWidth?b.right+gap:b.left-r.width-gap>=0?b.left-r.width-gap:Math.max(8,Math.min(b.left,innerWidth-r.width-8));
   const y=Math.max(8,Math.min(b.top,innerHeight-r.height-8));tip.style.left=x+"px";tip.style.top=y+"px";
  }
  function show(button){
-  if(active===button)return;hide();active=button;const entry=byId.get(button.dataset.ancestryTip);if(!entry)return;const ticket=++seq;
+  if(controller.signal.aborted||root.querySelector(".ts-ancestry-full-panel")||active===button)return;hide();active=button;const entry=byId.get(button.dataset.ancestryTip);if(!entry)return;const ticket=++seq;
   timer=setTimeout(async()=>{
-   if(ticket!==seq||!button.isConnected||!root.isConnected)return;
+   if(controller.signal.aborted||ticket!==seq||!button.isConnected||!root.isConnected||root.querySelector(".ts-ancestry-full-panel"))return;
    tip=node(windowEl,"div","","ts-ancestry-tooltip");tip.id="ts-ancestry-tooltip";tip.setAttribute("role","tooltip");button.setAttribute("aria-describedby",tip.id);
    node(tip,"strong",entry.name,"ts-ancestry-tip-title");node(tip,"p","Loading ancestry details…");position(button);
    try{
-    const data=await summary(entry);if(ticket!==seq||!tip?.isConnected||!button.isConnected)return;
+    const data=await summary(entry);if(controller.signal.aborted||ticket!==seq||!tip?.isConnected||!button.isConnected||root.querySelector(".ts-ancestry-full-panel"))return;
     tip.replaceChildren();node(tip,"strong",data.name,"ts-ancestry-tip-title");
     if(data.overview)node(tip,"p",data.overview,"ts-ancestry-tip-overview");
     if(data.stats.length){node(tip,"div","Racial benefits","ts-ancestry-tip-heading");const dl=node(tip,"dl");for(const row of data.stats){node(dl,"dt",row.label);node(dl,"dd",row.value);}}
@@ -102,12 +111,12 @@ export function bindAncestryTooltips(root,entries){
   },180);
  }
  for(const b of root.querySelectorAll("button[data-ancestry-tip]")){
-  b.addEventListener("pointerenter",()=>show(b));b.addEventListener("pointerleave",hide);
-  b.addEventListener("focus",()=>show(b));b.addEventListener("blur",hide);
-  b.addEventListener("click",hide);b.addEventListener("keydown",e=>{if(e.key==="Escape")hide();});
+  b.addEventListener("pointerenter",()=>show(b),options);b.addEventListener("pointerleave",hide,options);
+  b.addEventListener("focus",()=>show(b),options);b.addEventListener("blur",hide,options);
+  b.addEventListener("click",hide,options);b.addEventListener("keydown",e=>{if(e.key==="Escape")hide();},options);
  }
  // Hide when moving the list; the tooltip must never become detached from its card.
- for(const area of root.querySelectorAll("main,.ts-ancestry-list,.ts-ancestry-detail"))area.addEventListener("scroll",hide,{passive:true});
+ for(const area of root.querySelectorAll("main,.ts-ancestry-list,.ts-ancestry-detail"))area.addEventListener("scroll",hide,{...options,passive:true});
 }
 
 /* Full detail is deliberately separate from the compact hover preview. */
