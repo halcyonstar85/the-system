@@ -62,9 +62,20 @@ export async function fishingResultDialog(result,fxId=null){
  if(e.kind==="junk"||e.kind==="manual"||e.kind==="fish")await fishingBiteCue(fxId);
  const retrieval=fishingRetrieval(e),early=retrieveBeforeResult(e);
  if(early)await finishFishingRetrieval(fxId,retrieval);
- const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-stat"><span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
+ const stat=(label,value)=>value==null?"":'<div class="ts-fish-stat"><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';
+ const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-result-reward">'+(r.img?'<img src="'+esc(r.img)+'" alt="">':'')+'<span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
  const history=(e.checks??[]).map((v,i)=>'<div class="ts-fish-stat"><span>Check '+(i+1)+'</span><b class="'+(v.success?"good":"bad")+'">'+esc(v.total)+' · '+(v.success?"Success":"Miss")+'</b></div>').join("");
- await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':e.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+(e.dc!=null?'<div class="ts-fish-stat"><span>Catch DC</span><b>'+esc(e.dc)+'</b></div>':"")+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{if(!early)fishingFX(fxId,retrieval);return true;}},rejectClose:false});
+ const art=e.img?'<img src="'+esc(e.img)+'" alt="">':e.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish" aria-hidden="true"></i>';
+ const hook='<svg class="ts-fish-result-hook" viewBox="0 0 120 180" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><circle cx="78" cy="19" r="10"/><path d="M78 29V123C78 147 64 162 43 162C21 162 9 146 9 125C9 109 16 96 29 85L26 110M29 85L45 103"/></g></svg>';
+ let note=String(result.message??"");
+ // The successful catch's weight is a dedicated stat, not a duplicate headline.
+ if(e.kind==="fish"&&e.weight!=null){
+  const prefix=e.name+" · "+e.weight+" lb"+(e.lunker?" · Lunker":"");
+  if(note.startsWith(prefix))note=note.slice(prefix.length).replace(/^\s*·\s*/,"").trim();
+ }
+ const details=stat("Weight",e.weight==null?null:e.weight+" lb")+stat("Fish level",e.level)+stat("Catch DC",e.dc)+stat("Catch type",e.lunker?"Lunker":null);
+ const content='<section class="ts-fishing-panel ts-fish-result-card"><div class="ts-fish-result-hero"><div class="ts-fish-result-art">'+art+'</div><div class="ts-fish-result-info">'+hook+'<div class="ts-fish-result-data"><strong class="ts-fish-result-name">'+esc(e.name??"Fishing")+'</strong><small class="ts-fish-result-outcome">'+esc(e.outcome??"")+'</small>'+details+(note?'<p class="ts-fish-result-note">'+esc(note)+'</p>':"")+(history?'<div class="ts-fish-result-heading">Fishing checks</div>'+history:"")+'</div></div></div>'+(rows?'<section class="ts-fish-result-rewards"><div class="ts-fish-result-heading">Rewards</div>'+rows+'</section>':"")+'</section>';
+ await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:490},content,ok:{label:"Continue",callback:()=>{if(!early)fishingFX(fxId,retrieval);return true;}},rejectClose:false});
  // Empty and failed casts still wait for acknowledgement before retrieval.
  if(!early)fishingFX(fxId,retrieval);
 }

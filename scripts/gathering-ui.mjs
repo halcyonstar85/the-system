@@ -77,6 +77,7 @@ export function gatheringSound(kind,rarity="common"){
   if(kind==="rune"){tone(now,1.65,659.25,.14,"sine");tone(now+.11,1.85,987.77,.085,"sine");tone(now+.28,1.65,1318.51,.045,"sine");tone(now+.52,1.25,1567.98,.025,"sine");setTimeout(()=>output.disconnect(),2500);return;}
   if(kind==="fish-cast"){noise(now,.30,3000,.7,.38,"bandpass",680);noise(now+.27,.15,850,.8,.20,"lowpass",330);tone(now+.26,.09,520,.05,"sine",160);}
   else if(kind==="fish-reel"||kind==="fish-empty"||kind==="fish-miss"){const count=kind==="fish-reel"?7:12;for(let i=0;i<count;i++){const t=now+i*.035;noise(t,.028,2200,.85,.22,"bandpass",1100);tone(t,.022,720+(i%3)*100,.06,"triangle",410);}if(kind!=="fish-reel"){noise(now+.33,.20,1400,.7,.32,"bandpass",380);tone(now+.40,.10,280,.06,"sine",90);}}
+  else if(kind==="fish-bite"){for(const offset of [0,.20,.39]){noise(now+offset,.11,1550,.75,.13,"bandpass",440);tone(now+offset+.015,.075,410,.024,"sine",145);}noise(now+.04,.23,660,.7,.09,"lowpass",230);}
   else if(kind==="fish-splash"){noise(now,.38,950,.6,.65,"lowpass",220);noise(now+.025,.27,2900,.85,.38,"bandpass",520);for(let i=0;i<5;i++)tone(now+i*.039,.15,420+i*65,.075,"sine",115+i*16);}
   else if(kind==="mining"){for(const t of [0,.19]){noise(now+t,.15,1450,1,.7,"bandpass",550);tone(now+t,.16,1020,.22,"triangle",720);tone(now+t,.12,215,.23,"sine",90);}}
   else if(kind==="fishing"){noise(now,.37,680,.65,.65,"lowpass",220);noise(now+.04,.2,2200,.8,.3,"bandpass",560);for(let i=0;i<4;i++)tone(now+.04+i*.035,.12,300+i*55,.08,"sine",105+i*22);}

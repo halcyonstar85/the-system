@@ -84,7 +84,7 @@ function receive(m){
  const audible=()=>{const token=tokenFor(e);return token&&!token.document.hidden&&token.visible!==false&&visible(token.center)&&visible({x:e.x,y:e.y});};
  const sound=k=>{if(audible())gatheringSound(k);};
  if(m.action==="cast"){e.mode="cast";e.start=e.updated;sound("fish-cast");}
- if(m.action==="bite"&&e.mode==="line"){e.biteAt=e.updated;}
+ if(m.action==="bite"&&e.mode==="line"){e.biteAt=e.updated;sound("fish-bite");}
  if(m.action==="reel"&&["cast","line"].includes(e.mode)){e.reelAt=e.updated;sound("fish-reel");}
  if(["empty","miss","splash"].includes(m.action)&&["cast","line"].includes(e.mode)){e.mode="retrieve";e.start=e.updated;if(m.action==="splash")e.splashAt=e.updated;sound(m.action==="splash"?"fish-splash":m.action==="miss"?"fish-miss":"fish-empty");}
  if(m.action==="end"){if(e.mode==="retrieve"&&e.updated-e.start<REEL)e.endAfter=true;else remove(m.id);}
