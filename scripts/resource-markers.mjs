@@ -21,7 +21,7 @@ export function installResourceMarkers(api){
  function clear(){for(const entry of fades.values())restore(entry);fades.clear();for(const e of overlays.values())e.el.remove();overlays.clear();if(frame)cancelAnimationFrame(frame);if(queued)cancelAnimationFrame(queued);frame=queued=0;activeScene=null;}
  function overlay(key,point,kind,rank,scale){
   let entry=overlays.get(key);
-  if(!entry){const el=document.createElement(kind==="corpse"?"img":"div");el.className=kind==="corpse"?"ts-world-corpse-marker":"ts-world-resource-rank";el.setAttribute("aria-hidden","true");if(kind==="corpse"){el.src=NODE_ART.corpse;el.alt="";}document.body.append(el);entry={el};overlays.set(key,entry);}
+  if(!entry){const el=document.createElement(kind==="corpse"?"img":"div");el.className=kind==="corpse"?"ts-world-corpse-marker":kind==="leviathan"?"ts-world-leviathan-aura":"ts-world-resource-rank";el.setAttribute("aria-hidden","true");if(kind==="corpse"){el.src=NODE_ART.corpse;el.alt="";}document.body.append(el);entry={el};overlays.set(key,entry);}
   Object.assign(entry,{point,kind,scale});
   if(kind==="rank")entry.el.textContent="Rank "+rank;
   return entry;
@@ -32,7 +32,7 @@ export function installResourceMarkers(api){
   const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view,r=view?.getBoundingClientRect();
   if(r&&(p.x<r.left||p.x>r.right||p.y<r.top||p.y>r.bottom)){el.style.visibility="hidden";return;}
   el.style.visibility="visible";el.style.left=p.x+"px";el.style.top=p.y+"px";
-  if(entry.kind==="corpse"){
+  if(entry.kind==="corpse"||entry.kind==="leviathan"){
    // Match a standard one-grid-square gathering tile, at every canvas zoom.
    const edge=screenPoint({x:entry.point.x+entry.scale,y:entry.point.y});
    if(!edge||!Number.isFinite(edge.x)){el.style.visibility="hidden";return;}
@@ -68,6 +68,7 @@ export function installResourceMarkers(api){
      }else if(entry){restore(entry);fades.delete(node.tileId);}
     }
    }
+   if(node.leviathan&&!exhausted(node,api.used(node))&&visible({x:node.x,y:node.y})){const key="leviathan:"+node.id;keep.add(key);const tile=canvas.scene.tiles.get(node.tileId);overlay(key,{x:node.x,y:node.y},"leviathan",0,Number(tile?.width??canvas.scene.grid?.size*2??200));}
    if(!node.locationRules&&(actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
     const key="rank:"+node.id;keep.add(key);
     const tile=node.tileId?canvas.scene.tiles.get(node.tileId):null;

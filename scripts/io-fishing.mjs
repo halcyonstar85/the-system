@@ -6,6 +6,7 @@ import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
 import {fishingRetrieval,retrieveBeforeResult} from "./fishing-wait.mjs";
 import {combatCatchUuid} from "./fishing-combat.mjs";
+import {poolCombatChance,pickCombatRow} from "./leviathan-pools.mjs";
 import {locationEnvironment,environmentLabel,nodeWeather,fishingDice,hasRequiredTackle} from "./fishing-location.mjs";
 import {fishingGear,fishingBait,suitableGear,resolveFishingGear} from "./fishing-equipment.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
@@ -19,6 +20,27 @@ export function parseCatch(row){
 }
 export function lunkerMultiplier(attempts,successes){return Math.max(.5,1+(successes-1)-.5*(attempts-successes));}
 export function tableResult(table,total){return rows(table).find(r=>Number(r.range?.[0])<=total&&Number(r.range?.[1])>=total);}
+export async function combatFishingRows(table){
+ const candidates=rows(table).filter(row=>parseCatch(row).dc!==null&&parseCatch(row).uuid);
+ const entries=await Promise.all(candidates.map(async row=>{
+  const item=await fromUuid(parseCatch(row).uuid);
+  if(item?.documentName!=="Item")return null;
+  const doc=new DOMParser().parseFromString(item.system.description?.value??"","text/html");
+  const uuid=combatCatchUuid([...doc.querySelectorAll(".fish-effect")].map(e=>e.textContent).join("\n"));
+  return uuid?{row,uuid,weight:Math.max(1,Number(row.range?.[1])-Number(row.range?.[0])+1||1)}:null;
+ }));
+ return entries.filter(Boolean);
+}
+export async function poolCombatTable(table,environment){
+ const local=await combatFishingRows(table);
+ if(local.length)return {table,entries:local};
+ for(const candidate of await ioLocationOptions()){
+  if(candidate.environment!==environment||candidate.id===table.id)continue;
+  const t=await game.packs.get(TABLES).getDocument(candidate.id),entries=t?await combatFishingRows(t):[];
+  if(entries.length)return {table:t,entries};
+ }
+ return {table,entries:[]};
+}
 export async function ioLocationOptions(){
  if(!ioActive())return [];
  const pack=game.packs.get(TABLES),docs=await pack.getDocuments();
@@ -110,9 +132,14 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
  const weather=nodeWeather(spot);
  const hook=await roll(fishingDice(100,weather.tableAdv),weather.table+(equipment.tableBonus??0)+bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
- let preferred=options.preferred;
+ let preferred=options.preferred,forcedCombat=null;
+ if(poolCombatChance(spot)>0&&hook<=100){const chance=await roll("1d100",0,"Leviathan Pool — Predator Activity");if(chance<=poolCombatChance(spot)){
+  const combatTable=spot.combatTable&&spot.combatTable!==table.id?await game.packs.get(TABLES).getDocument(spot.combatTable):table;
+  const entries=combatTable?await combatFishingRows(combatTable):[];const weight=entries.reduce((n,e)=>n+e.weight,0);
+  if(weight>0)forcedCombat=pickCombatRow(entries,await roll("1d"+weight,0,"Leviathan Pool — Combat Catch"));
+ }}
  if(hook>100&&choose){const choices=rows(table).filter(r=>parseCatch(r).dc!==null).map((r,i)=>{const fish=parseCatch(r),k=fishKnowledge(knowledge,fish.uuid,fish.dc);return {id:r.id??r._id,name:k.known?fish.name:"Unknown Fish "+(i+1)+(k.dcKnown?" · DC "+fish.dc:"")};});preferred=await choose({kind:"select",name:"Exceptional Cast",subtitle:"Fishing table: "+hook,choices});}
- let row=hook>100?rows(table).find(r=>(r.id??r._id)===preferred&&parseCatch(r).dc!==null)??rows(table).filter(r=>parseCatch(r).dc!==null).at(-1):tableResult(table,Math.max(1,hook));
+ let row=forcedCombat??(hook>100?rows(table).find(r=>(r.id??r._id)===preferred&&parseCatch(r).dc!==null)??rows(table).filter(r=>parseCatch(r).dc!==null).at(-1):tableResult(table,Math.max(1,hook)));
  if(!row)return {kind:"nothing",rolls,message:"Nothing bites."};
  let encounter=parseCatch(row);
  if(encounter.dc===null){

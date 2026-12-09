@@ -51,7 +51,7 @@ export async function spawnCombatCatch(scene,spot,encounter,requestId){
  const actor=await worldActor(source);
  const prototype=source.prototypeToken;
  const position=combatCatchPosition(spot,scene,prototype?.width,prototype?.height);
- const token=await actor.getTokenDocument({...position,actorLink:false,hidden:false,disposition:-1,flags:{[ID]:{combatCatchRequest:requestId,combatCatchSource:source.uuid}}},{parent:scene});
+ const token=await actor.getTokenDocument({...position,actorLink:false,hidden:false,disposition:-1,flags:{[ID]:{combatCatchRequest:requestId,combatCatchSource:source.uuid,...(encounter.boss?{leviathanBoss:true}: {})}}},{parent:scene});
  const data=token.toObject();delete data._id;
  const [created]=await scene.createEmbeddedDocuments("Token",[data]);
  if(!created)throw Error("Could not create the combat catch token.");

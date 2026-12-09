@@ -58,6 +58,7 @@ import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,fishingStepDialog,fish
 import {learnFishEncounter,fishKnowledge} from "./fishing-knowledge.mjs";
 import {waitForBite,usesFishingBait} from "./fishing-wait.mjs";
 import {spawnCombatCatch} from "./fishing-combat.mjs";
+import {bossSpawnKey} from "./leviathan-pools.mjs";
 import {hasRequiredTackle} from "./fishing-location.mjs";
 import {fishingGear,fishingBait,resolveFishingGear,fishingGearRecipes,purchasedGearData} from "./fishing-equipment.mjs";
 import {beginFishingFX,fishingFX,installFishingFX,finishFishingRetrieval} from "./fishing-fx.mjs";
@@ -1031,12 +1032,22 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
     if(!current)return;
     const saved=resourceRecord(scene,current,day());
     if(saved.pending||saved.used<Number(current.uses??1))return;
+    if(current.leviathan){
+     const tile=scene.tiles.get(current.tileId);
+     if(!tile)throw Error("Leviathan Pool tile missing.");
+     if(!tile.getFlag(ID,"leviathanBossSpawned")){
+      const key=bossSpawnKey(scene.id,current.id);
+      const boss=await spawnCombatCatch(scene,current,{combatActorUuid:current.bossUuid,boss:true},key);
+      await tile.setFlag(ID,"leviathanBossSpawned",boss.id);
+      try{await ChatMessage.create({content:'<p><strong>Leviathan Pool exhausted!</strong> '+esc(boss.name)+' emerges from the depths.</p>'});}catch(e){console.warn(ID,"Leviathan Pool announcement",e);}
+     }
+    }
     if(current.tileId){const tile=scene.tiles.get(current.tileId);if(tile)await tile.delete();}
     else{const raw=scene.getFlag(ID,SPOTS)??[];await scene.setFlag(ID,SPOTS,raw.filter(n=>n.id!==current.id));}
    });
    retirementQueues.set(scene.id,task);
    try{await task;}finally{if(retirementQueues.get(scene.id)===task)retirementQueues.delete(scene.id);}
-  }catch(e){console.warn(ID,"Exhausted node could not be deleted; it remains exhausted",spot.name,e);}
+  }catch(e){console.warn(ID,"Exhausted node could not be deleted; it remains exhausted",spot.name,e);if(spot.leviathan)ui.notifications.warn("Leviathan Pool: "+e.message+" — exhausted node retained for GM recovery.");}
   finally{retiringNodes.delete(key);}
  }
 
