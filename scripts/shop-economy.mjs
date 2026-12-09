@@ -79,7 +79,7 @@ export function shopQuote(base,deal=false){
  base=Math.max(1,Math.floor(base));return {buy:Math.max(1,Math.ceil(base*(deal?.9:1))),sell:Math.max(1,Math.min(Math.ceil(base*.9),Math.floor(base*(deal?.6:.5))))};
 }
 export function showMoney(cp){const n=Math.max(0,Math.round(cp));if(!n)return "0 gp";return [Math.floor(n/100)?Math.floor(n/100).toLocaleString("en-US")+" gp":"",Math.floor(n%100/10)?Math.floor(n%100/10)+" sp":"",n%10?n%10+" cp":""].filter(Boolean).join(" ");}
-export function refreshedShop(shop,now){if(!shop)return null;return !shop.pending&&now>=Number(shop.lastRefill??now)+86400?{...shop,gold:Math.max(shop.gold,shop.reserve),lastRefill:now,barter:{}}:shop;}
+export function refreshedShop(shop,now){if(!shop)return null;return !shop.pending&&now>=Number(shop.lastRefill??now)+86400?{...shop,gold:Math.max(shop.gold,shop.reserve),lastRefill:now,barter:Object.fromEntries(Object.entries(shop.barter??{}).filter(([,b])=>now<Number(b.at)+86400))}:shop;}
 export function currentDeal(shop,actor,now){const b=shop.barter?.[actor];return !!shop.friendly||!!(b?.success&&now<b.at+86400);}
 export function canBarter(shop,actor,now){const b=shop.barter?.[actor];return !!shop.friendly||!b||now>=b.at+86400;}
 export function eligibleStock(item,config){
