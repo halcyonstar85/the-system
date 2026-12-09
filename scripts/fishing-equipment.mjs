@@ -1,3 +1,4 @@
+import {caughtBeastBait} from "./caught-beast-bait.mjs";
 const ID="the-system",PACK="io-wsd-fishing.io-wsd-fishing-equipment";
 export const BASIC_KITS=["Fishing Tackle","Ice Fishing Tackle","Gravity Fishing Tackle","Obsidian Fishing Tackle","Desert Fishing Tackle"];
 const idOf=i=>i?.id??i?._id;
@@ -45,10 +46,11 @@ export function spendFishingBait(tx,item){
 export function fishingBait(i,environment,ability=null){
  if(!valid(i))return null;
  const f=i.flags?.[ID],name=String(i.name??"");
+ const beast=caughtBeastBait(i);if(beast)return beast;
  if(f?.artificialFly){const durability=flyDurability(i);return durability>0&&(ability===null||ability==="dex")?{id:idOf(i),name,table:0,check:0,artificial:true,durability,maxDurability:FLY_DURABILITY}:null;}
  if(f?.material==="bait"||f?.materialDefinition?.baseId==="bait")return {id:idOf(i),name,table:0,check:f.materialDefinition?.masterwork?1:0};
  if(i.type!=="consumable")return null;
- const m=name.match(/^(.+?) Fishing Bait$/i);if(!m)return null;
+ const m=name.match(/^(?:(.+?) )?Fishing Bait$/i);if(!m)return null;
  const raw=normal(m[1]),area=envAlias[raw]??raw;
  return {id:idOf(i),name,table:area===environment?10:0,check:0};
 }

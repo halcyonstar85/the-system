@@ -1,5 +1,5 @@
 import {recipeSource,knowsRecipe} from "./recipe-knowledge.mjs";
-import {FISHING_TRAINING,trainingOffer} from "./fishing-progression.mjs";
+import {FISHING_TRAINING,trainingOffer,fishingTrainingDescription} from "./fishing-progression.mjs";
 import {rankOf} from "./profession-data.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
 import {mapObjectBounds} from "./map-geometry.mjs";
@@ -12,7 +12,7 @@ export function trainerCatalogue(c){
   list.push({id:"profession:"+key,kind:"profession",profession:key,name:"Learn "+d.name,rank:1,cost:25,img:null,detail:"Unlock the profession and its starter recipes."});
   for(const [id,r] of Object.entries(c.recipes))if(r.profession===key&&recipeSource(r)==="trainer")
    list.push({id:"recipe:"+id,kind:"recipe",key:id,profession:key,name:r.name,rank:r.rank,cost:10*r.rank*r.rank,img:r.output?.img,detail:"Learn crafting recipe."});
-  if(key==="fishing")for(const e of FISHING_TRAINING.filter(e=>e.id!=="still"))list.push({id:"fishing:"+e.id,kind:"fishing",key:e.id,profession:key,name:e.name,rank:e.rank,cost:e.cost,detail:[e.kind==="style"?"Fishing style":"Fishing technique",e.environment,e.requirement,e.manual?"GM-resolved":null].filter(Boolean).join(" · "),entry:e});
+  if(key==="fishing")for(const e of FISHING_TRAINING.filter(e=>e.id!=="still"))list.push({id:"fishing:"+e.id,kind:"fishing",key:e.id,profession:key,name:e.name,rank:e.rank,cost:e.cost,detail:[e.kind==="style"?"Fishing style":"Fishing technique",e.environment,e.requirement,e.manual?"GM-resolved":null].filter(Boolean).join(" · "),description:fishingTrainingDescription(e),entry:e});
  }
  return list.sort((a,b)=>a.profession.localeCompare(b.profession)||a.rank-b.rank||a.name.localeCompare(b.name));
 }
@@ -92,12 +92,12 @@ export async function trainerWindow(a,token,{catalog,state,purchase}){
   const groups=config.professions.map(k=>{
    const rows=offers.filter(r=>r.profession===k);if(!rows.length)return "";
    const p=s.learned[k];
-   return '<section class="ts-trainer-group"><h3>'+esc(c.professions[k]?.name??k)+'<small>'+(p?"Rank "+rankOf(p.xp,k):"Not learned")+'</small></h3>'+rows.map(r=>'<label class="ts-trainer-lesson'+(r.reason?" locked":"")+'"><input type="radio" name="lesson" value="'+esc(r.id)+'" '+(r.reason?"disabled":"")+'><span class="ts-trainer-art">'+(r.img?'<img src="'+esc(r.img)+'" alt="">':'<i class="fas fa-'+esc(c.professions[k]?.icon??"book")+'"></i>')+'</span><span class="ts-trainer-text"><b>'+esc(r.name)+'</b><small>Rank '+r.rank+' · '+esc(r.detail)+'</small>'+(r.reason?'<small class="ts-trainer-status">'+esc(r.reason)+'</small>':"")+'</span><strong class="ts-trainer-cost">'+(r.known?'<i class="fas fa-check"></i>':esc(r.cost)+" gp")+'</strong></label>').join("")+'</section>';
+   return '<section class="ts-trainer-group"><h3>'+esc(c.professions[k]?.name??k)+'<small>'+(p?"Rank "+rankOf(p.xp,k):"Not learned")+'</small></h3>'+rows.map(r=>'<label class="ts-trainer-lesson'+(r.reason?" locked":"")+'"><input type="radio" name="lesson" value="'+esc(r.id)+'" '+(r.reason?"disabled":"")+'><span class="ts-trainer-art">'+(r.img?'<img src="'+esc(r.img)+'" alt="">':'<i class="fas fa-'+esc(c.professions[k]?.icon??"book")+'"></i>')+'</span><span class="ts-trainer-text"><b>'+esc(r.name)+'</b><small>Rank '+r.rank+' · '+esc(r.detail)+'</small>'+(r.description?'<small class="ts-trainer-description">'+esc(r.description)+'</small>':"")+(r.reason?'<small class="ts-trainer-status">'+esc(r.reason)+'</small>':"")+'</span><strong class="ts-trainer-cost">'+(r.known?'<i class="fas fa-check"></i>':esc(r.cost)+" gp")+'</strong></label>').join("")+'</section>';
   }).join("");
   const selected=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-trainer-dialog"],window:{title:"Training · "+token.name},position:{width:560},content:'<section class="ts-trainer-panel"><header><img src="'+esc(token.actor.img??token.texture?.src??"icons/svg/mystery-man.svg")+'" alt=""><div><small>'+esc(config.title)+'</small><strong>'+esc(token.name)+'</strong><span>'+esc(a.name)+' · Available gold <b>'+esc(gold)+' gp</b></span></div></header><div class="ts-trainer-list">'+(groups||"<p>No lessons available.</p>")+'</div></section>',buttons:[{action:"train",label:"Train Selected",callback:(_e,b)=>b.form.querySelector('input[name="lesson"]:checked')?.value??""},{action:"close",label:"Close",callback:()=>null}],close:()=>null});
   if(selected===null)return;
   const row=offers.find(r=>r.id===selected&&!r.reason);if(!row){ui.notifications.warn("Select an available lesson.");continue;}
-  if(!await foundry.applications.api.DialogV2.confirm({classes:["ts-holographic-dialog"],window:{title:"Confirm Training"},content:"<p>Learn <strong>"+esc(row.name)+"</strong> for "+row.cost+" gp?</p>"}))continue;
+  if(!await foundry.applications.api.DialogV2.confirm({classes:["ts-holographic-dialog"],window:{title:"Confirm Training"},content:"<p>Learn <strong>"+esc(row.name)+"</strong> for "+row.cost+" gp?</p>"+(row.description?"<p>"+esc(row.description)+"</p>":"")}))continue;
   try{await purchase(a,token,row);ui.notifications.info("Learned "+row.name+".");}
   catch(e){ui.notifications.warn(e.message);}
  }

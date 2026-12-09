@@ -6,6 +6,26 @@ export const FISHING_TRAINING=[
  style("stilt","Stilt Fishing",3,100,"dex","Plains","Fishing Stilts",true),style("vine","Vine Fishing",3,100,"str","Forest","Vines or Vine Tackle",true),style("trawl","Net Trawling",4,125,"str","Urban","Net Fishing; net and helper or vehicle",true),style("surf","Surf Fishing",5,150,"wis","Coasts","Surf Fishing Tackle",true),style("trap","Trap Fishing",5,150,"wis","Mountains","Fishing Trap",true),style("bomb","Bomb Fishing",6,200,null,"Wetlands","150 gp bomb; local laws and Fishing Ordeals",true),style("fracture","Fracture Fishing",7,250,null,"Desert","Fracturing equipment; see source rules",true),style("bubble","Bubble Netting",7,250,"cha","Underground","Spellcaster class",true),
  technique("observation","Relaxed Observation",2,"Plains","",false),technique("fortune","Altered Fortune",3,"Plains","Dragonkoi trainer",false,1),technique("jolt","Electric Jolt",3,"Plains","Fishing Ordeals and catch mortality"),technique("gator","Gator Chomp",3,"Forest","Noodling"),technique("sprite","Sprite Bob",3,"Forest","Enchanted Fishing"),technique("song","Song of Calm Waters",3,"Forest","Bardic Inspiration"),technique("dredge","Dredge",3,"Urban","Dredging Tackle"),technique("net","Net Fishing",3,"Urban","Fishing Net"),technique("tuning","Fine Tuning",3,"Urban"),technique("illusion","Illusion Bait",4,"Coasts","Enchanted Fishing",false),technique("vortex","Vortex",5,"Coasts","Enchanted Fishing; Waterspout"),technique("impale","Impale",5,"Mountains","Throwable polearm"),technique("blight","Blight Cast",5,"Mountains / Arctic","Prepared necromancy spell"),technique("rage","Rage Pull",5,"Wetlands","Rage"),technique("frenzy","Frenzy Catch",5,"Wetlands","See source requirements"),technique("ether","Ether Phasing",6,"Arctic","Enchanted Fishing"),technique("nurture","Nurture",6,"Desert","Enchanted Fishing"),technique("flash","Flash Stun",6,"Underground","Enchanted Fishing or flash-producing item"),technique("chum","Chumming",6,"Ocean","Food offerings"),technique("selflure","Selflure",6,"Ocean","Noodling"),technique("chrono","Chronocast",8,"Deep Ocean","See source requirements"),technique("eldritch","Eldritch Offering",8,"Deep Ocean","Fishing Ordeals"),technique("soul","Soul Harvest",8,"Hells","Hit Dice and Fishing Ordeals")
 ];
+const styleInfo={
+ still:["fa-fish","Use Wisdom for fishing checks. Cast a line and wait for a bite."],
+ noodling:["fa-hand","Use Strength for fishing checks. Catch by hand without a rod or tackle; unavailable where specialized tackle is required."],
+ fly:["fa-feather","Use Dexterity for fishing checks instead of Wisdom. Sweep the rod and imitate insects on the water. Allows reusable artificial insect bait."],
+ tinker:["fa-gears","Use Intelligence for fishing checks instead of Wisdom. Use a mechanical approach with fishing tackle."],
+ enchanted:["fa-wand-magic-sparkles","Use Charisma for fishing checks instead of Wisdom. Opens access to compatible magical fishing techniques."]
+};
+const techniqueInfo={
+ observation:"Reveal an unknown fish and its catch requirements for the current encounter. Three uses per day. Adept adds +1 and Expert +2 to the first check.",
+ fortune:"Reroll a failed fishing check; the new result replaces it. Three uses per day, at most one reroll per encounter.",
+ illusion:"While Enchanted Fishing, add +5 / +10 / +15 to the fishing table roll at Novice / Adept / Expert. Two uses per day."
+};
+const abilityName={wis:"Wisdom",str:"Strength",dex:"Dexterity",int:"Intelligence",cha:"Charisma"};
+export function fishingTrainingDescription(e){
+ if(!e)return "";
+ if(styleInfo[e.id])return styleInfo[e.id][1];
+ if(techniqueInfo[e.id])return techniqueInfo[e.id];
+ return [e.kind==="style"?(e.ability?"Uses "+abilityName[e.ability]+" for fishing checks.":"Special fishing method."):"Special fishing technique.",e.environment?"Associated region: "+e.environment+".":"",e.requirement?"Requires "+e.requirement+".":"",e.manual?"GM-resolved under the installed fishing module’s source rules; not automated in the normal cast.":"",e.kind==="technique"&&e.max>1?"Train through Novice, Adept and Expert.":""].filter(Boolean).join(" ");
+}
+export function fishingStyleIcon(ability){const e=FISHING_TRAINING.find(x=>x.kind==="style"&&!x.manual&&x.ability===ability);return styleInfo[e?.id]?.[0]??"fa-fish";}
 export const FISHING_THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
 export const fishingRank=x=>Math.max(1,FISHING_THRESHOLDS.filter(n=>Number(x)>=n).length);
 export function migrateFishing(s){const p=s.learned?.fishing;if(!p)return s;if(p.talentVersion!==3){const old=p.talents??{};p.talents={};if(p.talentVersion===2){for(const [from,to] of [["0-0","steady"],["1-0","strongline"],["2-0","luckyhook"]])if(old[from])p.talents[to]=true;}p.talentVersion=3;}s.fishingTraining??={};return s;}

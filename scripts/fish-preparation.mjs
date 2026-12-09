@@ -1,6 +1,8 @@
+import {isSmallFishingBeast} from "./caught-beast-bait.mjs";
 import {itemRarity} from "./item-rarity-frame.mjs";
 const ID="the-system";
 export function fishPreparation(item){
+ if(isSmallFishingBeast(item))return null;
  if(!item||item.type!=="loot"||item.system?.identified===false||item.flags?.[ID]?.material)return null;
  const s=item.system??{},f=item.flags?.[ID]?.fishingCatch,html=String(s.description?.value??"");
  // Recognize older caught fish by the actual fish-record markup, not the word fish.
