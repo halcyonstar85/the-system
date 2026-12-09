@@ -1,3 +1,4 @@
+import {gatheringSound,unlockGatheringAudio} from "./gathering-ui.mjs";
 import {validateSaleBasket,basketQuantities,basketGroups,sameTradeState} from "./shop-basket.mjs";
 import {SHOP_PANELS,shopLayout,dragShopPanel,compactShopAppearance,SHOP_LAYOUT_VERSION} from "./shop-layout.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
@@ -315,14 +316,15 @@ const shopVisuals=s=>Object.fromEntries(visualKeys.map(k=>[k,s[k]]));
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export async function openShop(actor,tile,request){
  if(!shopInRange(actor,tile))throw Error("Move within two grid squares of the shop.");
+ unlockGatheringAudio();
  if(fronts.has(actor.uuid)){fronts.get(actor.uuid).querySelector('[data-shop="close"]')?.click();if(fronts.has(actor.uuid))return;}
  try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);}
  const root=document.createElement("section");root.className="ts-shop-front";root.setAttribute("role","dialog");root.setAttribute("aria-label","Shop");
  let busy=false,closed=false,hook,updateHook,deleteHook,draft=null,baseline=null,drag=null,picker=null,artwork=false;
  function placeWindow(x,y){const rect=root.getBoundingClientRect();storefrontPosition={x:clamp(x,0,Math.max(0,innerWidth-rect.width)),y:clamp(y,0,Math.max(0,innerHeight-100))};root.style.setProperty("--ts-shop-left",storefrontPosition.x+"px");root.style.setProperty("--ts-shop-top",storefrontPosition.y+"px");}
  const resizeWindow=()=>{if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);};window.addEventListener("resize",resizeWindow);
- const close=()=>{closed=true;window.removeEventListener("resize",resizeWindow);root.remove();picker?.close();if(fronts.get(actor.uuid)===root)fronts.delete(actor.uuid);if(hook!==undefined)Hooks.off("canvasTearDown",hook);if(updateHook!==undefined)Hooks.off("updateTile",updateHook);if(deleteHook!==undefined)Hooks.off("deleteTile",deleteHook);window.removeEventListener("keydown",key);};
- const key=e=>{if(e.key==="Escape"&&!busy&&!picker?.rendered&&!document.querySelector(".ts-shop-category")){e.preventDefault();if(draft){draft=null;baseline=null;drag=null;render();}else close();}};window.addEventListener("keydown",key);
+ const close=(chime=false)=>{if(closed)return;if(chime===true)gatheringSound("shop-close");closed=true;window.removeEventListener("resize",resizeWindow);root.remove();picker?.close();if(fronts.get(actor.uuid)===root)fronts.delete(actor.uuid);if(hook!==undefined)Hooks.off("canvasTearDown",hook);if(updateHook!==undefined)Hooks.off("updateTile",updateHook);if(deleteHook!==undefined)Hooks.off("deleteTile",deleteHook);window.removeEventListener("keydown",key);};
+ const key=e=>{if(e.key==="Escape"&&!busy&&!picker?.rendered&&!document.querySelector(".ts-shop-category")){e.preventDefault();if(draft){draft=null;baseline=null;drag=null;render();}else close(true);}};window.addEventListener("keydown",key);
  const categoryIcons={weapons:"fa-khanda",armor:"fa-shield-halved",gear:"fa-suitcase",ammo:"fa-bullseye",tools:"fa-hammer",potions:"fa-flask",scrolls:"fa-scroll",magic:"fa-wand-magic-sparkles",materials:"fa-cubes",food:"fa-drumstick-bite",gems:"fa-gem",books:"fa-book-open",fishing:"fa-fish",mounts:"fa-horse",clothing:"fa-shirt",goods:"fa-boxes-stacked",misc:"fa-box-open",ascensions:"fa-gem",skills:"fa-book"};
  function panel(key,body){return '<section class="ts-shop-part ts-shop-part-'+key+'" data-shop-panel="'+key+'">'+(draft?'<div class="ts-shop-drag" data-panel-move="'+key+'"><i class="fas fa-arrows-up-down-left-right"></i> '+esc(SHOP_PANELS[key])+'</div>':"")+'<div class="ts-shop-part-body" '+(draft?"inert":"")+'>'+body+'</div>'+(draft?'<span class="ts-shop-resize" data-panel-resize="'+key+'" title="Resize '+esc(SHOP_PANELS[key])+'"></span>':"")+'</section>';}
  function render(){if(closed)return;const current=refreshedShop(cfg(tile),now());if(!current){close();return;}const s=draft?{...current,...draft}:{...current,...compactShopAppearance(current)},keeper=game.actors.get(s.keeper),portrait=visualPath(s.portrait||keeper?.img),bg=visualPath(s.background),gm=game.user.isGM;
@@ -384,7 +386,7 @@ export async function openShop(actor,tile,request){
  }
  root.addEventListener("click",async e=>{
   const button=e.target.closest("button[data-shop]");if(!button||busy)return;const k=button.dataset.shop;
-  if(k==="close"){if(draft&&!await confirmShop("Discard Appearance Changes?","<p>Close without saving the shop appearance?</p>","Discard"))return;close();return;}
+  if(k==="close"){if(draft&&!await confirmShop("Discard Appearance Changes?","<p>Close without saving the shop appearance?</p>","Discard"))return;close(true);return;}
   if(["edit","cancel","save","portrait","background","clearPortrait","clearBackground","reset","inventory","artwork","resetLayout"].includes(k)){
    if(!game.user.isGM)return;
    try{
@@ -414,5 +416,5 @@ export async function openShop(actor,tile,request){
   }
   busy=true;root.classList.add("browsing");try{await browse(actor,tile,k,request);}catch(err){ui.notifications.warn(err.message);}finally{busy=false;root.classList.remove("browsing");render();}
  });
- hook=Hooks.on("canvasTearDown",close);updateHook=Hooks.on("updateTile",t=>{if(t.uuid===tile.uuid&&!busy&&!draft)render();});deleteHook=Hooks.on("deleteTile",t=>{if(t.uuid===tile.uuid)close();});fronts.set(actor.uuid,root);document.body.append(root);render();if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);
+ hook=Hooks.on("canvasTearDown",()=>close());updateHook=Hooks.on("updateTile",t=>{if(t.uuid===tile.uuid&&!busy&&!draft)render();});deleteHook=Hooks.on("deleteTile",t=>{if(t.uuid===tile.uuid)close();});fronts.set(actor.uuid,root);document.body.append(root);render();if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);if(!closed)gatheringSound("shop-open");
 }

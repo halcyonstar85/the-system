@@ -67,7 +67,7 @@ export function unlockGatheringAudio(){
 export function gatheringSound(kind,rarity="common"){
  try{
   if(!audio||audio.state!=="running")return;
-  const now=audio.currentTime,volume=kind.startsWith("enchanted-fishing-")?.12:.24,output=audio.createGain();output.gain.value=volume;output.connect(audio.destination);
+  const now=audio.currentTime,volume=kind.startsWith("shop-")?.085:kind.startsWith("enchanted-fishing-")?.12:.24,output=audio.createGain();output.gain.value=volume;output.connect(audio.destination);
   const noise=(time,duration,frequency,q,amp,mode="bandpass",end=frequency)=>{
    const n=Math.ceil(audio.sampleRate*duration),buffer=audio.createBuffer(1,n,audio.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<n;i++)data[i]=Math.random()*2-1;
    const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();src.buffer=buffer;filter.type=mode;filter.Q.value=q;filter.frequency.setValueAtTime(frequency,time);filter.frequency.exponentialRampToValueAtTime(Math.max(20,end),time+duration);gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(amp,time+.009);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);src.connect(filter);filter.connect(gain);gain.connect(output);src.start(time);src.stop(time+duration);
@@ -78,6 +78,19 @@ export function gatheringSound(kind,rarity="common"){
   if(kind.startsWith("enchanted-fishing-")){
    const ms=playEnchantedFishingCue(kind,now,tone,noise);
    if(ms)setTimeout(()=>output.disconnect(),ms);else output.disconnect();return;
+  }
+  if(kind==="shop-open"||kind==="shop-close"){
+   // Small brass door bell: a short uneven double strike, with gently
+   // decaying inharmonic partials. Leaving reverses the pitch contour.
+   const entering=kind==="shop-open",strikes=entering?[[0,880,.22],[.115,1046.5,.15]]:[[0,1046.5,.17],[.14,783.99,.13]];
+   for(const [offset,hz,amp] of strikes){
+    tone(now+offset,.66,hz,amp);
+    tone(now+offset,.40,hz*2.01,amp*.39);
+    tone(now+offset,.25,hz*2.74,amp*.20);
+    tone(now+offset,.15,hz*4.08,amp*.09);
+    noise(now+offset,.035,2600,1.5,amp*.15,"bandpass",1800);
+   }
+   setTimeout(()=>output.disconnect(),1000);return;
   }
   if(kind==="rune"){tone(now,1.65,659.25,.14,"sine");tone(now+.11,1.85,987.77,.085,"sine");tone(now+.28,1.65,1318.51,.045,"sine");tone(now+.52,1.25,1567.98,.025,"sine");setTimeout(()=>output.disconnect(),2500);return;}
   if(kind==="fish-discovery"){[523.25,659.25,783.99,1046.5].forEach((hz,i)=>{tone(now+i*.115,.43,hz,.19,"sine");tone(now+i*.115,.25,hz*2,.035,"sine");});tone(now+.47,.72,523.25,.075,"sine");tone(now+.47,.72,659.25,.075,"sine");tone(now+.47,.72,1046.5,.12,"sine");setTimeout(()=>output.disconnect(),1400);return;}
