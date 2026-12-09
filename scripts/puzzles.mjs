@@ -9,8 +9,17 @@ const field=(n,h)=>'<div class="form-group"><label>'+esc(n)+'</label><div class=
 const input=(n,v,type="text")=>'<input name="'+n+'" type="'+type+'" value="'+esc(v)+'">';
 const check=(n,v)=>'<input type="checkbox" name="'+n+'" '+(v?"checked":"")+'>';
 const int=(v,min,max)=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error("Invalid puzzle setting.");return n;};
+// HTMLFormControlsCollection has built-in properties such as "item" and
+// "length". Always use namedItem, not property access, to read form controls.
+export function readPuzzleFields(form,keys){
+ return Object.fromEntries(keys.map(k=>{
+  const control=form?.elements?.namedItem(k);
+  if(!control||typeof control.value!=="string")throw Error("Puzzle form field missing: "+k);
+  return [k,control.type==="checkbox"?control.checked:control.value];
+ }));
+}
 async function dialog(title,content,keys,label="Continue"){
- return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-puzzle-dialog"],window:{title},position:{width:510},content,buttons:[{action:"ok",label,callback:(_e,b)=>Object.fromEntries(keys.map(k=>[k,b.form.elements[k]?.type==="checkbox"?b.form.elements[k].checked:b.form.elements[k]?.value]))},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-puzzle-dialog"],window:{title},position:{width:510},content,buttons:[{action:"ok",label,callback:(_e,b)=>readPuzzleFields(b.form,keys)},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
 const physical=["weapon","equipment","consumable","tool","loot","container","backpack"];
 const CRATE_ICON="modules/the-system/assets/professions/crate-marker.svg",BROKEN_CRATE_ICON="modules/the-system/assets/professions/crate-broken-marker.svg",WHACK_ICON="modules/the-system/assets/professions/whack-marker.svg";
@@ -25,9 +34,9 @@ async function selectRewardItem(current){
  const term=choice.search.trim().toLowerCase();if(choice.pack==="all"&&!term)throw Error("Enter a search term or select a compendium.");
  const rows=[],add=(d,label,uuid)=>{if(physical.includes(d.type)&&String(d.name).toLowerCase().includes(term))rows.push([uuid,d.name+" · "+label]);};
  if(choice.pack==="all"||choice.pack==="world")for(const d of game.items)add(d,"World Items",d.uuid);
- for(const p of packs.filter(p=>choice.pack==="all"||choice.pack===p.collection)){try{const index=await p.getIndex({fields:["type"]});for(const d of index)add(d,p.title,d.uuid??"Compendium."+p.collection+".Item."+d._id);}catch(error){console.warn(ID,"Reward source unavailable",p.collection,error);}}
+ for(const p of packs.filter(p=>choice.pack==="all"||choice.pack===p.collection)){try{const index=await p.getIndex({fields:["type"]});for(const d of index)add(d,p.title,typeof p.getUuid==="function"?p.getUuid(d._id):"Compendium."+p.collection+".Item."+d._id);}catch(error){console.warn(ID,"Reward source unavailable",p.collection,error);}}
  rows.sort((a,b)=>a[1].localeCompare(b[1]));if(!rows.length)throw Error("No matching inventory items.");
- const found=await dialog("Select Puzzle Reward",field("Item",'<select name="item">'+opt(Object.fromEntries(rows.slice(0,300)),rows[0][0])+'</select>')+(rows.length>300?"<p>Showing first 300 matches. Narrow the search for more.</p>":""),["item"],"Select Reward");return found?.item??null;
+ const found=await dialog("Select Puzzle Reward",field("Item",'<select name="rewardUuid">'+opt(Object.fromEntries(rows.slice(0,300)),rows[0][0])+'</select>')+(rows.length>300?"<p>Showing first 300 matches. Narrow the search for more.</p>":""),["rewardUuid"],"Select Reward");if(!found)return null;if(!found.rewardUuid||!rows.some(([uuid])=>uuid===found.rewardUuid))throw Error("Select a valid reward item.");return found.rewardUuid;
 }
 export async function configurePuzzle(){
  if(!game.user.isGM||!canvas.scene)throw Error("Open a scene as GM.");
@@ -43,18 +52,40 @@ export async function configurePuzzle(){
   return;
  }
  const previous=puzzleRewardConfig(old??{});
- const p=await dialog("Puzzle Configuration",field("Name",input("name",old?.name??""))+field("Minigame",'<select name="type">'+opt(PUZZLE_TYPES,old?.type??"signal")+'</select>')+field("Difficulty",'<select name="difficulty">'+opt({easy:"Easy",normal:"Normal",hard:"Hard"},old?.difficulty??"normal")+'</select>')+field("Mode",'<select name="mode">'+opt(modes,old?.mode??"auto")+'</select>')+field("Whack-a-mole hits (0 = difficulty default)",input("whackHits",old?.whackHits??0,"number"))+field("Crate Strength DC (0 = difficulty default)",input("crateDC",old?.crateDC??0,"number"))+field("Group assistance skill",'<select name="skill">'+opt(skills,old?.skill??"inv")+'</select>')+field("Group assistance DC",input("dc",old?.dc??12,"number"))+field("Group reward recipients",'<select name="recipients">'+opt({all:"All joined characters",leader:"Leader only"},old?.recipients??"all")+'</select>')+field("Reward",'<select name="rewardMode">'+opt(rewardModes,previous.mode)+'</select>')+field("Gold reward (GP)",input("gold",previous.gold||10,"number"))+field("Item quantity",input("quantity",previous.quantity,"number"))+field("Hidden from players",check("hidden",tile?.hidden??false)),["name","type","difficulty","mode","whackHits","crateDC","skill","dc","recipients","rewardMode","gold","quantity","hidden"],"Continue");
- if(!p)return;if(!Object.hasOwn(PUZZLE_TYPES,p.type)||!Object.hasOwn(DIFFICULTIES,p.difficulty)||!Object.hasOwn(modes,p.mode)||!Object.hasOwn(rewardModes,p.rewardMode)||!Object.hasOwn(skills,p.skill)||!["all","leader"].includes(p.recipients))throw Error("Invalid puzzle settings.");
- let item="";
- if(["item","both"].includes(p.rewardMode)){
-  if(previous.item){const existing=await fromUuid(previous.item);const keep=await dialog("Reward Item",field("Current reward",'<span>'+esc(existing?.name??previous.item)+'</span>')+field("Selection",'<select name="action">'+opt({keep:"Keep current reward",change:"Choose another item"},"keep")+'</select>'),["action"]);if(!keep)return;if(keep.action==="keep")item=previous.item;}
-  if(!item){item=await selectRewardItem("");if(!item)return;}
-  const doc=await fromUuid(item);if(doc?.documentName!=="Item"||doc.actor||!physical.includes(doc.type))throw Error("Select a world or compendium inventory item.");
+ let draft={name:old?.name??"",type:old?.type??"signal",difficulty:old?.difficulty??"normal",mode:old?.mode??"auto",whackHits:old?.whackHits??0,crateDC:old?.crateDC??0,skill:old?.skill??"inv",dc:old?.dc??12,recipients:old?.recipients??"all",rewardMode:previous.mode,gold:previous.gold||10,quantity:previous.quantity,hidden:tile?.hidden??false},item=previous.item||"",itemName="",notice="";
+ // Return to the populated form if the reward browser is cancelled, an item
+ // is unavailable, or the GM cancels map placement. Only Cancel here discards.
+ while(true){
+  if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
+  const selected=await dialog("Puzzle Configuration",(notice?'<p role="alert">'+esc(notice)+'</p>':"")+field("Name",input("name",draft.name))+field("Minigame",'<select name="type">'+opt(PUZZLE_TYPES,draft.type)+'</select>')+field("Difficulty",'<select name="difficulty">'+opt({easy:"Easy",normal:"Normal",hard:"Hard"},draft.difficulty)+'</select>')+field("Mode",'<select name="mode">'+opt(modes,draft.mode)+'</select>')+field("Whack-a-mole hits (0 = difficulty default)",input("whackHits",draft.whackHits,"number"))+field("Crate Strength DC (0 = difficulty default)",input("crateDC",draft.crateDC,"number"))+field("Group assistance skill",'<select name="skill">'+opt(skills,draft.skill)+'</select>')+field("Group assistance DC",input("dc",draft.dc,"number"))+field("Group reward recipients",'<select name="recipients">'+opt({all:"All joined characters",leader:"Leader only"},draft.recipients)+'</select>')+field("Reward",'<select name="rewardMode">'+opt(rewardModes,draft.rewardMode)+'</select>')+field("Gold reward (GP)",input("gold",draft.gold,"number"))+field("Item quantity",input("quantity",draft.quantity,"number"))+(item?field("Selected reward",'<span>'+esc(itemName||item)+'</span>')+field("Change reward item",check("changeReward",false)):"")+field("Hidden from players",check("hidden",draft.hidden)),["name","type","difficulty","mode","whackHits","crateDC","skill","dc","recipients","rewardMode","gold","quantity","hidden",...(item?["changeReward"]:[])],tile?"Save Puzzle":"Continue to Placement");
+  if(!selected)return;
+  draft={...draft,...selected};const p=draft;notice="";
+  try{
+   if(!Object.hasOwn(PUZZLE_TYPES,p.type)||!Object.hasOwn(DIFFICULTIES,p.difficulty)||!Object.hasOwn(modes,p.mode)||!Object.hasOwn(rewardModes,p.rewardMode)||!Object.hasOwn(skills,p.skill)||!["all","leader"].includes(p.recipients))throw Error("Invalid puzzle settings.");
+   const needsItem=["item","both"].includes(p.rewardMode);
+   const data={name:p.name.trim()||PUZZLE_TYPES[p.type],type:p.type,difficulty:p.difficulty,mode:p.mode==="auto"?(p.type==="crate"?"group":"individual"):p.mode,whackHits:int(p.whackHits,0,100),crateDC:int(p.crateDC,0,35),skill:p.skill,dc:int(p.dc,1,35),recipients:p.recipients,rewardMode:p.rewardMode,gold:["gold","both"].includes(p.rewardMode)?int(p.gold,0,100000):0,item:"",quantity:int(p.quantity,1,10000),revision:old?.revision??foundry.utils.randomID()};
+   if(needsItem){
+    if(!item||p.changeReward){const chosen=await selectRewardItem("");p.changeReward=false;if(!chosen){notice="Reward selection canceled. Your puzzle settings are preserved.";continue;}item=chosen;itemName="";}
+    let doc;try{doc=await fromUuid(item);}catch{}
+    if(doc?.documentName!=="Item"||doc.actor||!physical.includes(doc.type)){item="";itemName="";throw Error("The selected reward is not an available inventory item. Choose another item.");}
+    item=doc.uuid||item;itemName=doc.name;data.item=item;
+   }
+   if(old&&JSON.stringify([old.type,old.difficulty,old.mode??"individual",old.whackHits??0,old.crateDC??0])!==JSON.stringify([data.type,data.difficulty,data.mode,data.whackHits,data.crateDC])){
+    if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Reset Puzzle?"},content:"<p>Changing challenge settings resets existing attempts and reward claims.</p>"})){notice="Reset canceled. Your puzzle settings are preserved.";continue;}data.revision=foundry.utils.randomID();
+   }
+   if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
+   if(tile){await tile.update({hidden:p.hidden,...(old.type!==data.type||old.revision!==data.revision?{"texture.src":puzzleIcon(data.type)}:{}),["flags."+ID+"."+FLAG]:data});ui.notifications.info("Puzzle updated: "+data.name);return;}
+   const g=Number(scene.grid?.size)||100;
+   ui.notifications.info("Click the map to place "+data.name+".");
+   const created=await placeNewTile(scene,{width:g,height:g,hidden:p.hidden,texture:{src:puzzleIcon(data.type)},flags:{[ID]:{[FLAG]:data}}},data.name);
+   if(!created){notice="Placement canceled. Your puzzle settings and reward are preserved.";continue;}
+   ui.notifications.info("Puzzle placed: "+data.name);return created;
+  }catch(error){
+   console.warn(ID,"Puzzle configuration",error);
+   if(canvas.scene?.id!==scene.id)throw error;
+   notice=error.message||String(error);ui.notifications.warn(notice);
+  }
  }
- const data={name:p.name.trim()||PUZZLE_TYPES[p.type],type:p.type,difficulty:p.difficulty,mode:p.mode==="auto"?(p.type==="crate"?"group":"individual"):p.mode,whackHits:int(p.whackHits,0,100),crateDC:int(p.crateDC,0,35),skill:p.skill,dc:int(p.dc,1,35),recipients:p.recipients,rewardMode:p.rewardMode,gold:["gold","both"].includes(p.rewardMode)?int(p.gold,0,100000):0,item,quantity:int(p.quantity,1,10000),revision:old?.revision??foundry.utils.randomID()};
- if(old&&JSON.stringify([old.type,old.difficulty,old.mode??"individual",old.whackHits??0,old.crateDC??0])!==JSON.stringify([data.type,data.difficulty,data.mode,data.whackHits,data.crateDC])){if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Reset Puzzle?"},content:"<p>Changing challenge settings resets existing attempts and reward claims.</p>"}))return;data.revision=foundry.utils.randomID();}
- if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
- if(tile)await tile.update({hidden:p.hidden,...(old.type!==data.type||old.revision!==data.revision?{"texture.src":puzzleIcon(data.type)}:{}),["flags."+ID+"."+FLAG]:data});else{const g=Number(scene.grid?.size)||100;await placeNewTile(scene,{width:g,height:g,hidden:p.hidden,texture:{src:puzzleIcon(data.type)},flags:{[ID]:{[FLAG]:data}}},data.name);}
 }
 export function puzzleInRange(a,t,user=game.user){
  if(!t||t.documentName!=="Tile"||!t.parent?.tiles?.get(t.id)||!cfg(t)||t.hidden&&!user.isGM)return false;
