@@ -32,3 +32,43 @@
 body:has(.ts-shop-front.selecting-art) .ts-shop-front{z-index:1!important;pointer-events:none!important}
 
 .ccs-item-tooltip.ts-shop-hover-tooltip{z-index:10050!important;pointer-events:none!important}
+
+/* Independent storefront panels. Layout coordinates are relative to the shop, not the screen. */
+.ts-shop-front>.ts-shop-toolbar{inset:0 0 auto auto;padding:10px 12px;background:none;z-index:12;pointer-events:none}
+.ts-shop-toolbar .ts-shop-header-tools{pointer-events:auto}
+.ts-shop-part{position:absolute;box-sizing:border-box;min-width:0;min-height:0;z-index:3;container-type:inline-size}
+.ts-shop-part-body{height:100%;width:100%;box-sizing:border-box;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin}
+.ts-shop-part-title .ts-shop-part-body{display:flex;flex-direction:column;justify-content:center;padding:5px 10px;text-shadow:0 2px 8px #000}
+.ts-shop-part-title small{color:#a1c8dc;text-transform:uppercase;letter-spacing:.14em;font-size:clamp(9px,3cqw,12px)}
+.ts-shop-part-title h1{font-size:clamp(16px,6cqw,38px);line-height:1.1;overflow-wrap:anywhere;margin:3px 0;color:#dbf2ff}
+.ts-shop-part-title span{font-size:clamp(10px,3cqw,16px);color:#d6dfe7}
+.ts-shop-part-funds .ts-shop-balances{height:100%;box-sizing:border-box;align-content:center;background:linear-gradient(145deg,#142f42ef,#0b2030ed);border:1px solid #7ec7ed70;border-radius:7px;padding:7px 10px}
+.ts-shop-part-funds .ts-shop-balances span{display:grid;grid-template-columns:16px 1fr auto;align-items:center;font-size:clamp(9px,3.4cqw,13px);gap:5px}
+.ts-shop-part-funds i{color:#83b7d2}
+.ts-shop-part-categories{background:linear-gradient(135deg,#112c40ec,#091c2ded);border:1px solid #79b9df7a;border-radius:8px;box-shadow:0 8px 30px #0005}
+.ts-shop-part-categories .ts-shop-part-body{padding:clamp(6px,3cqw,14px)}
+.ts-shop-part-categories h2{display:flex;align-items:center;gap:7px;font-size:clamp(12px,4cqw,17px);letter-spacing:.04em;color:#c4eaff;margin:0 0 10px;border:0}
+.ts-shop-category-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.ts-shop-front .ts-shop-category-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;min-height:54px;padding:7px 9px;text-align:left;position:relative;background:linear-gradient(125deg,#22475f,#102d40);border:1px solid #6ba8cb8c;border-radius:6px;box-shadow:inset 0 1px #bceaff12,0 2px 5px #0004;transition:background .15s,border-color .15s,box-shadow .15s}
+.ts-shop-front .ts-shop-category-card:hover{background:linear-gradient(125deg,#326582,#1b435e);border-color:#a9e6ff;box-shadow:0 0 10px #78c9ff44}
+.ts-shop-category-icon,.ts-shop-action-icon{display:grid;place-items:center;width:32px;height:32px;border:1px solid #79c7e766;border-radius:6px;background:#091e2c9e;color:#9edfff;font-size:17px}
+.ts-shop-category-name,.ts-shop-action-copy{display:flex;flex-direction:column;min-width:0;gap:2px}
+.ts-shop-category-name b{font-size:clamp(10px,3.5cqw,13px);line-height:1.15;overflow-wrap:anywhere;color:#e0f4ff}
+.ts-shop-category-name small,.ts-shop-action-copy small{font-size:10px;color:#9ec2d7;line-height:1.15;overflow-wrap:anywhere}
+.ts-shop-category-arrow{font-size:10px;color:#8db7cc}
+.ts-shop-front .ts-shop-action{height:100%;width:100%;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 10px;min-height:0;border-radius:7px;background:linear-gradient(125deg,#234359ef,#102b3ded);border:1px solid #80bcde99}
+.ts-shop-action-copy b{font-size:clamp(11px,4cqw,16px);line-height:1.1}
+.ts-shop-front .ts-shop-sell{border-color:#d3b57599;background:linear-gradient(125deg,#473a27eb,#253342ed)}
+.ts-shop-sell .ts-shop-action-icon{color:#ebcf91;border-color:#d3b57588}
+.ts-shop-front .ts-shop-barter.favorable{border-color:#83d9ae99;background:linear-gradient(125deg,#214b42ed,#153242ed);opacity:1;color:#b4f1cb}
+.ts-shop-barter.favorable .ts-shop-action-icon{color:#91d9ab;border-color:#91d9ab88}
+.ts-shop-front .ts-shop-action:disabled{cursor:default}
+.ts-shop-front .ts-shop-action:disabled:not(.favorable){opacity:.65}
+.ts-shop-front.editing .ts-shop-part{outline:1px dashed #9ddfff;outline-offset:1px;z-index:5}
+.ts-shop-front.editing .ts-shop-part-body{pointer-events:none;opacity:.85}
+.ts-shop-drag{position:absolute;top:0;left:0;right:0;height:19px;padding:1px 5px;box-sizing:border-box;background:#1b5275e8;color:#e1f6ff;font-size:10px;line-height:17px;cursor:move;z-index:6;touch-action:none;user-select:none}
+.ts-shop-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;z-index:7;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 45%,#a9e6ff 46%,#a9e6ff 53%,transparent 54%,transparent 65%,#a9e6ff 66%,#a9e6ff 73%,transparent 74%)}
+.ts-shop-edit-hint{position:absolute;bottom:7px;left:7px;max-width:55%;padding:5px 9px;background:#102638ed;color:#bce9ff;font-size:11px;z-index:9;border-radius:5px;pointer-events:none}
+.ts-shop-artwork{position:absolute;right:12px;top:55px;z-index:13;width:min(310px,60%);max-height:80%;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:12px;background:#102638f7;border:1px solid #8ccce9;border-radius:6px;box-shadow:0 8px 35px #0009}
+.ts-shop-artwork h2{font-size:16px;margin:0 0 4px;color:#bce9ff;border:0}
+@media(max-width:700px){.ts-shop-category-grid{grid-template-columns:1fr}.ts-shop-category-icon,.ts-shop-action-icon{width:25px;height:25px;font-size:13px}.ts-shop-front .ts-shop-category-card{gap:4px;padding:5px;min-height:42px}.ts-shop-front .ts-shop-action{gap:4px;padding:3px}.ts-shop-action-copy small{font-size:9px}}
