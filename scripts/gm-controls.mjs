@@ -1,3 +1,4 @@
+import {configureShop} from "./shops.mjs";
 import {selectedMonsters,setEncounterRole} from "./encounter-roles.mjs";
 import {encounterRole,encounterRoleMode} from "./progression-loot.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
@@ -12,7 +13,7 @@ const subject=()=>resolveGMCharacter(mode,options(),canvas?.tokens?.controlled??
 const groups={
  profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["fishingtrainer","Fishing Trainer"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
  encounter:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
- world:[["buildall","Build All Compendiums"],["createstation","Create Crafting Station Tile"],["placecreature","Place Creature"],["professiontrainer","Configure Profession Trainer"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
+ world:[["buildall","Build All Compendiums"],["createstation","Create Crafting Station Tile"],["placecreature","Place Creature"],["professiontrainer","Configure Profession Trainer"],["shop","Create / Manage Shop"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
 };
 const button=(domain,action,label,disabled=false,key="")=>'<button type="button" data-domain="'+esc(domain)+'" data-action="'+esc(action)+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
 const block=(title,body)=>'<section class="ts-gm-group"><h3>'+esc(title)+'</h3>'+body+'</section>';
@@ -93,6 +94,7 @@ export function openGMControls(){
    else if(domain==="profession")await api().gmAction(actor,action);
    else if(["roleauto","rolenormal","roleboss","roleminion"].includes(action))await setEncounterRole(action.slice(4));
    else if(action==="placecreature")await placeCreature();
+   else if(action==="shop")await configureShop();
    else if(action==="buildall")await buildAllCompendiums();
    else if(action==="publishlayout")await api().publishGMLayout();
    else if(action==="partyframe")await api().configurePartyFrame();
