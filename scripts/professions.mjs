@@ -53,9 +53,10 @@ import {BESTIARY_SETTING,creatureKey,resolveBestiary,bestiaryRows,scanBestiary,v
 import {openHarvestBestiary} from "./harvest-bestiary-window.mjs";
 import {thresholdsFor,professionTitle,normalizeProfessionXP,rankOf,pointsOf,talentReady,talentId,PROFESSIONS,MATERIALS,PROFILES,RECIPES,FISH_TABLES,CONTRACTS} from "./profession-data.mjs";
 import {buildFishingAscensions,crystalData,ioFishingCrystals,syncPurchasedFishingCrystals} from "./fishing-ascensions.mjs";
-import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,catchMaterial,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
+import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
 import {beginFishingFX,fishingFX,installFishingFX} from "./fishing-fx.mjs";
 import {fishingJunkPlan,salvageMaterialPrice} from "./fishing-salvage.mjs";
+import {fishPreparation,fishMaterialReward} from "./fish-preparation.mjs";
 const ID="the-system", KEY="professions", CFG="professionConfig", SPOTS="professionSpots";
 const copy=x=>foundry.utils.deepClone(x),esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm=x=>String(x??"").toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -661,7 +662,7 @@ async function interactCraftingStation(a,node){
  if(options.length===1)return open(options[0].key);
  return chooseStationProfession(doc,station,options,open);
 }
-function registerProfessionAPI(){const module=game.modules.get(ID);Object.assign(module.api??={},{isRawFood,eatRawMaterial,useMeal:item=>{const meal=isMeal(item,catalog().recipes);return meal?eatMeal(item,meal):false;},isMeal:item=>!!isMeal(item,catalog().recipes),openProfessions,toggleProfessions,gmAction,fullMaterialCatalog,showCentralCatalog,professionState,initializeProfessions,initializeBackgroundTraining,installHarvestAbility,learnProfession,useProfessionBook,buyProfessionTalent,resetCookingTalents,awardProfessionXP,setProfessionXP,teachRecipe,giveMaterial,craftRecipe,claimProject,harvestEncounter,harvestTarget,harvestNearbyPlant,reviewHarvestClaim,placeCookingFire,gather,fish,rewardLunker,finishContract,buildFishingAscensions,buildProfessionPacks,exportCreatureMaterials,inspectHarvestTarget,showHarvestBestiary,materialUses,materialTooltip,configureCraftingStation,configureSafeArea,createStationTile,editMiningNodes:()=>editMiningNodes(catalog().materials),shatterRune});}
+function registerProfessionAPI(){const module=game.modules.get(ID);Object.assign(module.api??={},{isRawFood,eatRawMaterial,isPreparableFish:item=>!!fishPreparation(item),prepareFish,useMeal:item=>{const meal=isMeal(item,catalog().recipes);return meal?eatMeal(item,meal):false;},isMeal:item=>!!isMeal(item,catalog().recipes),openProfessions,toggleProfessions,gmAction,fullMaterialCatalog,showCentralCatalog,professionState,initializeProfessions,initializeBackgroundTraining,installHarvestAbility,learnProfession,useProfessionBook,buyProfessionTalent,resetCookingTalents,awardProfessionXP,setProfessionXP,teachRecipe,giveMaterial,craftRecipe,claimProject,harvestEncounter,harvestTarget,harvestNearbyPlant,reviewHarvestClaim,placeCookingFire,gather,fish,rewardLunker,finishContract,buildFishingAscensions,buildProfessionPacks,exportCreatureMaterials,inspectHarvestTarget,showHarvestBestiary,materialUses,materialTooltip,configureCraftingStation,configureSafeArea,createStationTile,editMiningNodes:()=>editMiningNodes(catalog().materials),shatterRune});}
 registerMealHooks(()=>catalog().recipes);
 Hooks.once("init",()=>{game.settings.register(ID,BESTIARY_SETTING,{scope:"world",config:false,type:Object,default:{records:{},overrides:{},lootOverrides:{}}});game.settings.register(ID,CFG,{scope:"world",config:false,type:Object,default:{},onChange:()=>{catalogCache=undefined;for(const w of windows.values())queueProfRender(w);}});registerProfessionAPI();});
 Hooks.once("ready",()=>{registerProfessionAPI();if(game.user.id===activeGM()?.id)syncPurchasedFishingCrystals().catch(e=>{console.error(ID,"Fishing crystal sync",e);ui.notifications.warn("Fishing crystals: "+e.message);});repairCraftedRarities().catch(e=>console.warn(ID,"Crafted rarity recovery",e));corpseLoot.install();installResourceMarkers({nodes:spots,state:professionState,used:usedNode,corpseAvailable:corpseLoot.markerAvailable});installRuneFX();installFishingFX();prepareSharedResources().catch(e=>console.warn(ID,"Shared resource migration",e));migrateDefaultNodeArt(catalog().materials).catch(e=>console.warn(ID,"Resource marker migration",e));repairExistingShatterEffects().catch(e=>console.warn(ID,"Shatter Rune effect repair",e));installGatherClicks({specialAt:(a,point)=>corpseLoot.hit(a,point)??hitCraftingStation(a,point,sceneContext),special:(a,node)=>node.profession==="craftingStation"?interactCraftingStation(a,node):corpseLoot.interact(a,node),nodes:spots,access:(a,n)=>gatheringAccess(n,gatheringContext(a,professionState(a),n.profession,n)),gather:(a,n)=>n.profession==="fishing"?fish(a,n.id):gather(a,n.id,n.profession,{direct:true})});try{game.socket?.on(CHANNEL,professionSocket);}catch(e){console.error(ID,"Profession socket setup failed",e);}if(game.user.id===activeGM()?.id&&PROF_PACKS.some(([name])=>!game.packs.get("world."+name)))ui.notifications.info("The System: use Build All Compendiums in GM Controls to create any missing profession packs.");});
@@ -974,8 +975,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   if(encounter.kind==="fish"){
    const fish=encounter.item,key="io-"+fish.id,log=s.fishLog[key]??={name:fish.name,count:0,largest:0,environments:[]};log.count++;log.largest=Math.max(log.largest,encounter.weight);if(!log.environments.includes(table.name))log.environments.push(table.name);
    discover(s,"fishing",key,{name:fish.name});earned(s,"fishing",Math.max(1,Math.round((4+encounter.level)*encounter.multiplier*(encounter.disposition==="release"?1.1:1))),spot.rank??1);
-   if(encounter.disposition==="harvest"){const m=catchMaterial(encounter);grantMaterial(tx,m.id,m.quantity,m.definition);rewards.push(rewardRow(m.id,m.definition,m.quantity,fish.img));message+=" · Harvested "+m.quantity+" materials";}
-   else if(encounter.disposition==="keep"){const data=caughtItem(encounter);tx.add(data,1);rewards.push(rewardRow(key,{name:fish.name,rarity:itemRarity(data)},1,fish.img));}
+   if(encounter.disposition==="keep"){const data=caughtItem(encounter);tx.add(data,1);rewards.push(rewardRow(key,{name:fish.name,rarity:itemRarity(data)},1,fish.img));}
    else message+=" · Released";
    if(encounter.encounter.successes>1&&Math.random()<.03){const crystals=await ioFishingCrystals();if(crystals.length){const crystal=crystals[Math.floor(Math.random()*crystals.length)];tx.add(crystal,1);rewards.push(rewardRow(crystal.flags[ID].consumable.key,{name:crystal.name,rarity:itemRarity(crystal)},1,crystal.img));message+=" · Ascension Crystal discovered!";}}
   }
@@ -1008,3 +1008,24 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   }catch(e){console.warn(ID,"Exhausted node could not be deleted; it remains exhausted",spot.name,e);}
   finally{retiringNodes.delete(key);}
  }
+
+export async function prepareFish(item){
+ const a=item?.actor;ensure(a);
+ const initial=fishPreparation(item);
+ if(!item.isOwner||!initial||Number(item.system.quantity??0)<1)throw Error("An owned whole fish is required.");
+ const accepted=await foundry.applications.api.DialogV2.confirm({classes:["ts-holographic-dialog"],window:{title:"Prepare Fish"},position:{width:420},content:'<section class="ts-fishing-panel"><header><img src="'+esc(item.img)+'" alt=""><div><strong>'+esc(item.name)+'</strong><small>Prepare one whole fish</small></div></header><div class="ts-fish-stat"><span>Weight</span><b>'+esc(initial.weight)+' lb</b></div><div class="ts-fish-stat"><span>Survival DC</span><b>'+initial.dc+'</b></div><p>Convert this fish into cooking materials. A failed preparation check yields fewer materials. The whole fish is consumed.</p></section>',rejectClose:false});
+ if(!accepted)return false;
+ let roll;
+ const result=await atomic(a,async tx=>{
+  const source=tx.items.find(i=>i._id===item.id),details=fishPreparation(source);
+  if(!details||Number(source.system.quantity??0)<1)throw Error("The fish is no longer available.");
+  const mod=Number(a.system.abilities?.wis?.mod??0)+Math.floor(Number(a.system.skills?.sur?.value??0)*Number(a.system.attributes?.prof??0));
+  roll=await new Roll("1d20 + @mod",{mod}).evaluate();
+  const success=roll.total>=details.dc,m=fishMaterialReward(source,details,success);
+  tx.take(source,1);grantMaterial(tx,m.id,m.quantity,m.definition);
+  return {success,name:source.name,rewards:[rewardRow(m.id,m.definition,m.quantity,materialIcon(m.id,m.definition))]};
+ });
+ try{await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Prepare "+result.name});}catch(e){console.warn(ID,"Fish preparation roll message",e);}
+ try{showGatheringRewards("fishing",result.rewards,{anchor:gatheringRewardAnchor(a),note:result.success?"Fish prepared":"Reduced yield"});}catch(e){console.warn(ID,"Fish preparation display",e);}
+ return result;
+}

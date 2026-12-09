@@ -50,7 +50,7 @@ export async function fishingStepDialog(step,fxId=null){
   buttons=safeButtons([["reel","Make Fishing Check"],["abandon","Let It Go"]]);
  }else if(step.kind==="landed"){
   body='<div class="ts-fish-last good">Catch secured!</div><div class="ts-fish-stat"><span>Weight</span><b>'+esc(step.weight)+' lb</b></div><div class="ts-fish-stat"><span>Fish level</span><b>'+esc(step.level)+'</b></div><p>Choose what to do with your catch.</p>';
-  buttons=safeButtons([["keep","Keep"],["harvest","Harvest"],["release","Release"]]);
+  buttons=safeButtons([["keep","Catch"],["release","Release"]]);
  }
  return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing Encounter"},position:{width:420},content:'<section class="ts-fishing-panel">'+header+body+'</section>',buttons,close:()=>fallback,rejectClose:false});
 }
@@ -71,7 +71,7 @@ function bonuses(a,key){
 }
 export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null){
  const ability=options.ability??"wis";if(!availableStyles(a).some(([k])=>k===ability))throw Error("Fishing style not learned.");
- let disposition=["keep","harvest","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
+ let disposition=["keep","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
  const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
  const hook=await roll("1d100 + @mod",bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
  let preferred=options.preferred;
@@ -105,16 +105,15 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  // Special catch effects are never silently executed; some replace the catch entirely.
  const special=doc.querySelector(".fish-effect")?.textContent?.trim()??"";
  if(special)return {...result,kind:"manual",caught:true,weight,level,multiplier,message:"Hooked and landed "+item.name+" — special catch, GM resolution required.",source:item.uuid,special};
- if(choose){const choice=await choose({kind:"landed",name:item.name,img:item.img,subtitle:encounter.successes>1?"Lunker landed":"Fish landed",weight,level});disposition=["keep","harvest","release"].includes(choice)?choice:"keep";}
+ if(choose){const choice=await choose({kind:"landed",name:item.name,img:item.img,subtitle:encounter.successes>1?"Lunker landed":"Fish landed",weight,level});disposition=["keep","release"].includes(choice)?choice:"keep";}
  result.disposition=disposition;
- let carveSuccess=true;if(disposition==="harvest")carveSuccess=await roll("1d20 + @mod",getNumber(a.system.abilities?.wis?.mod)+Math.floor(proficiency),"Carve Check")>=(level<=4?10:level<=10?15:level<=16?20:25);
- return {...result,kind:"fish",weight,level,multiplier,carveSuccess,message:item.name+" · "+weight+" lb"+(encounter.successes>1?" · Lunker":"")};
+ return {...result,kind:"fish",weight,level,multiplier,message:item.name+" · "+weight+" lb"+(encounter.successes>1?" · Lunker":"")};
 }
 export function caughtItem(result){
  const item=result.item,data=item.toObject();for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];
  data.system.quantity=1;
  if(result.kind==="junk")priceFishingJunk(data);
- if(result.kind==="fish"){data.system.weight={value:result.weight,units:"lb"};if(data.system.price)data.system.price.value=Math.floor(Number(data.system.price.value??0)*result.multiplier);data.flags??={};data.flags[ID]??={};data.flags[ID].fishingCatch={source:item.uuid,weight:result.weight,lunker:result.encounter.successes>1,multiplier:result.multiplier,dc:result.encounter.dc,successes:result.encounter.successes,attempts:result.encounter.attempts};}
+ if(result.kind==="fish"){data.system.weight={value:result.weight,units:"lb"};if(data.system.price)data.system.price.value=Math.floor(Number(data.system.price.value??0)*result.multiplier);data.flags??={};data.flags[ID]??={};data.flags[ID].fishingCatch={source:item.uuid,weight:result.weight,level:result.level,lunker:result.encounter.successes>1,multiplier:result.multiplier,dc:result.encounter.dc,successes:result.encounter.successes,attempts:result.encounter.attempts};}
  return data;
 }
 export function catchMaterial(result){

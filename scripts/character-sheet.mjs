@@ -188,15 +188,18 @@ async function gearMenu(item,event){
  const visible=game.user.isGM||item.system.identified!==false;
  const name=visible?item.name:item.system.unidentified?.name||"Unidentified item";
  const buttons=[{action:"chat",label:"Display in Chat",icon:"fas fa-comment"},{action:"description",label:"Item Description",icon:"fas fa-book-open"}];
+ if(preparableFish(item)&&item.isOwner)buttons.push({action:"preparefish",label:"Prepare Fish",icon:"fas fa-fish"});
  if(item.system.activities?.size||item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))buttons.push({action:"use",label:rawFoodItem(item)?"Eat Raw":isSpellScroll(item)?"Cast Spell Scroll":"Use Item",icon:"fas fa-dice-d20"});
  if(visible&&canOfferCopy(item))buttons.push({action:"copyspell",label:"Copy to Spellbook",icon:"fas fa-book-open"});
  const choice=await foundry.applications.api.DialogV2.wait({window:{title:name},content:"",buttons,close:()=>null});
- if(choice==="copyspell")await copyScrollToSpellbook(item);
+ if(choice==="preparefish")await game.modules.get(ID).api.prepareFish(item);
+ else if(choice==="copyspell")await copyScrollToSpellbook(item);
  else if(choice==="chat"){const info=materialView(item,item.actor);if(info&&game.user.isGM)await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:item.actor}),content:materialInfoHTML(info),whisper:[game.user.id]});else await item.displayCard();}
  else if(choice==="description")item.sheet.render(true);
  else if(choice==="use")await useItemOptions(item,event,windows.get(item.actor?.uuid));
 }
 const rawFoodItem=item=>!!game.modules.get(ID)?.api?.isRawFood?.(item);
+const preparableFish=item=>!!game.modules.get(ID)?.api?.isPreparableFish?.(item);
 function materialView(item,a){if(!item?.getFlag(ID,"material"))return null;return game.modules.get(ID)?.api?.materialTooltip?.(item,a)??materialInfo(item.getFlag(ID,"material"),item.getFlag(ID,"materialDefinition")??{name:item.name,rarity:item.system?.rarity},a?.getFlag(ID,"professions"),[],{revealAll:game.user.isGM});}
 function showItemDescription(a,item){if(!item)return;const info=materialView(item,a);if(info&&!game.user.isGM)return foundry.applications.api.DialogV2.prompt({window:{title:item.name},content:materialInfoHTML(info,{heading:false}),ok:{label:"Close",callback:()=>true},rejectClose:false});return item.sheet.render(true);}
 let activeTooltip=null;
@@ -468,6 +471,7 @@ function installItemContext(w){
  add("Copy to Spellbook","book-open",()=>copyScrollToSpellbook(item),owned&&canOfferCopy(item),"action");
  }
  else if(item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))add(rawFoodItem(item)?"Eat Raw":"Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
+ if(owned&&identified&&preparableFish(item))add("Prepare Fish","fish",()=>game.modules.get(ID).api.prepareFish(item),true,"action");
  if(item.type==="spell"&&!item.getFlag("dnd5e","cachedFor"))add("Create Scroll","scroll",async()=>{const data=await Item.implementation.createScrollFromSpell(item);if(data)await Item.implementation.create(data,{parent:a});},owned,"action");
  if(t.quantity>1&&typeof t.split==="function")add("Split Stack","arrows-split-up-and-left",async()=>{
  if(t.quantity===2)return t.split();
