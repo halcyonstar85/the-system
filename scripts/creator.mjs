@@ -11,7 +11,7 @@ import {initializeCreatorToken} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
-import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,originProfile,auditIdentity,auditReferences,auditTraits} from "./creator-registry.mjs";
+import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader} from "./creator-registry.mjs";
 import {state as progressionState} from "./progression.mjs";
 import {auditStartingMagic,hasMissingFeatChoices} from "./advancement.mjs";
 const ID="the-system";
@@ -77,7 +77,7 @@ async function openCreator(){
  const groups=[...ancestries.native,{name:"Extraplanar",img:"icons/svg/portal.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
  const s={kit:null,step:"ancestry",group:null,extraGroup:null,origins:null,originIndex:null,planetName:"",race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
  const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
- el=workflowWindow();let busy=false,controller,extraOverlay=null;
+ el=workflowWindow();registerCreatorIdentity(el,s);let busy=false,controller,extraOverlay=null;
  const stages=()=>STAGES;
  const label={ancestry:"Identity & Ancestry",class:"Class & Attributes",background:"Background & Origin"};
  const card=(e,attr,selected,disabled=false,sub="")=>{
@@ -102,7 +102,7 @@ async function openCreator(){
  function paint(){
   const scroll=overlay.querySelector(".ts-ancestry-list")?.scrollTop??0;
   const detail=family?'<h2>'+esc(family.name)+'</h2><p>Choose your ancestry variation.</p><div class="ts-grid ts-variant-grid">'+family.variants.map((v,i)=>card(v,'data-variant="'+i+'"',s.race?.uuid===v.uuid)).join("")+'</div>':'<h2>Extraplanar Registry</h2><p>Select an ancestry to view its variations.</p>';
-  overlay.innerHTML='<div class="ts-window ts-extra-gallery"><header><small>S.I.D.E. // EXTRAPLANAR REGISTRY</small><h1>Who are you?</h1><p>Select your extraplanar ancestry.</p></header><main><div class="ts-ancestry-layout"><div class="ts-ancestry-list"><div class="ts-grid">'+ancestries.extra.map((g,i)=>card(g,'data-extra="'+i+'"',family?.name===g.name,!g.variants.length)).join("")+'</div></div><aside class="ts-ancestry-detail">'+detail+'</aside></div></main><footer><button data-extra-action="cancel">Cancel</button><button data-extra-action="fate">⚄ Let the Fates Decide</button></footer></div>';
+  overlay.innerHTML='<div class="ts-window ts-extra-gallery"><header><small>S.I.D.E. // EXTRAPLANAR REGISTRY</small><h1>Who are you?</h1><p>Select your extraplanar ancestry.</p>'+identityHeader(s)+'</header><main><div class="ts-ancestry-layout"><div class="ts-ancestry-list"><div class="ts-grid">'+ancestries.extra.map((g,i)=>card(g,'data-extra="'+i+'"',family?.name===g.name,!g.variants.length)).join("")+'</div></div><aside class="ts-ancestry-detail">'+detail+'</aside></div></main><footer><button data-extra-action="cancel">Cancel</button><button data-extra-action="fate">⚄ Let the Fates Decide</button></footer></div>';
   bindAncestryTooltips(overlay,ancestries.extra.flatMap(g=>g.variants));
   const list=overlay.querySelector(".ts-ancestry-list");if(list)list.scrollTop=scroll;
  }
@@ -125,7 +125,7 @@ async function openCreator(){
  clearCreatorProgress(el);
  const step=s.step,scroll=el.querySelector(".ts-ancestry-list")?.scrollTop??0,mainScroll=el.querySelector(".ts-window>main")?.scrollTop??0;let body="";
  if(step==="ancestry"){
- body='<label class="ts-creator-name">What is your name?<input id="ts-name" maxlength="100" value="'+esc(s.name)+'" placeholder="Enter your name"></label><h3>Where do you come from?</h3><div class="ts-grid ts-ancestry-groups">'+groups.map((g,i)=>card(g,'data-group="'+i+'"',s.group===g.name,!g.variants.length,g.name==="Extraplanar"?"Extraplanar":"Native")).join("")+'</div>';
+ body='<div class="ts-grid ts-ancestry-groups">'+groups.map((g,i)=>card(g,'data-group="'+i+'"',s.group===g.name,!g.variants.length,g.name==="Extraplanar"?"Extraplanar":"Native")).join("")+'</div>';
  const g=groups.find(x=>x.name===s.group);
  if(g?.name==="Extraplanar"&&s.race)body+='<aside class="ts-extra-selection"><img src="'+esc(s.race.img||"icons/svg/mystery-man.svg")+'" alt=""><div><small>REGISTERED ANCESTRY</small><h3>'+esc(s.race.name)+'</h3>'+stamp+'<button data-action="change-extra">Change Ancestry</button></div></aside>';
  else if(g)body+='<div class="ts-creator-native-variants">'+variantGrid(g)+'</div>';
@@ -139,7 +139,7 @@ async function openCreator(){
  if(s.background)body+='<aside><h3>'+esc(s.background.name)+'</h3><p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p><div class="ts-background-training"><h4>Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+(s.background.training?.kit?'<label>Artisan’s Kit<select id="ts-background-kit"><option value="">Choose a kit</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div></aside>';
  }
  const list=stages();
- workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div></header><main><h2>'+esc(PROMPTS[step])+'</h2>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+'<button data-action="fate">⚄ Let the Fates Decide</button>'+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div data-identity-slot="'+(step==="ancestry"?"edit":"read")+'"></div><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div><div class="ts-registration-prompt"><h2>'+esc(PROMPTS[step])+'</h2>'+(step==="ancestry"?'<small>Where do you come from?</small>':"")+'</div></header><main>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+'<button data-action="fate">⚄ Let the Fates Decide</button>'+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
  if(step==="ancestry")bindAncestryTooltips(el,[...ancestries.native,...ancestries.extra].flatMap(g=>g.variants));
  const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;const main=el.querySelector(".ts-window>main");if(main)main.scrollTop=mainScroll;
  el.querySelector("#ts-planet-name")?.addEventListener("input",e=>{s.planetName=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});

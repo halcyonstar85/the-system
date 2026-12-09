@@ -64,3 +64,19 @@ export function auditTraits(actor){
  for(const i of actor.items){const data=i.toObject?.()??i;for(const a of Object.values(data.system?.advancement??{})){if(a.type!=="Trait")continue;for(const key of Array.from(a.value?.chosen??[])){const [kind,...parts]=String(key).split(":"),id=parts.at(-1);let value;if(kind==="skills")value=actor.system.skills?.[id]?.value;else if(kind==="saves")value=actor.system.abilities?.[id]?.proficient;else if(kind==="tool"||kind==="tools")value=actor.system.tools?.[id]?.value;else if(kind==="languages"&&actor.system.traits?.languages?.value)value=Array.from(actor.system.traits.languages.value).some(x=>String(x).split(":").at(-1)===id)?1:0;if(value!==undefined&&Number(value)<(a.configuration?.mode==="expertise"?2:1))issues.push(i.name+": recorded proficiency not applied ("+key+").");}}}
  return issues;
 }
+
+
+const identitySessions=new WeakMap();
+export function registerCreatorIdentity(root,selection){identitySessions.set(root,selection);}
+export function identityHeader(s,{editable=false}={}){
+ const o=originRecord(s);
+ const details=[["Ancestry",s.race?.name],["Class",s.class?.name],["Background",s.background?.name],["Homeworld",o?o.planet+" · Universe "+o.universe:null]].filter(([,v])=>v);
+ return '<div class="ts-registration-header">'+(editable?'<label class="ts-registration-name">What is your name?<input id="ts-name" maxlength="100" value="'+esc(s.name)+'" placeholder="Enter your name"></label>':'<div class="ts-registration-name"><small>CHARACTER</small><strong>'+esc(s.name?.trim()||"Unnamed character")+'</strong></div>')+(details.length?'<div class="ts-registration-details">'+details.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join("")+'</div>':"")+'</div>';
+}
+export function attachCreatorIdentity(root){
+ const s=identitySessions.get(root),header=root.querySelector(":scope > .ts-window > header");
+ if(!s||!header||header.querySelector(".ts-registration-header"))return;
+ const marker=header.querySelector("[data-identity-slot]");
+ if(marker){marker.outerHTML=identityHeader(s,{editable:marker.dataset.identitySlot==="edit"});}
+ else header.insertAdjacentHTML("beforeend",identityHeader(s));
+}

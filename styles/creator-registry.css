@@ -50,3 +50,20 @@
 #ts-creator.ts-creation-session .ts-extra-selection .ts-stamp{margin:8px 0;transform:none}
 #ts-creator.ts-creation-session .ts-extra-selection button{min-height:35px;padding:5px 12px}
 @media(max-width:700px){#ts-creator.ts-creation-session .ts-extra-gallery>main{overflow:auto}#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-layout{height:auto;grid-template-columns:1fr;grid-template-rows:minmax(220px,45vh) auto}#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-list .ts-grid{grid-template-columns:repeat(auto-fill,minmax(105px,1fr))}#ts-creator.ts-creation-session .ts-extra-gallery .ts-ancestry-list .ts-grid>button>img{height:140px}}
+
+/* Registration stays in the non-scrolling header, not the selection viewport. */
+#ts-creator.ts-creation-session .ts-window>header{flex:0 0 auto;position:relative;z-index:2;min-width:0}
+#ts-creator.ts-creation-session .ts-window>main{flex:1 1 auto;min-height:0}
+#ts-creator.ts-creation-session .ts-window:is(.ts-side-loading,.ts-side-audit)>main{flex:0 1 auto}
+#ts-creator.ts-creation-session .ts-registration-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 10px;margin:8px 0;background:#0c2538;border:1px solid #456d88;border-radius:7px}
+#ts-creator.ts-creation-session .ts-registration-name{display:flex;align-items:center;gap:8px;flex:1 1 180px;min-width:0;margin:0;color:#c7edff;font-size:12px}
+#ts-creator.ts-creation-session .ts-registration-name input{flex:1 1 100px;min-width:70px;max-width:320px;height:30px;margin:0;padding:3px 8px}
+#ts-creator.ts-creation-session .ts-registration-name strong,#ts-creator.ts-creation-session .ts-registration-details strong{font-size:12px;color:#def7ff;overflow-wrap:anywhere;line-height:1.2}
+#ts-creator.ts-creation-session .ts-registration-header small{font-size:9px;letter-spacing:.6px;line-height:1.2;margin:0;color:#93bed7}
+#ts-creator.ts-creation-session .ts-registration-details{display:flex;align-items:center;gap:12px;flex:2 1 260px;min-width:0;flex-wrap:wrap}
+#ts-creator.ts-creation-session .ts-registration-details>div{display:grid;gap:3px;min-width:0;flex:0 1 auto}
+#ts-creator.ts-creation-session .ts-registration-prompt{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:7px 0 0}
+#ts-creator.ts-creation-session .ts-registration-prompt h2{font-size:18px;line-height:1.2;margin:0}
+#ts-creator.ts-creation-session .ts-registration-prompt small{font-size:11px;letter-spacing:.4px}
+#ts-creator.ts-creation-session .ts-side-brand+.ts-registration-header{margin-bottom:0}
+@media(max-height:640px){#ts-creator.ts-creation-session .ts-window>header{padding:7px 10px}#ts-creator.ts-creation-session .ts-window>header h1{font-size:21px;margin:3px 0}#ts-creator.ts-creation-session .ts-registration-header{padding:4px 7px;margin:4px 0;gap:5px}#ts-creator.ts-creation-session .ts-registration-prompt h2{font-size:15px}}

@@ -4,6 +4,7 @@ import {isInvocation,invocationEligible,invocationChoice,advancementRank,spellCh
 import {PHB_FEATS,coreFeatOptions,permitted,normalProgressionOption,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
 import {WORLDFISH_SPELLS} from "./fishing-ascensions.mjs";
 import {loadingPanel,showCreatorPending} from "./creator-loading.mjs";
+import {attachCreatorIdentity} from "./creator-registry.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
@@ -27,6 +28,7 @@ export function workflowPage(el,html){
  const existing=el.querySelector(":scope > .ts-window");
  if(existing&&next?.classList.contains("ts-window")){existing.className=next.className;existing.replaceChildren(...next.childNodes);}
  else el.replaceChildren(template.content);
+ if(el.classList.contains("ts-creation-session"))attachCreatorIdentity(el);
 }
 // Display the actual active stage instead of leaving an old disabled page visible.
 export function workflowStatus(el,heading,detail=""){
