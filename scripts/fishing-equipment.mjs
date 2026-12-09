@@ -29,9 +29,23 @@ export function resolveFishingGear(items,id,ability,required=""){
  return g;
 }
 const envAlias={coast:"coasts",mountain:"mountains",wetland:"wetlands",hell:"hells", "deep ocean":"deep-ocean"};
-export function fishingBait(i,environment){
+export const FLY_DURABILITY=10;
+export const ARTIFICIAL_FLIES=[{"id":"fly","name":"Fly"},{"id":"butterfly","name":"Butterfly"},{"id":"dragonfly","name":"Dragonfly"},{"id":"moth","name":"Moth"},{"id":"beetle","name":"Beetle"}];
+export function artificialFlyItems(){
+ return ARTIFICIAL_FLIES.map(({id,name})=>({name:"Artificial "+name+" Fishing Bait",type:"consumable",img:"modules/the-system/assets/professions/artificial-flies/"+id+".svg",system:{quantity:1,source:{rules:"2014"},rarity:"common",type:{value:"other"},price:{value:5,denomination:"sp"},weight:{value:0,units:"lb"},uses:{max:String(FLY_DURABILITY),spent:0,autoDestroy:false},description:{value:"<p>A reusable artificial "+name.toLowerCase()+" lure. Fly Fishing only. "+FLY_DURABILITY+" durability; lose one whenever normal bait would be consumed. At zero the lure breaks. All artificial insect patterns have identical effects.</p>"}},flags:{[ID]:{artificialFly:id}}}));
+}
+export function flyDurability(i){return Math.max(0,Math.min(FLY_DURABILITY,FLY_DURABILITY-(Number(i?.system?.uses?.spent)||0)));}
+export function spendFishingBait(tx,item){
+ if(!item.flags?.[ID]?.artificialFly){tx.take(item,1);return "";}
+ const remaining=flyDurability(item)-1;
+ if(remaining<=0){if(Number(item.system.quantity)>1){tx.take(item,1);item.system.uses.spent=0;tx.touch(item);}else tx.take(item,1);return item.name+" broke.";}
+ item.system.uses??={max:String(FLY_DURABILITY),autoDestroy:false};item.system.uses.spent=FLY_DURABILITY-remaining;tx.touch(item);
+ return item.name+" · "+remaining+"/"+FLY_DURABILITY+" durability";
+}
+export function fishingBait(i,environment,ability=null){
  if(!valid(i))return null;
  const f=i.flags?.[ID],name=String(i.name??"");
+ if(f?.artificialFly){const durability=flyDurability(i);return durability>0&&(ability===null||ability==="dex")?{id:idOf(i),name,table:0,check:0,artificial:true,durability,maxDurability:FLY_DURABILITY}:null;}
  if(f?.material==="bait"||f?.materialDefinition?.baseId==="bait")return {id:idOf(i),name,table:0,check:f.materialDefinition?.masterwork?1:0};
  if(i.type!=="consumable")return null;
  const m=name.match(/^(.+?) Fishing Bait$/i);if(!m)return null;

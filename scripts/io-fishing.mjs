@@ -60,13 +60,15 @@ export async function ioTable(spot){
 }
 export function availableStyles(a,state={}){return learnedBasicStyles(state,a.items);}
 export async function fishingPrompt(a,spot,preferred={},state={}){
- const t=await ioTable(spot);if(!t)return {};
+ const t=await ioTable(spot);
  const loadout=fishingLoadout(a.items,preferred);
- const available=availableStyles(a,state).filter(([ability])=>{try{resolveFishingLoadout(a.items,loadout,ability,spot.tackle);return true;}catch{return false;}});
+ const bait=a.items.get(loadout.bait),styles=availableStyles(a,state);
+ const available=(t?styles:(styles.length?styles:[["wis","Still Fishing"]])).filter(([ability])=>{try{if(t||ability!=="wis")resolveFishingLoadout(a.items,loadout,ability,spot.tackle);return !bait||!!fishingBait(bait,spot.environment,ability);}catch{return false;}});
+ if(bait?.flags?.[ID]?.artificialFly&&!available.length)throw Error("Artificial insect bait requires Fly Fishing and suitable tackle. Change bait or learn Fly Fishing.");
  if(!available.length)throw Error(spot.tackle?"Equip "+spot.tackle+" in the Fishing profession.":"Equip fishing tackle in the Fishing profession (or learn Noodling).");
  if(spot.bait!==false&&!loadout.bait)throw Error("Equip bait in the Fishing profession.");
  const select=available.length>1?'<label>Fishing style</label><select name="ability">'+available.map(([ability,name])=>'<option value="'+esc(ability)+'" '+(ability===preferred.style?"selected":"")+'>'+esc(name)+'</option>').join("")+'</select>':"";
- return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing"},position:{width:340},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong></div></header>'+select+'<p>Cast your line?</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability?.value??available[0][0],tackleId:loadout.tackle,rodId:loadout.rod,baitId:loadout.bait,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing"},position:{width:340},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong></div></header>'+select+'<p>Cast your line?</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability?.value??available[0][0],tackleId:loadout.tackle,rodId:loadout.rod,baitId:loadout.bait,interactive:!!t})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.

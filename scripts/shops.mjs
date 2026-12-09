@@ -1,4 +1,4 @@
-import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock} from "./shop-economy.mjs";
+import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,artificialFlyStock} from "./shop-economy.mjs";
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
@@ -47,8 +47,8 @@ export async function configureShop(){
  const second=await dialog("Shopfront & Economy",field("Daily reserve (gp)",input("reserve",same?old.reserve/100:size.gold,"number"))+field("Current shop funds (gp)",input("cash",old?old.gold/100:size.gold,"number"))+field("Barter DC",input("dc",same?old.dc:size.dc,"number"))+field("Distinct stock entries",input("stockCount",same?old.stockCount??size.stock:size.stock,"number"))+field("Background image path",input("background",old?.background??""))+field("Shopkeeper image path",input("portrait",old?.portrait??keeper?.img??""))+field("Portrait horizontal position (%)",input("portraitX",old?.portraitX??25,"number"))+field("Portrait vertical position (%)",input("portraitY",old?.portraitY??100,"number"))+field("Portrait height (%)",input("portraitScale",old?.portraitScale??92,"number"))+field("Additional item compendium IDs (comma-separated)",input("extraPacks",old?.extraPacks?.join(",")??""))+field("Generate / replace stock",check("generate",!old))+field("Hidden from players",check("hidden",tile?.hidden??false)),["reserve","cash","dc","stockCount","background","portrait","portraitX","portraitY","portraitScale","extraPacks","generate","hidden"],old?"Save Shop":"Place Shop",580);
  if(!second)return;
  const reserve=int(second.reserve,0,1000000)*100,cash=int(Math.round(Number(second.cash)*100),0,100000000);
- const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,reserve,dc:int(second.dc,5,35),stockCount:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:old?.stock??[],pending:null};
- if(second.generate){if(old&&!await confirmShop("Replace Stock","<p>Replace the current inventory, including items sold by players?</p>","Replace Stock"))return;shop.stock=generateStock(await stockSources(shop),shop).map(r=>({...r,id:foundry.utils.randomID()}));if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
+ const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,reserve,dc:int(second.dc,5,35),stockCount:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:old?.stock??[],pending:null,artificialFlyStockVersion:old?.artificialFlyStockVersion??0};
+ if(second.generate){if(old&&!await confirmShop("Replace Stock","<p>Replace the current inventory, including items sold by players?</p>","Replace Stock"))return;shop.stock=generateStock(await stockSources(shop),shop).map(r=>({...r,id:foundry.utils.randomID()}));shop.artificialFlyStockVersion=shop.vendor==="fishing"?1:0;if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
  if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
  if(tile){if(cfg(tile)?.pending||JSON.stringify(cfg(tile))!==JSON.stringify(old))throw Error("Shop changed while editing. Reopen settings.");await tile.update({hidden:second.hidden,"flags.the-system.shop":shop});}
  else{const g=Number(scene.grid?.size)||100;if(!await placeNewTile(scene,{width:g,height:g,hidden:second.hidden,texture:{src:ICON},flags:{[ID]:{[FLAG]:shop}}},shop.name))return;}
@@ -147,6 +147,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   if(cfg(tile)?.pending)await recoverShop(tile);
   const old=cfg(tile);
   const shop=clone(refreshedShop(old,now())),key=actor.uuid;
+  if(shop.vendor==="fishing"&&!shop.artificialFlyStockVersion){for(const row of artificialFlyStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.artificialFlyStockVersion=1;}
   if(request.action==="barter"){
    if(shop.friendly)return {success:true,total:null};
    if(!canBarter(shop,key,now()))throw Error("You have already bartered here in the last 24 hours.");
@@ -174,7 +175,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   if(JSON.stringify(cfg(tile))!==JSON.stringify(old)||!shopInRange(actor,tile,requester))throw Error("Shop changed. Reopen the offer.");
   await tile.setFlag(ID,FLAG,{...shop,pending});
   try{await atomic(actor,tx=>{
-    if(buy){tx.shopMoney(-total);tx.add(data,q);}else{const live=tx.items.find(i=>i._id===item.id);if(!live||Number(live.system.quantity)<q||marketPrice(live)!==base)throw Error("Item changed.");tx.shopMoney(total);tx.take(live,q);}
+    if(buy){tx.shopMoney(-total);if(data.flags?.[ID]?.artificialFly){for(let n=0;n<q;n++)tx.add(data,1);}else tx.add(data,q);}else{const live=tx.items.find(i=>i._id===item.id);if(!live||Number(live.system.quantity)<q||marketPrice(live)!==base)throw Error("Item changed.");tx.shopMoney(total);tx.take(live,q);}
     tx.shopReceipt(id);
   });}catch(e){
    console.error(ID,"Shop transaction interrupted",id,e);

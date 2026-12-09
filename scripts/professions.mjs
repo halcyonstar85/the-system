@@ -55,13 +55,13 @@ import {BESTIARY_SETTING,creatureKey,resolveBestiary,bestiaryRows,scanBestiary,v
 import {openHarvestBestiary} from "./harvest-bestiary-window.mjs";
 import {thresholdsFor,professionTitle,normalizeProfessionXP,rankOf,pointsOf,talentReady,talentId,PROFESSIONS,MATERIALS,PROFILES,RECIPES,FISH_TABLES,CONTRACTS} from "./profession-data.mjs";
 import {buildFishingAscensions,crystalData,ioFishingCrystals,syncPurchasedFishingCrystals} from "./fishing-ascensions.mjs";
-import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
+import {ioTable,fishingPrompt,availableStyles,resolveIOFishing,caughtItem,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
 import {learnFishEncounter,fishKnowledge} from "./fishing-knowledge.mjs";
 import {waitForBite,usesFishingBait} from "./fishing-wait.mjs";
 import {spawnCombatCatch} from "./fishing-combat.mjs";
 import {bossSpawnKey} from "./leviathan-pools.mjs";
 import {hasRequiredTackle} from "./fishing-location.mjs";
-import {fishingGear,fishingTackle,fishingSpecialRod,fishingLoadout,resolveFishingLoadout,fishingBait,fishingGearRecipes,purchasedGearData} from "./fishing-equipment.mjs";
+import {fishingGear,fishingTackle,fishingSpecialRod,fishingLoadout,resolveFishingLoadout,fishingBait,fishingGearRecipes,purchasedGearData,artificialFlyItems,spendFishingBait} from "./fishing-equipment.mjs";
 import {fishingRodKey} from "./fishing-rod-art.mjs";
 import {FISHING_TRAINING,migrateFishing,trainingOffer,trainingRank,fishingXP,fishingTalentBonus,fishingTableBonus} from "./fishing-progression.mjs";
 import {configureProfessionTrainer,trainerConfig,trainerInRange,trainerOffers,hitProfessionTrainer,trainerWindow} from "./profession-trainers.mjs";
@@ -630,11 +630,11 @@ export async function gather(a,id,k,{direct=false}={}){
  return result.quantity;
 }
 function pick(xs){return xs[Math.floor(Math.random()*xs.length)];}
-async function resolveFishingReward(a,scene,id,requester,requestId,period,options={}){const {spot}=checkSpot(a,id,"fishing",scene,requester);const table=await ioTable(spot);if(table)return resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options);let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const selected=fishingLoadout(tx.items,s.fishingEquipment),bait=tx.items.find(i=>i._id===selected.bait&&fishingBait(i,spot.environment));if(spot.bait!==false&&!bait)throw Error("Equip bait in the Fishing profession.");
- const mod=Number(a.system.abilities.wis.mod??0)+fishingTalentBonus(p.talents,{attempt:0,lunker:false,known:false})+(materialDefinition(bait)?.masterwork?1:0);roll=await new Roll("1d20 + @mod",{mod}).evaluate();let success=roll.total>=Number(spot.dc??10);
+async function resolveFishingReward(a,scene,id,requester,requestId,period,options={}){const {spot}=checkSpot(a,id,"fishing",scene,requester);const table=await ioTable(spot);if(table)return resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options);let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const selected=fishingLoadout(tx.items,s.fishingEquipment),ability=options.ability??"wis",baitId=options.baitId??selected.bait,bait=tx.items.find(i=>i._id===baitId&&fishingBait(i,spot.environment,ability));if((spot.bait!==false||baitId)&&!bait)throw Error("Equip compatible bait in the Fishing profession.");if(ability!=="wis"&&!availableStyles(a,s).some(([k])=>k===ability))throw Error("Fishing style not learned.");if(ability!=="wis")resolveFishingLoadout(tx.items,{tackle:options.tackleId??selected.tackle,rod:options.rodId??selected.rod},ability,spot.tackle);s.fishingEquipment={...selected,style:ability};
+ const mod=Number(a.system.abilities[ability]?.mod??0)+fishingTalentBonus(p.talents,{attempt:0,lunker:false,known:false})+(materialDefinition(bait)?.masterwork?1:0);roll=await new Roll("1d20 + @mod",{mod}).evaluate();let success=roll.total>=Number(spot.dc??10);
  const reroll="fish-reroll:"+day();if(!success&&has(s,"fishing","capstone")&&!s.claims[reroll]){s.claims[reroll]=true;roll=await new Roll("1d20 + @mod",{mod}).evaluate();success=roll.total>=Number(spot.dc??10);}
  verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
- if(bait&&success)tx.take(bait,1);if(!success)return {message:"Nothing bites.",success};
+ const baitWear=bait&&success?spendFishingBait(tx,bait):"";if(!success)return {message:"Nothing bites.",success};
  const table=catalog().fishTables[spot.environment??"freshwater"];if(!table?.length)throw Error("Missing fish table.");const material=pick(table),qty=1;grantMaterial(tx,material,qty);discover(s,"fishing",material);earned(s,"fishing",fishingXP(1,rankOf(p.xp,"fishing"),p.talents));
  const log=s.fishLog[material]??={count:0,largest:0,environments:[]};log.count+=qty;log.largest=Math.max(log.largest,Math.round((.5+Math.random()*9.5)*10)/10);if(!log.environments.includes(spot.environment??"freshwater"))log.environments.push(spot.environment??"freshwater");
  let message=catalog().materials[material].name+" ×"+qty;const rewards=[rewardRow(material,catalog().materials[material],qty,materialIcon(material,catalog().materials[material]))];
@@ -642,7 +642,7 @@ async function resolveFishingReward(a,scene,id,requester,requestId,period,option
  if(spot.treasure&&Math.random()<chance){grantMaterial(tx,"treasure",1);rewards.push(rewardRow("treasure",catalog().materials.treasure,1,materialIcon("treasure",catalog().materials.treasure)));message+="; Waterlogged Treasure";}
  if(spot.lunker&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker sighted! GM resolves the encounter.";s.claims["lunker:"+scene.id+":"+spot.id]=true;}
  if(spot.worldfish&&rankOf(p.xp)>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
- return {message,success,rewards};});try{await roll?.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Fishing"});await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
+ if(baitWear)message+=" · "+baitWear;return {message,success,rewards};});try{await roll?.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Fishing"});await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
 const fishingActors=new Map();
 function canCancelFishing(a,node){const s=fishingActors.get(a.uuid);return s?.phase==="waiting"&&s.node===node.id&&s.scene===canvas.scene?.id;}
 Hooks.on("canvasTearDown",()=>{for(const session of fishingActors.values())if(session.phase==="waiting")session.cancel?.();});
@@ -658,7 +658,7 @@ export async function fish(a,id){
   if(canvas.scene?.id!==session.scene)throw Error("Fishing scene changed.");
   const saved=fishingLoadout(a.items,preferred),selection={tackle:options.tackleId??saved.tackle,rod:options.rodId??saved.rod};
   const visual=options.interactive?resolveFishingLoadout(a.items,selection,options.ability,spot.tackle).visual:fishingSpecialRod(a.items.get(saved.rod||""))??fishingTackle(a.items.get(saved.tackle||""));
-  fxId=beginFishingFX(anchor,spot,fishingRodKey(visual,options.ability));
+  fxId=beginFishingFX(anchor,spot,fishingRodKey(visual,options.ability),options.ability);
   fishingFX(fxId,"cast");
   ui.notifications.info("Waiting for a bite. Click the same fishing spot again to reel in.");
   if(!await waitForBite(session)){fishingFX(fxId,"empty");return null;}
@@ -728,7 +728,7 @@ function fishingSlotEntry(item,slot){
  if(!item)return null;
  const entry=slot==="tackle"?fishingTackle(item):slot==="rod"?fishingSpecialRod(item):fishingBait(item,"");
  if(!entry)return null;
- const summary=slot==="tackle"?"+"+entry.bonus+" fishing checks":slot==="rod"?"Flash Freeze · "+entry.charges+" charges"+(entry.attuned?"":" · Not attuned"):"×"+item.system.quantity+(entry.check?" · +"+entry.check+" check":/ Fishing Bait$/i.test(item.name)&&item.name!=="Fishing Bait"?" · Environment bonus":"");
+ const summary=slot==="tackle"?"+"+entry.bonus+" fishing checks":slot==="rod"?"Flash Freeze · "+entry.charges+" charges"+(entry.attuned?"":" · Not attuned"):entry.artificial?entry.durability+"/"+entry.maxDurability+" durability · Fly Fishing only":"×"+item.system.quantity+(entry.check?" · +"+entry.check+" check":/ Fishing Bait$/i.test(item.name)&&item.name!=="Fishing Bait"?" · Environment bonus":"");
  return {...entry,summary,img:item.img,tier:itemRarity(item)||"common",available:slot==="bait"||entry.attuned};
 }
 function fishingLoadoutHTML(a,s){
@@ -737,7 +737,7 @@ function fishingLoadoutHTML(a,s){
   const item=saved[slot]?a.items.get(saved[slot]):null,entry=fishingSlotEntry(item,slot);
   const empty=slot==="rod"?"Use tackle rod":slot==="bait"?"Choose bait":"Choose tackle";
   const hint=entry?entry.name+" — "+entry.summary+" · Click to change":fishingSlotNames[slot]+" — "+empty;
-  return '<button type="button" class="ts-fishing-slot'+(entry?" equipped":"")+(entry&&!entry.available?" unavailable":"")+'" data-action="fishing-slot:'+slot+'" title="'+esc(hint)+'" aria-label="'+esc(hint)+'"><span class="ts-fishing-slot-label">'+esc(fishingSlotNames[slot])+'</span><span class="ts-fishing-slot-icon">'+(entry?'<img'+rarityAttribute(entry.tier)+' src="'+esc(entry.img||"icons/svg/item-bag.svg")+'" alt="">':'<i class="fas '+fishingSlotIcons[slot]+'" aria-hidden="true"></i>')+(slot==="bait"&&entry?'<b class="ts-fishing-slot-count">'+esc(item.system.quantity)+'</b>':"")+'</span><span class="ts-fishing-slot-name">'+esc(entry?.name??empty)+'</span><small>'+esc(entry?(slot==="bait"?"Selected":entry.summary):slot==="rod"?"Optional":"Empty")+'</small></button>';
+  return '<button type="button" class="ts-fishing-slot'+(entry?" equipped":"")+(entry&&!entry.available?" unavailable":"")+'" data-action="fishing-slot:'+slot+'" title="'+esc(hint)+'" aria-label="'+esc(hint)+'"><span class="ts-fishing-slot-label">'+esc(fishingSlotNames[slot])+'</span><span class="ts-fishing-slot-icon">'+(entry?'<img'+rarityAttribute(entry.tier)+' src="'+esc(entry.img||"icons/svg/item-bag.svg")+'" alt="">':'<i class="fas '+fishingSlotIcons[slot]+'" aria-hidden="true"></i>')+(slot==="bait"&&entry?'<b class="ts-fishing-slot-count">'+esc(item.system.quantity)+'</b>':"")+'</span><span class="ts-fishing-slot-name">'+esc(entry?.name??empty)+'</span><small>'+esc(entry?(slot==="bait"&&!entry.artificial?"Selected":entry.summary):slot==="rod"?"Optional":"Empty")+'</small></button>';
  }).join("")+'</div>';
 }
 async function chooseFishingSlot(a,slot){
@@ -915,7 +915,7 @@ let buildingProfPacks=false;
 export async function buildProfessionPacks(){gm();if(buildingProfPacks)throw Error("Profession compendiums are already being built.");buildingProfPacks=true;try{const c=catalog(),missing=[],rows=PROF_PACKS.map(()=>[]);const all=await fullMaterialCatalog();
  for(const [k,m] of Object.entries(all))rows[0].push(packKey(materialData(k,m),"material:"+k));for(const [k,d] of Object.entries(c.professions))if(k!=="harvesting")rows[1].push(professionBook(k,d));for(const [k,r] of Object.entries(c.recipes)){const book=recipeBook(k,r,c);rows[2].push(book);if(recipeSource(r)!=="starter")rows[recipeSource(r)==="trainer"?11:12].push(copy(book));try{const out=await outputData(r);if(r.output.material)continue;out.data.flags??={};out.data.flags[ID]??={};out.data.flags[ID].craftedRecipe=k;out.data.system.quantity=1;rows[3].push(packKey(out.data,"crafted:"+k));}catch(e){missing.push("Crafted Items / "+r.name+": "+(e?.message??String(e)));}}
  rows[4].push(packKey(harvestingAbility(),"ability:harvest"));for(const [k,d] of Object.entries(c.professions)){for(const [i,b] of d.branches.entries())for(const [j,n] of b.nodes.entries())rows[4].push(packKey({name:d.name+": "+n.name,type:"feat",img:professionBookIcon(k),system:{description:{value:"<p>"+(k==="cooking"?"Tier "+n.rank+" · "+n.max+" ranks":"Rank "+n.rank+(n.max>1?" · "+n.max+" ranks":""))+" · "+esc(b.name)+" · 1 PTP</p><p>"+esc(n.description)+"</p><p>Reference item. Learn this talent in the Professions window.</p>"}},flags:{[ID]:{professionTalentReference:{profession:k,talent:talentId(i,j)}}}},"talent:"+k+":"+talentId(i,j)));if(k==="harvesting"||k==="mining")for(const [key,node] of Object.entries(k==="mining"?MINING_NEUTRALS:HARVEST_NEUTRALS))rows[4].push(packKey({name:d.name+": "+node.name,type:"feat",img:professionBookIcon(k),system:{description:{value:"<p>Rank "+node.rank+" · 1 PTP</p><p>"+esc(node.description)+"</p>"}},flags:{[ID]:{professionTalentReference:{profession:k,talent:key}}}},"talent:"+k+":"+key));rows[4].push(packKey({name:d.name+": "+d.capstone,type:"feat",img:professionBookIcon(k),system:{description:{value:"<p>Rank "+(k==="cooking"?13:10)+" · 1 PTP · "+(k==="cooking"?"Learn one Tier 3 talent.":"Complete one branch.")+"</p><p>"+esc(d.capstoneDescription??"")+"</p><p>Reference item. Learn this talent in the Professions window.</p>"}},flags:{[ID]:{professionTalentReference:{profession:k,talent:"capstone"}}}},"talent:"+k+":capstone"));}
- for(const k of KIT_TYPES)rows[5].push(packKey(kitData(k),"artisan:"+k));for(const [id,r] of Object.entries(RUNES)){const data=r.category==="consumable"?copy(c.recipes["create-rune-"+id].output):materialData(runeMaterialId(id));data.img=runeIcon(r.category);rows[6+["weapon","armor","accessory","consumable"].indexOf(r.category)].push(packKey(data,"rune:"+id));if(r.ancient)rows[10].push(packKey(copy(data),"ancient:"+id));}
+ for(const k of KIT_TYPES)rows[5].push(packKey(kitData(k),"artisan:"+k));for(const fly of artificialFlyItems())rows[5].push(packKey(fly,"artificial-fly:"+fly.flags[ID].artificialFly));for(const [id,r] of Object.entries(RUNES)){const data=r.category==="consumable"?copy(c.recipes["create-rune-"+id].output):materialData(runeMaterialId(id));data.img=runeIcon(r.category);rows[6+["weapon","armor","accessory","consumable"].indexOf(r.category)].push(packKey(data,"rune:"+id));if(r.ancient)rows[10].push(packKey(copy(data),"ancient:"+id));}
  for(let i=0;i<PROF_PACKS.length;i++){try{await syncProfessionPack(...PROF_PACKS[i],rows[i],missing,true);}catch(e){missing.push(PROF_PACKS[i][1]+": "+e.message);console.error(ID,"Profession pack write failed",PROF_PACKS[i][0],e);}}if(missing.length){console.warn(ID,"Profession compendium build report",missing);ui.notifications.warn("Profession compendiums: "+missing.length+" entries or packs need attention. Open the build report for details.");}else ui.notifications.info("Profession compendiums built: "+rows.map(x=>x.length).join(" / ")+".");return {counts:rows.map(x=>x.length),missing};
  }finally{buildingProfPacks=false;}}
 
@@ -1141,20 +1141,20 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
  const result=await atomic(a,async tx=>{
   const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);
   const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");
-  const bait=options.baitId?tx.items.find(i=>i._id===options.baitId&&fishingBait(i,spot.environment)):options.baitId===""?null:tx.items.find(i=>fishingBait(i,spot.environment));
+  const bait=options.baitId?tx.items.find(i=>i._id===options.baitId&&fishingBait(i,spot.environment,options.ability??"wis")):options.baitId===""?null:tx.items.find(i=>fishingBait(i,spot.environment,options.ability??"wis"));
   if((spot.bait!==false||options.baitId)&&!bait)throw Error("Selected fishing bait is unavailable.");
   const saved=fishingLoadout(tx.items,s.fishingEquipment),legacy=options.gearId?fishingLoadout(tx.items,{gear:options.gearId}):null;
   const selection={tackle:options.tackleId??legacy?.tackle??saved.tackle,rod:options.rodId??legacy?.rod??saved.rod};
   const equipment=resolveFishingLoadout(tx.items,selection,options.ability??"wis",spot.tackle);
-  const baitInfo=fishingBait(bait,spot.environment);
+  const baitInfo=fishingBait(bait,spot.environment,options.ability??"wis");
   s.fishingEquipment={...(options.ability==="str"?saved:selection),bait:bait?._id??"",style:options.ability??"wis"};
   catchSpot={...spot};
   encounter=await resolveIOFishing(a,table,options,p.talents??{},baitInfo?.check??0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null,s,spot,{...equipment,tableBonus:baitInfo?.table??0,day:day()});
   if(encounter.frostUsed){const rod=tx.items.find(i=>i._id===equipment.rod.id);rod.system.uses.spent=Number(rod.system.uses.spent??0)+1;tx.touch(rod);}
   verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);
   s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
-  if(bait&&usesFishingBait(encounter))tx.take(bait,1);
-  const rewards=[];let message=encounter.message;
+  const baitWear=bait&&usesFishingBait(encounter)?spendFishingBait(tx,bait):"";
+  const rewards=[];let message=encounter.message+(baitWear?" · "+baitWear:"");
   const learned=learnFishEncounter(s,encounter);if(learned.learnedSeen)message+=" · You got a look at the fish.";if(learned.learnedDC)message+=" · Catch DC learned for future encounters.";
   const newDiscovery=learned.newDiscovery===true;
   if(newDiscovery&&encounter.kind!=="fish")discover(s,"fishing","io-"+encounter.item.id,{name:encounter.item.name});

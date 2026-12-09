@@ -1,3 +1,4 @@
+import {artificialFlyItems} from "./fishing-equipment.mjs";
 // Campaign stock and price policy. Arithmetic is always integer copper.
 export const COINS={pp:1000,gp:100,ep:50,sp:10,cp:1};
 export const SETTLEMENTS={
@@ -46,7 +47,7 @@ export function itemCategory(i){
  const n=String(i.name??"").toLowerCase(),s=i.system??{},f=flag(i),t=String(s.type?.value??"");
  if(f.consumable?.kind==="ascension")return "ascensions";if(f.consumable?.kind==="book")return "skills";
  if(f.consumable?.kind==="recipe"||f.consumable?.kind==="profession"||/recipe:|spellbook|^book\b|^ink\b|parchment/.test(n))return "books";
- if(f.fishingGear||/fishing|frost rod|flowbracer|dredging tackle|vine tackle/.test(n)||f.material==="bait")return "fishing";
+ if(f.artificialFly||f.fishingGear||/fishing|frost rod|flowbracer|dredging tackle|vine tackle/.test(n)||f.material==="bait")return "fishing";
  if(f.meal||/ration|^meal|^bread|^cheese|^meat|^ale\b|^wine\b|waterskin|feed \(per day\)/.test(n))return "food";
  if(f.material||f.materialDefinition)return "materials";
  if(/^(gem|jewel|art)$/.test(t)||/^(agate|amethyst|diamond|emerald|ruby|sapphire|pearl|opal|topaz|jade|garnet|quartz|onyx)\b/.test(n))return "gems";
@@ -97,8 +98,13 @@ export function eligibleStock(item,config){
  if(category==="materials"&&vendor.profession&&Array.isArray(f.materialDefinition?.professions)&&!f.materialDefinition.professions.includes(vendor.profession))return false;
  return true;
 }
+export function artificialFlyStock(config){
+ if(config.vendor!=="fishing")return [];
+ const quantity=Math.max(3,SETTLEMENTS[config.settlement]?.quantity??3);
+ return artificialFlyItems().map(i=>({key:"artificial-fly:"+flag(i).artificialFly,name:i.name,img:i.img,type:i.type,category:"fishing",tier:0,base:marketPrice(i),quantity,data:i}));
+}
 export function generateStock(items,config,rng=Math.random){
- const size=SETTLEMENTS[config.settlement],vendor=VENDORS[config.vendor],pool=items.filter(i=>eligibleStock(i,config));
+ const size=SETTLEMENTS[config.settlement],vendor=VENDORS[config.vendor],pool=items.filter(i=>!flag(i).artificialFly&&eligibleStock(i,config));
  const groups=new Map();for(const i of pool){const k=itemCategory(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}
  const rows=[],seen=new Set(),target=Math.min(200,Math.max(1,config.stockCount||size.stock));
  const take=i=>{const key=i.uuid??i.name;if(seen.has(key))return;seen.add(key);const cat=itemCategory(i),tier=rarityTier(i),bulk=["ammo","food","materials","fishing","goods","potions"].includes(cat)&&tier===0;
@@ -110,5 +116,5 @@ export function generateStock(items,config,rng=Math.random){
  const pick=g=>{const candidates=(groups.get(g)??[]).filter(i=>!seen.has(i.uuid??i.name));if(!candidates.length)return false;const weight=i=>1/Math.pow(3,rarityTier(i)),total=candidates.reduce((n,i)=>n+weight(i),0);let n=rng()*total;const chosen=candidates.find(i=>(n-=weight(i))<=0)??candidates.at(-1);take(chosen);return true;};
  for(const g of groups.keys())if(rows.length<target)pick(g);
  while(rows.length<target){const available=[...groups.keys()].filter(g=>groups.get(g).some(i=>!seen.has(i.uuid??i.name)));if(!available.length)break;let n=rng()*available.reduce((s,g)=>s+vendor.groups[g],0);pick(available.find(g=>(n-=vendor.groups[g])<=0)??available.at(-1));}
- return rows;
+ return [...rows,...artificialFlyStock(config)];
 }

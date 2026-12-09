@@ -43,3 +43,7 @@ test("tackle retains its environmental bonus while Frost Rod supplies its abilit
  assert.throws(()=>resolveFishingLoadout(gear,{tackle:"",rod:"frost"},"wis"));
  assert.deepEqual(resolveFishingLoadout(gear,{tackle:"ice",rod:"frost"},"str"),{tackle:null,rod:null,visual:null});
 });
+
+import {artificialFlyItems,spendFishingBait,flyDurability} from "../scripts/fishing-equipment.mjs";
+test("artificial patterns have identical stats and are fly-only",()=>{for(const item of artificialFlyItems()){assert.equal(fishingBait(item,"forest","dex").durability,10);assert.equal(fishingBait(item,"forest","dex").table,0);assert.equal(fishingBait(item,"forest","wis"),null);assert.equal(fishingBait(item,"forest","str"),null);assert.equal(item.system.price.value,5);}});
+test("fly wears down and is destroyed at zero",()=>{const item=artificialFlyItems()[0];let taken=0;const tx={touch(){},take(i,n){taken+=n;i.system.quantity-=n;}};for(let i=0;i<9;i++)spendFishingBait(tx,item);assert.equal(flyDurability(item),1);assert.equal(taken,0);spendFishingBait(tx,item);assert.equal(taken,1);});
