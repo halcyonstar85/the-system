@@ -9,7 +9,7 @@ const gm=()=>{if(!game.user.isGM)throw Error("GM only.");};
 const options=()=>gmCharacterOptions(game.actors??[],canvas?.tokens?.placeables??[]);
 const subject=()=>resolveGMCharacter(mode,options(),canvas?.tokens?.controlled??[]);
 const groups={
- profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
+ profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["fishingtrainer","Fishing Trainer"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
  encounter:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
  world:[["buildall","Build All Compendiums"],["createstation","Create Crafting Station Tile"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
 };

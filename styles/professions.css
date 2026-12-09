@@ -172,3 +172,7 @@
 .ts-fishing-picker-row b,.ts-fishing-picker-row small{display:block;overflow-wrap:anywhere}
 .ts-fishing-picker-row small{color:#a8c9dc;font-size:11px}
 @container(max-width:460px){.ts-prof-fishing-heading{grid-template-columns:1fr;gap:6px}.ts-prof-fishing-heading .ts-prof-summary{grid-template-columns:1fr auto}.ts-fishing-loadout{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.ts-fishing-training-list{display:grid;gap:4px;margin-bottom:12px}
+.ts-fishing-training-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,auto);gap:8px;padding:7px 9px;border:1px solid #659bb544;border-radius:4px;background:var(--ccs-tone-53,#10263899)}
+.ts-fishing-training-row>div:last-child{text-align:right}.ts-fishing-training-row small{display:block;font-size:10px;color:#a4c4d5;overflow-wrap:anywhere}.ts-fishing-training-row b{font-size:12px}
