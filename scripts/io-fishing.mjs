@@ -1,5 +1,6 @@
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 import {fishingFX} from "./fishing-fx.mjs";
+import {fishArtwork} from "./fish-artwork.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -92,7 +93,7 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  const mod=getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
  let successes=0,attempts=0;
  while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
-  if(choose&&await choose({kind:"check",name:item.name,img:item.img,subtitle:(encounter.successes>1?"Lunker hooked":"Fish hooked")+" · Table roll "+hook,required:encounter.successes,remaining:encounter.attempts-attempts,successes,dc:encounter.dc,mod,last:checks.at(-1)})!=="reel")break;
+  if(choose&&await choose({kind:"check",name:item.name,img:fishArtwork(item),subtitle:(encounter.successes>1?"Lunker hooked":"Fish hooked")+" · Table roll "+hook,required:encounter.successes,remaining:encounter.attempts-attempts,successes,dc:encounter.dc,mod,last:checks.at(-1)})!=="reel")break;
   attempts++;const total=await roll("1d20 + @mod",mod,"Fishing Check "+attempts+" · DC "+encounter.dc),success=total>=encounter.dc;checks.push({total,success});if(success)successes++;
  }
  const result={rolls,item,encounter,successes,attempts,disposition,checks};
@@ -105,7 +106,7 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  // Special catch effects are never silently executed; some replace the catch entirely.
  const special=doc.querySelector(".fish-effect")?.textContent?.trim()??"";
  if(special)return {...result,kind:"manual",caught:true,weight,level,multiplier,message:"Hooked and landed "+item.name+" — special catch, GM resolution required.",source:item.uuid,special};
- if(choose){const choice=await choose({kind:"landed",name:item.name,img:item.img,subtitle:encounter.successes>1?"Lunker landed":"Fish landed",weight,level});disposition=["keep","release"].includes(choice)?choice:"keep";}
+ if(choose){const choice=await choose({kind:"landed",name:item.name,img:fishArtwork(item),subtitle:encounter.successes>1?"Lunker landed":"Fish landed",weight,level});disposition=["keep","release"].includes(choice)?choice:"keep";}
  result.disposition=disposition;
  return {...result,kind:"fish",weight,level,multiplier,message:item.name+" · "+weight+" lb"+(encounter.successes>1?" · Lunker":"")};
 }
@@ -113,7 +114,7 @@ export function caughtItem(result){
  const item=result.item,data=item.toObject();for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];
  data.system.quantity=1;
  if(result.kind==="junk")priceFishingJunk(data);
- if(result.kind==="fish"){data.system.weight={value:result.weight,units:"lb"};if(data.system.price)data.system.price.value=Math.floor(Number(data.system.price.value??0)*result.multiplier);data.flags??={};data.flags[ID]??={};data.flags[ID].fishingCatch={source:item.uuid,weight:result.weight,level:result.level,lunker:result.encounter.successes>1,multiplier:result.multiplier,dc:result.encounter.dc,successes:result.encounter.successes,attempts:result.encounter.attempts};}
+ if(result.kind==="fish"){data.img=fishArtwork(item);data.system.weight={value:result.weight,units:"lb"};if(data.system.price)data.system.price.value=Math.floor(Number(data.system.price.value??0)*result.multiplier);data.flags??={};data.flags[ID]??={};data.flags[ID].fishingCatch={source:item.uuid,weight:result.weight,level:result.level,lunker:result.encounter.successes>1,multiplier:result.multiplier,dc:result.encounter.dc,successes:result.encounter.successes,attempts:result.encounter.attempts};}
  return data;
 }
 export function catchMaterial(result){
