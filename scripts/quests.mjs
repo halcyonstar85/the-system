@@ -14,7 +14,7 @@ const primaryGM=()=>game.users.activeGM??[...game.users].find(u=>u.isGM&&u.activ
 const isGM=()=>game.user.isGM&&primaryGM()?.id===game.user.id;
 const actorList=()=>[...new Map([...game.actors,...(canvas?.scene?.tokens??[])].map(x=>x.documentName==="Token"?x.actor:x).filter(a=>a?.type==="character").map(a=>[a.uuid,a])).values()].sort((a,b)=>a.name.localeCompare(b.name));
 const owned=()=>actorList().filter(a=>a.isOwner);
-const byActor=async uuid=>{const a=await fromUuid(uuid);return a?.documentName==="Actor"&&a.type==="character"?a:null;};
+const byActor=async uuid=>{if(!uuid)return null;const a=await fromUuid(uuid);return a?.documentName==="Actor"&&a.type==="character"?a:null;};
 const catchUI=e=>{console.error(ID,"Quests",e);ui.notifications.error(e.message??String(e));};
 const options=(rows,value)=>rows.map(([k,v])=>'<option value="'+esc(k)+'" '+(k===value?"selected":"")+'>'+esc(v)+'</option>').join("");
 const lines=s=>String(s??"").split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -56,7 +56,7 @@ function presentOffers(){
   const root=document.createElement("dialog");root.className="ts-q-offer ccs-skin-dialog";root.setAttribute("aria-label",q.title);
   root.innerHTML='<header><small>THE SYSTEM // '+esc(TYPES[q.type]).toUpperCase()+'</small><h2>'+esc(q.title)+'</h2><div>'+esc(a.name)+'</div></header>'+(q.giver?'<div class="ts-q-giver"><img src="'+esc(q.giver.img||"icons/svg/mystery-man.svg")+'" alt=""><div><small>QUEST GIVER</small><b>'+esc(q.giver.name)+'</b></div></div>':"")+'<main>'+details(q)+'</main><footer>'+button("accept",q.type==="system"?"Confirm":"Accept Quest")+(q.type==="system"?"":button("decline","Decline"))+'</footer>';
   currentOffer={root,actor:a,id:q.id};document.body.append(root);root.addEventListener("cancel",e=>e.preventDefault());
-  root.addEventListener("click",async e=>{const b=e.target.closest("[data-q-action]");if(!b||b.disabled)return;for(const x of root.querySelectorAll("button"))x.disabled=true;try{await respond(a,q.id,b.dataset.qAction==="accept");closeOffer();scheduleOffers();}catch(err){catchUI(err);for(const x of root.querySelectorAll("button"))x.disabled=false;}});
+  root.addEventListener("click",async e=>{const b=e.target.closest("[data-q-action]");if(!b||b.disabled)return;for(const x of root.querySelectorAll("button"))x.disabled=true;try{await respond(a,q.id,b.dataset.qAction==="accept");if(currentOffer?.root===root)closeOffer();scheduleOffers();}catch(err){catchUI(err);for(const x of root.querySelectorAll("button"))x.disabled=false;}});
   root.showModal();return;
  }
 }
@@ -76,7 +76,7 @@ function paintLog(a){
  const w=logs.get(a.uuid);if(!w?.root.isConnected)return;
  const active=Object.values(entries(a)).filter(q=>["active","completed"].includes(q.status));const ordered=active.sort((x,y)=>(questStatus(x)==="completed")-(questStatus(y)==="completed")||x.title.localeCompare(y.title));
  if(!ordered.some(q=>q.id===w.selected))w.selected=ordered[0]?.id;const q=entries(a)[w.selected];
- w.root.querySelector(".ts-q-body").innerHTML='<small class="ts-q-kicker">'+esc(a.name)+'</small><div class="ts-q-log-layout"><nav>'+ordered.map(q=>'<button data-q-action="select" data-id="'+esc(q.id)+'" class="'+(q.id===w.selected?"selected":"")+'"><small>'+esc(TYPES[q.type])+(questStatus(q)==="completed"?" · COMPLETE":"")+'</small><b>'+esc(q.title)+'</b>'+(tracked(a)===q.id&&questStatus(q)==="active"?'<small>TRACKING</small>':"")+'</button>').join("")+'</nav><article>'+(q?'<small>'+esc(TYPES[q.type])+'</small><h2>'+esc(q.title)+'</h2>'+details(q)+(questStatus(q)==="active"?button("track",tracked(a)===q.id?"Stop Tracking":"Track Quest"):'<p class="ts-q-completed">QUEST COMPLETE</p>'):'<p>No accepted quests.</p>')+'</article></div>';
+ w.root.querySelector(".ts-q-body").innerHTML='<small class="ts-q-kicker">'+esc(a.name)+'</small><div class="ts-q-log-layout"><nav>'+ordered.map(q=>'<button data-q-action="select" data-id="'+esc(q.id)+'" class="'+(q.id===w.selected?"selected":"")+'"><small>'+esc(TYPES[q.type])+(questStatus(q)==="completed"?" · COMPLETE":"")+'</small><b>'+esc(q.title)+'</b>'+(tracked(a)===q.id&&questStatus(q)==="active"?'<small>TRACKING</small>':"")+'</button>').join("")+'</nav><article>'+(q?'<small>'+esc(TYPES[q.type])+'</small><h2>'+esc(q.title)+'</h2>'+details(q)+(questStatus(q)==="active"?button("track",tracked(a)===q.id?"Stop Tracking":"Track Quest"):'<p class="ts-q-completed">QUEST COMPLETE</p>'+(tracked(a)===q.id?button("track","Stop Tracking"):"")):'<p>No accepted quests.</p>')+'</article></div>';
 }
 export function openQuestLog(a){
  if(!a?.isOwner||a.type!=="character")return;
@@ -88,7 +88,7 @@ export function openQuestLog(a){
 function preferredActor(){const selected=(canvas?.tokens?.controlled??[]).map(t=>t.actor).find(a=>a?.type==="character"&&a.isOwner);if(selected)return selected;return game.user.character?.isOwner?game.user.character:owned().find(a=>tracked(a));}
 function paintHUD(){
  if(!hudActor?.isOwner)hudActor=preferredActor();const a=hudActor,q=entries(a)[tracked(a)];
- if(!q||questStatus(q)!=="active"){hud?.remove();hud=null;return;}
+ if(!q||!["active","completed"].includes(questStatus(q))){hud?.remove();hud=null;return;}
  if(!hud?.isConnected){
  hud=document.createElement("aside");hud.className="ts-q-hud";hud.setAttribute("aria-label","Tracked quest");hud.style.left=Math.max(0,innerWidth-550)+"px";hud.style.top="105px";
  const header=document.createElement("header");header.textContent="QUEST OBJECTIVES";hud.append(header,document.createElement("div"));document.body.append(hud);
@@ -134,8 +134,8 @@ async function pushQuest(q){
 function paintManager(){
  const w=manager;if(!w?.root.isConnected)return;
  const qs=Object.values(catalog()).sort((a,b)=>a.title.localeCompare(b.title));if(!qs.some(q=>q.id===w.id))w.id=qs[0]?.id;const q=catalog()[w.id],actors=actorList();if(!actors.some(a=>a.uuid===w.progressActor))w.progressActor=actors[0]?.uuid;const a=actors.find(a=>a.uuid===w.progressActor);
- const rows=a?Object.values(entries(a)).filter(v=>v.status!=="declined"):[];const row=rows.find(v=>v.id===w.progressId)??rows[0];w.progressId=row?.id;
- w.root.querySelector(".ts-q-body").innerHTML='<div class="ts-q-manager-grid"><section><small class="ts-q-kicker">QUEST TEMPLATES</small><select data-q-field="template">'+options(qs.map(q=>[q.id,TYPES[q.type]+" · "+q.title]),w.id)+'</select><div class="ts-q-tools">'+button("new","Create Quest")+(q?button("edit","Edit Quest")+button("delete","Delete Template"):"")+'</div>'+(q?'<h3>'+esc(q.title)+'</h3><small>'+esc(TYPES[q.type])+(q.category?" · "+esc(q.category):"")+'</small>'+details(q)+'<div class="ts-q-tools">'+(q.type==="dynamic"?button("place","Place Hidden Quest Tile"):q.type==="npc"?button("npc","Assign to Selected NPC")+button("removenpc","Remove from Selected NPC"):button("push","Issue Quest"))+'</div>':'<p>Create a quest to begin.</p>')+'</section><section><small class="ts-q-kicker">CHARACTER QUEST PROGRESS</small><select data-q-field="actor">'+options(actors.map(a=>[a.uuid,a.name]),w.progressActor)+'</select><select data-q-field="issued">'+options(rows.map(r=>[r.id,r.title+" · "+questStatus(r)]),row?.id)+'</select>'+(row?'<h3>'+esc(row.title)+'</h3><small>'+esc(questStatus(row))+'</small><div class="ts-q-progress">'+row.objectives.map(o=>'<label><input type="checkbox" data-q-objective="'+esc(o.id)+'" '+(o.done?"checked":"")+' '+(row.status==="offered"?"disabled":"")+'><span>'+esc(o.text)+'</span></label>').join("")+'</div>'+button("reset","Reset / Reoffer Quest"):'<p>No offered or accepted quests for this character.</p>')+'<div class="ts-q-tools">'+(row&&row.status!=="offered"?button("partyprogress","Apply Objective States to Party"):"")+'</div></section></div>';
+ const rows=a?Object.values(entries(a)):[];const row=rows.find(v=>v.id===w.progressId)??rows[0];w.progressId=row?.id;
+ w.root.querySelector(".ts-q-body").innerHTML='<div class="ts-q-manager-grid"><section><small class="ts-q-kicker">QUEST TEMPLATES</small><select data-q-field="template">'+options(qs.map(q=>[q.id,TYPES[q.type]+" · "+q.title]),w.id)+'</select><div class="ts-q-tools">'+button("new","Create Quest")+(q?button("edit","Edit Quest")+button("delete","Delete Template"):"")+'</div>'+(q?'<h3>'+esc(q.title)+'</h3><small>'+esc(TYPES[q.type])+(q.category?" · "+esc(q.category):"")+'</small>'+details(q)+'<div class="ts-q-tools">'+(q.type==="dynamic"?button("place","Place Hidden Quest Tile"):q.type==="npc"?button("npc","Assign to Selected NPC")+button("removenpc","Remove from Selected NPC"):button("push","Issue Quest"))+'</div>':'<p>Create a quest to begin.</p>')+'</section><section><small class="ts-q-kicker">CHARACTER QUEST PROGRESS</small><select data-q-field="actor">'+options(actors.map(a=>[a.uuid,a.name]),w.progressActor)+'</select><select data-q-field="issued">'+options(rows.map(r=>[r.id,r.title+" · "+questStatus(r)]),row?.id)+'</select>'+(row?'<h3>'+esc(row.title)+'</h3><small>'+esc(questStatus(row))+'</small><div class="ts-q-progress">'+row.objectives.map(o=>'<label><input type="checkbox" data-q-objective="'+esc(o.id)+'" '+(o.done?"checked":"")+' '+(!["active","completed"].includes(row.status)?"disabled":"")+'><span>'+esc(o.text)+'</span></label>').join("")+'</div>'+button("reset","Reset / Reoffer Quest"):'<p>No offered or accepted quests for this character.</p>')+'<div class="ts-q-tools">'+(row&&["active","completed"].includes(row.status)?button("partyprogress","Apply Objective States to Party"):"")+'</div></section></div>';
 }
 async function updateObjective(a,id,oid,value){
  gmOnly();return serial(a,async()=>{const q=entries(a)[id];if(!q||!["active","completed"].includes(q.status))return;
@@ -171,7 +171,7 @@ export function hitQuestGiver(a,point){
  for(const t of canvas.tokens?.placeables??[]){const doc=t.document;if(doc.hidden||t.visible===false||t.actor?.type!=="npc")continue;const ids=doc.getFlag(ID,"questGiver")??[];if(!ids.length)continue;
  const r=tokenRect(doc,scene);if(point.x<r.x||point.x>r.x+r.width||point.y<r.y||point.y>r.y+r.height)continue;
  if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility(point,{tolerance:2}))continue;
- if(!ids.some(id=>!entries(a)[id]))continue;return {id:"quest:"+doc.id,profession:"questGiver",tokenUuid:doc.uuid};
+ if(!ids.some(id=>catalog()[id]?.type==="npc"&&!entries(a)[id]))continue;return {id:"quest:"+doc.id,profession:"questGiver",tokenUuid:doc.uuid};
  }return null;
 }
 async function npcOffer(a,t,user){
@@ -192,6 +192,7 @@ Hooks.once("ready",async()=>{
 Hooks.on("updateActor",refresh);
 Hooks.on("updateToken",(t,change)=>{if("x"in change||"y"in change||"hidden"in change)checkToken(t).catch(catchUI);if(t.actor?.isOwner&&t.actor.type==="character")refresh(t.actor);});
 Hooks.on("createToken",t=>checkToken(t).catch(catchUI));
+Hooks.on("createTile",t=>{if(isGM()&&t.getFlag(ID,"questTrigger"))for(const token of t.parent?.tokens??[])checkToken(token).catch(catchUI);});
 Hooks.on("canvasReady",()=>{if(isGM())for(const t of canvas.scene?.tokens??[])checkToken(t).catch(catchUI);if(!hudActor?.isOwner)hudActor=preferredActor();paintHUD();scheduleOffers();});
 Hooks.on("controlToken",(t,controlled)=>{if(controlled&&t.actor?.type==="character"&&t.actor.isOwner){hudActor=t.actor;paintHUD();}});
 Hooks.on("deleteActor",a=>{logs.get(a.uuid)?.root.remove();logs.delete(a.uuid);if(hudActor?.uuid===a.uuid){hudActor=null;paintHUD();}});
