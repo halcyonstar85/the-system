@@ -14,18 +14,37 @@ export function generateOrigins(r=Math.random){
   return {universe,kind:worlds[(first+2*i)%worlds.length][0],seed:roll(r,2147483647),rings:roll(r,3)===0,moons:roll(r,3)};
  });
 }
+export function setBirthplace(s,bornOnOrenthis){
+ if(s.group!=="Extraplanar"||typeof bornOnOrenthis!=="boolean")return false;
+ s.bornOnOrenthis=bornOnOrenthis;
+ if(bornOnOrenthis){s.origins=null;s.originIndex=null;s.planetName="";}
+ return true;
+}
 export function originRecord(s){
- if(s.group!=="Extraplanar")return null;
+ if(s.group!=="Extraplanar"||s.bornOnOrenthis!==false)return null;
  const card=s.origins?.[s.originIndex],planet=s.planetName?.trim();return card&&planet&&planet.length<=80?{...card,planet}:null;
 }
 export function stageValid(s){
  const identity=!!s.race&&!!s.name?.trim(),power=!!s.class&&validScores(s.scores);
  if(s.step==="ancestry")return identity;
  if(s.step==="class")return identity&&power;
- if(s.step==="background")return identity&&power&&!!s.background&&(!s.background.training?.kit||!!s.kit)&&(s.group!=="Extraplanar"||!!originRecord(s));
+ if(s.step==="background")return identity&&power&&!!s.background&&(!s.background.training?.kit||!!s.kit)&&(s.group!=="Extraplanar"||s.bornOnOrenthis===true||!!originRecord(s));
  return false;
 }
 export const MINISTRY_STAMP='<div class="ts-stamp ts-ministry-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<strong>APPROVED</strong>EXTRAPLANAR REGISTRY • LAVSTEAD</div>';
+export const NATIVE_BORN_STAMP='<div class="ts-stamp ts-ministry-stamp ts-lineage-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<span class="ts-lineage-title">LINEAGE VERIFICATION</span><strong>NATIVE BORN</strong><span>ORENTHIS • LAVSTEAD REGISTRY</span></div>';
+export function birthRecord(s){
+ if(s.group!=="Extraplanar"||typeof s.bornOnOrenthis!=="boolean")return {};
+ const o=originRecord(s);return {bornOnOrenthis:s.bornOnOrenthis,...(o?{planetOrigin:o}:{})};
+}
+export function auditBirthRecord(actor,s){
+ const expected=birthRecord(s),born=actor.getFlag("the-system","bornOnOrenthis"),saved=actor.getFlag("the-system","planetOrigin"),issues=[];
+ if(s.group==="Extraplanar"&&(typeof expected.bornOnOrenthis!=="boolean"||expected.bornOnOrenthis!==born||(!expected.bornOnOrenthis&&!expected.planetOrigin)))issues.push("Birthplace verification is incomplete.");
+ if(s.group!=="Extraplanar"&&born!==undefined&&born!==null)issues.push("Unexpected extraplanar birthplace record.");
+ const o=expected.planetOrigin;
+ if(o?Object.keys(o).some(k=>o[k]!==saved?.[k]):saved!=null)issues.push("Extraplanar origin registration is inconsistent.");
+ return issues;
+}
 export function starChart(o,scope="creator"){
  if(!o||!/^\d+-[A-Z]$/.test(o.universe)||!Number.isInteger(o.seed))return "";
  const [,color,accent]=worlds.find(w=>w[0]===o.kind)??worlds[0];
@@ -38,6 +57,7 @@ export function starChart(o,scope="creator"){
 }
 export function originProfile(actor,scope="profile"){
  if(actor.getFlag("the-system","origin")!=="extraplanar")return "";
+ if(actor.getFlag("the-system","bornOnOrenthis")===true)return '<section class="ts-profile-origin ts-profile-lineage"><small>S.I.D.E. // LINEAGE REGISTRY</small><h3>Born on Orenthis</h3>'+NATIVE_BORN_STAMP+'</section>';
  const o=actor.getFlag("the-system","planetOrigin");
  return '<section class="ts-profile-origin"><small>S.I.D.E. // EXTRAPLANAR ORIGIN REGISTRY</small>'+(o?'<h3>'+esc(o.planet)+'</h3><p>Universe '+esc(o.universe)+' · '+esc(o.kind)+'</p>'+starChart(o,scope):'<p>Planet of origin not recorded.</p>')+MINISTRY_STAMP+'</section>';
 }
@@ -56,7 +76,7 @@ export function auditIdentity(actor,s,origin,p,training){
  if(s.background.training?.kit&&(training?.kit!==s.kit||!items.some(i=>flag(i,"backgroundKit")===s.background.id)))issues.push("Starting artisan kit is missing.");
  if(!validScores(s.scores)||["str","dex","con","int","wis","cha"].some(k=>!Number.isInteger(actor.system.abilities?.[k]?.value)||actor.system.abilities[k].value<1))issues.push("Attribute allocation is invalid.");
  const hp=actor.system.attributes?.hp;if(!Number.isFinite(hp?.max)||hp.max<1||hp.value!==hp.max)issues.push("Starting HP is incomplete.");
- const expected=originRecord(s),saved=flag(actor,"planetOrigin");if(expected?Object.keys(expected).some(k=>expected[k]!==saved?.[k]):!!saved)issues.push("Extraplanar origin registration is incomplete.");
+ issues.push(...auditBirthRecord(actor,s));
  return issues;
 }
 export function auditTraits(actor){
@@ -70,7 +90,7 @@ const identitySessions=new WeakMap();
 export function registerCreatorIdentity(root,selection){identitySessions.set(root,selection);}
 export function identityHeader(s,{editable=false}={}){
  const o=originRecord(s);
- const details=[["Ancestry",s.race?.name],["Class",s.class?.name],["Background",s.background?.name],["Homeworld",o?o.planet+" · Universe "+o.universe:null]].filter(([,v])=>v);
+ const details=[["Ancestry",s.race?.name],["Class",s.class?.name],["Background",s.background?.name],["Homeworld",s.group==="Extraplanar"&&s.bornOnOrenthis===true?"Orenthis · Native born":o?o.planet+" · Universe "+o.universe:null]].filter(([,v])=>v);
  return '<div class="ts-registration-header">'+(editable?'<label class="ts-registration-name">What is your name?<input id="ts-name" maxlength="100" value="'+esc(s.name)+'" placeholder="Enter your name"></label>':'<div class="ts-registration-name"><small>CHARACTER</small><strong>'+esc(s.name?.trim()||"Unnamed character")+'</strong></div>')+(details.length?'<div class="ts-registration-details">'+details.map(([label,value])=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>').join("")+'</div>':"")+'</div>';
 }
 export function attachCreatorIdentity(root){

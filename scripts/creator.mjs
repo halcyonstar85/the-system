@@ -11,7 +11,7 @@ import {initializeCreatorToken} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
-import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader} from "./creator-registry.mjs";
+import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,NATIVE_BORN_STAMP,birthRecord,setBirthplace,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader} from "./creator-registry.mjs";
 import {state as progressionState} from "./progression.mjs";
 import {auditStartingMagic,hasMissingFeatChoices} from "./advancement.mjs";
 const ID="the-system";
@@ -75,7 +75,7 @@ async function openCreator(){
  },workflowPage);
  const catalog={class:classes,background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
  const groups=[...ancestries.native,{name:"Extraplanar",img:"icons/svg/portal.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
- const s={kit:null,step:"ancestry",group:null,extraGroup:null,origins:null,originIndex:null,planetName:"",race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
+ const s={kit:null,step:"ancestry",group:null,extraGroup:null,bornOnOrenthis:null,origins:null,originIndex:null,planetName:"",race:null,class:null,background:null,name:"",scores:[8,8,8,8,8,8]};
  const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
  el=workflowWindow();registerCreatorIdentity(el,s);let busy=false,controller,extraOverlay=null;
  const stages=()=>STAGES;
@@ -84,7 +84,7 @@ async function openCreator(){
  const race=attr.startsWith("data-variant=")?e:((attr.startsWith("data-group=")||attr.startsWith("data-extra="))&&e.name!=="Extraplanar"&&e.variants?.length===1?e.variants[0]:null);
  return '<button type="button" '+attr+(race?' data-ancestry-tip="'+esc(race.uuid)+'"':"")+' class="'+(selected?"selected":"")+'" '+(disabled?"disabled":"")+'><img src="'+esc(e.img||"icons/svg/mystery-man.svg")+'" alt="">'+esc(e.name)+(sub?'<small>'+esc(sub)+'</small>':"")+'</button>';
  };
- function selectGroup(g){s.group=g.name;s.extraGroup=null;s.race=g.name==="Extraplanar"?null:g.variants.length===1?g.variants[0]:null;}
+ function selectGroup(g){if(g.name!=="Extraplanar"){s.bornOnOrenthis=null;s.origins=null;s.originIndex=null;s.planetName="";}s.group=g.name;s.extraGroup=null;s.race=g.name==="Extraplanar"?null:g.variants.length===1?g.variants[0]:null;}
 
  function variantGrid(g){if(!g)return '<div class="ts-variant-empty">Select an ancestry.</div>';if(g.variants.length===1)return '<h3>'+esc(g.variants[0].name)+'</h3>';return '<h3>'+esc(g.name)+'</h3><p class="ts-variant-prompt">Choose a variant to continue.</p><div class="ts-grid ts-variant-grid">'+g.variants.map((v,i)=>card(v,'data-variant="'+i+'"',s.race?.uuid===v.uuid)).join("")+'</div>';}
  function openExtraGallery(){
@@ -134,7 +134,12 @@ async function openCreator(){
  const stats='<h3>What are your strengths?</h3><p class="ts-creator-points">'+(27-spent())+' / 27 points available</p>'+keys.map((k,i)=>'<div class="ts-stat"><span>'+k.toUpperCase()+' · Cost '+costs[s.scores[i]-8]+'</span><button data-stat="'+i+'" data-delta="-1" '+(s.scores[i]===8?"disabled":"")+'>−</button><b>'+s.scores[i]+'</b><button data-stat="'+i+'" data-delta="1" '+(s.scores[i]===15||spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]>27?"disabled":"")+'>+</button></div>').join("")+'<p>Racial modifiers are applied after allocation.</p><div class="ts-creator-attribute-actions"><button data-action="reset">Reset</button><button data-action="fate-attributes">Randomize attributes</button></div>';
  body='<div class="ts-creator-combined"><section>'+grid+(s.class?'<aside><h3>'+esc(s.class.name)+'</h3><p>'+esc(s.class.description)+'</p></aside>':"")+'</section><aside class="ts-creator-stat-panel">'+stats+'</aside></div>';
  }else if(step==="background"){
- if(s.group==="Extraplanar"){s.origins??=generateOrigins();body+='<section class="ts-origin-registry"><small>S.I.D.E. // EXTRAPLANAR ORIGIN REGISTRY</small><h3>Which world do you call home?</h3><p>Select your universe and name your homeworld.</p><div class="ts-origin-grid">'+s.origins.map((o,i)=>'<button data-origin="'+i+'" class="'+(s.originIndex===i?"selected":"")+'" aria-pressed="'+(s.originIndex===i)+'">'+starChart(o)+'<strong>Universe '+esc(o.universe)+'</strong><small>'+esc(o.kind)+'</small></button>').join("")+'</div>'+(s.originIndex!==null?'<label class="ts-creator-name">Planet name<input id="ts-planet-name" maxlength="80" value="'+esc(s.planetName)+'" placeholder="Name your homeworld"></label>':"")+'</section>';}
+ if(s.group==="Extraplanar"){
+ body+='<section class="ts-origin-registry"><small>S.I.D.E. // EXTRAPLANAR ORIGIN REGISTRY</small><h3>Were you born on Orenthis?</h3><div class="ts-birthplace-options"><button type="button" data-born="yes" class="'+(s.bornOnOrenthis===true?"selected":"")+'" aria-pressed="'+(s.bornOnOrenthis===true)+'">Yes · Born on Orenthis</button><button type="button" data-born="no" class="'+(s.bornOnOrenthis===false?"selected":"")+'" aria-pressed="'+(s.bornOnOrenthis===false)+'">No · Born elsewhere</button></div>';
+ if(s.bornOnOrenthis===true)body+='<div class="ts-lineage-preview">'+NATIVE_BORN_STAMP+'</div>';
+ else if(s.bornOnOrenthis===false){s.origins??=generateOrigins();body+='<h3>Which world do you call home?</h3><p>Select your universe and name your homeworld.</p><div class="ts-origin-grid">'+s.origins.map((o,i)=>'<button data-origin="'+i+'" class="'+(s.originIndex===i?"selected":"")+'" aria-pressed="'+(s.originIndex===i)+'">'+starChart(o)+'<strong>Universe '+esc(o.universe)+'</strong><small>'+esc(o.kind)+'</small></button>').join("")+'</div>'+(s.originIndex!==null?'<label class="ts-creator-name">Planet name<input id="ts-planet-name" maxlength="80" value="'+esc(s.planetName)+'" placeholder="Name your homeworld"></label>':"");}
+ body+='</section>';
+ }
  body+='<div class="ts-grid">'+catalog.background.map((e,i)=>card(e,'data-choice="'+i+'"',s.background?.uuid===e.uuid)).join("")+'</div>';
  if(s.background)body+='<aside><h3>'+esc(s.background.name)+'</h3><p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p><div class="ts-background-training"><h4>Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+(s.background.training?.kit?'<label>Artisan’s Kit<select id="ts-background-kit"><option value="">Choose a kit</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div></aside>';
  }
@@ -149,7 +154,7 @@ async function openCreator(){
  function randomAttributes(){do{s.scores=keys.map(()=>8);while(spent()<27){const options=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!options.length)break;s.scores[pick(options)]++;}}while(spent()!==27);}
  function fate(){if(s.step==="ancestry"){const g=pick(groups.filter(g=>g.variants.length));if(!g)return;selectGroup(g);s.race=pick(g.variants);if(g.name==="Extraplanar")s.extraGroup=ancestries.extra.find(x=>x.variants.some(v=>v.uuid===s.race.uuid))?.name??null;}
  else if(s.step==="class"){s.class=pick(catalog.class);randomAttributes();}
- else if(s.step==="background"){s.background=pick(catalog.background);s.kit=s.background.training?.kit?pick(KIT_TYPES):null;if(s.group==="Extraplanar"){s.origins??=generateOrigins();s.originIndex??=Math.floor(Math.random()*s.origins.length);}}
+ else if(s.step==="background"){s.background=pick(catalog.background);s.kit=s.background.training?.kit?pick(KIT_TYPES):null;if(s.group==="Extraplanar"&&s.bornOnOrenthis===false){s.origins??=generateOrigins();s.originIndex??=Math.floor(Math.random()*s.origins.length);}}
  }
  function bind(){controller?.abort();controller=new AbortController();el.addEventListener("click",onClick,{signal:controller.signal});render();}
  function errorPage(err,cleanupError){
@@ -181,7 +186,7 @@ async function openCreator(){
  }));
  advance();phase="Creating draft actor";workflowStatus(el,phase,s.name.trim());
  const art=s.race.img;
- draft=await Actor.create({name:s.name.trim(),type:"character",...(art?{img:art}:{}),prototypeToken:{actorLink:true,...(art?{texture:{src:art}}:{})},ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,...(art?{equipmentArt:{path:art,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...(originRecord(s)?{planetOrigin:originRecord(s)}:{})}}});
+ draft=await Actor.create({name:s.name.trim(),type:"character",...(art?{img:art}:{}),prototypeToken:{actorLink:true,...(art?{texture:{src:art}}:{})},ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,...(art?{equipmentArt:{path:art,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...birthRecord(s)}}});
  if(!draft)throw Error("Actor creation canceled.");advance();
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
@@ -231,7 +236,8 @@ async function openCreator(){
  if(b.dataset.group!==undefined){const g=groups[Number(b.dataset.group)];if(g?.name==="Extraplanar"){openExtraGallery();return;}if(g)selectGroup(g);}
  if(b.dataset.variant!==undefined){const g=groups.find(g=>g.name===s.group);s.race=g?.variants[Number(b.dataset.variant)]??null;}
  if(b.dataset.choice!==undefined&&(s.step==="class"||s.step==="background")){const choice=catalog[s.step][Number(b.dataset.choice)];if(s.step==="background"&&s.background?.id!==choice.id)s.kit=null;s[s.step]=choice;}
- if(b.dataset.origin!==undefined&&s.group==="Extraplanar"){const index=Number(b.dataset.origin);if(s.origins?.[index])s.originIndex=index;}
+ if(b.dataset.born==="yes"||b.dataset.born==="no")setBirthplace(s,b.dataset.born==="yes");
+ if(b.dataset.origin!==undefined&&s.group==="Extraplanar"&&s.bornOnOrenthis===false){const index=Number(b.dataset.origin);if(s.origins?.[index])s.originIndex=index;}
  if(b.dataset.stat!==undefined){const i=Number(b.dataset.stat),v=s.scores[i]+Number(b.dataset.delta);if(v>=8&&v<=15&&spent()-costs[s.scores[i]-8]+costs[v-8]<=27)s.scores[i]=v;}
  switch(b.dataset.action){
  case "close":controller.abort();el.remove();return;

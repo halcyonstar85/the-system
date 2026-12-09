@@ -67,3 +67,12 @@
 #ts-creator.ts-creation-session .ts-registration-prompt small{font-size:11px;letter-spacing:.4px}
 #ts-creator.ts-creation-session .ts-side-brand+.ts-registration-header{margin-bottom:0}
 @media(max-height:640px){#ts-creator.ts-creation-session .ts-window>header{padding:7px 10px}#ts-creator.ts-creation-session .ts-window>header h1{font-size:21px;margin:3px 0}#ts-creator.ts-creation-session .ts-registration-header{padding:4px 7px;margin:4px 0;gap:5px}#ts-creator.ts-creation-session .ts-registration-prompt h2{font-size:15px}}
+
+#ts-creator.ts-creation-session .ts-birthplace-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0 14px}
+#ts-creator.ts-creation-session .ts-birthplace-options button{min-height:42px;padding:8px 12px}
+#ts-creator.ts-creation-session .ts-birthplace-options button.selected{background:linear-gradient(180deg,#376d89,#214960);border-color:#a8eaff;box-shadow:inset 0 0 0 1px #7cd2ed50,0 0 10px #51cfff50;color:#edfbff}
+#ts-creator.ts-creation-session .ts-lineage-preview{display:flex;justify-content:center;padding:10px}
+.ts-profile-origin .ts-lineage-stamp,#ts-creator.ts-creation-session .ts-lineage-stamp{display:grid;justify-items:center;gap:4px;width:min(100%,370px);max-width:100%;box-sizing:border-box;margin:8px auto;padding:12px;border:4px double #8ebed9;border-radius:4px;transform:none;background:#102b40;color:#b1d7ef;text-align:center;font-size:10px;letter-spacing:1px;box-shadow:inset 0 0 0 2px #193c52}
+.ts-profile-origin .ts-lineage-stamp strong,#ts-creator.ts-creation-session .ts-lineage-stamp strong{display:block;font-size:22px;letter-spacing:3px;line-height:1.2;color:#bce9ff;margin:3px 0}
+.ts-lineage-title{font-size:11px;letter-spacing:1.2px;font-weight:700}
+@media(max-width:500px){#ts-creator.ts-creation-session .ts-birthplace-options{grid-template-columns:1fr}}
