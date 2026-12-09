@@ -76,3 +76,15 @@ test("specific variant artwork overrides family artwork without changing compend
  assert.equal(c.extra.find(g=>g.name==="Elf").img,sidePortrait("Elf"));
  assert.deepEqual(all.map(v=>v.uuid).sort(),input.map(v=>v.uuid).sort());
 });
+
+
+test("dwarf, gnome and halfling variants select their dedicated artwork",()=>{
+ const root="modules/the-system/assets/race-portraits/";
+ const cases={"Hill Dwarf":"hill-dwarf","Dwarf (Hill)":"hill-dwarf","Dwarf (Hill Dwarf)":"hill-dwarf","Mountain Dwarf":"mountain-dwarf","Dwarf (Mountain)":"mountain-dwarf","Duergar":"duergar","Gray Dwarf":"duergar","Dwarf (Duergar)":"duergar","Mark of Warding Dwarf":"mark-of-warding-dwarf","Dwarf (Mark of Warding)":"mark-of-warding-dwarf","Mark of Warding":"mark-of-warding-dwarf","Forest Gnome":"forest-gnome","Gnome (Forest)":"forest-gnome","Rock Gnome":"rock-gnome","Gnome (Rock Gnome)":"rock-gnome","Deep Gnome":"deep-gnome","Gnome (Deep)":"deep-gnome","Svirfneblin":"deep-gnome","Deep Gnome (Svirfneblin)":"deep-gnome","Mark of Scribing Gnome":"mark-of-scribing-gnome","Gnome (Mark of Scribing)":"mark-of-scribing-gnome","Mark of Scribing":"mark-of-scribing-gnome","Lightfoot Halfling":"lightfoot-halfling","Halfling (Lightfoot)":"lightfoot-halfling","Stout Halfling":"stout-halfling","Halfling (Stout Halfling)":"stout-halfling"};
+ for(const [name,file] of Object.entries(cases))assert.equal(sidePortrait(name),root+file+".webp",name);
+});
+test("new portrait mappings preserve native and immigrant rules and compendium identities",()=>{
+ const input=[{name:"Hill Dwarf",uuid:"hill",score:10},{name:"Mountain Dwarf",uuid:"mountain",score:10},{name:"Duergar",uuid:"duergar",score:10},{name:"Mark of Warding Dwarf",uuid:"warding",score:10},{name:"Forest Gnome",uuid:"forest",score:10},{name:"Rock Gnome",uuid:"rock",score:10},{name:"Mark of Scribing Gnome",uuid:"scribe",score:10},{name:"Lightfoot Halfling",uuid:"lightfoot",score:10},{name:"Stout Halfling",uuid:"stout",score:10}];
+ const c=applySidePortraits(raceOptions(input));assert.deepEqual(c.native.flatMap(g=>g.variants.map(v=>v.uuid)).sort(),["hill","mountain","forest","rock","lightfoot","stout"].sort());assert.deepEqual(c.extra.flatMap(g=>g.variants.map(v=>v.uuid)).sort(),["duergar","warding","scribe"].sort());
+ for(const v of [...c.native,...c.extra].flatMap(g=>g.variants))assert.equal(v.img,sidePortrait(v.name));
+});

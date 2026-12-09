@@ -161,10 +161,37 @@ export async function loadAncestries(){
 }
 
 // Presentation only: the compendium UUID and rules record are unchanged.
-const SIDE_PORTRAITS=new Set(["aarakocra","aasimar","air-genasi","astral-elf","black-dragonborn","blue-dragonborn","bronze-dragonborn","bugbear","cavis","changeling","chromatic-dragonborn","dragonborn","drow","drow-half-elf","duergar","dwarf","earth-genasi","eladrin","eladrin-half-elf","elf","emerald-dragonborn","fairy","firbolg","fire-genasi","gem-dragonborn","genasi","gith","gnome","goblin","goliath","green-dragonborn","groakii","hadozee","half-elf","half-orc","halfling","harengon","hexblood","high-elf","high-half-elf","hobgoblin","human","kalashtar","kenku","kobold","leonin","lizardfolk","lottle","loxodon","metallic-dragonborn","minotaur","moon-elf","orc","owlin","plasmoid","raccling","satyr","scourge-aasimar","sea-elf","shadar-kai","shadar-kai-half-elf","shifter","silver-dragonborn","sun-elf","tabaxi","thri-kreen","tiefling","tortle","triton","variant-human","vedalken","warforged","water-genasi","white-dragonborn","winter-elf","wood-elf","wood-half-elf","yuan-ti-pureblood"]);
+const SIDE_PORTRAITS=new Set(["aarakocra","aasimar","air-genasi","astral-elf","black-dragonborn","blue-dragonborn","bronze-dragonborn","bugbear","cavis","changeling","chromatic-dragonborn","deep-gnome","dragonborn","drow","drow-half-elf","duergar","dwarf","earth-genasi","eladrin","eladrin-half-elf","elf","emerald-dragonborn","fairy","firbolg","fire-genasi","forest-gnome","gem-dragonborn","genasi","gith","gnome","goblin","goliath","green-dragonborn","groakii","hadozee","half-elf","half-orc","halfling","harengon","hexblood","high-elf","high-half-elf","hill-dwarf","hobgoblin","human","kalashtar","kenku","kobold","leonin","lightfoot-halfling","lizardfolk","lottle","loxodon","mark-of-scribing-gnome","mark-of-warding-dwarf","metallic-dragonborn","minotaur","moon-elf","mountain-dwarf","orc","owlin","plasmoid","raccling","rock-gnome","satyr","scourge-aasimar","sea-elf","shadar-kai","shadar-kai-half-elf","shifter","silver-dragonborn","stout-halfling","sun-elf","tabaxi","thri-kreen","tiefling","tortle","triton","variant-human","vedalken","warforged","water-genasi","white-dragonborn","winter-elf","wood-elf","wood-half-elf","yuan-ti-pureblood"]);
 const sidePortraitRoot="modules/the-system/assets/race-portraits/";
 // Match imported naming conventions without changing ancestry eligibility or rules.
 const SIDE_PORTRAIT_ALIASES={
+ "dwarf-hill": "hill-dwarf",
+ "dwarf-hill-dwarf": "hill-dwarf",
+ "dwarf-mountain": "mountain-dwarf",
+ "dwarf-mountain-dwarf": "mountain-dwarf",
+ "gnome-forest": "forest-gnome",
+ "gnome-forest-gnome": "forest-gnome",
+ "gnome-rock": "rock-gnome",
+ "gnome-rock-gnome": "rock-gnome",
+ "gnome-deep": "deep-gnome",
+ "gnome-deep-gnome": "deep-gnome",
+ "halfling-lightfoot": "lightfoot-halfling",
+ "halfling-lightfoot-halfling": "lightfoot-halfling",
+ "halfling-stout": "stout-halfling",
+ "halfling-stout-halfling": "stout-halfling",
+ "mark-of-warding": "mark-of-warding-dwarf",
+ "dwarf-mark-of-warding": "mark-of-warding-dwarf",
+ "dwarf-mark-of-warding-dwarf": "mark-of-warding-dwarf",
+ "dragonmark-mark-of-warding": "mark-of-warding-dwarf",
+ "mark-of-warding-dwarf-dwarf": "mark-of-warding-dwarf",
+ "mark-of-scribing": "mark-of-scribing-gnome",
+ "gnome-mark-of-scribing": "mark-of-scribing-gnome",
+ "gnome-mark-of-scribing-gnome": "mark-of-scribing-gnome",
+ "dragonmark-mark-of-scribing": "mark-of-scribing-gnome",
+ "svirfneblin": "deep-gnome",
+ "deep-gnome-svirfneblin": "deep-gnome",
+ "svirfneblin-deep-gnome": "deep-gnome",
+ "gnome-svirfneblin": "deep-gnome",
  "yuan-ti": "yuan-ti-pureblood",
  "leonine": "leonin",
  "veldalken": "vedalken",
