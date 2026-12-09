@@ -405,10 +405,48 @@ function toggleInlineItem(w,item,button){
  parsed.querySelectorAll("section.secret,.secret,script,style").forEach(n=>n.remove());
  el.textContent=parsed.body.textContent.trim()||"No description.";host.append(el);
 }
+// Conditions are actor effects, not inventory items. Never delete an item's
+// permanent transferred effect when the player merely wants to end a condition.
+function openConditionContext(w,event){
+ const a=w.actor,row=event.target.closest("[data-condition-effect],[data-condition],[data-exhaustion-level]");
+ if(w.page!=="conditions"||!row||!w.root.contains(row))return false;
+ event.preventDefault();event.stopPropagation();closeItemContext();
+ if(!a.isOwner)return true;
+ const effectId=row.dataset.conditionEffect,status=row.dataset.condition,exhaustion=row.dataset.exhaustionLevel;
+ const findEffect=()=>[...a.allApplicableEffects()].find(e=>e.uuid===effectId);
+ const options=[];
+ if(effectId){
+  const effect=findEffect();
+  if(!effect?.isOwner)return true;
+  if(effect.parent?.documentName==="Actor"&&effect.parent.uuid===a.uuid){
+   options.push({label:"Remove Condition / Effect",icon:"trash",run:async()=>{const current=findEffect();if(current?.isOwner&&current.parent?.uuid===a.uuid)await current.delete();}});
+  }else if(effect.parent?.documentName==="Item"){
+   options.push({label:effect.disabled?"Enable Source Effect":"Disable Source Effect",icon:effect.disabled?"toggle-on":"toggle-off",run:async()=>{const current=findEffect();if(current?.isOwner)await current.update({disabled:!current.disabled});}});
+  }
+ }else if(status){
+  options.push({label:"Remove Condition",icon:"trash",run:async()=>{if(a.isOwner&&a.statuses?.has(status))await a.toggleStatusEffect(status,{active:false});}});
+ }else if(exhaustion){
+  options.push({label:"Remove One Level of Exhaustion",icon:"minus",run:async()=>{if(!a.isOwner)return;const level=Number(a.system.attributes.exhaustion??0);if(level>0)await a.update({"system.attributes.exhaustion":level-1});}});
+ }
+ if(!options.length)return true;
+ const menu=document.createElement("div");menu.className="ccs-item-context";menu.setAttribute("role","menu");menu.style.zIndex="10000";
+ const controller=new AbortController();itemContext={menu,controller};
+ for(const option of options){
+  const b=document.createElement("button");b.type="button";b.setAttribute("role","menuitem");
+  const symbol=document.createElement("i");symbol.className="fa-solid fa-"+option.icon;b.append(symbol,document.createTextNode(option.label));
+  b.addEventListener("click",async e=>{e.stopPropagation();closeItemContext();try{await option.run();refresh(a);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});menu.append(b);
+ }
+ document.body.append(menu);const rect=menu.getBoundingClientRect();menu.style.left=Math.max(4,Math.min(innerWidth-rect.width-4,event.clientX))+"px";menu.style.top=Math.max(4,Math.min(innerHeight-rect.height-4,event.clientY))+"px";
+ document.addEventListener("pointerdown",e=>{if(!menu.contains(e.target))closeItemContext();},{signal:controller.signal,capture:true});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")closeItemContext();},{signal:controller.signal});
+ window.addEventListener("resize",closeItemContext,{signal:controller.signal});
+ return true;
+}
 function installItemContext(w){
  const {root,actor:a}=w;
  root.addEventListener("contextmenu",event=>{
  if(event.defaultPrevented||event.target.closest(".ccs-gear-portrait"))return;
+ if(openConditionContext(w,event))return;
  const target=itemContextTarget(a,event.target);if(!target)return;
  const {item,button}=target;
  event.preventDefault();event.stopPropagation();closeItemContext();
