@@ -1,4 +1,4 @@
-import {nodeDiscovered,discoveryViewers,discoveryLimited} from "./resource-discovery.mjs";
+import {nodeDiscovered,discoveryViewers,discoveryLimited,gmDiscoveryInspection} from "./resource-discovery.mjs";
 import {mapToClient,canvasView} from "./map-geometry.mjs";
 import {miningRank} from "./mining-talents.mjs";
 import {NODE_ART} from "./resource-node-art.mjs";
@@ -18,7 +18,7 @@ function selectedActor(){
  const a=game.user.character;
  return a?.isOwner&&(canvas.tokens?.placeables??[]).some(t=>t.actor?.uuid===a.uuid&&!t.document.hidden)?a:null;
 }
-function visible(point){return game.user.isGM||!canvas.visibility?.tokenVision||typeof canvas.visibility.testVisibility!=="function"||canvas.visibility.testVisibility(point,{tolerance:2});}
+function visible(point){return gmDiscoveryInspection(canvas,game.user)||!canvas.visibility?.tokenVision||typeof canvas.visibility.testVisibility!=="function"||canvas.visibility.testVisibility(point,{tolerance:2});}
 function screenPoint(point){return mapToClient(canvas,point,canvasView(canvas));}
 export function installResourceMarkers(api){
  const fades=new Map(),overlays=new Map(),concealed=new Map();
@@ -60,9 +60,9 @@ export function installResourceMarkers(api){
  function refresh(){
   queued=0;if(!canvas?.ready||!canvas.scene)return;
   if(activeScene!==canvas.scene.id){clear();activeScene=canvas.scene.id;}
-  const actor=selectedActor(),state=actor?api.state(actor):null,hasSelection=!!actor||(canvas.tokens?.controlled??[]).length>0,keep=new Set(),nodeTiles=new Set(),discoveryTiles=new Set(),observers=game.user.isGM?[]:discoveryViewers(canvas,game.user,a=>actor?.uuid===a.uuid?state:api.state(a));
+  const actor=selectedActor(),state=actor?api.state(actor):null,hasSelection=!!actor||(canvas.tokens?.controlled??[]).length>0,keep=new Set(),nodeTiles=new Set(),discoveryTiles=new Set(),inspect=gmDiscoveryInspection(canvas,game.user),observers=inspect?[]:discoveryViewers(canvas,game.user,a=>actor?.uuid===a.uuid?state:api.state(a));
   for(const node of api.nodes()){
-   const discovered=nodeDiscovered(node,observers,canvas.scene,{gm:game.user.isGM});
+   const discovered=nodeDiscovered(node,observers,canvas.scene,{gm:inspect});
    if(node.tileId){
     const tile=canvas.tiles?.get(node.tileId),mesh=tile?.mesh;
     if(mesh&&!mesh.destroyed){

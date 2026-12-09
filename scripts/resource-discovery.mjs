@@ -14,12 +14,17 @@ export function nodeDiscovered(node,observers,scene,{gm=false}={}){
  return (observers??[]).some(o=>Number.isFinite(o.x)&&Number.isFinite(o.y)&&Math.hypot(o.x-node.x,o.y-node.y)*distance/size<=resourceDetectionRange(o.talents)+1e-8);
 }
 export function discoveryObservers(centers,talents){return (centers??[]).map(c=>({x:c.x,y:c.y,talents}));}
+export function gmDiscoveryInspection(canvas,user){return !!user?.isGM&&!(canvas?.tokens?.controlled??[]).length;}
 export function discoveryViewers(canvas,user,stateFor){
- const tokens=(canvas?.tokens?.placeables??[]).filter(t=>t.actor?.isOwner&&t.actor.type==="character"&&!t.document.hidden&&Number.isFinite(t.center?.x)&&Number.isFinite(t.center?.y));
- const controlled=tokens.filter(t=>t.controlled),assigned=tokens.filter(t=>t.actor.uuid===user.character?.uuid);
- const chosen=controlled.length?controlled:assigned.length?assigned:tokens;
+ const valid=t=>t.actor?.isOwner&&!t.document.hidden&&Number.isFinite(t.center?.x)&&Number.isFinite(t.center?.y);
+ const selected=canvas?.tokens?.controlled??[];
+ // With any selection the GM previews only those tokens. Never fall back
+ // to all GM-owned characters; the GM technically owns every actor.
+ const tokens=(canvas?.tokens?.placeables??[]).filter(t=>valid(t)&&t.actor.type==="character");
+ const assigned=tokens.filter(t=>t.actor.uuid===user.character?.uuid);
+ const chosen=selected.length?selected.filter(t=>valid(t)&&(user.isGM||t.actor.type==="character")):user.isGM?[]:assigned.length?assigned:tokens;
  const states=new Map();
- return chosen.map(t=>{if(!states.has(t.actor.uuid))states.set(t.actor.uuid,stateFor(t.actor)?.learned?.harvesting?.talents??{});return {x:t.center.x,y:t.center.y,talents:states.get(t.actor.uuid)};});
+ return chosen.map(t=>{if(!states.has(t.actor.uuid))states.set(t.actor.uuid,t.actor.type==="character"?stateFor(t.actor)?.learned?.harvesting?.talents??{}:{});return {x:t.center.x,y:t.center.y,talents:states.get(t.actor.uuid)};});
 }
 export function hitDiscoveryNode(point,nodes,scene){
  const hits=[];const size=Number(scene.grid?.size)||100;
@@ -49,6 +54,8 @@ export function installDiscoveryGMClicks(api){
   if((canvas.tokens.placeables??[]).some(t=>t.visible!==false&&!t.document.hidden&&point.x>=t.document.x&&point.x<=t.document.x+Number(t.w??t.document.width*size)&&point.y>=t.document.y&&point.y<=t.document.y+Number(t.h??t.document.height*size)))return null;
   const n=hitDiscoveryNode(point,api.nodes(),canvas.scene);
   if(!n||Number(api.used(n)??0)>=Number(n.uses??1))return null;
+  const inspect=gmDiscoveryInspection(canvas,game.user);
+  if(!nodeDiscovered(n,inspect?[]:discoveryViewers(canvas,game.user,api.state),canvas.scene,{gm:inspect}))return null;
   return {node:n,scene:canvas.scene};
  }
  async function revealMenu({node,scene}){
