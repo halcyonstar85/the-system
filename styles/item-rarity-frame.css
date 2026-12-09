@@ -15,7 +15,7 @@ img[data-ts-rarity]{box-sizing:border-box!important;border:2px solid var(--ts-ra
 [data-ts-rarity="legendary"]{--ts-crafted-color:#ffbe59}
 [data-ts-rarity="mythic"]{--ts-crafted-color:#ff7379}
 .ccs-item-tooltip.ccs-crafted-tooltip>strong{color:var(--ts-crafted-color)!important;}
-.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity])>span,.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity])>.ccs-crafted-tier{color:var(--ts-crafted-color,inherit);}
+.ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity])>span{color:var(--ts-crafted-color,inherit);}
 .ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="common"]){--ts-crafted-color:#c1c5c9;}
 .ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="uncommon"]){--ts-crafted-color:#6bd28a;}
 .ccs-cs .ccs-bag-card>button:first-child:has(>img[data-ts-rarity="rare"]){--ts-crafted-color:#75b0ff;}

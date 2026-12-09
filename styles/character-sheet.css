@@ -709,7 +709,6 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-party-edit-tools button{font-size:12px;line-height:1;min-width:22px;width:22px;height:22px;padding:2px;border:0;background:transparent;color:#cceaff;box-shadow:none}.ts-party-edit-tools small[hidden]{display:none}
 
 /* Compact crafted-item inspection, shared with all character-sheet skins. */
-.ccs-cs .ccs-crafted-tier{font-size:9px;text-transform:capitalize;color:var(--ts-crafted-color);line-height:1.1;}
 .ccs-crafted-tip-runes{display:flex;flex-wrap:wrap;gap:4px;margin:1px 0 3px;}
 .ccs-crafted-tip-runes img{width:20px;height:20px;flex:none;object-fit:contain;}
 .ccs-item-tooltip.ccs-crafted-tooltip{width:340px;max-height:85vh;gap:5px;}
