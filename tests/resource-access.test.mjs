@@ -14,4 +14,4 @@ assert.equal(gatheringAccess(plant,{...ctx,centers:[{x:1000,y:1000}]}).nearby,fa
 assert.equal(gatheringAccess(plant,{...ctx,centers:[]}).allowed,false);
 assert.equal(gatheringDistance(plant,[{x:999,y:999},{x:100,y:100}]),0);
 assert.deepEqual(nearbyHarvestNodes([plant,{...plant,id:"far",x:10000},{...plant,id:"mine",profession:"mining"}],()=>ctx).map(x=>x.node.id),["p"]);
-assert.equal(gatheringAccess({...plant,renew:"once"},{...ctx,used:2}).reason,"Already harvested.");
+assert.equal(gatheringAccess({...plant,renew:"once"},{...ctx,used:2}).reason,"Resource exhausted.");

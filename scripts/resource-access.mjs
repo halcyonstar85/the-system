@@ -14,7 +14,7 @@ export function gatheringAccess(node,{centers=[],radius=200,rank=1,talents={},us
  else if(distance>limit)reason="Move closer to the resource.";
  else if(rank<1||!["harvesting","mining"].includes(node.profession)&&rank<Number(node.rank??1))reason="Requires "+(node.profession==="mining"?"Mining":"Harvesting")+" rank "+Number(node.rank??1)+".";
  else if(node.talent&&!talents[node.talent])reason="Required talent not unlocked.";
- else if(!remaining)reason=node.renew==="once"?"Already harvested.":"No attempts remaining today.";
+ else if(!remaining)reason="Resource exhausted.";
  else if(pending)reason="Another gathering attempt is in progress or awaiting GM review.";
  return {allowed:!reason,reason,distance,remaining,nearby:centers.length>0&&distance<=limit,dc:rank>=1?(node.profession==="harvesting"?botanicalDC(node,rank,talents):node.profession==="mining"?miningDC(node,rank):0):0};
 }

@@ -65,7 +65,7 @@ export function installResourceMarkers(api){
       if(!entry){entry={mesh,base:Number(mesh.alpha),from:1,to:0,start:performance.now()};fades.set(node.tileId,entry);}
       else if(entry.to!==0){entry.from=entry.base?mesh.alpha/entry.base:0;entry.to=0;entry.start=performance.now();}
       else if(performance.now()-entry.start>=FADE)mesh.alpha=0;
-     }else if(entry&&entry.to!==1){entry.from=entry.base?mesh.alpha/entry.base:0;entry.to=1;entry.start=performance.now();}
+     }else if(entry){restore(entry);fades.delete(node.tileId);}
     }
    }
    if((actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){

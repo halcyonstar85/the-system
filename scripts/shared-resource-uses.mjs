@@ -1,12 +1,13 @@
 // Resource availability is authoritative scene state, not a character's claim count.
 const ID="the-system",FLAG="resourceUses";
 export const nodeUseKey=node=>"n-"+encodeURIComponent(String(node.id)).replaceAll(".","%2E");
-export const nodePeriod=(node,day)=>node.renew==="once"?"once":String(day);
+// All resource nodes are single-use deposits with a lifetime attempt budget.
+export const nodePeriod=()=>"once";
 export const receiptKey=(scene,node)=>"resource-receipt:"+scene.id+":"+nodeUseKey(node);
 const safeCount=n=>Number.isFinite(Number(n))?Math.max(0,Math.floor(Number(n))):0;
 export function resourceRecord(scene,node,day){
  const old=scene?.getFlag(ID,FLAG)?.[nodeUseKey(node)],period=nodePeriod(node,day);
- return {period,used:old?.period===period?safeCount(old.used):0,pending:old?.pending??null};
+ return {period,used:safeCount(old?.used),pending:old?.pending??null};
 }
 export function resourceUsed(scene,node,day){return resourceRecord(scene,node,day).used;}
 export function legacyResourceUsed(scene,node,day,actors){

@@ -373,7 +373,7 @@ async function recoverResource(scene,spot,record){
  if(receipt?.id!==record.pending.id)return record;
  // A completed reward is never granted twice even if finalizing the scene write failed.
  const old=scene.getFlag(ID,"resourceUses")?.["n-"+encodeURIComponent(String(spot.id)).replaceAll(".","%2E")];
- const completed=completeRecord({period:old.period,used:Number(old.used)||0,pending:old.pending},receipt);
+ const completed=completeRecord({period:"once",used:Number(old.used)||0,pending:old.pending},receipt);
  await writeResourceRecord(scene,spot,completed);
  return resourceRecord(scene,spot,day());
 }
@@ -383,7 +383,7 @@ function prepareSharedResources(){
   for(const scene of game.scenes){
    const nodes=spots(scene,true);if(!nodes.length)continue;
    await migrateSceneUses(scene,nodes,day(),sceneActors(scene,game.actors));
-   for(const spot of nodes)if(!sharedNodeLocks.has(scene.id+":"+spot.id)&&resourceRecord(scene,spot,day()).pending)try{await recoverResource(scene,spot,resourceRecord(scene,spot,day()));}catch(e){console.warn(ID,"Resource claim recovery",spot.name,e);}
+   for(const spot of nodes)if(!sharedNodeLocks.has(scene.id+":"+spot.id))try{const record=await recoverResource(scene,spot,resourceRecord(scene,spot,day()));await retireResource(scene,spot,record);}catch(e){console.warn(ID,"Resource claim recovery",spot.name,e);}
   }
  })().finally(()=>{resourceMigration=null;});
  return resourceMigration;
@@ -409,13 +409,14 @@ async function resolveResource(a,scene,id,k,userId,requestId,direct=false,option
   if(activeGM()?.id!==game.user.id)throw Error("GM authority changed. Retry.");
   result=k==="fishing"?await resolveFishingReward(a,scene,id,requester,requestId,record.period,options):await resolveGatherReward(a,scene,id,k,requester,requestId,record.period,direct);
   const receipt=a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
-  await writeResourceRecord(scene,spot,completeRecord(record,receipt));
+  const completed=completeRecord(record,receipt);await writeResourceRecord(scene,spot,completed);
+  await retireResource(scene,spot,completed);
   return result;
  }catch(e){
   if(reserved){
    const receipt=a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
    try{
-    if(receipt?.id===requestId){await writeResourceRecord(scene,spot,completeRecord(record,receipt));if(result)return result;throw Error("Reward already committed; check your inventory.");}
+    if(receipt?.id===requestId){const completed=completeRecord(record,receipt);await writeResourceRecord(scene,spot,completed);await retireResource(scene,spot,completed);if(result)return result;throw Error("Reward already committed; check your inventory.");}
     else if(snapshot===JSON.stringify(a.toObject()))await writeResourceRecord(scene,spot,{...record,pending:null});
     else throw Error("Character changed during the reserved attempt.");
    }catch(recovery){console.warn(ID,"Shared node claim requires review",scene.name,spot?.name,recovery);throw Error(e.message+" The node may be locked pending GM review; check the inventory before retrying.");}
@@ -936,3 +937,27 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
  try{for(const {roll,label} of encounter.rolls)await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:label});await announcement(a,"Fishing",result.message);if(encounter.kind==="manual"){await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),whisper:game.users.filter(u=>u.isGM).map(u=>u.id),content:"<p>"+esc(encounter.message)+"</p>"+(encounter.source?"<p>"+esc("@UUID["+encounter.source+"]")+"</p>":"")+(encounter.special?"<p>"+esc(encounter.special)+"</p>":"")});}}catch(e){console.warn(ID,"Fishing chat failed",e);}
  return result;
 }
+
+ // The final reward and shared receipt are committed before visual retirement.
+ // Only the active GM deletes the resource document; clients only animate it.
+ const retiringNodes=new Set(),retirementQueues=new Map();
+ async function retireResource(scene,spot,record){
+  if(record.pending||record.used<Number(spot.uses??1)||activeGM()?.id!==game.user.id)return;
+  const key=scene.id+":"+spot.id;if(retiringNodes.has(key))return;retiringNodes.add(key);
+  try{
+   if(spot.tileId)await new Promise(resolve=>setTimeout(resolve,950));
+   const prior=retirementQueues.get(scene.id)??Promise.resolve();
+   const task=prior.catch(()=>{}).then(async()=>{
+    if(activeGM()?.id!==game.user.id)return;
+    const current=spots(scene,true).find(n=>n.id===spot.id&&n.profession===spot.profession);
+    if(!current)return;
+    const saved=resourceRecord(scene,current,day());
+    if(saved.pending||saved.used<Number(current.uses??1))return;
+    if(current.tileId){const tile=scene.tiles.get(current.tileId);if(tile)await tile.delete();}
+    else{const raw=scene.getFlag(ID,SPOTS)??[];await scene.setFlag(ID,SPOTS,raw.filter(n=>n.id!==current.id));}
+   });
+   retirementQueues.set(scene.id,task);
+   try{await task;}finally{if(retirementQueues.get(scene.id)===task)retirementQueues.delete(scene.id);}
+  }catch(e){console.warn(ID,"Exhausted node could not be deleted; it remains exhausted",spot.name,e);}
+  finally{retiringNodes.delete(key);}
+ }
