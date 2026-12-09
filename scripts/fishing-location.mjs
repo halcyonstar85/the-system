@@ -17,7 +17,7 @@ export const FISHING_ENVIRONMENTS=[
 export const locationEnvironment=folder=>FISHING_ENVIRONMENTS.find(r=>r[3]===folder)?.[0]??"other";
 export const environmentLabel=id=>FISHING_ENVIRONMENTS.find(r=>r[0]===id)?.[1]??"Other";
 export const environmentLevel=id=>FISHING_ENVIRONMENTS.find(r=>r[0]===id)?.[2]??"—";
-export const TACKLE_NAMES=["Fishing Tackle","Ice Fishing Tackle","Surf Fishing Tackle","Gravity Fishing Tackle","Obsidian Fishing Tackle","Dredging Tackle","Vine Tackle"];
+export const TACKLE_NAMES=["Fishing Tackle","Ice Fishing Tackle","Surf Fishing Tackle","Gravity Fishing Tackle","Obsidian Fishing Tackle","Desert Fishing Tackle","Dredging Tackle","Vine Tackle"];
 export function hasRequiredTackle(items,required){
  if(!required)return true;
  if(!TACKLE_NAMES.includes(required))return false;

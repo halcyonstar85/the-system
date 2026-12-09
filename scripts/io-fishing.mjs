@@ -7,6 +7,7 @@ import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
 import {fishingRetrieval,retrieveBeforeResult} from "./fishing-wait.mjs";
 import {combatCatchUuid} from "./fishing-combat.mjs";
 import {locationEnvironment,environmentLabel,nodeWeather,fishingDice,hasRequiredTackle} from "./fishing-location.mjs";
+import {fishingGear,fishingBait,suitableGear,resolveFishingGear} from "./fishing-equipment.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
@@ -35,23 +36,31 @@ export async function ioTable(spot){
 }
 const styles={wis:"Still Fishing",str:"Noodling",dex:"Fly Fishing",int:"Tinker Fishing",cha:"Enchanted Fishing"};
 export function availableStyles(a){return Object.entries(styles).filter(([k,n])=>k==="wis"||a.items.some(i=>i.type==="feat"&&i.name===n));}
-export async function fishingPrompt(a,spot){
+export async function fishingPrompt(a,spot,preferred={}){
  const t=await ioTable(spot);if(!t)return {};
- if(!hasRequiredTackle(a.items,spot.tackle))throw Error("Requires "+spot.tackle+".");
+ const gear=a.items.map(fishingGear).filter(g=>suitableGear(g,spot.tackle)).sort((a,b)=>b.bonus-a.bonus);
+ const available=availableStyles(a).filter(([ability])=>ability==="str"?!spot.tackle:gear.length>0);
+ if(!available.length)throw Error(spot.tackle?"Requires "+spot.tackle+".":"You need a fishing tackle set or a learned Noodling style.");
+ const bait=a.items.map(i=>fishingBait(i,spot.environment)).filter(Boolean);
+ const selectOptions=(name,options,selected)=>'<select name="'+name+'">'+options.map(([id,label])=>'<option value="'+esc(id)+'" '+(id===selected?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select>';
+ const gearSelect=selectOptions("gearId",gear.length?gear.map(g=>[g.id,g.name+(g.frost?" · "+g.charges+" charges":" · +"+g.bonus+" check")]):[["","Bare hands"]],preferred.gear);
+ const baitSelect=selectOptions("baitId",[...(spot.bait===false?[["","No bait"]]:[]),...bait.map(b=>[b.id,b.name+" ×"+a.items.get(b.id)?.system.quantity+(b.table?" · +"+b.table+" table":"")])],preferred.bait);
  const weather=spot.weather?.name?("<p>"+esc(spot.weather.name)+" · "+esc(spot.weather.mode==="simple"?spot.weather.simple:spot.weather.precise)+"</p>"):"";
- const choices=availableStyles(a).map(([ability,name])=>({ability,name,bonus:getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(getNumber(a.system.skills?.sur?.value)*getNumber(a.system.attributes?.prof))}));
+ const choices=available.map(([ability,name])=>({ability,name,bonus:getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(getNumber(a.system.skills?.sur?.value)*getNumber(a.system.attributes?.prof))}));
  const select='<select name="ability">'+choices.map(x=>'<option value="'+esc(x.ability)+'">'+esc(x.name)+' · '+(x.bonus>=0?"+":"")+x.bonus+'</option>').join("")+'</select>';
- return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header>'+weather+'<label>Fishing style</label>'+select+'<p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header>'+weather+'<label>Fishing style</label>'+select+'<label>Tackle / Rod</label>'+gearSelect+'<label>Bait</label>'+baitSelect+'<p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,gearId:b.form.elements.gearId.value,baitId:b.form.elements.baitId.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.
 export async function fishingStepDialog(step,fxId=null){
- if(step.kind==="check"||step.kind==="select")await fishingBiteCue(fxId);
+ if(step.kind==="check"||step.kind==="select"||step.kind==="frost")await fishingBiteCue(fxId);
  const header='<header>'+(step.img?'<img src="'+esc(step.img)+'" alt="">':step.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
  const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>{if(action==="reel")fishingFX(fxId,"reel");return action;}}));
- const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":"abandon";
+ const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":step.kind==="frost"?"skip":"abandon";
  let body="",buttons=[];
- if(step.kind==="select"){
+ if(step.kind==="frost"){
+  body='<p>Use Flash Freeze to reduce the Catch DC by 5 for this encounter?</p><div class="ts-fish-stat"><span>Charges remaining</span><b>'+esc(step.charges)+'</b></div>';buttons=safeButtons([["freeze","Flash Freeze"],["skip","Continue"]]);
+ }else if(step.kind==="select"){
   body='<p>Exceptional cast! Choose a catch.</p><select name="fish">'+(step.choices??[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("")+'</select>';
   buttons=[{action:"select",label:"Hook Fish",callback:(_e,b)=>b.form.elements.fish.value}];
  }else if(step.kind==="check"){
@@ -95,12 +104,12 @@ function bonuses(a,key){
  const direct=a.system?.[key];if(direct!==undefined&&Number.isFinite(Number(direct)))return Number(direct);
  let n=0;for(const effect of a.allApplicableEffects?.()??[]){if(effect.disabled||effect.isSuppressed||effect.active===false)continue;for(const change of effect.changes??[]){if(change.key==="system."+key&&Number(change.mode)===2)n+=getNumber(change.value);}}return n;
 }
-export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null,knowledge={},spot={}){
+export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null,knowledge={},spot={},equipment={}){
  const ability=options.ability??"wis";if(!availableStyles(a).some(([k])=>k===ability))throw Error("Fishing style not learned.");
  let disposition=["keep","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
  const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
  const weather=nodeWeather(spot);
- const hook=await roll(fishingDice(100,weather.tableAdv),weather.table+bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
+ const hook=await roll(fishingDice(100,weather.tableAdv),weather.table+(equipment.tableBonus??0)+bonuses(a,"fishTableBonus")+((talents["2-0"]?5:0)+(talents["2-2"]?5:0)),"Fishing Table");
  let preferred=options.preferred;
  if(hook>100&&choose){const choices=rows(table).filter(r=>parseCatch(r).dc!==null).map((r,i)=>{const fish=parseCatch(r),k=fishKnowledge(knowledge,fish.uuid,fish.dc);return {id:r.id??r._id,name:k.known?fish.name:"Unknown Fish "+(i+1)+(k.dcKnown?" · DC "+fish.dc:"")};});preferred=await choose({kind:"select",name:"Exceptional Cast",subtitle:"Fishing table: "+hook,choices});}
  let row=hook>100?rows(table).find(r=>(r.id??r._id)===preferred&&parseCatch(r).dc!==null)??rows(table).filter(r=>parseCatch(r).dc!==null).at(-1):tableResult(table,Math.max(1,hook));
@@ -116,13 +125,15 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  }
  const item=await fromUuid(encounter.uuid);if(item?.documentName!=="Item")throw Error("The fish compendium entry is unavailable.");
  const skill=a.system.skills?.sur??{},prof=getNumber(a.system.attributes?.prof),proficiency=getNumber(skill.value)*prof;
- const mod=weather.check+getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(talents["0-1"]?1:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
- const known=fishKnowledge(knowledge,item,encounter.dc);let successes=0,attempts=0,abandoned=false;
+ const mod=weather.check+(ability==="str"?0:equipment.gear?.bonus??0)+getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(proficiency)+bonuses(a,"fishingCheckBonus")+(talents["0-0"]?2:0)+(talents["0-1"]?1:0)+(encounter.successes>1&&talents["1-1"]?2:0)+baitBonus;
+ const known=fishKnowledge(knowledge,item,encounter.dc);let successes=0,attempts=0,abandoned=false,frostUsed=false;
+ if(choose&&ability!=="str"&&equipment.gear?.frost&&equipment.gear.charges>0){await Promise.resolve();const response=await choose({kind:"frost",name:"Frost Rod",img:equipment.gear.img,subtitle:"Flash Freeze",charges:equipment.gear.charges});frostUsed=response==="freeze";}
+ const effectiveDC=Math.max(1,encounter.dc-(frostUsed?5:0));
  while(attempts<encounter.attempts&&successes<encounter.successes&&successes+encounter.attempts-attempts>=encounter.successes){
-  if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{remaining:encounter.attempts-attempts,successes,mod,last:checks.at(-1),hook,img:fishArtwork(item)}))!=="reel"){abandoned=true;break;}
-  attempts++;const total=await roll(fishingDice(20,weather.checkAdv),mod,"Fishing Check "+attempts+(known.dcKnown?" · DC "+encounter.dc:"")),success=total>=encounter.dc;checks.push({total,success});if(success)successes++;
+  if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{effectiveDC,remaining:encounter.attempts-attempts,successes,mod,last:checks.at(-1),hook,img:fishArtwork(item)}))!=="reel"){abandoned=true;break;}
+  attempts++;const total=await roll(fishingDice(20,weather.checkAdv),mod,"Fishing Check "+attempts+(known.dcKnown?" · DC "+effectiveDC:"")),success=total>=effectiveDC;checks.push({total,success});if(success)successes++;
  }
- const result={rolls,item,encounter,successes,attempts,disposition,checks,abandoned,previouslyKnown:known.known};
+ const result={rolls,item,encounter,successes,attempts,disposition,checks,abandoned,frostUsed,previouslyKnown:known.known};
  if(successes<encounter.successes)return {...result,kind:"escaped",message:known.known?item.name+(abandoned?" was let go.":" escaped ("+successes+"/"+encounter.successes+" successes)."):abandoned?"You let the unidentified fish go.":"The unidentified fish escaped."};
  const doc=new DOMParser().parseFromString(item.system.description?.value??"","text/html");
  const weightText=doc.querySelector(".weight")?.textContent??"",formula=safeFormula(weightText.match(/\[\[\/r\s+([^\]]+)\]\]/i)?.[1]?.trim()??"");
