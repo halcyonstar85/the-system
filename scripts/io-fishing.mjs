@@ -5,6 +5,7 @@ import {gatheringSound} from "./gathering-ui.mjs";
 import {fishArtwork} from "./fish-artwork.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
+import {ENCHANTED_STYLES,enchantedStyle} from "./enchanted-fishing-style.mjs";
 import {fishingRetrieval,retrieveBeforeResult} from "./fishing-wait.mjs";
 import {combatCatchUuid} from "./fishing-combat.mjs";
 import {poolCombatChance,pickCombatRow} from "./leviathan-pools.mjs";
@@ -64,22 +65,23 @@ export async function fishingPrompt(a,spot,preferred={},state={},equipBait=null)
  const t=await ioTable(spot),loadout=fishingLoadout(a.items,preferred),styles=availableStyles(a,state);
  const allowed=ability=>{try{if(t||ability!=="wis")resolveFishingLoadout(a.items,loadout,ability,spot.tackle);return true;}catch{return false;}};
  if(!styles.some(([ability])=>allowed(ability)))throw Error(spot.tackle?"Equip "+spot.tackle+" in the Fishing profession.":"Equip fishing tackle in the Fishing profession (or learn Noodling).");
- let ability=styles.some(([k])=>k===preferred.style&&allowed(k))?preferred.style:styles.find(([k])=>allowed(k))[0],baitId=loadout.bait;
+ let ability=styles.some(([k])=>k===preferred.style&&allowed(k))?preferred.style:styles.find(([k])=>allowed(k))[0],baitId=loadout.bait,magicStyle=enchantedStyle(preferred.enchantedStyle);
  const describe=b=>b?.artificial?b.durability+"/"+b.maxDurability+" durability · Fly Fishing only":b?.tinker?"Tinker Fishing only · "+(b.tinker==="blast"?"Charge":"Automaton"):b?.caughtBeast?"+"+b.check+" fishing checks · +"+(b.rewardChance*100).toFixed(1)+"% progression reward chance":b?[(b.check?"+"+b.check+" fishing checks":""),(b.table?"+"+b.table+" fishing table":"")].filter(Boolean).join(" · ")||"Ordinary bait":"No bait selected";
  while(true){
   const entries=[...a.items].map(i=>({i,b:fishingBait(i,spot.environment)})).filter(x=>x.b),selected=entries.find(x=>x.b.id===baitId);
   const icons='<div class="ts-fish-style-grid">'+styles.map(([k,name])=>{const e=FISHING_TRAINING.find(x=>!x.manual&&x.kind==="style"&&x.ability===k),ok=allowed(k),hint=fishingTrainingDescription(e)+(ok?"":" Requires compatible tackle.");return '<label class="ts-fish-style" title="'+esc(hint)+'"><input type="radio" name="ability" value="'+esc(k)+'" '+(k===ability?"checked ":"")+(ok?"":"disabled")+'><span><i class="fas '+fishingStyleIcon(k)+'"></i><b>'+esc(name)+'</b></span></label>';}).join("")+'</div>';
+  const magicBox=styles.some(([k])=>k==="cha")?'<div class="ts-enchanted-style-picker"><label>Enchanted Fishing appearance</label><div class="ts-fish-style-grid">'+Object.entries(ENCHANTED_STYLES).map(([k,info])=>'<label class="ts-fish-style ts-enchanted-style-'+k+'" title="'+esc(info.description+' Visual only; uses Charisma.')+'"><input type="radio" name="enchantedStyle" value="'+k+'" '+(magicStyle===k?"checked":"")+'><span><i class="fas '+info.icon+'"></i><b>'+info.name+'</b></span></label>').join("")+'</div></div>':"";
   const baitBox='<details class="ts-fish-bait-select"><summary><span class="ts-fish-bait-preview">'+(selected?'<img src="'+esc(selected.i.img||"icons/svg/item-bag.svg")+'" alt="">':'<i class="fas fa-worm"></i>')+'<span><b>'+esc(selected?.b.name??"Choose Bait")+'</b><small>'+esc(describe(selected?.b))+'</small></span></span></summary><div class="ts-fish-bait-options">'+(spot.bait===false?'<label><input type="radio" name="bait" value="" '+(!baitId?"checked":"")+'> No bait</label>':"")+entries.map(({i,b})=>'<label><input type="radio" name="bait" value="'+esc(b.id)+'" '+(b.id===baitId?"checked":"")+'><img src="'+esc(i.img||"icons/svg/item-bag.svg")+'" alt=""><span><b>'+esc(b.name)+' ×'+i.system.quantity+'</b><small>'+esc(describe(b))+'</small></span></label>').join("")+(entries.length?"":"<p>No bait in inventory.</p>")+'</div></details>';
-  const read=(_e,b)=>({ability:b.form.querySelector('input[name="ability"]:checked')?.value??ability,baitId:b.form.querySelector('input[name="bait"]:checked')?.value??""});
-  const choice=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing"},position:{width:480},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong></div></header><label>Fishing style</label>'+icons+'<label>Bait</label>'+baitBox+'</section>',buttons:[{action:"cast",label:"Cast Line",callback:(e,b)=>({...read(e,b),cast:true})},{action:"equip",label:"Equip Bait",callback:(e,b)=>({...read(e,b),cast:false})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+  const read=(_e,b)=>({ability:b.form.querySelector('input[name="ability"]:checked')?.value??ability,baitId:b.form.querySelector('input[name="bait"]:checked')?.value??"",enchantedStyle:enchantedStyle(b.form.querySelector('input[name="enchantedStyle"]:checked')?.value??magicStyle)});
+  const choice=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing"},position:{width:480},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong></div></header><label>Fishing style</label>'+icons+magicBox+'<label>Bait</label>'+baitBox+'</section>',buttons:[{action:"cast",label:"Cast Line",callback:(e,b)=>({...read(e,b),cast:true})},{action:"equip",label:"Equip Bait",callback:(e,b)=>({...read(e,b),cast:false})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
   if(!choice)return null;
-  ability=choice.ability;baitId=choice.baitId;
+  ability=choice.ability;baitId=choice.baitId;magicStyle=choice.enchantedStyle;
   if(baitId&&!entries.some(x=>x.b.id===baitId)){ui.notifications.warn("Selected bait is no longer available.");continue;}
-  if(equipBait)await equipBait(baitId,ability);
+  if(equipBait)await equipBait(baitId,ability,magicStyle);
   if(!choice.cast)continue;
   if(spot.bait!==false&&!baitId){ui.notifications.warn("Choose a bait before casting.");continue;}
   if(baitId&&!fishingBait(a.items.get(baitId),spot.environment,ability)){ui.notifications.warn("This bait requires "+(entries.find(x=>x.b.id===baitId)?.b.requiredStyle??"Fly Fishing")+". Select another style or bait.");continue;}
-  return {ability,tackleId:loadout.tackle,rodId:loadout.rod,baitId,interactive:!!t};
+  return {ability,tackleId:loadout.tackle,rodId:loadout.rod,baitId,enchantedStyle:magicStyle,interactive:!!t};
  }
 }
 // Only presentation and player choices run on the requesting client. All dice,

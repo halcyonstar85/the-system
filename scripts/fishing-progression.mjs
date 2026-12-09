@@ -11,7 +11,7 @@ const styleInfo={
  noodling:["fa-hand","Use Strength for fishing checks. Catch by hand without a rod or tackle; unavailable where specialized tackle is required."],
  fly:["fa-feather","Use Dexterity for fishing checks instead of Wisdom. Sweep the rod and imitate insects on the water. Allows reusable artificial insect bait."],
  tinker:["fa-gears","Use Intelligence for fishing checks instead of Wisdom. Use a mechanical approach with fishing tackle."],
- enchanted:["fa-wand-magic-sparkles","Use Charisma for fishing checks instead of Wisdom. Opens access to compatible magical fishing techniques."]
+ enchanted:["fa-wand-magic-sparkles","Use Charisma for fishing checks instead of Wisdom. Opens access to compatible magical fishing techniques and three interchangeable visual variants: Sorcerer, Bard and Warlock. All use the same Charisma checks and catch mechanics."]
 };
 const techniqueInfo={
  observation:"Reveal an unknown fish and its catch requirements for the current encounter. Three uses per day. Adept adds +1 and Expert +2 to the first check.",

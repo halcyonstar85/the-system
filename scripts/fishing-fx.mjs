@@ -1,3 +1,5 @@
+import {enchantedVisual,ENCHANTED_CAST,ENCHANTED_REEL} from "./enchanted-fishing-style.mjs";
+import {createEnchantedFX,paintEnchantedFX} from "./enchanted-fishing-fx.mjs";
 import {tinkerVisual,tinkerMotion,TINKER_REEL} from "./tinker-fishing-motion.mjs";
 import {canvasView,mapToClient} from "./map-geometry.mjs";
 import {bobberLanding} from "./fishing-concurrency.mjs";
@@ -40,8 +42,9 @@ function newEntry(m){
  const flash=shape(burst,"circle",{fill:"#fff2bd"}),shock=shape(burst,"circle",{fill:"none",stroke:"#ffcf77","stroke-width":3}),water=shape(burst,"circle",{fill:"none",stroke:"#bbecff","stroke-width":2});
  const motes=Array.from({length:10},()=>shape(burst,"circle",{fill:"#a9dfef"}));
  device.style.display=burst.style.display="none";
+ const magic=enchantedVisual(m.ability,m.enchantedStyle),magicFX=createEnchantedFX(group,magic);
  document.body.append(svg);
- return {...m,svg,group,lineGroup,lineShadow,line,float,ripple,splash,drops,rod,rodKey,gadget,device,gadgetArt,fuse,spark,sparkHalo,claws,clawLeft,clawRight,burst,flash,shock,water,motes,mode:"ready",start:performance.now(),updated:performance.now(),endAfter:false};
+ return {...m,svg,group,lineGroup,lineShadow,line,float,ripple,splash,drops,rod,rodKey,gadget,magic,magicFX,device,gadgetArt,fuse,spark,sparkHalo,claws,clawLeft,clawRight,burst,flash,shock,water,motes,mode:"ready",start:performance.now(),updated:performance.now(),endAfter:false};
 }
 function sceneBounds(){
  const d=canvas.scene?.dimensions??{},left=Number(d.sceneX??0),top=Number(d.sceneY??0);
@@ -49,7 +52,7 @@ function sceneBounds(){
 }
 function flightPoint(e,now){return flyLanding(e,now-e.start,Number(canvas.scene?.grid?.size)||100,sceneBounds());}
 function circle(el,p,r){el.setAttribute("cx",p.x);el.setAttribute("cy",p.y);if(r!==undefined)el.setAttribute("r",r);}
-function reelDuration(e){return e.gadget||tinkerVisual(e.ability,e.tinkerBait)?TINKER_REEL:REEL;}
+function reelDuration(e){return e.ability==="cha"?ENCHANTED_REEL:e.gadget||tinkerVisual(e.ability,e.tinkerBait)?TINKER_REEL:REEL;}
 function paintTinker(e,now,elapsed,hand,q,size){
  const drone=e.gadget==="drone",motion=tinkerMotion(e.gadget,e.mode,elapsed,CAST),t=motion.progress,retrieving=e.mode==="retrieve",searching=e.mode==="line",casting=e.mode==="cast";
  const at=add(lerp(hand,q,motion.travel),0,-size*motion.lift),scale=Math.max(.28,size/(drone?108:125));
@@ -88,7 +91,7 @@ function paint(e,now){
  const elapsed=now-e.start;
  if(e.mode==="retrieve"&&elapsed>=reelDuration(e)){if(e.endAfter){remove(e.id);return;}e.mode="ready";e.retrieved=true;}
  const token=tokenFor(e);if(!token||token.document.hidden){remove(e.id);return;}
- if(e.mode==="cast"&&elapsed>=CAST)e.mode="line";
+ if(e.mode==="cast"&&elapsed>=(e.magic?ENCHANTED_CAST:CAST))e.mode="line";
  const grid=Number(canvas.scene.grid?.size)||100,searching=flySearching(e),flight=searching?flyFlight(elapsed,grid):null;
  const center=token.center,view=canvasView(canvas),anchor={x:e.x,y:e.y},target=e.hookPoint??(searching?flightPoint(e,now):anchor),p=mapToClient(canvas,center,view),q=mapToClient(canvas,target,view),aim=mapToClient(canvas,searching?anchor:target,view);
  if(!finite(p)||!finite(q)||!finite(aim)||token.visible===false||!visible(center)||!visible(target)){e.svg.style.visibility="hidden";return;}
@@ -98,6 +101,11 @@ function paint(e,now){
  const gridPixels=finite(edge)?Math.hypot(edge.x-p.x,edge.y-p.y):50,size=Math.max(12,Math.min(220,gridPixels));
  const dx=aim.x-p.x,dy=aim.y-p.y,dist=Math.max(1,Math.hypot(dx,dy)),ux=dist>1?dx/dist:1,uy=dy/dist,nx=-uy,ny=ux;
  const hand=add(p,ux*size*.18+nx*size*.12,uy*size*.18+ny*size*.12);
+ if(e.magicFX){
+  e.rod.style.display=e.lineGroup.style.display=e.splash.style.display="none";
+  const bite=e.biteAt!=null&&now-e.biteAt<BITE?Math.sin(Math.PI*(now-e.biteAt)/BITE):0,reel=e.reelAt&&now-e.reelAt<350?Math.sin(Math.PI*(now-e.reelAt)/350):0;
+  paintEnchantedFX(e.magicFX,{mode:e.mode,elapsed,action:e.retrieveAction,now,hand,target:q,size,bite,reel});return;
+ }
  if(e.gadget){paintTinker(e,now,elapsed,hand,q,size);return;}
  const fly=e.ability==="dex",noodle=e.ability==="str",tinker=e.ability==="int",enchanted=e.ability==="cha",surface=e.mode==="line"&&searching;
  const flex=e.mode==="cast"?Math.sin(Math.PI*clamp(elapsed/CAST))*size*.13:e.mode==="line"&&e.reelAt&&now-e.reelAt<350?Math.sin((now-e.reelAt)/350*Math.PI)*size*.10:0;
@@ -152,12 +160,12 @@ function receive(m){
  if(active.size&&!raf)raf=requestAnimationFrame(tick);
 }
 export function installFishingFX(){if(installed)return;installed=true;game.socket?.on(CHANNEL,receive);Hooks.on("canvasTearDown",clear);}
-export function beginFishingFX(anchor,spot,rodKey="standard-0",ability="wis",tinkerBait=""){
+export function beginFishingFX(anchor,spot,rodKey="standard-0",ability="wis",tinkerBait="",enchantedStyle="sorcerer"){
  if(!anchor||!finite(spot))return null;
  unlockGatheringAudio();const id=foundry.utils.randomID(24);
  const grid=Number(canvas.scene?.grid?.size)||100,d=canvas.scene?.dimensions??{},left=Number(d.sceneX??0),top=Number(d.sceneY??0),width=Number(d.sceneWidth??canvas.scene?.width??0),height=Number(d.sceneHeight??canvas.scene?.height??0);
  const point=bobberLanding(spot,grid,[...active.values()].filter(e=>e.sceneId===anchor.sceneId&&["line","cast","ready"].includes(e.mode)),{left,top,right:left+width,bottom:top+height});
- local.set(id,{...anchor,id,user:game.user.id,x:point.x,y:point.y,rodKey:validRodKey(rodKey),ability:["wis","dex","str","int","cha"].includes(ability)?ability:"wis",tinkerBait:tinkerVisual(ability,tinkerBait),seq:0,mode:"ready"});
+ local.set(id,{...anchor,id,user:game.user.id,x:point.x,y:point.y,rodKey:validRodKey(rodKey),ability:["wis","dex","str","int","cha"].includes(ability)?ability:"wis",tinkerBait:tinkerVisual(ability,tinkerBait),enchantedStyle:enchantedVisual(ability,enchantedStyle),seq:0,mode:"ready"});
  fishingFX(id,"ready");return id;
 }
 export function fishingFX(id,action){
