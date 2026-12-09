@@ -76,7 +76,7 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
 export function caughtItem(result){
  const item=result.item,data=item.toObject();for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];
  data.system.quantity=1;
- if(result.kind==="fish"){data.system.weight={value:result.weight,units:"lb"};if(data.system.price)data.system.price.value=Math.floor(Number(data.system.price.value??0)*result.multiplier);data.flags??={};data.flags[ID]??={};data.flags[ID].fishingCatch={source:item.uuid,weight:result.weight,lunker:result.encounter.successes>1,multiplier:result.multiplier};}
+ if(result.kind==="fish"){data.system.weight={value:result.weight,units:"lb"};if(data.system.price)data.system.price.value=Math.floor(Number(data.system.price.value??0)*result.multiplier);data.flags??={};data.flags[ID]??={};data.flags[ID].fishingCatch={source:item.uuid,weight:result.weight,lunker:result.encounter.successes>1,multiplier:result.multiplier,dc:result.encounter.dc,successes:result.encounter.successes,attempts:result.encounter.attempts};}
  return data;
 }
 export function catchMaterial(result){

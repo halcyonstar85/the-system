@@ -3,6 +3,7 @@ import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML,materialInfo} from "./material-knowledge.mjs";
 import {itemRarity,rarityAttribute,RARITY_COLORS} from "./item-rarity-frame.mjs";
 import {craftedItemView} from "./crafted-item-view.mjs";
+import {fishItemView} from "./fish-item-view.mjs";
 import {raiseWindow,registerWindow} from "./window-manager.mjs";
 import {hpShield,heartShield} from "./hp-shield.mjs";
 import {prepareCraftedConsumable} from "./crafted-consumables.mjs";
@@ -221,20 +222,22 @@ function installItemTips(w){
  const activity=visible&&i?item.system.activities?.get(i):null;
  const desc=item?(visible?(item.getFlag(ID,"lootSpell")?.description||item.system.description?.value):item.system.unidentified?.description):conditionDescription??effectDescription??exhaustionDescription??rule;
  const el=document.createElement("aside");el.className="ccs-item-tooltip";
- const view=visible?craftedItemView(item,game.user.isGM):null;
+ const fish=visible?fishItemView(item,game.user.isGM):null;
+ const view=fish?{...fish,bonuses:[],runes:[],signature:""}:visible?craftedItemView(item,game.user.isGM):null;
+ if(fish)el.classList.add("ccs-fish-tooltip");
  if(view?.rarity){el.classList.add("ccs-crafted-tooltip");el.dataset.tsRarity=view.rarity;el.style.setProperty("--ts-crafted-color",RARITY_COLORS[view.rarity]);}
  const appendText=(parent,tag,value,cls)=>{const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;parent.append(node);return node;};
  const appendRows=(heading,rows)=>{if(!rows?.length)return;appendText(el,"b",heading,"ccs-crafted-heading");const list=document.createElement("dl");list.className="ccs-crafted-stats";for(const row of rows){appendText(list,"dt",row.label);appendText(list,"dd",row.value);}el.append(list);};
  const material=visible?materialView(item,a):null;if(material){el.classList.add("ts-material-tooltip");el.innerHTML=materialInfoHTML({...material,name:title});}else{
  const h=document.createElement("strong");h.textContent=title+(activity?.name&&activity.name!==title?" — "+activity.name:"");el.append(h);
- const meta=document.createElement("small");meta.textContent=[item?.type,visible?itemRarity(item,game.user.isGM):null,activity?.activation?.type,effect?(effect.disabled?"Disabled effect":"Active effect"):condition||exhaustion?"Condition · 2014":null].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
+ const meta=document.createElement("small");meta.textContent=[fish?"Fish":item?.type,visible?itemRarity(item,game.user.isGM):null,activity?.activation?.type,effect?(effect.disabled?"Disabled effect":"Active effect"):condition||exhaustion?"Condition · 2014":null].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
  if(view?.runes.length){const strip=document.createElement("div");strip.className="ccs-crafted-tip-runes";strip.setAttribute("aria-label","Applied runes");for(const rune of view.runes){const img=document.createElement("img");img.src=rune.img;img.alt=rune.name;img.dataset.tsRarity=rune.tier;strip.append(img);}el.append(strip);}
- if(view){appendRows("Item stats",view.stats);appendRows("Bonuses",view.bonuses);
+ if(view){appendRows(fish?"Catch details":"Item stats",view.stats);appendRows("Bonuses",view.bonuses);
   if(view.runes.length){appendText(el,"b","Applied runes","ccs-crafted-heading");for(const rune of view.runes){const row=document.createElement("div");row.className="ccs-crafted-rune-detail";const img=document.createElement("img");img.src=rune.img;img.alt="";img.dataset.tsRarity=rune.tier;row.append(img);const content=document.createElement("div");appendText(content,"b",rune.name);appendText(content,"div",rune.description);row.append(content);el.append(row);}}
  }
  const d=document.createElement("div");d.className="ccs-tip-description";
  // Render the permitted description as text; strip embedded markup and secrets.
- if(desc){const parsed=new DOMParser().parseFromString(String(desc),"text/html");parsed.querySelectorAll("section.secret, .secret, script, style, iframe, object, template").forEach(n=>n.remove());if(view){for(const p of parsed.querySelectorAll("p")){const heading=p.querySelector("strong")?.textContent?.trim();if(view.runes.some(r=>r.name===heading)||heading==="Inherent Properties:"){if(p.previousElementSibling?.tagName==="HR")p.previousElementSibling.remove();p.remove();}}}parsed.querySelectorAll("br").forEach(n=>n.replaceWith("\n"));parsed.querySelectorAll("p,li,tr,h1,h2,h3,h4").forEach(n=>n.append("\n"));d.textContent=readableRulesText(parsed.body.textContent).trim();}
+ if(fish){if(fish.special){appendText(el,"b","Special catch","ccs-crafted-heading");appendText(el,"div",readableRulesText(fish.special),"ccs-fish-special");}d.textContent=readableRulesText(fish.description);}else if(desc){const parsed=new DOMParser().parseFromString(String(desc),"text/html");parsed.querySelectorAll("section.secret, .secret, script, style, iframe, object, template").forEach(n=>n.remove());if(view){for(const p of parsed.querySelectorAll("p")){const heading=p.querySelector("strong")?.textContent?.trim();if(view.runes.some(r=>r.name===heading)||heading==="Inherent Properties:"){if(p.previousElementSibling?.tagName==="HR")p.previousElementSibling.remove();p.remove();}}}parsed.querySelectorAll("br").forEach(n=>n.replaceWith("\n"));parsed.querySelectorAll("p,li,tr,h1,h2,h3,h4").forEach(n=>n.append("\n"));d.textContent=readableRulesText(parsed.body.textContent).trim();}
  if(d.textContent)el.append(d);}
  if(view?.signature)appendText(el,"div","Crafted by "+view.signature,"ccs-crafted-signature");
  if(activeTooltip)activeTooltip.el.remove();document.body.append(el);activeTooltip={el,owner:root};

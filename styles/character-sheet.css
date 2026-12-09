@@ -724,3 +724,7 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-crafted-signature{order:100;font-style:italic;text-align:right;border-top:1px solid color-mix(in srgb,var(--ts-crafted-color) 40%,transparent);padding-top:5px;color:var(--ts-crafted-color);}
 .ccs-crafted-tooltip .ccs-tip-description{min-height:0;flex:0 1 auto;-webkit-line-clamp:9;}
 .ccs-crafted-tooltip .ccs-crafted-signature,.ccs-crafted-tooltip .ccs-crafted-stats,.ccs-crafted-tooltip .ccs-crafted-rune-detail{flex-shrink:0;}
+
+.ccs-item-tooltip.ccs-fish-tooltip{width:340px;max-height:85vh;}
+.ccs-fish-tooltip .ccs-tip-description,.ccs-fish-special{white-space:pre-line;overflow-wrap:anywhere;}
+.ccs-fish-tooltip .ccs-tip-description{-webkit-line-clamp:14;}

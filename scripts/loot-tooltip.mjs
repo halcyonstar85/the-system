@@ -2,12 +2,14 @@ import {materialInfo,materialInfoHTML,materialPropertySummary} from "./material-
 import {enrichMaterial} from "./material-families.mjs";
 import {normalizeRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 import {craftedItemView} from "./crafted-item-view.mjs";
+import {fishItemView} from "./fish-item-view.mjs";
 const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
 export function lootTooltipData(row,state=null,{revealAll=false}={}){
  if(row.kind==="currency")return {type:"Currency",description:"Coinage is added directly to your character's currency."};
  const item=row.item??{},s=item.system??{},spell=item.flags?.["the-system"]?.lootSpell,stats=[];
  if(s.identified===false)return {type:cap(item.type),description:s.unidentified?.description??""};
- const equipment=["weapon","equipment"].includes(item.type)?craftedItemView(item):null;
+ const fish=fishItemView(item,revealAll);
+ const equipment=fish?{...fish,bonuses:[],runes:[],signature:""}:["weapon","equipment"].includes(item.type)?craftedItemView(item):null;
  const base=s.damage?.base;
  if(item.type==="weapon"&&base){const formula=base.custom?.enabled?base.custom.formula:base.number&&(base.denom??base.denomination)?base.number+"d"+(base.denom??base.denomination)+(base.bonus?" + "+base.bonus:""):"";if(formula)stats.push(formula+" "+Array.from(base.types??[]).join(", ")+" damage");if(Number(s.magicalBonus))stats.push("+"+s.magicalBonus+" attack and damage");}
  if(item.type==="equipment"&&Number(s.armor?.value)>0)stats.push("AC "+s.armor.value);
@@ -16,8 +18,8 @@ export function lootTooltipData(row,state=null,{revealAll=false}={}){
  if(spell)stats.push(spell.level===0?"Cantrip":"Level "+spell.level+" spell");
  const material=item.flags?.["the-system"]?.materialDefinition,id=item.flags?.["the-system"]?.material;
  const info=material&&id?materialInfo(id,enrichMaterial(material),state,[],{revealAll}):null;
- const description=info?materialInfoHTML(info,{heading:false}):s.description?.value??"";
- return {type:cap(item.type),stats:equipment?[]:stats,equipment,description,...(info?{materialProperties:materialPropertySummary(info)}:{}),spell:spell?{name:spell.name,description:spell.description}:null};
+ const description=fish?"":info?materialInfoHTML(info,{heading:false}):s.description?.value??"";
+ return {type:fish?"Fish":cap(item.type),stats:equipment?[]:stats,equipment,fish,description,...(info?{materialProperties:materialPropertySummary(info)}:{}),spell:spell?{name:spell.name,description:spell.description}:null};
 }
 export function cleanTooltipText(html){
  const doc=new DOMParser().parseFromString(String(html??""),"text/html");
@@ -40,8 +42,9 @@ export function installLootTips(root,getRow){
   tip=document.createElement("aside");tip.className="ts-loot-tooltip";tip.setAttribute("role","tooltip");tip.style.setProperty("--loot-rarity",RARITY_COLORS[normalizeRarity(row.rarity)||"common"]);
   const h=document.createElement("div");h.className="ts-loot-tip-head";tip.append(h);const img=document.createElement("img");img.src=row.img||"icons/svg/item-bag.svg";img.alt="";img.dataset.tsRarity=row.rarity;h.append(img);const title=document.createElement("div");h.append(title);add(title,"strong",row.name);add(title,"small",[row.tooltip?.type,cap(row.rarity),"×"+row.quantity].filter(Boolean).join(" · "));
   if(row.tooltip?.stats?.length)add(tip,"div",row.tooltip.stats.join(" · "),"ts-loot-tip-stats");
-  const equipment=row.tooltip?.equipment;if(equipment){for(const [label,rows] of [["Item stats",equipment.stats],["Bonuses",equipment.bonuses]]){if(!rows?.length)continue;add(tip,"b",label,"ts-loot-detail-heading");const list=document.createElement("dl");list.className="ccs-crafted-stats";for(const entry of rows){add(list,"dt",entry.label);add(list,"dd",entry.value);}tip.append(list);}if(equipment.runes?.length){add(tip,"b","Applied runes","ts-loot-detail-heading");for(const rune of equipment.runes){const line=document.createElement("div");line.className="ccs-crafted-rune-detail";const icon=document.createElement("img");icon.src=rune.img;icon.alt="";icon.dataset.tsRarity=rune.tier;line.append(icon);const body=document.createElement("div");add(body,"b",rune.name);add(body,"div",rune.description);line.append(body);tip.append(line);}}}
-  const description=cleanTooltipText(row.tooltip?.description);
+  const equipment=row.tooltip?.equipment;if(equipment){for(const [label,rows] of [[row.tooltip.fish?"Catch details":"Item stats",equipment.stats],["Bonuses",equipment.bonuses]]){if(!rows?.length)continue;add(tip,"b",label,"ts-loot-detail-heading");const list=document.createElement("dl");list.className="ccs-crafted-stats";for(const entry of rows){add(list,"dt",entry.label);add(list,"dd",entry.value);}tip.append(list);}if(equipment.runes?.length){add(tip,"b","Applied runes","ts-loot-detail-heading");for(const rune of equipment.runes){const line=document.createElement("div");line.className="ccs-crafted-rune-detail";const icon=document.createElement("img");icon.src=rune.img;icon.alt="";icon.dataset.tsRarity=rune.tier;line.append(icon);const body=document.createElement("div");add(body,"b",rune.name);add(body,"div",rune.description);line.append(body);tip.append(line);}}}
+  const fish=row.tooltip?.fish;if(fish?.special){add(tip,"b","Special catch","ts-loot-detail-heading");add(tip,"div",fish.special,"ts-loot-tip-description");}
+  const description=fish?fish.description:cleanTooltipText(row.tooltip?.description);
   if(description)add(tip,"div",description,"ts-loot-tip-description").style.whiteSpace="pre-line";
   if(row.tooltip?.spell){add(tip,"strong",row.tooltip.spell.name);add(tip,"div",cleanTooltipText(row.tooltip.spell.description),"ts-loot-tip-description");}
   if(equipment?.signature)add(tip,"div","Crafted by "+equipment.signature,"ts-loot-maker");
