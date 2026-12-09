@@ -1,0 +1,8 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {trainerCatalogue,trainerOffers} from "../scripts/profession-trainers.mjs";
+const c={professions:{blacksmithing:{name:"Blacksmithing",category:"craft"},fishing:{name:"Fishing",category:"secondary"}},craftLimit:2,recipes:{basic:{name:"Basic",profession:"blacksmithing",rank:1},town:{name:"Town",profession:"blacksmithing",rank:2,source:"trainer"},drop:{name:"Drop",profession:"blacksmithing",rank:6,source:"drop"}}};
+const cfg={enabled:true,professions:["blacksmithing","fishing"],lessons:["profession:blacksmithing","recipe:town","recipe:drop","fishing:fly","fishing:surf"],maxRank:5,pricePercent:150};
+test("catalogue excludes starter and drop recipes, includes trainer recipes",()=>{const ids=trainerCatalogue(c).map(x=>x.id);assert.ok(ids.includes("recipe:town"));assert.ok(!ids.includes("recipe:basic"));assert.ok(!ids.includes("recipe:drop"));});
+test("price, rank, knowledge and manual gating",()=>{const s={learned:{blacksmithing:{xp:0,talents:{}},fishing:{xp:120}},recipes:{}};const rows=trainerOffers(cfg,c,s,[],1000);assert.equal(rows.find(x=>x.id==="profession:blacksmithing").reason,"Learned");assert.equal(rows.find(x=>x.id==="recipe:town").cost,60);assert.ok(rows.find(x=>x.id==="recipe:town").reason);assert.equal(rows.find(x=>x.id==="fishing:fly").cost,38);assert.equal(rows.find(x=>x.id==="fishing:fly").reason,"");assert.ok(rows.find(x=>x.id==="fishing:surf").reason);assert.ok(!rows.some(x=>x.id==="recipe:drop"));});
+test("insufficient gold and exact lesson list",()=>{const rows=trainerOffers(cfg,c,{learned:{fishing:{xp:120}}},[],0);assert.equal(rows.find(x=>x.id==="fishing:fly").reason,"Not enough gold");assert.ok(!rows.some(x=>x.id==="fishing:fortune"));});
