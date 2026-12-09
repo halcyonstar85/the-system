@@ -13,6 +13,9 @@ const int=(x,min,max)=>{const n=Number(x);if(!Number.isSafeInteger(n)||n<min||n>
 async function dialog(title,content,keys,action="Continue",width=520){
  return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title},position:{width},content,buttons:[{action:"ok",label:action,callback:(_e,b)=>Object.fromEntries(keys.map(k=>[k,b.form.elements[k]?.type==="checkbox"?b.form.elements[k].checked:b.form.elements[k]?.value]))},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
+async function confirmShop(title,content,action="Confirm"){
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-confirm"],window:{title},position:{width:440},content,buttons:[{action:"confirm",label:action,callback:()=>true},{action:"cancel",label:"Cancel",callback:()=>false,default:true}],close:()=>false});
+}
 function cleanItem(d){const data=clone(d.toObject?d.toObject():d);for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];data.system??={};data.system.quantity=1;if("equipped" in data.system)data.system.equipped=false;if("attuned" in data.system)data.system.attuned=false;if("container" in data.system)data.system.container=null;return data;}
 const packNames=new Set(["ts-prof-materials","ts-prof-crafted","ts-prof-kits","ts-prof-training","ts-recipes-trainer","ts-standard-ascensions","ts-extended-ascensions","ts-fishing-ascensions","ts-general-books","ts-class-books"]);
 async function stockSources(config){
@@ -26,13 +29,16 @@ async function stockSources(config){
 }
 export async function configureShop(){
  if(!game.user.isGM||!canvas.scene)throw Error("Open a scene as GM.");
- const scene=canvas.scene,tiles=[...scene.tiles].filter(cfg),choice=await dialog("Shop Manager",field("Shop",select("tile",[["new","Create new shop"],...tiles.map(t=>[t.id,cfg(t).name])],"new"))+field("Action",select("action",[["edit","Create / edit"],["stock","Manage inventory"],["move","Move on map"],["delete","Delete shop"],["recover","Review interrupted transaction"]],"edit")),["tile","action"]);
- if(!choice)return;const tile=choice.tile==="new"?null:scene.tiles.get(choice.tile),old=cfg(tile);
+ const scene=canvas.scene,tiles=[...scene.tiles].filter(cfg),choice=await dialog("Shop Manager",field("Shop",select("tile",[["new","Create new shop"],...tiles.map(t=>[t.id,cfg(t).name])],"new"))+field("Action",select("action",[["edit","Create / edit"],["stock","Manage inventory"],["move","Move on map"],["delete","Delete shop"],["recover","Repair unresolved transaction (emergency only)"]],"edit")),["tile","action"]);
+ if(!choice)return;const tile=choice.tile==="new"?null:scene.tiles.get(choice.tile);let old=cfg(tile);
  if(choice.action!=="edit"&&!old)throw Error("Select an existing shop.");
+ if(old?.pending&&!locks.has(tile.uuid)){
+  locks.add(tile.uuid);try{await recoverShop(tile);old=cfg(tile);}catch(e){if(choice.action!=="recover")throw e;}finally{locks.delete(tile.uuid);}
+ }
  if(choice.action==="move")return moveMapTile(scene,tile);
- if(choice.action==="delete"){if(old.pending)throw Error("Resolve the interrupted transaction first.");if(await foundry.applications.api.DialogV2.confirm({window:{title:"Delete Shop"},content:"<p>Delete this shop and all its inventory?</p>"}))await tile.delete();return;}
- if(choice.action==="recover"){if(!old.pending){ui.notifications.info("No interrupted transaction.");return;}const p=old.pending;const a=await fromUuid(p.actor);const committed=a?.getFlag(ID,"shopReceipts")?.[p.id]===true||a?.getFlag(ID,"shopReceipt")===p.id;const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Review Shop Transaction"},content:"<p>"+esc(p.description)+"</p><p>Actor receipt: "+(committed?"Saved":"Not found")+". Inspect the actor inventory and coins. Confirm to "+(committed?"finalize the shop changes":"restore the previous shop state")+".</p>"});if(yes)await tile.setFlag(ID,FLAG,{...(committed?p.after:p.before),pending:null});return;}
- if(old?.pending)throw Error("Review the interrupted transaction first.");
+ if(choice.action==="delete"){if(old.pending)throw Error("Shop is processing an unresolved transaction.");if(await confirmShop("Delete Shop","<p>Delete this shop and all its inventory?</p>","Delete Shop"))await tile.delete();return;}
+ if(choice.action==="recover"){if(!old.pending){ui.notifications.info("No unresolved transaction.");return;}if(locks.has(tile.uuid))throw Error("Shop is processing a transaction.");const p=old.pending;const a=await fromUuid(p.actor);const committed=hasReceipt(a,p.id);const yes=await confirmShop("Emergency Shop Repair","<p>"+esc(p.description)+"</p><p>Character: "+esc(a?.name??"Not found")+". Receipt: "+(committed?"Saved":"Not found")+". Only continue after checking and correcting any partial inventory or coin changes. "+(committed?"Finalize shop changes.":"Restore prior shop state.")+"</p>",committed?"Finalize":"Restore");if(yes){if(cfg(tile)?.pending?.id!==p.id||locks.has(tile.uuid))throw Error("Transaction changed. Reopen shop manager.");locks.add(tile.uuid);try{await clearPending(tile,committed?p.after:p.before);}finally{locks.delete(tile.uuid);}}return;}
+ if(old?.pending)throw Error("Shop is processing an unresolved transaction.");
  if(choice.action==="stock")return manageInventory(tile);
  const first=await dialog("Shop Configuration",field("Shop name",input("name",old?.name??""))+field("Vendor",select("vendor",Object.entries(VENDORS).map(([k,v])=>[k,v.name]),old?.vendor??"general"))+field("Settlement",select("settlement",Object.entries(SETTLEMENTS).map(([k,v])=>[k,v.name]),old?.settlement??"town"))+field("Vendor grade",select("grade",GRADES.map((n,i)=>[i,n]),old?.grade??0))+field("Shopkeeper",select("keeper",[["","No NPC"],...[...game.actors].filter(a=>a.type==="npc").sort((a,b)=>a.name.localeCompare(b.name)).map(a=>[a.id,a.name])],old?.keeper??""))+field("Friendly (guaranteed barter)",check("friendly",old?.friendly??false)),["name","vendor","settlement","grade","keeper","friendly"]);
  if(!first)return;const size=SETTLEMENTS[first.settlement];if(!size||!VENDORS[first.vendor])throw Error("Invalid vendor settings.");
@@ -42,7 +48,7 @@ export async function configureShop(){
  if(!second)return;
  const reserve=int(second.reserve,0,1000000)*100,cash=int(Math.round(Number(second.cash)*100),0,100000000);
  const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,reserve,dc:int(second.dc,5,35),stockCount:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:old?.stock??[],pending:null};
- if(second.generate){if(old&&!await foundry.applications.api.DialogV2.confirm({window:{title:"Replace stock"},content:"<p>Replace the current inventory, including items sold by players?</p>"}))return;shop.stock=generateStock(await stockSources(shop),shop).map(r=>({...r,id:foundry.utils.randomID()}));if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
+ if(second.generate){if(old&&!await confirmShop("Replace Stock","<p>Replace the current inventory, including items sold by players?</p>","Replace Stock"))return;shop.stock=generateStock(await stockSources(shop),shop).map(r=>({...r,id:foundry.utils.randomID()}));if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
  if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
  if(tile){if(cfg(tile)?.pending||JSON.stringify(cfg(tile))!==JSON.stringify(old))throw Error("Shop changed while editing. Reopen settings.");await tile.update({hidden:second.hidden,"flags.the-system.shop":shop});}
  else{const g=Number(scene.grid?.size)||100;if(!await placeNewTile(scene,{width:g,height:g,hidden:second.hidden,texture:{src:ICON},flags:{[ID]:{[FLAG]:shop}}},shop.name))return;}
@@ -64,12 +70,40 @@ export function hitShop(actor,point){
  for(const tile of canvas.scene?.tiles??[]){if(!cfg(tile)||!tileContains(tile,point)||!shopInRange(actor,tile))continue;if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility(point,{tolerance:2}))continue;return {id:"shop:"+tile.id,profession:"shop",tileUuid:tile.uuid};}return null;
 }
 const locks=new Set();
+const hasReceipt=(actor,id)=>actor?.getFlag(ID,"shopReceipts")?.[id]===true||actor?.getFlag(ID,"shopReceipt")===id;
+function actorTradeState(actor,check){
+ if(!actor||!check)return null;
+ const quantity=check.itemId?Number(actor.items.get(check.itemId)?.system.quantity??0):[...actor.items].filter(i=>i.name===check.name&&i.type===check.type).reduce((n,i)=>n+Number(i.system.quantity??0),0);
+ return {wallet:walletValue(actor.system.currency),quantity};
+}
+const matches=(a,b)=>!!a&&!!b&&a.wallet===b.wallet&&a.quantity===b.quantity;
+// Explicitly delete the journal rather than merging a null into the stored object.
+async function clearPending(tile,state){
+ const {pending,...shop}=state;
+ await tile.update({["flags."+ID+"."+FLAG]:{...shop,"-=pending":null}});
+ if(cfg(tile)?.pending)throw Error("Shop synchronization is incomplete; reopen the shop to retry.");
+}
+async function recoverShop(tile){
+ const p=cfg(tile)?.pending;if(!p)return null;
+ const actor=await fromUuid(p.actor);
+ if(!actor)throw Error("Shop recovery cannot locate the transaction character.");
+ const receipt=hasReceipt(actor,p.id),actual=actorTradeState(actor,p.check);
+ let result;
+ if(p.check){
+  if(matches(actual,p.check.after))result="committed";
+  else if(!receipt&&matches(actual,p.check.before))result="cancelled";
+ }else if(receipt)result="committed"; // Older saved journals have only the receipt.
+ if(!result)throw Error("Shop recovery cannot verify the previous trade. No new trade was processed.");
+ await clearPending(tile,result==="committed"?p.after:p.before);
+ return result;
+}
 export async function resolveShopAction(actor,tile,requester,request,atomic){
  if(!requester?.active||!actor?.testUserPermission(requester,"OWNER")||actor.type!=="character"||!shopInRange(actor,tile,requester)||requester.viewedScene&&requester.viewedScene!==tile.parent.id)throw Error("Select your character near the shop.");
  if(locks.has(tile.uuid))throw Error("Shop is processing another transaction. Try again.");
  locks.add(tile.uuid);
  try{
-  const old=cfg(tile);if(old.pending)throw Error("This shop needs GM transaction review.");
+  if(cfg(tile)?.pending)await recoverShop(tile);
+  const old=cfg(tile);
   const shop=clone(refreshedShop(old,now())),key=actor.uuid;
   if(request.action==="barter"){
    if(shop.friendly)return {success:true,total:null};
@@ -92,15 +126,29 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   else{next.gold-=total;next.stock.push({id:foundry.utils.randomID(),name:data.name,img:data.img,type:data.type,category:itemCategory(data),tier:rarityTier(data),base,quantity:q,data});}
   // Preserve the exact sale/buy price basis across resales, including books and crystals.
   data.system.price={value:base/100,denomination:"gp"};
-  const id=foundry.utils.randomID(24),pending={id,actor:actor.uuid,description:(buy?"Buy ":"Sell ")+q+" × "+data.name+" for "+showMoney(total),before:shop,after:next};
+  const id=foundry.utils.randomID(24),check={name:data.name,type:data.type,itemId:buy?null:item.id};
+  check.before=actorTradeState(actor,check);check.after={wallet:check.before.wallet+(buy?-total:total),quantity:check.before.quantity+(buy?q:-q)};
+  const pending={id,actor:actor.uuid,description:(buy?"Buy ":"Sell ")+q+" × "+data.name+" for "+showMoney(total),before:shop,after:next,check};
   if(JSON.stringify(cfg(tile))!==JSON.stringify(old)||!shopInRange(actor,tile,requester))throw Error("Shop changed. Reopen the offer.");
   await tile.setFlag(ID,FLAG,{...shop,pending});
   try{await atomic(actor,tx=>{
     if(buy){tx.shopMoney(-total);tx.add(data,q);}else{const live=tx.items.find(i=>i._id===item.id);if(!live||Number(live.system.quantity)<q||marketPrice(live)!==base)throw Error("Item changed.");tx.shopMoney(total);tx.take(live,q);}
     tx.shopReceipt(id);
-  });}catch(e){console.error(ID,"Shop transaction interrupted",id,e);throw Error("Transaction interrupted; GM review required before further trades. "+e.message);}
-  if(actor.getFlag(ID,"shopReceipts")?.[id]!==true)throw Error("Actor transaction receipt missing; GM review required.");
-  await tile.setFlag(ID,FLAG,{...next,pending:null});return {name:data.name,quantity:q,total};
+  });}catch(e){
+   console.error(ID,"Shop transaction interrupted",id,e);
+   const recovered=await recoverShop(tile);
+   if(recovered==="committed")return {name:data.name,quantity:q,total};
+   throw Error("Trade cancelled; no items or coins transferred. "+e.message);
+  }
+  if(!hasReceipt(actor,id)){
+   if(await recoverShop(tile)==="committed")return {name:data.name,quantity:q,total};
+   throw Error("Trade cancelled; no items or coins transferred.");
+  }
+  try{await clearPending(tile,next);}catch(e){
+   console.warn(ID,"Trade saved; shop synchronization will retry",id,e);
+   // The actor receipt is saved. Never ask the player to repeat a completed trade.
+  }
+  return {name:data.name,quantity:q,total};
  }finally{locks.delete(tile.uuid);}
 }
 const fronts=new Map();
@@ -109,6 +157,7 @@ function visibleName(i){return i.system?.identified===false?i.system.unidentifie
 function rarityColor(t){return ["#c1c5c9","#6bd28a","#75b0ff","#d39aff","#ffbe59","#ff7379"][t]??"#c1c5c9";}
 async function browse(actor,tile,category,request){
  while(tile.parent?.tiles?.get(tile.id)&&shopInRange(actor,tile)){
+  if(cfg(tile)?.pending){try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);return;}if(cfg(tile)?.pending){ui.notifications.warn("Shop is synchronizing. Reopen to retry.");return;}}
   const s=refreshedShop(cfg(tile),now()),deal=currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>r.category===category&&r.quantity>0);
   const html='<div class="ts-shop-ledger"><span>Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span>Shop funds <b>'+showMoney(s.gold)+'</b></span></div><div class="ts-shop-list">'+(rows.length?rows.map(r=>{const unit=shopQuote(r.base,deal)[sell?"sell":"buy"];return '<label class="ts-shop-row"><input type="radio" name="item" value="'+esc(r.id)+'"><img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>In stock: '+r.quantity+'</small></span><strong>'+showMoney(unit)+'</strong></label>';}).join(""):"<p>No items available.</p>")+'</div>'+field("Quantity",input("quantity",1,"number"))+(deal?'<p class="ts-shop-deal">Favorable prices active</p>':"");
   const v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:520},content:html,buttons:[{action:"trade",label:sell?"Sell":"Buy",callback:(_e,b)=>({action:"trade",id:b.form.querySelector('input[name="item"]:checked')?.value,quantity:Number(b.form.elements.quantity.value)})},{action:"barter",label:"Barter",callback:()=>({action:"barter"})},{action:"close",label:"Back",callback:()=>null}],close:()=>null});
@@ -116,7 +165,7 @@ async function browse(actor,tile,category,request){
   try{
    if(v.action==="barter"){const r=await request(actor,tile,{action:"barter"});ui.notifications.info(r.success?"Barter successful. Better prices available.":"Barter failed.");continue;}
    const row=rows.find(r=>r.id===v.id);if(!row)throw Error("Select an item.");const q=int(v.quantity,1,row.quantity),unit=shopQuote(row.base,deal)[sell?"sell":"buy"];
-   if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Confirm "+(sell?"Sale":"Purchase")},content:"<p>"+esc(row.name)+" ×"+q+" — "+showMoney(unit*q)+"</p>"}))continue;
+   if(!await confirmShop("Confirm "+(sell?"Sale":"Purchase"),'<div class="ts-shop-trade-summary"><img src="'+esc(row.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(row.tier)+'">'+esc(row.name)+'</b><small>Quantity: '+q+'</small></div><strong>'+showMoney(unit*q)+'</strong></div>',sell?"Sell":"Purchase"))continue;
    await request(actor,tile,{action:sell?"sell":"buy",id:row.id,quantity:q,unit});ui.notifications.info((sell?"Sold ":"Purchased ")+row.name+" ×"+q+".");
   }catch(e){ui.notifications.warn(e.message);}
  }
