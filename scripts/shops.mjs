@@ -11,7 +11,7 @@ const input=(n,value,type="text")=>'<input name="'+n+'" type="'+type+'" value="'
 const check=(n,value)=>'<input name="'+n+'" type="checkbox" '+(value?"checked":"")+'>';
 const int=(x,min,max)=>{const n=Number(x);if(!Number.isSafeInteger(n)||n<min||n>max)throw Error("Invalid shop setting: "+x);return n;};
 async function dialog(title,content,keys,action="Continue",width=520){
- return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title},position:{width},content,buttons:[{action:"ok",label:action,callback:(_e,b)=>Object.fromEntries(keys.map(k=>[k,b.form.elements[k]?.type==="checkbox"?b.form.elements[k].checked:b.form.elements[k]?.value]))},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category"],window:{title},position:{width},content,buttons:[{action:"ok",label:action,callback:(_e,b)=>Object.fromEntries(keys.map(k=>[k,b.form.elements[k]?.type==="checkbox"?b.form.elements[k].checked:b.form.elements[k]?.value]))},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
 async function confirmShop(title,content,action="Confirm"){
  return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-confirm"],window:{title},position:{width:440},content,buttons:[{action:"confirm",label:action,callback:()=>true},{action:"cancel",label:"Cancel",callback:()=>false,default:true}],close:()=>false});
@@ -54,12 +54,54 @@ export async function configureShop(){
  else{const g=Number(scene.grid?.size)||100;if(!await placeNewTile(scene,{width:g,height:g,hidden:second.hidden,texture:{src:ICON},flags:{[ID]:{[FLAG]:shop}}},shop.name))return;}
  ui.notifications.info(shop.name+" saved · "+shop.stock.length+" stock entries.");
 }
+const shopPath="flags."+ID+"."+FLAG+".";
+async function saveShopFields(tile,expected,fields){
+ if(!game.user.isGM||!tile.parent?.tiles?.get(tile.id))throw Error("GM shop access required.");
+ if(locks.has(tile.uuid))throw Error("Shop is processing a transaction. Try again.");
+ locks.add(tile.uuid);
+ try{
+  const live=cfg(tile);
+  if(!live||live.pending)throw Error("Shop is synchronizing a transaction. Reopen it before editing.");
+  for(const key of Object.keys(expected))if(JSON.stringify(live[key])!==JSON.stringify(expected[key]))throw Error("Shop changed while editing. Reopen the editor.");
+  await tile.update(Object.fromEntries(Object.entries(fields).map(([key,value])=>[shopPath+key,value])));
+ }finally{locks.delete(tile.uuid);}
+}
+async function findStockItem(){
+ const query=await dialog("Find Item",field("Search item names",input("search",""))+field("Or paste item UUID",input("uuid","")),["search","uuid"],"Find Item");
+ if(!query)return null;
+ if(query.uuid.trim())return fromUuid(query.uuid.trim());
+ const term=query.search.trim().toLowerCase();
+ if(!term)throw Error("Enter an item name or UUID.");
+ const matches=[];
+ for(const item of game.items)if(PHYSICAL.includes(item.type)&&item.name.toLowerCase().includes(term))matches.push([item.uuid,item.name+" · World Items"]);
+ for(const pack of game.packs){
+  if(pack.documentName!=="Item")continue;
+  try{const index=await pack.getIndex({fields:["type"]});for(const item of index)if(PHYSICAL.includes(item.type)&&item.name.toLowerCase().includes(term))matches.push([item.uuid??("Compendium."+pack.collection+".Item."+item._id),item.name+" · "+pack.title]);}catch(e){console.warn(ID,"Shop item search could not read",pack.collection,e);}
+ }
+ matches.sort((a,b)=>a[1].localeCompare(b[1]));
+ if(!matches.length)throw Error("No matching items.");
+ const pick=await dialog("Select Item",field("Item",select("uuid",matches.slice(0,300),matches[0][0]))+(matches.length>300?"<p>Showing the first 300 results. Use a more specific search for other items.</p>":""),["uuid"],"Add Item");
+ return pick?fromUuid(pick.uuid):null;
+}
 async function manageInventory(tile){
- const old=cfg(tile);const answer=await dialog("Inventory · "+old.name,field("Stock entry",select("id",[["new","Add item by UUID"],...old.stock.map(r=>[r.id,r.name+" ×"+r.quantity+" · "+showMoney(r.base)])],"new"))+field("Item UUID (new item only)",input("uuid",""))+field("Quantity (0 removes existing entry)",input("quantity",1,"number"))+field("Unit value in cp (0 uses market value)",input("price",0,"number")),["id","uuid","quantity","price"],"Save Stock");
- if(!answer)return;const q=int(answer.quantity,0,100000),base=int(answer.price,0,100000000),next=clone(old);
- if(answer.id==="new"){const d=await fromUuid(answer.uuid.trim());if(!d||d.documentName!=="Item"||!PHYSICAL.includes(d.type)||!q)throw Error("Enter a valid item UUID and positive quantity.");next.stock.push({id:foundry.utils.randomID(),uuid:d.uuid,name:d.name,img:d.img,type:d.type,category:itemCategory(d),tier:rarityTier(d),base:base||marketPrice(d),quantity:q});}
- else{const row=next.stock.find(r=>r.id===answer.id);if(!row)throw Error("Stock entry missing.");if(!q)next.stock=next.stock.filter(r=>r.id!==row.id);else{row.quantity=q;if(base)row.base=base;}}
- if(JSON.stringify(cfg(tile))!==JSON.stringify(old))throw Error("Shop changed while editing.");await tile.setFlag(ID,FLAG,next);
+ if(!game.user.isGM)throw Error("GM only.");
+ const old=cfg(tile);if(!old||old.pending)throw Error("Shop is synchronizing a transaction. Reopen before editing.");
+ let rows=clone(old.stock);
+ while(true){
+  const html='<p>Set stock quantities and market values. A quantity of zero keeps an item available for later restocking. Prices are in gold pieces, before barter.</p><div class="ts-stock-head"><span>Item</span><span>Quantity</span><span>Value (gp)</span><span>Remove</span></div><div class="ts-stock-editor">'+rows.map(r=>'<div class="ts-stock-line" data-id="'+esc(r.id)+'"><div><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>'+esc(CATEGORIES[r.category]??r.type)+'</small></span></div><input aria-label="Quantity" type="number" min="0" max="100000" step="1" name="q_'+esc(r.id)+'" value="'+r.quantity+'"><input aria-label="Market value in gold" type="number" min="0" max="1000000" step="0.01" name="p_'+esc(r.id)+'" value="'+(r.base/100)+'"><input aria-label="Remove item" type="checkbox" name="remove_'+esc(r.id)+'"></div>').join("")+'</div>';
+  const collect=(_e,b)=>{const form=b.form;return rows.map(r=>{const q=form.elements["q_"+r.id],p=form.elements["p_"+r.id];if(!q.value.trim()||!p.value.trim())throw Error("Enter a quantity and price for every item.");return {...r,quantity:int(q.value,0,100000),base:int(Math.round(Number(p.value)*100),0,100000000),remove:form.elements["remove_"+r.id].checked};}).filter(r=>!r.remove).map(({remove,...r})=>r);};
+  const result=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category"],window:{title:"Inventory · "+old.name},position:{width:760},content:html,buttons:[{action:"save",label:"Save Inventory",callback:(e,b)=>({action:"save",rows:collect(e,b)})},{action:"add",label:"Add Item",callback:(e,b)=>({action:"add",rows:collect(e,b)})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+  if(!result)return;
+  rows=result.rows;
+  if(result.action==="save"){await saveShopFields(tile,{stock:old.stock},{stock:rows});ui.notifications.info("Shop inventory saved.");return;}
+  try{
+   const item=await findStockItem();if(!item)continue;
+   if(item.documentName!=="Item"||!PHYSICAL.includes(item.type))throw Error("Select a valid inventory item.");
+   const existing=rows.find(r=>r.uuid===item.uuid);
+   if(existing){existing.quantity=Math.min(100000,existing.quantity+1);continue;}
+   rows.push({id:foundry.utils.randomID(),uuid:item.uuid,name:item.name,img:item.img,type:item.type,category:itemCategory(item),tier:rarityTier(item),base:marketPrice(item),quantity:1});
+  }catch(e){ui.notifications.warn(e.message);}
+ }
 }
 export function shopInRange(actor,tile,user=game.user){
  if(!tile||tile.documentName!=="Tile"||!tile.parent?.tiles?.get(tile.id)||!cfg(tile)||tile.hidden&&!user.isGM)return false;
@@ -170,19 +212,60 @@ async function browse(actor,tile,category,request){
   }catch(e){ui.notifications.warn(e.message);}
  }
 }
+const visualKeys=["portrait","background","portraitX","portraitY","portraitScale"];
+const shopVisuals=s=>Object.fromEntries(visualKeys.map(k=>[k,s[k]]));
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export async function openShop(actor,tile,request){
  if(!shopInRange(actor,tile))throw Error("Move within two grid squares of the shop.");
  if(fronts.has(actor.uuid)){fronts.get(actor.uuid).querySelector('[data-shop="close"]')?.click();if(fronts.has(actor.uuid))return;}
  try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);}
  const root=document.createElement("section");root.className="ts-shop-front";root.setAttribute("role","dialog");root.setAttribute("aria-label","Shop");
- let busy=false,closed=false,hook;
- const close=()=>{closed=true;root.remove();if(fronts.get(actor.uuid)===root)fronts.delete(actor.uuid);if(hook!==undefined)Hooks.off("canvasTearDown",hook);window.removeEventListener("keydown",key);};
- const key=e=>{if(e.key==="Escape"&&!busy){e.preventDefault();close();}};window.addEventListener("keydown",key);
- function render(){if(closed)return;const s=refreshedShop(cfg(tile),now());if(!s){close();return;}const keeper=game.actors.get(s.keeper),portrait=visualPath(s.portrait||keeper?.img),bg=visualPath(s.background);
-  root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" src="'+esc(portrait)+'" alt="">':"")+'<header><div><small>'+esc(GRADES[s.grade])+' · '+esc(VENDORS[s.vendor]?.name)+'</small><h1>'+esc(s.name)+'</h1><span>'+esc(keeper?.name??"Shopkeeper")+'</span></div><button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></header><aside class="ts-shop-menu"><div class="ts-shop-balances"><span>Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span>Shop funds <b>'+showMoney(s.gold)+'</b></span></div>'+(s.friendly?'<p class="ts-shop-deal">Friendly · Guaranteed favorable prices</p>':currentDeal(s,actor.uuid,now())?'<p class="ts-shop-deal">Favorable prices active</p>':"")+'<h2>Browse wares</h2>'+Object.entries(CATEGORIES).filter(([k])=>s.stock.some(r=>r.category===k&&r.quantity>0)).map(([k,label])=>'<button data-shop="'+k+'">'+esc(label)+'<span>'+s.stock.filter(r=>r.category===k&&r.quantity>0).length+'</span></button>').join("")+'<button class="ts-shop-sell" data-shop="sell">Sell items <i class="fas fa-coins"></i></button></aside>';
+ let busy=false,closed=false,hook,updateHook,deleteHook,draft=null,baseline=null,drag=null,picker=null;
+ const close=()=>{closed=true;root.remove();picker?.close();if(fronts.get(actor.uuid)===root)fronts.delete(actor.uuid);if(hook!==undefined)Hooks.off("canvasTearDown",hook);if(updateHook!==undefined)Hooks.off("updateTile",updateHook);if(deleteHook!==undefined)Hooks.off("deleteTile",deleteHook);window.removeEventListener("keydown",key);};
+ const key=e=>{if(e.key==="Escape"&&!busy&&!picker?.rendered&&!document.querySelector(".ts-shop-category")){e.preventDefault();if(draft){draft=null;baseline=null;drag=null;render();}else close();}};window.addEventListener("keydown",key);
+ function render(){if(closed)return;const current=refreshedShop(cfg(tile),now());if(!current){close();return;}const s=draft?{...current,...draft}:current,keeper=game.actors.get(s.keeper),portrait=visualPath(s.portrait||keeper?.img),bg=visualPath(s.background),gm=game.user.isGM;
+  root.classList.toggle("editing",!!draft);
+  const tools=gm?(draft?'<button data-shop="save" title="Save artwork"><i class="fas fa-check"></i> Save</button><button data-shop="cancel" title="Discard artwork changes"><i class="fas fa-undo"></i> Cancel</button>':'<button data-shop="edit" title="Edit shop"><i class="fas fa-pen-to-square"></i> Edit Shop</button><button data-shop="inventory" title="Manage shop stock"><i class="fas fa-boxes-stacked"></i> Inventory</button>'):"";
+  const menu=draft?'<h2>Shop appearance</h2><p class="ts-shop-edit-note">Drag the shopkeeper to position the artwork. Use the slider to resize it. Changes are previewed here until saved.</p><button data-shop="portrait"><i class="fas fa-user"></i> Change Shopkeeper Image</button><button data-shop="background"><i class="fas fa-image"></i> Change Background</button><button data-shop="clearPortrait">Use NPC Portrait</button><button data-shop="clearBackground">Clear Background</button><label class="ts-shop-size">Portrait size <output>'+Number(s.portraitScale??92)+'%</output><input type="range" min="10" max="200" step="1" value="'+Number(s.portraitScale??92)+'" data-portrait-size></label><button data-shop="reset">Reset Position & Size</button><button data-shop="inventory"><i class="fas fa-boxes-stacked"></i> Manage Inventory</button>':
+   '<div class="ts-shop-balances"><span>Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span>Shop funds <b>'+showMoney(s.gold)+'</b></span></div>'+(s.friendly?'<p class="ts-shop-deal">Friendly · Guaranteed favorable prices</p>':currentDeal(s,actor.uuid,now())?'<p class="ts-shop-deal">Favorable prices active</p>':"")+'<h2>Browse wares</h2>'+Object.entries(CATEGORIES).filter(([k])=>s.stock.some(r=>r.category===k&&r.quantity>0)).map(([k,label])=>'<button data-shop="'+k+'">'+esc(label)+'<span>'+s.stock.filter(r=>r.category===k&&r.quantity>0).length+'</span></button>').join("")+'<button class="ts-shop-sell" data-shop="sell">Sell items <i class="fas fa-coins"></i></button>';
+  root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" draggable="false" src="'+esc(portrait)+'" alt="">':"")+'<header><div><small>'+esc(GRADES[s.grade])+' · '+esc(VENDORS[s.vendor]?.name)+(draft?' · EDIT MODE':'')+'</small><h1>'+esc(s.name)+'</h1><span>'+esc(keeper?.name??"Shopkeeper")+'</span></div><div class="ts-shop-header-tools">'+tools+'<button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></div></header><aside class="ts-shop-menu">'+menu+'</aside>';
   const b=root.querySelector(".ts-shop-backdrop");if(bg)b.style.backgroundImage='url("'+bg.replace(/["\\\n\r]/g,"")+'")';
-  const img=root.querySelector(".ts-shop-portrait");if(img){img.style.left=s.portraitX+"%";img.style.top=s.portraitY+"%";img.style.height=s.portraitScale+"%";}
+  positionPortrait(s);
  }
- root.addEventListener("click",async e=>{const button=e.target.closest("button[data-shop]");if(!button||busy)return;const k=button.dataset.shop;if(k==="close"){close();return;}busy=true;root.classList.add("browsing");try{await browse(actor,tile,k,request);}catch(err){ui.notifications.warn(err.message);}finally{busy=false;root.classList.remove("browsing");render();}});
- hook=Hooks.on("canvasTearDown",close);fronts.set(actor.uuid,root);document.body.append(root);render();
+ function positionPortrait(s){const img=root.querySelector(".ts-shop-portrait");if(img){img.style.left=(s.portraitX??25)+"%";img.style.top=(s.portraitY??100)+"%";img.style.height=(s.portraitScale??92)+"%";}}
+ root.addEventListener("pointerdown",e=>{const img=e.target.closest(".ts-shop-portrait");if(!game.user.isGM||!draft||!img||busy||e.button!==0)return;e.preventDefault();const rect=root.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,px:Number(draft.portraitX??25),py:Number(draft.portraitY??100),w:rect.width,h:rect.height};img.setPointerCapture(e.pointerId);});
+ root.addEventListener("pointermove",e=>{if(!drag||!draft||drag.id!==e.pointerId)return;draft.portraitX=Math.round(clamp(drag.px+100*(e.clientX-drag.x)/drag.w,-100,200));draft.portraitY=Math.round(clamp(drag.py+100*(e.clientY-drag.y)/drag.h,-100,200));positionPortrait(draft);});
+ for(const name of ["pointerup","pointercancel","lostpointercapture"])root.addEventListener(name,e=>{if(drag?.id===e.pointerId)drag=null;});
+ root.addEventListener("input",e=>{if(!game.user.isGM||!draft||!e.target.matches("[data-portrait-size]"))return;draft.portraitScale=Number(e.target.value);root.querySelector(".ts-shop-size output").textContent=draft.portraitScale+"%";positionPortrait(draft);});
+ async function chooseImage(key){
+  if(!game.user.isGM||!draft)return;
+  if(picker){await picker.close();picker=null;}
+  const Picker=foundry.applications.apps.FilePicker.implementation;
+  picker=new Picker({type:"image",current:draft[key]||"",classes:["ts-shop-filepicker"],callback:path=>{if(!closed&&draft){draft[key]=visualPath(path);render();}}});
+  const instance=picker;
+  try{await instance.render({force:true});instance.element?.classList?.add("ts-shop-filepicker");}catch(e){picker=null;throw e;}
+ }
+ root.addEventListener("click",async e=>{
+  const button=e.target.closest("button[data-shop]");if(!button||busy)return;const k=button.dataset.shop;
+  if(k==="close"){if(draft&&!await confirmShop("Discard Appearance Changes?","<p>Close without saving the shop appearance?</p>","Discard"))return;close();return;}
+  if(["edit","cancel","save","portrait","background","clearPortrait","clearBackground","reset","inventory"].includes(k)){
+   if(!game.user.isGM)return;
+   try{
+    if(k==="edit"){baseline=shopVisuals(cfg(tile));draft=clone(baseline);render();return;}
+    if(k==="cancel"){await picker?.close();picker=null;draft=null;baseline=null;render();return;}
+    if(k==="portrait"||k==="background"){await chooseImage(k);return;}
+    if(!draft&&k!=="inventory")return;
+    if(k==="clearPortrait"){draft.portrait="";render();return;}
+    if(k==="clearBackground"){draft.background="";render();return;}
+    if(k==="reset"){Object.assign(draft,{portraitX:25,portraitY:100,portraitScale:92});render();return;}
+    busy=true;
+    if(k==="save"){await saveShopFields(tile,baseline,shopVisuals(draft));await picker?.close();picker=null;draft=null;baseline=null;ui.notifications.info("Shop appearance saved.");}
+    if(k==="inventory"){root.classList.add("browsing");await manageInventory(tile);}
+   }catch(err){ui.notifications.warn(err.message);}finally{busy=false;root.classList.remove("browsing");render();}
+   return;
+  }
+  if(draft)return;
+  busy=true;root.classList.add("browsing");try{await browse(actor,tile,k,request);}catch(err){ui.notifications.warn(err.message);}finally{busy=false;root.classList.remove("browsing");render();}
+ });
+ hook=Hooks.on("canvasTearDown",close);updateHook=Hooks.on("updateTile",t=>{if(t.uuid===tile.uuid&&!busy&&!draft)render();});deleteHook=Hooks.on("deleteTile",t=>{if(t.uuid===tile.uuid)close();});fronts.set(actor.uuid,root);document.body.append(root);render();
 }
