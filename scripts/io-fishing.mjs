@@ -1,5 +1,5 @@
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
-import {fishingFX} from "./fishing-fx.mjs";
+import {fishingFX,fishingBiteCue} from "./fishing-fx.mjs";
 import {fishArtwork} from "./fish-artwork.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
@@ -39,6 +39,7 @@ export async function fishingPrompt(a,spot){
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.
 export async function fishingStepDialog(step,fxId=null){
+ if(step.kind==="check"||step.kind==="select")await fishingBiteCue(fxId);
  const header='<header>'+(step.img?'<img src="'+esc(step.img)+'" alt="">':step.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
  const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>{if(action==="reel")fishingFX(fxId,"reel");return action;}}));
  const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":"abandon";
@@ -58,6 +59,7 @@ export async function fishingStepDialog(step,fxId=null){
 }
 export async function fishingResultDialog(result,fxId=null){
  const e=result.fishing;if(!e)return;
+ if(e.kind==="junk"||e.kind==="manual"||e.kind==="fish")await fishingBiteCue(fxId);
  const retrieval=fishingRetrieval(e);
  const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-stat"><span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
  const history=(e.checks??[]).map((v,i)=>'<div class="ts-fish-stat"><span>Check '+(i+1)+'</span><b class="'+(v.success?"good":"bad")+'">'+esc(v.total)+' · '+(v.success?"Success":"Miss")+'</b></div>').join("");

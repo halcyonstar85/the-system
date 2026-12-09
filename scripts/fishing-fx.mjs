@@ -2,7 +2,7 @@ import {canvasView,mapToClient} from "./map-geometry.mjs";
 import {gatheringSound,unlockGatheringAudio} from "./gathering-ui.mjs";
 const ID="the-system",CHANNEL="module."+ID,NS="http://www.w3.org/2000/svg";
 const local=new Map(),active=new Map(),finished=new Map();
-const CAST=480,REEL=600,TTL=16*60*1000;
+const CAST=480,REEL=600,BITE=780,TTL=16*60*1000;
 const finite=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
 const clamp=v=>Math.min(1,Math.max(0,v));
 const lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
@@ -58,16 +58,20 @@ function paint(e,now){
  e.lineGroup.style.display=deployed?"":"none";
  const t=e.mode==="cast"?clamp(elapsed/CAST):e.mode==="retrieve"?1-clamp(elapsed/REEL):1;
  const end=lerp(tip,q,t),arc=e.mode==="cast"?Math.sin(Math.PI*t)*Math.min(38,dist*.15):0;
- const bob=add(end,0,-arc+(e.mode==="line"?Math.sin(now/210)*1.4:0));
+ const bite=e.mode==="line"&&e.biteAt!=null?clamp((now-e.biteAt)/BITE):1;
+ const tug=bite<1?Math.sin(Math.PI*bite):0;
+ const wiggle=tug*Math.sin(bite*Math.PI*8)*Math.max(4,Math.min(10,size*.13));
+ const dip=tug*(.5+.5*Math.sin(bite*Math.PI*6))*Math.max(5,Math.min(12,size*.15));
+ const bob=add(end,nx*wiggle,ny*wiggle-arc+(e.mode==="line"?Math.sin(now/210)*1.4+dip:0));
  const mid=add(lerp(tip,bob,.5),0,e.mode==="line"?Math.min(8,dist*.025):0);
  const d="M "+xy(tip)+" Q "+xy(mid)+" "+xy(bob);path(e.line,d);path(e.lineShadow,d);circle(e.float,bob,Math.max(2,size*.035));
- circle(e.ripple,q,4+((now/38)%14));e.ripple.setAttribute("opacity",e.mode==="line"?(1-((now/38)%14)/14)*.45:0);
+ circle(e.ripple,tug>0?bob:q,4+((now/38)%14)+tug*5);e.ripple.setAttribute("opacity",e.mode==="line"?Math.min(1,(1-((now/38)%14)/14)*.45+tug*.45):0);
  const burst=e.splashAt?clamp((now-e.splashAt)/480):1;e.splash.style.display=burst<1?"":"none";
  if(burst<1){e.splash.setAttribute("opacity",1-burst);for(let i=0;i<e.drops.length;i++){const angle=i/e.drops.length*2*Math.PI;const r=4+burst*size*.45,pt=add(q,Math.cos(angle)*r,Math.sin(angle)*r-burst*(1-burst)*size*.75);path(e.drops[i],"M "+xy(pt)+" l "+(Math.cos(angle)*4)+" "+(Math.sin(angle)*4));}}
 }
 function tick(){raf=0;const now=performance.now();for(const e of active.values())try{paint(e,now);}catch(err){console.debug(ID,"Fishing overlay",err);remove(e.id);}if(active.size)raf=requestAnimationFrame(tick);}
 function receive(m){
- if(m?.type!=="fishingWorldFX"||typeof m.id!=="string"||!Number.isInteger(m.seq)||!["ready","cast","reel","empty","miss","splash","end"].includes(m.action))return;
+ if(m?.type!=="fishingWorldFX"||typeof m.id!=="string"||!Number.isInteger(m.seq)||!["ready","cast","bite","reel","empty","miss","splash","end"].includes(m.action))return;
  let e=active.get(m.id);
  if(e&&(e.user!==m.user||m.seq<=e.seq))return;
  if(!e&&finished.has(m.id))return;
@@ -80,6 +84,7 @@ function receive(m){
  const audible=()=>{const token=tokenFor(e);return token&&!token.document.hidden&&token.visible!==false&&visible(token.center)&&visible({x:e.x,y:e.y});};
  const sound=k=>{if(audible())gatheringSound(k);};
  if(m.action==="cast"){e.mode="cast";e.start=e.updated;sound("fish-cast");}
+ if(m.action==="bite"&&e.mode==="line"){e.biteAt=e.updated;}
  if(m.action==="reel"&&["cast","line"].includes(e.mode)){e.reelAt=e.updated;sound("fish-reel");}
  if(["empty","miss","splash"].includes(m.action)&&["cast","line"].includes(e.mode)){e.mode="retrieve";e.start=e.updated;if(m.action==="splash")e.splashAt=e.updated;sound(m.action==="splash"?"fish-splash":m.action==="miss"?"fish-miss":"fish-empty");}
  if(m.action==="end"){if(e.mode==="retrieve"&&e.updated-e.start<REEL)e.endAfter=true;else remove(m.id);}
@@ -95,9 +100,16 @@ export function beginFishingFX(anchor,spot){
 export function fishingFX(id,action){
  const e=local.get(id);if(!e)return;
  if(action==="cast"){if(e.mode!=="ready")return;e.mode="line";}
- if(action==="reel"&&e.mode!=="line")return;
+ if((action==="reel"||action==="bite")&&e.mode!=="line")return;
  if(["empty","miss","splash"].includes(action)){if(e.mode!=="line")return;e.mode="retrieve";}
  if(action!=="ready")unlockGatheringAudio();
  const packet={...e,type:"fishingWorldFX",seq:++e.seq,action};receive(packet);game.socket?.emit(CHANNEL,packet);
  if(action==="end")local.delete(id);
 }
+
+ // Show a single bite cue per cast, before opening the first encounter prompt.
+ export async function fishingBiteCue(id){
+  const e=local.get(id);if(!e||e.mode!=="line"||e.biteShown)return;
+  e.biteShown=true;fishingFX(id,"bite");
+  await new Promise(resolve=>setTimeout(resolve,BITE+60));
+ }
