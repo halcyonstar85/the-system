@@ -1,3 +1,4 @@
+import {tinkerVisual,tinkerMotion,TINKER_REEL} from "./tinker-fishing-motion.mjs";
 import {canvasView,mapToClient} from "./map-geometry.mjs";
 import {bobberLanding} from "./fishing-concurrency.mjs";
 import {flyFlight,flyLanding,flySearching,validFlyLanding} from "./fly-fishing-motion.mjs";
@@ -31,8 +32,16 @@ function newEntry(m){
  const rodKey=validRodKey(m.rodKey),art=rodSpritePath(rodKey);
  const rod=shape(group,"image",{x:0,y:0,width:224,height:24,preserveAspectRatio:"none"});
  if(art)rod.setAttribute("href",art);else rod.style.display="none";
+ const gadget=tinkerVisual(m.ability,m.tinkerBait),device=shape(group,"g",{}),burst=shape(group,"g",{});
+ const gadgetArt=shape(device,"image",{x:-32,y:-32,width:64,height:64});
+ if(gadget)gadgetArt.setAttribute("href","modules/the-system/assets/professions/tinker-bait/"+gadget+"-world.svg");
+ const fuse=shape(device,"g",{}),spark=shape(fuse,"circle",{cx:18,cy:-17,r:3,fill:"#fff2a0"}),sparkHalo=shape(fuse,"circle",{cx:18,cy:-17,r:7,fill:"#ffb44d",opacity:.5});
+ const claws=shape(device,"g",{stroke:"#d7e5ed","stroke-width":3,fill:"none","stroke-linecap":"round","stroke-linejoin":"round"}),clawLeft=shape(claws,"path",{}),clawRight=shape(claws,"path",{});
+ const flash=shape(burst,"circle",{fill:"#fff2bd"}),shock=shape(burst,"circle",{fill:"none",stroke:"#ffcf77","stroke-width":3}),water=shape(burst,"circle",{fill:"none",stroke:"#bbecff","stroke-width":2});
+ const motes=Array.from({length:10},()=>shape(burst,"circle",{fill:"#a9dfef"}));
+ device.style.display=burst.style.display="none";
  document.body.append(svg);
- return {...m,svg,group,lineGroup,lineShadow,line,float,ripple,splash,drops,rod,rodKey,mode:"ready",start:performance.now(),updated:performance.now(),endAfter:false};
+ return {...m,svg,group,lineGroup,lineShadow,line,float,ripple,splash,drops,rod,rodKey,gadget,device,gadgetArt,fuse,spark,sparkHalo,claws,clawLeft,clawRight,burst,flash,shock,water,motes,mode:"ready",start:performance.now(),updated:performance.now(),endAfter:false};
 }
 function sceneBounds(){
  const d=canvas.scene?.dimensions??{},left=Number(d.sceneX??0),top=Number(d.sceneY??0);
@@ -40,10 +49,44 @@ function sceneBounds(){
 }
 function flightPoint(e,now){return flyLanding(e,now-e.start,Number(canvas.scene?.grid?.size)||100,sceneBounds());}
 function circle(el,p,r){el.setAttribute("cx",p.x);el.setAttribute("cy",p.y);if(r!==undefined)el.setAttribute("r",r);}
+function reelDuration(e){return e.gadget||tinkerVisual(e.ability,e.tinkerBait)?TINKER_REEL:REEL;}
+function paintTinker(e,now,elapsed,hand,q,size){
+ const drone=e.gadget==="drone",motion=tinkerMotion(e.gadget,e.mode,elapsed,CAST),t=motion.progress,retrieving=e.mode==="retrieve",searching=e.mode==="line",casting=e.mode==="cast";
+ const at=add(lerp(hand,q,motion.travel),0,-size*motion.lift),scale=Math.max(.28,size/(drone?108:125));
+ const tug=e.reelAt&&now-e.reelAt<350?Math.sin((now-e.reelAt)/350*Math.PI):0;
+ const bite=e.biteAt!=null&&now-e.biteAt<BITE?Math.sin((now-e.biteAt)/BITE*Math.PI):0;
+ const grip=add(hand,-size*.1*tug,0);
+ if(drone&&searching){at.x+=Math.sin(now/190)*size*.035;at.y+=Math.cos(now/210)*size*.025+bite*size*.1;}
+ e.rod.style.display="none";e.float.style.display="none";e.lineGroup.style.display=e.mode==="ready"?"none":"";
+ e.device.style.display=e.retrieved||(!drone&&retrieving&&t>=.13)?"none":"";
+ e.device.setAttribute("transform","translate("+xy(at)+") scale("+scale+") rotate("+(!drone&&casting?Math.sin(Math.PI*t)*120:drone?Math.sin(now/160)*4:0)+")");
+ e.fuse.style.display=!drone&&e.mode!=="ready"?"":"none";
+ e.sparkHalo.setAttribute("r",6+2*Math.sin(now/45));e.spark.setAttribute("r",2.5+Math.abs(Math.sin(now/53)));
+ e.claws.style.display=drone?"":"none";
+ const closed=drone&&(bite>.2||tug>.1||retrieving&&e.retrieveAction==="splash"),spread=closed?5:13;
+ path(e.clawLeft,"M -12 10 L -14 20 L "+(-spread)+" 28 L -2 23");path(e.clawRight,"M 12 10 L 14 20 L "+spread+" 28 L 2 23");
+ const tether=!drone&&!e.retrieved&&(casting||searching||retrieving&&t<.13);
+ e.line.style.display=e.lineShadow.style.display=tether?"":"none";
+ if(tether){const mid=add(lerp(grip,at,.5),0,searching?Math.max(0,size*.09*(1-tug)):0),d="M "+xy(grip)+" Q "+xy(mid)+" "+xy(at);path(e.line,d);path(e.lineShadow,d);e.line.setAttribute("stroke","#e1d4a9");e.line.setAttribute("stroke-dasharray","none");}
+ circle(e.ripple,q,size*(.05+.13*((now/650)%1)));e.ripple.setAttribute("opacity",searching?(.18+bite*.45):0);
+ e.burst.style.display="none";e.splash.style.display="none";
+ if(!drone&&retrieving&&t>=.13&&t<1){
+  const u=(t-.13)/.87;e.burst.style.display="";
+  circle(e.flash,q,Math.max(1,size*(.12+.35*Math.sin(Math.PI*Math.min(1,u*2)))));e.flash.setAttribute("opacity",Math.max(0,1-u*3.4));
+  circle(e.shock,q,size*(.08+.7*u));e.shock.setAttribute("opacity",1-u);
+  circle(e.water,q,size*(.15+.9*u));e.water.setAttribute("opacity",.85*(1-u));
+  for(let i=0;i<e.motes.length;i++){const angle=i/e.motes.length*Math.PI*2,r=size*(.12+.66*u),pt=add(q,Math.cos(angle)*r,Math.sin(angle)*r-Math.sin(Math.PI*u)*size*.38);circle(e.motes[i],pt,Math.max(1,size*.035*(1-u)));e.motes[i].setAttribute("opacity",1-u);}
+ }
+ if(drone&&retrieving&&e.retrieveAction==="splash"&&t<.95){
+  e.splash.style.display="";e.splash.setAttribute("opacity",Math.min(1,(1-t)*2));
+  for(let i=0;i<e.drops.length;i++){const u=(t*3+i/e.drops.length)%1,angle=i/e.drops.length*Math.PI*2,r=size*(.08+.23*u),pt=add(at,Math.cos(angle)*r,Math.sin(angle)*r+size*.17-Math.sin(Math.PI*u)*size*.15);path(e.drops[i],"M "+xy(pt)+" l "+(Math.cos(angle)*4)+" "+(Math.sin(angle)*4));}
+ }
+ if(e.retrieved){e.device.style.display="none";e.lineGroup.style.display="none";}
+}
 function paint(e,now){
  if(now-e.updated>TTL){remove(e.id);return;}
  const elapsed=now-e.start;
- if(e.mode==="retrieve"&&elapsed>=REEL){if(e.endAfter){remove(e.id);return;}e.mode="ready";}
+ if(e.mode==="retrieve"&&elapsed>=reelDuration(e)){if(e.endAfter){remove(e.id);return;}e.mode="ready";e.retrieved=true;}
  const token=tokenFor(e);if(!token||token.document.hidden){remove(e.id);return;}
  if(e.mode==="cast"&&elapsed>=CAST)e.mode="line";
  const grid=Number(canvas.scene.grid?.size)||100,searching=flySearching(e),flight=searching?flyFlight(elapsed,grid):null;
@@ -55,6 +98,7 @@ function paint(e,now){
  const gridPixels=finite(edge)?Math.hypot(edge.x-p.x,edge.y-p.y):50,size=Math.max(12,Math.min(220,gridPixels));
  const dx=aim.x-p.x,dy=aim.y-p.y,dist=Math.max(1,Math.hypot(dx,dy)),ux=dist>1?dx/dist:1,uy=dy/dist,nx=-uy,ny=ux;
  const hand=add(p,ux*size*.18+nx*size*.12,uy*size*.18+ny*size*.12);
+ if(e.gadget){paintTinker(e,now,elapsed,hand,q,size);return;}
  const fly=e.ability==="dex",noodle=e.ability==="str",tinker=e.ability==="int",enchanted=e.ability==="cha",surface=e.mode==="line"&&searching;
  const flex=e.mode==="cast"?Math.sin(Math.PI*clamp(elapsed/CAST))*size*.13:e.mode==="line"&&e.reelAt&&now-e.reelAt<350?Math.sin((now-e.reelAt)/350*Math.PI)*size*.10:0;
  const sweep=flight?.sweep??0;
@@ -94,7 +138,7 @@ function receive(m){
  e.seq=m.seq;e.updated=performance.now();
  const audible=()=>{const token=tokenFor(e);return token&&!token.document.hidden&&token.visible!==false&&visible(token.center)&&visible({x:e.x,y:e.y});};
  const sound=k=>{if(audible())gatheringSound(k);};
- if(m.action==="cast"){e.mode="cast";e.start=e.updated;e.hookPoint=null;sound("fish-cast");}
+ if(m.action==="cast"){e.mode="cast";e.start=e.updated;e.hookPoint=null;e.retrieved=false;sound("fish-cast");}
  // The caster broadcasts one map-space landing point. Keep it for every
  // subsequent check and reel action; never resume false casts after a bite.
  if(["bite","empty","miss","splash"].includes(m.action)&&flySearching(e)){
@@ -103,17 +147,17 @@ function receive(m){
  }
  if(m.action==="bite"&&["cast","line"].includes(e.mode)){e.mode="line";e.biteAt=e.updated;sound("fish-bite");}
  if(m.action==="reel"&&["cast","line"].includes(e.mode)){e.reelAt=e.updated;sound("fish-reel");}
- if(["empty","miss","splash"].includes(m.action)&&["cast","line"].includes(e.mode)){e.mode="retrieve";e.start=e.updated;if(m.action==="splash")e.splashAt=e.updated;sound(m.action==="splash"?"fish-splash":m.action==="miss"?"fish-miss":"fish-empty");}
- if(m.action==="end"){if(e.mode==="retrieve"&&e.updated-e.start<REEL)e.endAfter=true;else remove(m.id);}
+ if(["empty","miss","splash"].includes(m.action)&&["cast","line"].includes(e.mode)){e.mode="retrieve";e.start=e.updated;e.retrieveAction=m.action;if(m.action==="splash")e.splashAt=e.updated;sound(e.gadget==="blast"?"fish-splash":m.action==="splash"?"fish-splash":m.action==="miss"?"fish-miss":"fish-empty");}
+ if(m.action==="end"){if(e.mode==="retrieve"&&e.updated-e.start<reelDuration(e))e.endAfter=true;else remove(m.id);}
  if(active.size&&!raf)raf=requestAnimationFrame(tick);
 }
 export function installFishingFX(){if(installed)return;installed=true;game.socket?.on(CHANNEL,receive);Hooks.on("canvasTearDown",clear);}
-export function beginFishingFX(anchor,spot,rodKey="standard-0",ability="wis"){
+export function beginFishingFX(anchor,spot,rodKey="standard-0",ability="wis",tinkerBait=""){
  if(!anchor||!finite(spot))return null;
  unlockGatheringAudio();const id=foundry.utils.randomID(24);
  const grid=Number(canvas.scene?.grid?.size)||100,d=canvas.scene?.dimensions??{},left=Number(d.sceneX??0),top=Number(d.sceneY??0),width=Number(d.sceneWidth??canvas.scene?.width??0),height=Number(d.sceneHeight??canvas.scene?.height??0);
  const point=bobberLanding(spot,grid,[...active.values()].filter(e=>e.sceneId===anchor.sceneId&&["line","cast","ready"].includes(e.mode)),{left,top,right:left+width,bottom:top+height});
- local.set(id,{...anchor,id,user:game.user.id,x:point.x,y:point.y,rodKey:validRodKey(rodKey),ability:["wis","dex","str","int","cha"].includes(ability)?ability:"wis",seq:0,mode:"ready"});
+ local.set(id,{...anchor,id,user:game.user.id,x:point.x,y:point.y,rodKey:validRodKey(rodKey),ability:["wis","dex","str","int","cha"].includes(ability)?ability:"wis",tinkerBait:tinkerVisual(ability,tinkerBait),seq:0,mode:"ready"});
  fishingFX(id,"ready");return id;
 }
 export function fishingFX(id,action){
@@ -138,5 +182,5 @@ export function fishingFX(id,action){
 export async function finishFishingRetrieval(id,action){
  const e=local.get(id);if(!e||e.mode!=="line")return;
  fishingFX(id,action);
- await new Promise(resolve=>setTimeout(resolve,REEL+60));
+ await new Promise(resolve=>setTimeout(resolve,reelDuration(e)+60));
 }

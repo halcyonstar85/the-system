@@ -65,7 +65,7 @@ export async function fishingPrompt(a,spot,preferred={},state={},equipBait=null)
  const allowed=ability=>{try{if(t||ability!=="wis")resolveFishingLoadout(a.items,loadout,ability,spot.tackle);return true;}catch{return false;}};
  if(!styles.some(([ability])=>allowed(ability)))throw Error(spot.tackle?"Equip "+spot.tackle+" in the Fishing profession.":"Equip fishing tackle in the Fishing profession (or learn Noodling).");
  let ability=styles.some(([k])=>k===preferred.style&&allowed(k))?preferred.style:styles.find(([k])=>allowed(k))[0],baitId=loadout.bait;
- const describe=b=>b?.artificial?b.durability+"/"+b.maxDurability+" durability · Fly Fishing only":b?.caughtBeast?"+"+b.check+" fishing checks · +"+(b.rewardChance*100).toFixed(1)+"% progression reward chance":b?[(b.check?"+"+b.check+" fishing checks":""),(b.table?"+"+b.table+" fishing table":"")].filter(Boolean).join(" · ")||"Ordinary bait":"No bait selected";
+ const describe=b=>b?.artificial?b.durability+"/"+b.maxDurability+" durability · Fly Fishing only":b?.tinker?"Tinker Fishing only · "+(b.tinker==="blast"?"Charge":"Automaton"):b?.caughtBeast?"+"+b.check+" fishing checks · +"+(b.rewardChance*100).toFixed(1)+"% progression reward chance":b?[(b.check?"+"+b.check+" fishing checks":""),(b.table?"+"+b.table+" fishing table":"")].filter(Boolean).join(" · ")||"Ordinary bait":"No bait selected";
  while(true){
   const entries=[...a.items].map(i=>({i,b:fishingBait(i,spot.environment)})).filter(x=>x.b),selected=entries.find(x=>x.b.id===baitId);
   const icons='<div class="ts-fish-style-grid">'+styles.map(([k,name])=>{const e=FISHING_TRAINING.find(x=>!x.manual&&x.kind==="style"&&x.ability===k),ok=allowed(k),hint=fishingTrainingDescription(e)+(ok?"":" Requires compatible tackle.");return '<label class="ts-fish-style" title="'+esc(hint)+'"><input type="radio" name="ability" value="'+esc(k)+'" '+(k===ability?"checked ":"")+(ok?"":"disabled")+'><span><i class="fas '+fishingStyleIcon(k)+'"></i><b>'+esc(name)+'</b></span></label>';}).join("")+'</div>';
@@ -78,7 +78,7 @@ export async function fishingPrompt(a,spot,preferred={},state={},equipBait=null)
   if(equipBait)await equipBait(baitId,ability);
   if(!choice.cast)continue;
   if(spot.bait!==false&&!baitId){ui.notifications.warn("Choose a bait before casting.");continue;}
-  if(baitId&&!fishingBait(a.items.get(baitId),spot.environment,ability)){ui.notifications.warn("This bait requires Fly Fishing. Select another style or bait.");continue;}
+  if(baitId&&!fishingBait(a.items.get(baitId),spot.environment,ability)){ui.notifications.warn("This bait requires "+(entries.find(x=>x.b.id===baitId)?.b.requiredStyle??"Fly Fishing")+". Select another style or bait.");continue;}
   return {ability,tackleId:loadout.tackle,rodId:loadout.rod,baitId,interactive:!!t};
  }
 }

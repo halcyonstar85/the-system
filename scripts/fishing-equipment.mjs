@@ -1,3 +1,4 @@
+import {tinkerVisual} from "./tinker-fishing-motion.mjs";
 import {caughtBeastBait} from "./caught-beast-bait.mjs";
 const ID="the-system",PACK="io-wsd-fishing.io-wsd-fishing-equipment";
 export const BASIC_KITS=["Fishing Tackle","Ice Fishing Tackle","Gravity Fishing Tackle","Obsidian Fishing Tackle","Desert Fishing Tackle"];
@@ -35,6 +36,13 @@ export const ARTIFICIAL_FLIES=[{"id":"fly","name":"Fly"},{"id":"butterfly","name
 export function artificialFlyItems(){
  return ARTIFICIAL_FLIES.map(({id,name})=>({name:"Artificial "+name+" Fishing Bait",type:"consumable",img:"modules/the-system/assets/professions/artificial-flies/"+id+".svg",system:{quantity:1,source:{rules:"2014"},rarity:"common",type:{value:"other"},price:{value:5,denomination:"sp"},weight:{value:0,units:"lb"},uses:{max:String(FLY_DURABILITY),spent:0,autoDestroy:false},description:{value:"<p>A reusable artificial "+name.toLowerCase()+" lure. Fly Fishing only. "+FLY_DURABILITY+" durability; lose one whenever normal bait would be consumed. At zero the lure breaks. All artificial insect patterns have identical effects.</p>"}},flags:{[ID]:{artificialFly:id}}}));
 }
+export const TINKER_BAIT=[
+ {id:"blast",name:"Tinker Fishing Charge",price:5,grade:0,description:"A fantastical tethered fishing charge. Toss it toward the fishing spot and trigger a theatrical splash when retrieving the cast."},
+ {id:"drone",name:"Tinker Fishing Automaton",price:5,grade:0,description:"A tiny hovering automaton with articulated claws. Send it to the fishing spot and recall it after the attempt."}
+];
+export function tinkerBaitItems(){
+ return TINKER_BAIT.map(({id,name,price,description})=>({name,type:"consumable",img:"modules/the-system/assets/professions/tinker-bait/"+id+".svg",system:{quantity:1,source:{rules:"2014"},rarities:["common"],type:{value:"other"},price:{value:price,denomination:"sp"},weight:{value:0,units:"lb"},description:{value:"<p>"+description+"</p><p>Tinker Fishing only. Replaces the rod visually; normal tackle requirements, fishing checks and bait consumption still apply. No combat effect or additional fishing bonus.</p>"}},flags:{[ID]:{tinkerBait:id}}}));
+}
 export function flyDurability(i){return Math.max(0,Math.min(FLY_DURABILITY,FLY_DURABILITY-(Number(i?.system?.uses?.spent)||0)));}
 export function spendFishingBait(tx,item){
  if(!item.flags?.[ID]?.artificialFly){tx.take(item,1);return "";}
@@ -46,6 +54,7 @@ export function spendFishingBait(tx,item){
 export function fishingBait(i,environment,ability=null){
  if(!valid(i))return null;
  const f=i.flags?.[ID],name=String(i.name??"");
+ if(f?.tinkerBait){const visual=tinkerVisual("int",f.tinkerBait);return visual&&(ability===null||ability==="int")?{id:idOf(i),name,table:0,check:0,tinker:visual,requiredStyle:"Tinker Fishing"}:null;}
  const beast=caughtBeastBait(i);if(beast)return beast;
  if(f?.artificialFly){const durability=flyDurability(i);return durability>0&&(ability===null||ability==="dex")?{id:idOf(i),name,table:0,check:0,artificial:true,durability,maxDurability:FLY_DURABILITY}:null;}
  if(f?.material==="bait"||f?.materialDefinition?.baseId==="bait")return {id:idOf(i),name,table:0,check:f.materialDefinition?.masterwork?1:0};
