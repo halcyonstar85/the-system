@@ -10,6 +10,7 @@ import {bindAncestryTooltips} from "./ancestry-tooltip.mjs";
 import {initializeCreatorToken} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
+import {setCreatorProgress,clearCreatorProgress} from "./creator-loading.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -48,8 +49,9 @@ async function openCreator(){
  let el;
  try{
  el=workflowWindow();el.classList.add("ts-creation-session");bindCreatorSounds(el);
- const [ancestries,classes]=await attunementIntro(el,async()=>{
-  const data=await Promise.all([loadAncestries(),initialClassCatalog()]);
+ const [ancestries,classes]=await attunementIntro(el,async(report)=>{
+  let completed=0;const track=promise=>Promise.resolve(promise).then(value=>{report(++completed,2);return value;});
+  const data=await Promise.all([track(loadAncestries()),track(initialClassCatalog())]);
   if(!data[1].length||!towerBackgrounds.length)throw Error("Missing 2014 class or background compendium content.");
   preloadCreatorArt(...data);return data;
  },workflowPage);
@@ -77,6 +79,7 @@ async function openCreator(){
  return !!s.name.trim();
  }
  function render(){
+ clearCreatorProgress(el);
  const step=s.step,scroll=el.querySelector(".ts-ancestry-list")?.scrollTop??0;let body="";
  if(step==="ancestry"){
  body='<div class="ts-grid ts-ancestry-groups">'+groups.map((g,i)=>card(g,'data-group="'+i+'"',s.group===g.name,!g.variants.length,g.name==="Extraplanar"?"Extraplanar":"Native")).join("")+'</div>';
@@ -124,12 +127,13 @@ async function openCreator(){
  async function finish(){
  if(busy||!valid())return;busy=true;controller.abort();const journal=[];let target=0;
  while(true){
- let draft=null,phase="Preparing character";const review=beginCreatorReview(journal,target);
+ let draft=null,phase="Preparing character",completed=0;const review=beginCreatorReview(journal,target);
+ const advance=()=>setCreatorProgress(el,++completed,10);setCreatorProgress(el,0,10);
  try{
  workflowStatus(el,phase,"Resolving initial class specialization.");
  const M=game.dnd5e?.applications?.advancement?.AdvancementManager??globalThis.dnd5e?.applications?.advancement?.AdvancementManager;
  if(!M?.forNewItem)throw Error("Native advancement manager unavailable.");
- const origin=await initialOrigin(s.class.key);
+ const origin=await initialOrigin(s.class.key);advance();
  phase="Loading selected character content";workflowStatus(el,phase,"Ancestry, class and background.");
  // Retain the established class-first advancement order so level-one ancestry grants are available.
  const items=await Promise.all([s.class,s.race,s.background].map(async entry=>{
@@ -141,35 +145,35 @@ async function openCreator(){
  if(["race","species"].includes(data.type))data.name=entry.name;
  return data;
  }));
- phase="Creating draft actor";workflowStatus(el,phase,s.name.trim());
+ advance();phase="Creating draft actor";workflowStatus(el,phase,s.name.trim());
  const art=s.race.img;
  draft=await Actor.create({name:s.name.trim(),type:"character",...(art?{img:art}:{}),prototypeToken:{actorLink:true,...(art?{texture:{src:art}}:{})},ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,...(art?{equipmentArt:{path:art,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar"}}});
- if(!draft)throw Error("Actor creation canceled.");
+ if(!draft)throw Error("Actor creation canceled.");advance();
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
  const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data);
  if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key,"flags.the-system.progressionRank":1})));
  phase="Checking starting spells";await completeStartingMagic(draft,s.class.key);}
-
+ advance();
  }
  phase="Initializing skill line";workflowStatus(el,phase,s.class.name);
  await initialize(draft,s.class.key,origin);
- await applyInitialOrigin(draft,s.class.key,origin);
+ await applyInitialOrigin(draft,s.class.key,origin);advance();
  phase="Preparing starting spells";await prepareStartingMagic(draft,s.class.key);
  phase="Checking required class choices";if(missingClassChoices(draft,s.class.key,1,origin??""))await completeClassChoices(draft,s.class.key,1,origin??"",{managerClass:M,staged:false});
- phase="Finishing character";workflowStatus(el,phase,"Setting background feature and maximum HP.");
+ advance();phase="Finishing character";workflowStatus(el,phase,"Setting background feature and maximum HP.");
  if(s.background.id&&!draft.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){const [feature]=await draft.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);if(!feature)throw Error("Background feature could not be created.");}
  const professionAPI=game.modules.get(ID)?.api;if(!professionAPI?.initializeBackgroundTraining)throw Error("Background profession training is unavailable.");await professionAPI.initializeBackgroundTraining(draft,s.background.id,s.kit);
- await draft.update({"system.attributes.hp.value":draft.system.attributes.hp.max});
+ await draft.update({"system.attributes.hp.value":draft.system.attributes.hp.max});advance();
  const decision=await confirmCharacter(draft,s,review);
  if(decision==="back")throw creatorBack(review.cursor);
  if(decision!=="create"){await draft.delete();draft=null;el.remove();return;}
- await rememberInitialFeatures(draft);
+ workflowStatus(el,"Finalizing registration","Saving initial features and preparing deployment.");await rememberInitialFeatures(draft);
  if(art){workflowStatus(el,"Generating character token","Applying selected ancestry artwork.");await initializeCreatorToken(draft,art);}
  // Finalize only after the prototype texture is ready. The GM-side update hook
  // handles scene placement for players who cannot create tokens themselves.
  await draft.update({"system.currency.gp":50,"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
- const actor=draft;draft=null;
+ advance();const actor=draft;draft=null;
  el.remove();
  try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}
  ui.notifications.info("Character created.");return;

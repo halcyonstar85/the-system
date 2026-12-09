@@ -3,6 +3,7 @@ import {cleanFoundryReferences,formatRulesHTML} from "./rules-description.mjs";
 import {isInvocation,invocationEligible,invocationChoice,advancementRank,spellChoiceWithinRank} from "./invocation-rules.mjs";
 import {PHB_FEATS,coreFeatOptions,permitted,normalProgressionOption,norm,specialization,ascensionReady} from "./skill-catalogue.mjs";
 import {WORLDFISH_SPELLS} from "./fishing-ascensions.mjs";
+import {loadingPanel,showCreatorPending} from "./creator-loading.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
@@ -16,6 +17,7 @@ export function workflowPending(el){
  // Keep the current page mounted while asynchronous document operations run.
  el.querySelectorAll("button,input").forEach(b=>b.disabled=true);
  el.setAttribute("aria-busy","true");
+ if(el.classList.contains("ts-creation-session"))showCreatorPending(el);
 }
 export function workflowPage(el,html){
  el.removeAttribute("aria-busy");
@@ -29,7 +31,8 @@ export function workflowPage(el,html){
 // Display the actual active stage instead of leaving an old disabled page visible.
 export function workflowStatus(el,heading,detail=""){
  if(!el?.isConnected)return;
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>INITIALIZING</h1></header><main><aside role="status" aria-live="polite"><h2>'+esc(heading)+'</h2><p>'+esc(detail)+'</p><p><i class="fas fa-spinner fa-spin"></i> Processing</p><p class="ts-workflow-slow" hidden>This operation is taking longer than expected. The current stage is shown above. Check the Foundry console for errors if it does not complete.</p></aside></main></div>');
+ if(el.classList.contains("ts-creation-session"))workflowPage(el,loadingPanel(el,heading,detail));
+ else workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>INITIALIZING</h1></header><main><aside role="status" aria-live="polite"><h2>'+esc(heading)+'</h2><p>'+esc(detail)+'</p><p><i class="fas fa-spinner fa-spin"></i> Processing</p><p class="ts-workflow-slow" hidden>This operation is taking longer than expected. The current stage is shown above. Check the Foundry console for errors if it does not complete.</p></aside></main></div>');
  el.setAttribute("aria-busy","true");
  const slow=el.querySelector(".ts-workflow-slow");
  if(slow){

@@ -1,3 +1,4 @@
+import {sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
 // Fictional attunement terminal. Only press duration is observed; no biometric data.
 export const ATTUNEMENT_HOLD_MS=1400;
 export function holdProgress(start,now,duration=ATTUNEMENT_HOLD_MS){return Math.min(1,Math.max(0,(now-start)/duration));}
@@ -11,8 +12,10 @@ export async function attunementIntro(el,load,showPage){
  const controller=new AbortController(),signal=controller.signal;
  let timeout,minTimer,frame=0,finishTimer,started=null,holding=false,done=false,ready=false,resolveGate,rejectGate;
  const gate=new Promise((resolve,reject)=>{resolveGate=resolve;rejectGate=reject;});
- showPage(el,'<div class="ts-window ts-attunement"><header><span class="ts-side-mark" aria-hidden="true">◆</span><div><small>STANDARDIZED INTERDIMENSIONAL DISPATCH &amp; ENFORCEMENT</small><h1>S.I.D.E.</h1></div></header><main><div class="ts-attune-status" role="status" aria-live="polite"><h2>S.I.D.E. Attunement in progress...</h2><p data-attune-status>Initializing...</p></div><div class="ts-scan-shell"><span class="ts-scan-corner"></span><span class="ts-scan-corner"></span><span class="ts-scan-corner"></span><span class="ts-scan-corner"></span><button class="ts-fingerprint" type="button" aria-label="Press and hold to provide fingerprint" disabled>'+fingerprint+'<span class="ts-scan-line"></span></button></div><div class="ts-attune-meter" role="progressbar" aria-label="Fingerprint scan" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><b></b></div><p class="ts-attune-hint">Awaiting system initialization</p></main><footer><button data-attune-cancel type="button">Cancel</button></footer></div>');
+ showPage(el,'<div class="ts-window ts-attunement"><header>'+sideBrand()+'</header><main><div class="ts-attune-status" role="status" aria-live="polite"><h2>S.I.D.E. Attunement in progress...</h2><p data-attune-status>Initializing...</p></div><div class="ts-attune-catalogue" data-catalogue><small>LOADING REGISTRY CATALOGUES</small>'+progressMarkup(progressCounts(0,2),"Loaded registry catalogues")+'<p data-catalogue-count>0 / 2 catalogues ready</p></div><div class="ts-scan-shell"><span class="ts-scan-corner"></span><span class="ts-scan-corner"></span><span class="ts-scan-corner"></span><span class="ts-scan-corner"></span><button class="ts-fingerprint" type="button" aria-label="Press and hold to provide fingerprint" disabled>'+fingerprint+'<span class="ts-scan-line"></span></button></div><div class="ts-attune-meter" role="progressbar" aria-label="Fingerprint scan" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><b></b></div><p class="ts-attune-hint">Awaiting system initialization</p></main><footer><button data-attune-cancel type="button">Cancel</button></footer></div>');
  const scan=el.querySelector(".ts-fingerprint"),status=el.querySelector("[data-attune-status]"),hint=el.querySelector(".ts-attune-hint"),meter=el.querySelector(".ts-attune-meter"),fill=meter.querySelector("b"),panel=el.querySelector(".ts-attunement");
+ const catalogue=el.querySelector("[data-catalogue]");
+ const report=(done,total)=>{const p=progressCounts(done,total);if(!p||signal.aborted)return;const bar=catalogue.querySelector("[role=progressbar]");bar.setAttribute("aria-valuemax",String(total));bar.setAttribute("aria-valuenow",String(done));bar.querySelector("b").style.width=p.percent+"%";catalogue.querySelector("[data-catalogue-count]").textContent=done+" / "+total+" catalogues ready";};
  const progress=n=>{fill.style.width=(100*n)+"%";meter.setAttribute("aria-valuenow",String(Math.floor(n*100)));};
  function release(){if(done)return;holding=false;started=null;cancelAnimationFrame(frame);panel.classList.remove("scanning");progress(0);if(ready)hint.textContent="Press and hold to scan";}
  function tick(now){if(!holding||done)return;const n=holdProgress(started,now);progress(n);if(n<1){frame=requestAnimationFrame(tick);return;}done=true;holding=false;panel.classList.remove("scanning");panel.classList.add("verified");scan.disabled=true;status.textContent="Fingerprint accepted.";hint.textContent="Attunement authorized.";finishTimer=setTimeout(resolveGate,350);}
@@ -25,9 +28,9 @@ export async function attunementIntro(el,load,showPage){
  el.querySelector("[data-attune-cancel]").addEventListener("click",()=>rejectGate(Error("Catalogue loading canceled.")),{signal});
  el.addEventListener("keydown",e=>{if(e.key==="Escape")rejectGate(Error("Catalogue loading canceled."));},{signal});
  try{
-  const loaded=Promise.all([Promise.resolve().then(load),new Promise(resolve=>{minTimer=setTimeout(resolve,950);})]).then(([data])=>{
+  const loaded=Promise.all([Promise.resolve().then(()=>load(report)),new Promise(resolve=>{minTimer=setTimeout(resolve,950);})]).then(([data])=>{
    if(signal.aborted)return null;
-   clearTimeout(timeout);ready=true;panel.classList.add("ready");status.textContent="Initialization complete.";hint.textContent="Please provide fingerprint here.";scan.disabled=false;return data;
+   clearTimeout(timeout);ready=true;catalogue.hidden=true;panel.classList.add("ready");status.textContent="Initialization complete.";hint.textContent="Please provide fingerprint here.";scan.disabled=false;return data;
   });
   timeout=setTimeout(()=>rejectGate(Error("The ancestry/class catalogue did not load within 90 seconds. Check your compendiums or reload Foundry.")),90000);
   // A load failure rejects immediately; a successful load waits for a completed hold.

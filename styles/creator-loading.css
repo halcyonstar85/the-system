@@ -1,0 +1,41 @@
+/* S.I.D.E. loading and initialization; isolated to the character creator. */
+#ts-creator.ts-creation-session .ts-side-brand{display:flex;align-items:center;gap:16px;text-align:left;min-width:0}
+#ts-creator.ts-creation-session .ts-side-emblem{display:grid;place-items:center;flex:0 0 68px;color:#8cdeff;filter:drop-shadow(0 0 8px #64cfff80)}
+#ts-creator.ts-creation-session .ts-side-emblem svg{display:block;width:68px;height:68px}
+#ts-creator.ts-creation-session .ts-side-brand>div{min-width:0}
+#ts-creator.ts-creation-session .ts-side-brand strong{display:block;color:#d5f5ff;font-size:28px;letter-spacing:5px;line-height:1.15;text-shadow:0 0 10px #69d7ff55}
+#ts-creator.ts-creation-session .ts-side-brand small{font-size:9px;letter-spacing:1px;line-height:1.4;margin:5px 0}
+#ts-creator.ts-creation-session .ts-side-motto{display:block;font-size:10px;letter-spacing:2.3px;color:#b2eaff;font-weight:700}
+#ts-creator.ts-creation-session .ts-window.ts-side-loading{width:min(610px,94vw);height:auto;min-height:0;max-height:94vh;padding:22px}
+#ts-creator.ts-creation-session .ts-side-loading>main{padding:18px 0;overflow:auto;flex:0 1 auto}
+#ts-creator.ts-creation-session .ts-side-load-card{background:linear-gradient(145deg,#18394e,#102638);border:1px solid #457996;border-radius:10px;padding:20px;display:grid;gap:10px;text-align:left}
+#ts-creator.ts-creation-session .ts-side-load-kicker{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:1.5px;color:#9acfe9;font-weight:700}
+#ts-creator.ts-creation-session .ts-side-live-dot{width:8px;height:8px;background:#83eaff;border-radius:50%;box-shadow:0 0 9px #72ddff;animation:ts-side-pulse 1.5s ease-in-out infinite}
+#ts-creator.ts-creation-session .ts-side-load-card h2{font-size:22px;margin:3px 0 0;color:#d9f5ff}
+#ts-creator.ts-creation-session .ts-side-load-card p{margin:0;line-height:1.4;color:#b6d8ee;overflow-wrap:anywhere}
+#ts-creator.ts-creation-session .ts-side-progress{position:relative;height:12px;overflow:hidden;border-radius:5px;background:#071a29;border:1px solid #538ca9;box-shadow:inset 0 2px 4px #0009}
+#ts-creator.ts-creation-session .ts-side-progress>b{display:block;height:100%;border-radius:3px;background:linear-gradient(180deg,#c1f7ff,#58c9f4 50%,#2584b2);box-shadow:0 0 9px #5bdcff}
+#ts-creator.ts-creation-session .ts-side-progress.determinate>b{transition:width .2s ease}
+#ts-creator.ts-creation-session .ts-side-progress.indeterminate>b{width:32%;animation:ts-side-activity 1.4s ease-in-out infinite}
+#ts-creator.ts-creation-session .ts-side-milestones{display:grid;gap:7px;border-top:1px solid #406d87;padding-top:12px;margin-top:5px}
+#ts-creator.ts-creation-session .ts-side-milestones>div:first-child{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:10px;color:#a7d2eb;letter-spacing:.7px}
+#ts-creator.ts-creation-session .ts-side-milestones strong{color:#dcf8ff;font-variant-numeric:tabular-nums}
+#ts-creator.ts-creation-session .ts-side-loading>footer{justify-content:space-between;font-size:9px;letter-spacing:1px;color:#96b7cb;gap:8px}
+#ts-creator.ts-creation-session .ts-side-pending{flex:none;display:flex;align-items:center;gap:11px;background:#122e42;border:1px solid #6094ae;border-radius:8px;padding:8px 12px;margin-top:9px}
+#ts-creator.ts-creation-session .ts-side-pending-emblem{width:34px;height:34px;flex:none;color:#9fe7ff}
+#ts-creator.ts-creation-session .ts-side-pending>div{flex:1;min-width:0;display:grid;gap:4px}
+#ts-creator.ts-creation-session .ts-side-pending strong{color:#c9efff;font-size:12px}
+#ts-creator.ts-creation-session .ts-side-pending small{font-size:10px}
+#ts-creator.ts-creation-session .ts-side-pending .ts-side-progress{height:7px}
+#ts-creator.ts-creation-session .ts-attune-catalogue{width:min(320px,100%);display:grid;gap:8px;background:#102b3e;border:1px solid #4c7d98;border-radius:8px;padding:12px}
+#ts-creator.ts-creation-session .ts-attune-catalogue[hidden]{display:none!important}
+#ts-creator.ts-creation-session .ts-attune-catalogue p{margin:0;font-size:12px;color:#b3d9ee}
+#ts-creator.ts-creation-session .ts-attunement:not(.ready) :is(.ts-scan-shell,.ts-attune-meter){display:none}
+#ts-creator.ts-creation-session .ts-attunement{max-height:94vh;overflow:auto}
+#ts-creator.ts-creation-session .ts-attunement .ts-attune-meter{height:9px;border:1px solid #528ca7;background:#0b2030;border-radius:5px}
+#ts-creator.ts-creation-session .ts-attunement .ts-attune-meter b{background:linear-gradient(180deg,#c4f8ff,#54c1ef);border-radius:4px}
+#ts-creator.ts-creation-session .ts-attunement.verified .ts-attune-meter b{background:#8ce1b4}
+@keyframes ts-side-activity{0%{transform:translateX(-100%)}100%{transform:translateX(315%)}}
+@keyframes ts-side-pulse{50%{box-shadow:0 0 3px #72ddff}}
+@media(max-width:500px){#ts-creator.ts-creation-session .ts-side-emblem{flex-basis:44px}#ts-creator.ts-creation-session .ts-side-emblem svg{width:44px;height:44px}#ts-creator.ts-creation-session .ts-side-brand strong{font-size:23px}#ts-creator.ts-creation-session .ts-side-brand small{font-size:8px}#ts-creator.ts-creation-session .ts-side-motto{letter-spacing:1px}}
+@media(prefers-reduced-motion:reduce){#ts-creator.ts-creation-session .ts-side-live-dot,#ts-creator.ts-creation-session .ts-side-progress.indeterminate>b{animation:none}#ts-creator.ts-creation-session .ts-side-progress.indeterminate>b{transform:translateX(105%)}#ts-creator.ts-creation-session .ts-side-progress.determinate>b{transition:none}}

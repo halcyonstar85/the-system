@@ -1,0 +1,6 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {progressCounts,setCreatorProgress,clearCreatorProgress,creatorProgress,progressMarkup,loadingPanel,sideBrand} from "../scripts/creator-loading.mjs";
+test("milestones report real completed counts and reset between workflows",()=>{const root={dataset:{}};assert.equal(creatorProgress(root),null);setCreatorProgress(root,3);assert.deepEqual(creatorProgress(root),{done:3,total:10,percent:30});clearCreatorProgress(root);assert.equal(creatorProgress(root),null);assert.equal(progressCounts(11,10),null);assert.equal(progressCounts(0,0),null);});
+test("unmeasured operations never advertise a fabricated percentage",()=>{const html=progressMarkup(null);assert.match(html,/indeterminate/);assert.doesNotMatch(html,/aria-valuenow|width:/);const measured=progressMarkup(progressCounts(1,2));assert.match(measured,/aria-valuenow="1"/);assert.match(measured,/width:50%/);});
+test("loading views have branding, escaped live status and progress",()=>{const root={dataset:{creatorDone:"4",creatorTotal:"10"}};const html=loadingPanel(root,"Loading <Spells>","Read & check");assert.match(html,/SERVICE THROUGH ACTION/);assert.match(html,/Loading &lt;Spells&gt;/);assert.match(html,/Read &amp; check/);assert.match(html,/4 \/ 10 COMPLETE/);assert.match(sideBrand(),/STANDARDIZED INTERDIMENSIONAL DISPATCH/);});
