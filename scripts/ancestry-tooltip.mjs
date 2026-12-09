@@ -15,7 +15,8 @@ function traitName(v){
  const name=key==="*"?"Any "+(labels[kind]??kind).toLowerCase():label?localize(label):abilities[key]??title(key);
  return name;
 }
-export function ancestryBenefits(system={}){
+export function ancestryBenefits(system={}, {full=false}={}){
+ const hint=(value,limit)=>full?readableRulesText(String(value??"")):shorten(value,limit);
  const stats=[],features=[],grants=[];
  const add=(label,value)=>{if(value&& !stats.some(r=>r.label===label&&r.value===value))stats.push({label,value});};
  const speed=system.movement??{},senses=system.senses??{};
@@ -38,18 +39,18 @@ export function ancestryBenefits(system={}){
     const name=kinds.length===1?labels[kinds[0]]??title(kinds[0]):"Proficiency";
     if(Number(choice.count)>0)add(name+" choice"+suffix,"Choose "+choice.count+(pool.length?": "+pool.map(traitName).join(", "):""));
    }
-   if(a.hint&&a.name)features.push({name:a.name+suffix,description:shorten(a.hint,190)});
+   if(a.hint&&a.name)features.push({name:a.name+suffix,description:hint(a.hint,190)});
   }else if(a.type==="ItemGrant"){
    for(const item of list(c.items))if(item?.uuid)grants.push({uuid:item.uuid,optional:!!(c.optional||item.optional),suffix});
   }else if(a.type==="ItemChoice"){
-   for(const [rank,choice] of Object.entries(c.choices??{}))if(Number(choice?.count)>0)features.push({name:(a.name||title(c.type??"Feature")+" choice")+(Number(rank)>1?" (level "+rank+")":suffix),description:"Choose "+choice.count+(a.hint?" — "+shorten(a.hint,160):"")});
+   for(const [rank,choice] of Object.entries(c.choices??{}))if(Number(choice?.count)>0)features.push({name:(a.name||title(c.type??"Feature")+" choice")+(Number(rank)>1?" (level "+rank+")":suffix),description:"Choose "+choice.count+(a.hint?" — "+hint(a.hint,160):"")});
   }
  }
  if(!stats.some(x=>x.label==="Size")&&system.size){const values=list(system.size);add("Size",values.map(k=>sizes[k]??title(k)).join(" or "));}
  return {stats,features,grants};
 }
 const docs=new Map(),cache=new Map();
-function fetchDoc(uuid){if(!docs.has(uuid))docs.set(uuid,Promise.resolve().then(()=>fromUuid(uuid)).catch(()=>null));return docs.get(uuid);}
+function fetchDoc(uuid){if(!docs.has(uuid))docs.set(uuid,Promise.resolve().then(()=>fromUuid(uuid)).then(doc=>{if(!doc)docs.delete(uuid);return doc??null;}).catch(()=>{docs.delete(uuid);return null;}));return docs.get(uuid);}
 function overview(doc){
  const raw=doc.system?.description?.value??"";
  const parsed=new DOMParser().parseFromString(String(raw),"text/html");
@@ -107,4 +108,41 @@ export function bindAncestryTooltips(root,entries){
  }
  // Hide when moving the list; the tooltip must never become detached from its card.
  for(const area of root.querySelectorAll("main,.ts-ancestry-list,.ts-ancestry-detail"))area.addEventListener("scroll",hide,{passive:true});
+}
+
+/* Full detail is deliberately separate from the compact hover preview. */
+export async function fullAncestryDetails(entry,{fetch=fetchDoc,describe=itemDescription}={}){
+ const doc=await fetch(entry.uuid);if(!doc)throw Error("Ancestry details unavailable from the installed compendium.");
+ const model=ancestryBenefits(doc.toObject().system??{},{full:true});
+ const resolved=await Promise.all(model.grants.map(async g=>{
+  const item=await fetch(g.uuid);
+  if(!item)return {name:"Unavailable linked feature"+g.suffix,description:"Source: "+g.uuid,missing:true};
+  return {name:item.name+g.suffix+(g.optional?" (optional)":""),description:describe(item)};
+ }));
+ const features=[...model.features,...resolved];
+ const unique=[...new Map(features.map(f=>[f.name+"\n"+f.description,f])).values()];
+ return {name:entry.name,description:describe(doc),stats:model.stats,features:unique};
+}
+export async function renderFullAncestry(container,entry){
+ container.replaceChildren();
+ const loading=node(container,"p","Retrieving complete ancestry record…","ts-ancestry-full-status");
+ container.setAttribute("aria-busy","true");
+ try{
+  const data=await fullAncestryDetails(entry);
+  if(!container.isConnected)return;
+  container.replaceChildren();
+  node(container,"h2",data.name);
+  if(data.stats.length){
+   node(container,"h3","Racial benefits");const dl=node(container,"dl","","ts-ancestry-full-stats");
+   for(const row of data.stats){node(dl,"dt",row.label);node(dl,"dd",row.value);}
+  }
+  if(data.features.length){
+   node(container,"h3","Racial traits & choices");
+   for(const feature of data.features){const row=node(container,"section","","ts-ancestry-full-feature");node(row,"h4",feature.name);node(row,"div",feature.description||"No description provided by the source.","ts-ancestry-full-text");}
+  }
+  if(data.description){node(container,"h3","Ancestry description");node(container,"div",data.description,"ts-ancestry-full-text");}
+  if(!data.stats.length&&!data.features.length&&!data.description)node(container,"p","No racial information provided by the installed compendium.");
+ }catch(error){
+  if(container.isConnected){loading.textContent=error.message||"Unable to load ancestry information.";}
+ }finally{if(container.isConnected)container.removeAttribute("aria-busy");}
 }

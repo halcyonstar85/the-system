@@ -6,7 +6,7 @@ import {initialize,initialOrigin,applyInitialOrigin,rememberInitialFeatures} fro
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
-import {bindAncestryTooltips} from "./ancestry-tooltip.mjs";
+import {bindAncestryTooltips,renderFullAncestry} from "./ancestry-tooltip.mjs";
 import {initializeCreatorToken} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
@@ -95,7 +95,7 @@ async function openCreator(){
  const previousFocus=document.activeElement;
  underlying.inert=true;underlying.setAttribute("aria-hidden","true");
  const overlay=document.createElement("div");overlay.className="ts-extra-overlay";overlay.setAttribute("role","dialog");overlay.setAttribute("aria-modal","true");overlay.setAttribute("aria-label","Select extraplanar ancestry");el.append(overlay);extraOverlay=overlay;
- let choice=extraGalleryChoice(ancestries.extra.find(g=>g.name===s.extraGroup),s.race);
+ let choice=extraGalleryChoice(ancestries.extra.find(g=>g.name===s.extraGroup),s.race),showDetails=!!choice.race,galleryScroll=0;
  const close=(confirmed=false)=>{
   if(confirmed&&!confirmExtraChoice(s,choice))return;
   overlay.remove();extraOverlay=null;underlying.inert=false;underlying.removeAttribute("aria-hidden");
@@ -103,25 +103,28 @@ async function openCreator(){
   else previousFocus?.focus?.();
  };
  function paint(){
-  const scroll=overlay.querySelector(".ts-ancestry-list")?.scrollTop??0,detailScroll=overlay.querySelector(".ts-ancestry-detail")?.scrollTop??0;
+  const previousList=overlay.querySelector(".ts-ancestry-list");if(previousList)galleryScroll=previousList.scrollTop;
+  const detailScroll=overlay.querySelector(".ts-ancestry-detail")?.scrollTop??0;
   const {family,race}=choice;
   const detail=family?'<h2>'+esc(family.name)+'</h2><p>'+(race?"Selected: "+esc(race.name)+". Confirm when ready.":"Choose your ancestry variation.")+'</p><div class="ts-grid ts-variant-grid">'+family.variants.map((v,i)=>card(v,'data-variant="'+i+'"',race?.uuid===v.uuid)).join("")+'</div>':'<h2>Extraplanar Registry</h2><p>Select an ancestry to view its variations.</p>';
-  overlay.innerHTML='<div class="ts-window ts-extra-gallery"><header><small>S.I.D.E. // EXTRAPLANAR REGISTRY</small><h1>Who are you?</h1><p>Select your extraplanar ancestry.</p>'+identityHeader(s)+'</header><main><div class="ts-ancestry-layout"><div class="ts-ancestry-list"><div class="ts-grid">'+ancestries.extra.map((g,i)=>card(g,'data-extra="'+i+'"',family?.name===g.name,!g.variants.length)).join("")+'</div></div><aside class="ts-ancestry-detail">'+detail+'</aside></div></main><footer><button data-extra-action="cancel">Cancel</button><button data-extra-action="fate">⚄ Let the Fates Decide</button><button data-extra-action="confirm" '+(race?"":"disabled")+'>Confirm</button></footer></div>';
+  overlay.innerHTML='<div class="ts-window ts-extra-gallery"><header><small>S.I.D.E. // EXTRAPLANAR REGISTRY</small><h1>Who are you?</h1><p>Select your extraplanar ancestry.</p>'+identityHeader(s)+'</header><main><div class="ts-ancestry-layout">'+(showDetails&&race?'<section class="ts-ancestry-full-panel"><div class="ts-ancestry-full-toolbar"><button type="button" data-extra-action="browse"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to Ancestries</button><small>COMPLETE RACIAL RECORD</small></div><div class="ts-ancestry-full-content" tabindex="0" aria-label="Complete racial information"></div></section>':'<div class="ts-ancestry-list"><div class="ts-grid">'+ancestries.extra.map((g,i)=>card(g,'data-extra="'+i+'"',family?.name===g.name,!g.variants.length)).join("")+'</div></div>')+'<aside class="ts-ancestry-detail">'+detail+'</aside></div></main><footer><button data-extra-action="cancel">Cancel</button><button data-extra-action="fate">⚄ Let the Fates Decide</button><button data-extra-action="confirm" '+(race?"":"disabled")+'>Confirm</button></footer></div>';
   bindAncestryTooltips(overlay,ancestries.extra.flatMap(g=>g.variants));
-  const list=overlay.querySelector(".ts-ancestry-list");if(list)list.scrollTop=scroll;
+  const list=overlay.querySelector(".ts-ancestry-list");if(list)list.scrollTop=galleryScroll;
+  const full=overlay.querySelector(".ts-ancestry-full-content");if(full&&race)void renderFullAncestry(full,race);
   const pane=overlay.querySelector(".ts-ancestry-detail");if(pane)pane.scrollTop=detailScroll;
  }
  overlay.addEventListener("click",event=>{
   const b=event.target.closest("button");if(!b||b.disabled)return;
   if(b.dataset.extraAction==="cancel"){close();return;}
   if(b.dataset.extraAction==="confirm"){close(true);return;}
-  if(b.dataset.extraAction==="fate"){const g=pick(ancestries.extra.filter(g=>g.variants.length));if(g){choice=extraGalleryChoice(g,pick(g.variants));paint();overlay.querySelector('[data-extra="'+ancestries.extra.indexOf(g)+'"]')?.scrollIntoView({block:"nearest"});overlay.querySelector('[data-extra-action="confirm"]')?.focus();}return;}
-  if(b.dataset.extra!==undefined){const g=ancestries.extra[Number(b.dataset.extra)];if(!g?.variants.length)return;choice=extraGalleryChoice(g,choice.race);paint();const pane=overlay.querySelector(".ts-ancestry-detail");if(pane)pane.scrollTop=0;overlay.querySelector('[data-variant="0"]')?.focus();return;}
-  if(b.dataset.variant!==undefined){const i=Number(b.dataset.variant),v=choice.family?.variants[i];if(v){choice=extraGalleryChoice(choice.family,v);paint();overlay.querySelector('[data-variant="'+i+'"]')?.focus();}}
+  if(b.dataset.extraAction==="browse"){showDetails=false;paint();overlay.querySelector(".ts-ancestry-list button.selected")?.focus({preventScroll:true});return;}
+  if(b.dataset.extraAction==="fate"){const g=pick(ancestries.extra.filter(g=>g.variants.length));if(g){choice=extraGalleryChoice(g,pick(g.variants));showDetails=!!choice.race;paint();overlay.querySelector('[data-extra-action="confirm"]')?.focus();}return;}
+  if(b.dataset.extra!==undefined){const g=ancestries.extra[Number(b.dataset.extra)];if(!g?.variants.length)return;choice=extraGalleryChoice(g,choice.race);showDetails=!!choice.race;paint();const pane=overlay.querySelector(".ts-ancestry-detail");if(pane)pane.scrollTop=0;overlay.querySelector('[data-variant="0"]')?.focus();return;}
+  if(b.dataset.variant!==undefined){const i=Number(b.dataset.variant),v=choice.family?.variants[i];if(v){choice=extraGalleryChoice(choice.family,v);showDetails=true;paint();overlay.querySelector('[data-variant="'+i+'"]')?.focus();}}
  });
  overlay.addEventListener("keydown",event=>{
   if(event.key==="Escape"){event.preventDefault();event.stopPropagation();close();return;}
-  if(event.key!=="Tab")return;const buttons=[...overlay.querySelectorAll("button:not(:disabled)")];if(!buttons.length)return;
+  if(event.key!=="Tab")return;const buttons=[...overlay.querySelectorAll("button:not(:disabled),[tabindex=\"0\"]")];if(!buttons.length)return;
   const first=buttons[0],last=buttons.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
  });
  paint();overlay.querySelector("button:not(:disabled)")?.focus();
