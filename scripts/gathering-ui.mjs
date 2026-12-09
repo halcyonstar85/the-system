@@ -67,7 +67,7 @@ export function unlockGatheringAudio(){
 export function gatheringSound(kind,rarity="common"){
  try{
   if(!audio||audio.state!=="running")return;
-  const now=audio.currentTime,volume=.24,output=audio.createGain();output.gain.value=volume;output.connect(audio.destination);
+  const now=audio.currentTime,volume=kind.startsWith("enchanted-fishing-")?.12:.24,output=audio.createGain();output.gain.value=volume;output.connect(audio.destination);
   const noise=(time,duration,frequency,q,amp,mode="bandpass",end=frequency)=>{
    const n=Math.ceil(audio.sampleRate*duration),buffer=audio.createBuffer(1,n,audio.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<n;i++)data[i]=Math.random()*2-1;
    const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();src.buffer=buffer;filter.type=mode;filter.Q.value=q;filter.frequency.setValueAtTime(frequency,time);filter.frequency.exponentialRampToValueAtTime(Math.max(20,end),time+duration);gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(amp,time+.009);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);src.connect(filter);filter.connect(gain);gain.connect(output);src.start(time);src.stop(time+duration);
