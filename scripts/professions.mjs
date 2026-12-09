@@ -57,6 +57,7 @@ import {buildFishingAscensions,crystalData,ioFishingCrystals,syncPurchasedFishin
 import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
 import {learnFishEncounter,fishKnowledge} from "./fishing-knowledge.mjs";
 import {waitForBite,usesFishingBait} from "./fishing-wait.mjs";
+import {spawnCombatCatch} from "./fishing-combat.mjs";
 import {beginFishingFX,fishingFX,installFishingFX,finishFishingRetrieval} from "./fishing-fx.mjs";
 import {fishingJunkPlan,salvageMaterialPrice} from "./fishing-salvage.mjs";
 import {fishPreparation,fishMaterialReward} from "./fish-preparation.mjs";
@@ -960,12 +961,13 @@ function renderMaterialKnowledge(app,html){
 Hooks.on("renderApplicationV2",renderMaterialKnowledge);
 
 async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options){
- let encounter;
+ let encounter,catchSpot;
  const result=await atomic(a,async tx=>{
   const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);
   const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");
   const bait=tx.items.find(i=>ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0);
   if(spot.bait!==false&&!bait)throw Error("Fishing bait required.");
+  catchSpot={...spot};
   encounter=await resolveIOFishing(a,table,options,p.talents??{},materialDefinition(bait)?.masterwork?1:0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null,s);
   verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);
   s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
@@ -996,6 +998,12 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   }
   return {success:rewards.length>0,rewards,message,fishing:{kind:encounter.kind,caught:!!encounter.caught,newDiscovery,unknown,name:unknown?"Unknown Fish":encounter.item?.name??"Fishing",img:encounter.item&&(!unknown||knowledge?.seen)?fishArtwork(encounter.item):null,weight:encounter.kind==="fish"||encounter.caught?encounter.weight??null:null,level:encounter.kind==="fish"||encounter.caught?encounter.level??null:null,lunker:(encounter.kind==="fish"||encounter.caught)&&encounter.encounter?.successes>1,dc:knowledge?.dcKnown?encounter.encounter?.dc??null:null,outcome:encounter.kind==="fish"?"Catch secured":encounter.kind==="escaped"?"Fish escaped":encounter.kind==="junk"?"Junk recovered":encounter.kind==="manual"?"GM resolution required":"No bite",checks:encounter.checks??[]}};
  });
+ // Spawn only after the catch and bait transaction commits. A placement error
+ // must not roll back a successful catch or allow the resource to be claimed twice.
+ if(encounter.combatActorUuid){
+  try{const token=await spawnCombatCatch(scene,catchSpot,encounter,requestId);result.fishing.outcome="Combat catch!";result.message=token.name+" emerged from the water. Prepare for combat.";}
+  catch(e){console.warn(ID,"Combat catch spawn failed",e);result.message=encounter.item.name+" — combat catch; automatic placement failed. GM resolution required.";ui.notifications.warn("Combat catch: "+e.message);}
+ }
  try{for(const {roll,label} of encounter.rolls){const conceal=encounter.kind==="escaped"&&!encounter.previouslyKnown&&label==="Fishing Table";await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:label,...(conceal?{whisper:game.users.filter(u=>u.isGM).map(u=>u.id)}:{})});}await announcement(a,"Fishing",result.message);if(encounter.kind==="manual"){await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),whisper:game.users.filter(u=>u.isGM).map(u=>u.id),content:"<p>"+esc(encounter.message)+"</p>"+(encounter.source?"<p>"+esc("@UUID["+encounter.source+"]")+"</p>":"")+(encounter.special?"<p>"+esc(encounter.special)+"</p>":"")});}}catch(e){console.warn(ID,"Fishing chat failed",e);}
  return result;
 }

@@ -5,6 +5,7 @@ import {fishArtwork} from "./fish-artwork.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
 import {fishingRetrieval,retrieveBeforeResult} from "./fishing-wait.mjs";
+import {combatCatchUuid} from "./fishing-combat.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const ioActive=()=>!!game.modules.get(IO)?.active&&!!game.packs.get(TABLES);
@@ -123,8 +124,9 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  const levelText=doc.querySelector(".level")?.textContent??"",level=getNumber(levelText.match(/Level\s+(\d+)/i)?.[1])||1;
  const multiplier=lunkerMultiplier(encounter.attempts,encounter.successes);
  // Special catch effects are never silently executed; some replace the catch entirely.
- const special=doc.querySelector(".fish-effect")?.textContent?.trim()??"";
- if(special)return {...result,kind:"manual",caught:true,weight,level,multiplier,message:"Hooked and landed "+item.name+" — special catch, GM resolution required.",source:item.uuid,special};
+ const effects=[...doc.querySelectorAll(".fish-effect")].map(el=>el.textContent.trim()).filter(Boolean);
+ const special=effects.join("\n"),combatActorUuid=combatCatchUuid(special);
+ if(special)return {...result,kind:"manual",caught:true,weight,level,multiplier,message:"Hooked and landed "+item.name+" — special catch, GM resolution required.",source:item.uuid,special,combatActorUuid};
  if(choose){const choice=await choose({kind:"landed",name:item.name,img:fishArtwork(item),subtitle:encounter.successes>1?"Lunker landed":"Fish landed",weight,level});disposition=["keep","release"].includes(choice)?choice:"keep";}
  result.disposition=disposition;
  return {...result,kind:"fish",weight,level,multiplier,message:item.name+" · "+weight+" lb"+(encounter.successes>1?" · Lunker":"")};
