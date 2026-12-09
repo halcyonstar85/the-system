@@ -51,7 +51,8 @@ function sceneBounds(){
  const d=canvas.scene?.dimensions??{},left=Number(d.sceneX??0),top=Number(d.sceneY??0);
  return {left,top,right:left+Number(d.sceneWidth??canvas.scene?.width??0),bottom:top+Number(d.sceneHeight??canvas.scene?.height??0)};
 }
-function flightPoint(e,now){return flyLanding(e,now-e.start,Number(canvas.scene?.grid?.size)||100,sceneBounds());}
+function flyHeading(e,center){return center?{x:e.x-center.x,y:e.y-center.y}:{x:1,y:0};}
+function flightPoint(e,now){const heading=flyHeading(e,tokenFor(e)?.center),elapsed=Math.max(0,now-e.start-CAST);return flyLanding(e,elapsed,Number(canvas.scene?.grid?.size)||100,sceneBounds(),heading);}
 function circle(el,p,r){el.setAttribute("cx",p.x);el.setAttribute("cy",p.y);if(r!==undefined)el.setAttribute("r",r);}
 function reelDuration(e){return e.ability==="cha"?ENCHANTED_REEL:e.gadget||tinkerVisual(e.ability,e.tinkerBait)?TINKER_REEL:REEL;}
 function paintTinker(e,now,elapsed,hand,q,size){
@@ -93,8 +94,8 @@ function paint(e,now){
  if(e.mode==="retrieve"&&elapsed>=reelDuration(e)){if(e.endAfter){remove(e.id);return;}e.mode="ready";e.retrieved=true;}
  const token=tokenFor(e);if(!token||token.document.hidden){remove(e.id);return;}
  if(e.mode==="cast"&&elapsed>=(e.magic?ENCHANTED_CAST:CAST))e.mode="line";
- const grid=Number(canvas.scene.grid?.size)||100,searching=flySearching(e),flight=searching?flyFlight(elapsed,grid):null;
- const center=token.center,view=canvasView(canvas),anchor={x:e.x,y:e.y},target=e.hookPoint??(searching?flightPoint(e,now):anchor),p=mapToClient(canvas,center,view),q=mapToClient(canvas,target,view),aim=mapToClient(canvas,searching?anchor:target,view);
+ const grid=Number(canvas.scene.grid?.size)||100,searching=flySearching(e),center=token.center,heading=searching?flyHeading(e,center):null,flyTime=Math.max(0,elapsed-CAST),flight=searching?flyFlight(flyTime,grid,heading):null;
+ const view=canvasView(canvas),anchor={x:e.x,y:e.y},target=e.hookPoint??(searching?flyLanding(anchor,flyTime,grid,sceneBounds(),heading,flight):anchor),p=mapToClient(canvas,center,view),q=mapToClient(canvas,target,view),aim=searching?mapToClient(canvas,anchor,view):q;
  if(!finite(p)||!finite(q)||!finite(aim)||token.visible===false||!visible(center)||!visible(target)){e.svg.style.visibility="hidden";return;}
  const rect=view?.getBoundingClientRect();if(rect){e.svg.style.clipPath="inset("+Math.max(0,rect.top)+"px "+Math.max(0,innerWidth-rect.right)+"px "+Math.max(0,innerHeight-rect.bottom)+"px "+Math.max(0,rect.left)+"px)";}
  e.svg.style.visibility="visible";
@@ -110,6 +111,7 @@ function paint(e,now){
  if(e.gadget){paintTinker(e,now,elapsed,hand,q,size);return;}
  const fly=e.ability==="dex",noodle=e.ability==="str",tinker=e.ability==="int",enchanted=e.ability==="cha",surface=e.mode==="line"&&searching;
  const flex=e.mode==="cast"?Math.sin(Math.PI*clamp(elapsed/CAST))*size*.13:e.mode==="line"&&e.reelAt&&now-e.reelAt<350?Math.sin((now-e.reelAt)/350*Math.PI)*size*.10:0;
+ // Both rod angle and lure displacement come from the same whip segment.
  const sweep=flight?.sweep??0;
  const reach=size*1.12;
  const tip=add(hand,ux*reach*Math.cos(sweep)+nx*(flex+reach*Math.sin(sweep)),uy*reach*Math.cos(sweep)+ny*(flex+reach*Math.sin(sweep)));
@@ -126,8 +128,8 @@ function paint(e,now){
  const lift=flight?flight.lift/grid*gridPixels*t:0;
  const bob=add(end,nx*wiggle,ny*wiggle-arc-lift+(e.mode==="line"&&!searching?Math.sin(now/210)*1.4+dip:0));
  const mid=add(lerp(tip,bob,.5),0,e.mode==="line"?Math.min(8,dist*.025):0);
- const stroke=flight?Math.sin(flight.phase*1.5):0;
- const c1=add(lerp(tip,bob,.3),nx*stroke*size*.75,ny*stroke*size*.75-size*.22),c2=add(lerp(tip,bob,.72),-nx*stroke*size*.45,-ny*stroke*size*.45-size*.12);
+ const stroke=flight?flight.sweep/1.4:0,slack=flight?flight.flick:0;
+ const c1=add(lerp(tip,bob,.3),nx*stroke*size*.22,ny*stroke*size*.22-size*.10*slack),c2=add(lerp(tip,bob,.72),nx*stroke*size*.08,ny*stroke*size*.08-size*.055*slack);
  const d=searching?"M "+xy(tip)+" C "+xy(c1)+" "+xy(c2)+" "+xy(bob):"M "+xy(tip)+" Q "+xy(mid)+" "+xy(bob);path(e.line,d);path(e.lineShadow,d);circle(e.float,bob,Math.max(2,size*(fly?.022:tinker?.045:enchanted?.05:.035)));e.float.setAttribute("fill",fly?"#b9d6b2":enchanted?"#c39dff":tinker?"#d3a85b":"#d45d45");e.line.setAttribute("stroke",enchanted?"#d0a5ff":tinker?"#b5c7d4":"#d6e8dc");e.line.setAttribute("stroke-dasharray",enchanted?"4 3":tinker?"2 2":"none");
  circle(e.ripple,tug>0?bob:q,4+((now/(noodle?22:38))%14)+tug*5);e.ripple.setAttribute("stroke",enchanted?"#d0a5ff":"#b4eaff");e.ripple.setAttribute("opacity",e.mode==="line"?(surface?Math.max(0,1-flight.lift/(grid*.18))*.45:Math.min(1,(1-((now/38)%14)/14)*.45+tug*.45)):0);
  const burst=e.splashAt?clamp((now-e.splashAt)/480):1;e.splash.style.display=burst<1?"":"none";
