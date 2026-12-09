@@ -1,3 +1,4 @@
+import {playEnchantedFishingCue} from "./enchanted-fishing-audio.mjs";
 import {tileContains,tileCenter,clientToMap,canvasView} from "./map-geometry.mjs";
 import {rarityAttribute,normalizeRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -74,6 +75,10 @@ export function gatheringSound(kind,rarity="common"){
   const tone=(time,duration,hz,amp,type="sine",end=hz)=>{
    const osc=audio.createOscillator(),gain=audio.createGain();osc.type=type;osc.frequency.setValueAtTime(hz,time);osc.frequency.exponentialRampToValueAtTime(end,time+duration);gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(amp,time+.008);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);osc.connect(gain);gain.connect(output);osc.start(time);osc.stop(time+duration);
   };
+  if(kind.startsWith("enchanted-fishing-")){
+   const ms=playEnchantedFishingCue(kind,now,tone,noise);
+   if(ms)setTimeout(()=>output.disconnect(),ms);else output.disconnect();return;
+  }
   if(kind==="rune"){tone(now,1.65,659.25,.14,"sine");tone(now+.11,1.85,987.77,.085,"sine");tone(now+.28,1.65,1318.51,.045,"sine");tone(now+.52,1.25,1567.98,.025,"sine");setTimeout(()=>output.disconnect(),2500);return;}
   if(kind==="fish-discovery"){[523.25,659.25,783.99,1046.5].forEach((hz,i)=>{tone(now+i*.115,.43,hz,.19,"sine");tone(now+i*.115,.25,hz*2,.035,"sine");});tone(now+.47,.72,523.25,.075,"sine");tone(now+.47,.72,659.25,.075,"sine");tone(now+.47,.72,1046.5,.12,"sine");setTimeout(()=>output.disconnect(),1400);return;}
   if(kind==="fish-cast"){noise(now,.30,3000,.7,.38,"bandpass",680);noise(now+.27,.15,850,.8,.20,"lowpass",330);tone(now+.26,.09,520,.05,"sine",160);}
@@ -91,10 +96,10 @@ export function gatheringSound(kind,rarity="common"){
  }catch(e){console.debug("The System gathering audio",e);}
 }
 export function rewardRow(id,material,quantity,img){return {id,name:material?.name??id,rarity:normalizeRarity(material?.rarity)||"common",quantity:Number(quantity)||0,img:img??material?.img};}
-export function showGatheringRewards(kind,rows,{note="",anchor=null}={}){
+export function showGatheringRewards(kind,rows,{note="",anchor=null,sound=true}={}){
  const list=(rows??[]).filter(r=>r.quantity>0);if(!list.length)return;
  const top=list.reduce((a,b)=>tiers.indexOf(b.rarity)>tiers.indexOf(a.rarity)?b:a,list[0]).rarity;
- gatheringSound(kind,top);
+ if(sound)gatheringSound(kind,top);
  const entry=getRewardStack(anchor),rewards=entry.el;
  const card=document.createElement("section");card.className="ts-gather-reward";card.dataset.tier=top;card.style.setProperty("--gather-color",RARITY_COLORS[top]??RARITY_COLORS.common);
  card.innerHTML='<div class="ts-gather-reward-head"><span>'+esc(labels[kind]??"Gathering")+' · SUCCESS</span><button type="button" aria-label="Dismiss reward">×</button></div>'+list.map(r=>'<div class="ts-gather-reward-row" style="--item-color:'+RARITY_COLORS[r.rarity]+'"><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(r.name)+'</b><small>'+esc(cap(r.rarity))+'</small></div><strong>×'+esc(r.quantity)+'</strong></div>').join("")+(note?'<div class="ts-gather-reward-note">'+esc(note)+'</div>':"");

@@ -1,3 +1,4 @@
+import {enchantedFishingCue} from "./enchanted-fishing-audio.mjs";
 import {enchantedVisual,ENCHANTED_CAST,ENCHANTED_REEL} from "./enchanted-fishing-style.mjs";
 import {createEnchantedFX,paintEnchantedFX} from "./enchanted-fishing-fx.mjs";
 import {tinkerVisual,tinkerMotion,TINKER_REEL} from "./tinker-fishing-motion.mjs";
@@ -145,7 +146,7 @@ function receive(m){
  }
  e.seq=m.seq;e.updated=performance.now();
  const audible=()=>{const token=tokenFor(e);return token&&!token.document.hidden&&token.visible!==false&&visible(token.center)&&visible({x:e.x,y:e.y});};
- const sound=k=>{if(audible())gatheringSound(k);};
+ const sound=k=>{if(!audible())return;const cue=e.magic?enchantedFishingCue(e.magic,m.action):k;if(cue)gatheringSound(cue);};
  if(m.action==="cast"){e.mode="cast";e.start=e.updated;e.hookPoint=null;e.retrieved=false;sound("fish-cast");}
  // The caster broadcasts one map-space landing point. Keep it for every
  // subsequent check and reel action; never resume false casts after a bite.
