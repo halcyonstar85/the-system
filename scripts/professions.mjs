@@ -55,6 +55,7 @@ import {thresholdsFor,professionTitle,normalizeProfessionXP,rankOf,pointsOf,tale
 import {buildFishingAscensions,crystalData,ioFishingCrystals,syncPurchasedFishingCrystals} from "./fishing-ascensions.mjs";
 import {ioTable,fishingPrompt,resolveIOFishing,caughtItem,catchMaterial,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
 import {beginFishingFX,fishingFX,installFishingFX} from "./fishing-fx.mjs";
+import {fishingJunkPlan,salvageMaterialPrice} from "./fishing-salvage.mjs";
 const ID="the-system", KEY="professions", CFG="professionConfig", SPOTS="professionSpots";
 const copy=x=>foundry.utils.deepClone(x),esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm=x=>String(x??"").toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -75,7 +76,7 @@ function earned(s,k,n,level){const p=s.learned[k];if(!p)return 0;p.xp=normalizeP
 function announcement(a,title,detail){return ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<h3>"+esc(title)+"</h3><p>"+esc(detail)+"</p>"});}
 async function atomic(a,fn){ensure(a);if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);try{
  const original=JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=a.items.map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
- const currencyDelta={};const tx={s,items,creates,credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){const recipes=catalog().recipes,key=professionStackKey(d,recipes);const existing=key&&items.find(i=>!deletes.has(i._id)&&professionStackKey(i,recipes)===key);if(existing){existing.system.quantity=Number(existing.system.quantity??0)+q;if(d.flags?.[ID]?.materialDefinition?.origin){existing.name=d.name;setNativeRarity(existing.system,nativeItemRarity(d.system));existing.system.description=d.system.description;existing.flags[ID].materialDefinition=copy(d.flags[ID].materialDefinition);}updates.set(existing._id,existing);return;}const pending=key&&creates.find(i=>professionStackKey(i,recipes)===key);if(pending){pending.system.quantity+=q;return;}const row=copy(d);row.system??={};row.system.quantity=q;delete row._id;creates.push(row);},take(i,q){if(deletes.has(i._id)||Number(i.system.quantity??0)<q)throw Error("Materials changed.");i.system.quantity-=q;if(i.system.quantity===0){deletes.add(i._id);updates.delete(i._id);}else updates.set(i._id,i);}};
+ const currencyDelta={};const tx={s,items,creates,credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){const recipes=catalog().recipes,key=professionStackKey(d,recipes);const existing=key&&items.find(i=>!deletes.has(i._id)&&professionStackKey(i,recipes)===key);if(existing){existing.system.quantity=Number(existing.system.quantity??0)+q;if(salvageMaterialPrice(d.flags?.[ID]?.material)&&Number(existing.system.price?.value??0)===0&&Number(d.system.price?.value)>0)existing.system.price=copy(d.system.price);if(d.flags?.[ID]?.materialDefinition?.origin){existing.name=d.name;setNativeRarity(existing.system,nativeItemRarity(d.system));existing.system.description=d.system.description;existing.flags[ID].materialDefinition=copy(d.flags[ID].materialDefinition);}updates.set(existing._id,existing);return;}const pending=key&&creates.find(i=>professionStackKey(i,recipes)===key);if(pending){pending.system.quantity+=q;return;}const row=copy(d);row.system??={};row.system.quantity=q;delete row._id;creates.push(row);},take(i,q){if(deletes.has(i._id)||Number(i.system.quantity??0)<q)throw Error("Materials changed.");i.system.quantity-=q;if(i.system.quantity===0){deletes.add(i._id);updates.delete(i._id);}else updates.set(i._id,i);}};
  const value=await fn(tx);if(creates.length||updates.size)mergeCookedStacks(tx,updates,deletes);if(JSON.stringify(a.toObject())!==original)throw Error("Character changed during the operation. Retry.");
  // State-only operations should not rewrite the entire actor or inventory.
  if(!creates.length&&!updates.size&&!deletes.size&&!Object.keys(currencyDelta).length){await persistProfessionFlags(a,ID,KEY,raw,s);return value;}
@@ -103,7 +104,7 @@ function knownMaterials(a=null){
  }
  return Object.assign(mats,owned);
 }
-export function materialData(id,definition=null){const m=enrichMaterial(edibleMaterial(definition??catalog().materials[id]??knownMaterials()[id]));if(!m)throw Error("Unknown material: "+id);const info=materialPresentation(id,m,null);return {name:m.name,type:"loot",img:materialIcon(id,m),system:{quantity:1,source:{rules:"2014"},rarity:rarity[m.rarity]??"common",description:{value:materialInfoHTML(info,{heading:false})}},flags:{[ID]:{material:id,materialDefinition:copy({...m,img:materialIcon(id,m)})}}};}
+export function materialData(id,definition=null){const m=enrichMaterial(edibleMaterial(definition??catalog().materials[id]??knownMaterials()[id]));if(!m)throw Error("Unknown material: "+id);const info=materialPresentation(id,m,null);return {name:m.name,type:"loot",img:materialIcon(id,m),system:{quantity:1,source:{rules:"2014"},rarity:rarity[m.rarity]??"common",...(salvageMaterialPrice(id)?{price:salvageMaterialPrice(id)}:{}),description:{value:materialInfoHTML(info,{heading:false})}},flags:{[ID]:{material:id,materialDefinition:copy({...m,img:materialIcon(id,m)})}}};}
 function grantMaterial(tx,id,q,definition=null){tx.add(materialData(id,definition),positive(q));}
 function materialCounts(items){const counts=new Map();for(const i of items){const id=i.flags?.[ID]?.material;if(id)counts.set(id,(counts.get(id)??0)+Number(i.system.quantity??0));}return counts;}
 function discover(s,k,id,definition=null){const key=k+":"+id;if(s.discoveries[key])return 0;s.discoveries[key]=definition?copy(definition):true;return earned(s,k,10);}
@@ -958,7 +959,18 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   const landed=encounter.kind==="fish"||encounter.kind==="junk"||encounter.caught;
   if(bait&&(landed||!has(s,"fishing","0-1")))tx.take(bait,1);
   const rewards=[];let message=encounter.message;
-  if(encounter.kind==="junk"){const data=caughtItem(encounter);tx.add(data,1);rewards.push(rewardRow(encounter.item.id,{name:data.name,rarity:itemRarity(data)},1,data.img));}
+  if(encounter.kind==="junk"){
+   const plan=fishingJunkPlan(encounter.item);
+   if(plan?.material){
+    const definition=catalog().materials[plan.material];if(!definition)throw Error("Missing salvage material: "+plan.material);
+    grantMaterial(tx,plan.material,plan.quantity);
+    rewards.push(rewardRow(plan.material,definition,plan.quantity,materialIcon(plan.material,definition)));
+    message+=" · Salvaged "+plan.quantity+" × "+definition.name;
+   }else{
+    const data=caughtItem(encounter);tx.add(data,1);rewards.push(rewardRow(encounter.item.id,{name:data.name,rarity:itemRarity(data)},1,data.img));
+    if(plan?.price)message+=" · Salvage value "+plan.price.value+" "+plan.price.denomination;
+   }
+  }
   if(encounter.kind==="fish"){
    const fish=encounter.item,key="io-"+fish.id,log=s.fishLog[key]??={name:fish.name,count:0,largest:0,environments:[]};log.count++;log.largest=Math.max(log.largest,encounter.weight);if(!log.environments.includes(table.name))log.environments.push(table.name);
    discover(s,"fishing",key,{name:fish.name});earned(s,"fishing",Math.max(1,Math.round((4+encounter.level)*encounter.multiplier*(encounter.disposition==="release"?1.1:1))),spot.rank??1);
