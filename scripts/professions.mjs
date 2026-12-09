@@ -536,7 +536,7 @@ export async function fish(a,id){
   const result=await requestResource(a,id,"fishing",true,{...options,fxId});
   if(result.fishing){await fishingResultDialog(result,fxId);return result;}
   if(result.success){fishingFX(fxId,"splash");try{showGatheringRewards("fishing",result.rewards,{anchor,note:result.message.includes("Lunker sighted")?"Lunker sighted!":""});}catch(e){console.warn(ID,"Fishing reward display",e);}}
-  else{await foundry.applications.api.DialogV2.prompt({window:{title:"Fishing Result"},content:"<p>"+esc(result.message)+"</p>",ok:{label:"Continue",callback:()=>true},rejectClose:false});fishingFX(fxId,"empty");}
+  else{await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},content:'<section class="ts-fishing-panel"><p>'+esc(result.message)+"</p></section>",ok:{label:"Continue",callback:()=>true},rejectClose:false});fishingFX(fxId,"empty");}
   return result;
  }finally{fishingFX(fxId,"end");fishingActors.delete(a.uuid);}
 }

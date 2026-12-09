@@ -742,3 +742,106 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ts-fish-progress span.complete{background:#6bd28a}
 .ts-fishing-panel .good{color:#6bd28a}.ts-fishing-panel .bad{color:#ff8b8b}
 .ts-fish-last{padding:7px;background:#07182799;border:1px solid #659dc066;border-radius:3px;text-align:center}
+
+
+/* Foundry DialogV2 remains responsible for focus, keyboard navigation, drag,
+   and dismissal; only System fishing popups receive this holographic chrome.
+   :has also covers native DialogV2 implementations that do not forward classes. */
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)){
+ --ccs-tone-0:#d4efff;
+ --ccs-tone-6:#9acfff55;
+ --ccs-tone-7:#c4eaff;
+ --ccs-tone-8:#86c9ff42;
+ --ccs-tone-9:#60aaff0e;
+ --ccs-tone-10:#60baff29;
+ --ccs-tone-11:#c3edff;
+ --ccs-tone-12:#78d1ff40;
+ --color-text-primary:#d4efff;
+ --color-text-secondary:#9ebfd7;
+ --color-light-1:#d4efff;
+ --color-light-2:#c4eaff;
+ --color-border-highlight:#c3edff;
+ --color-shadow-highlight:#66caff40;
+ color:#d4efff;
+ background:rgba(5,19,36,.79) linear-gradient(135deg,rgba(106,196,255,.075),transparent 42%,rgba(42,133,215,.055)) !important;
+ border:1px solid rgba(145,218,255,.78) !important;
+ border-radius:6px;
+ box-shadow:0 0 12px #60baff25,inset 0 0 0 1px #a6ddff16,inset 0 0 22px #55bfff0b !important;
+ font:13px/1.4 system-ui,sans-serif;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) > .window-header{
+ background:linear-gradient(90deg,#72c9ff15,transparent 72%) !important;
+ border:0;
+ border-bottom:1px solid #a7ddff4f;
+ color:#d1eeff;
+ box-shadow:none;
+ min-height:30px;
+ padding:4px 8px;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) > .window-header :is(.window-title,h1){
+ color:#c4eaff;
+ font:600 12px/1.3 system-ui,sans-serif;
+ letter-spacing:.04em;
+ margin:0;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) > .window-header :is(button,.header-control){
+ background:transparent !important;
+ color:#c4eaff;
+ border:0;
+ box-shadow:none;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) :is(.window-content,.dialog-content,.dialog-form,.dialog-buttons,.form-footer,footer){
+ background:transparent !important;
+ border:0;
+ box-shadow:none;
+ color:inherit;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) > .window-content{
+ padding:10px 12px 12px;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .ts-fishing-panel{
+ background:transparent;
+ border:0;
+ box-shadow:none;
+ padding:0;
+ border-radius:0;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .ts-fishing-panel header{
+ background:transparent;
+ border-bottom:1px solid #a7ddff4f;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .ts-fishing-panel p{margin:0;}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .ts-fishing-panel select{
+ color:#d4efff !important;
+ background-color:#17384f70 !important;
+ border:1px solid #a2d7ff60 !important;
+ border-radius:3px;
+ min-height:30px;
+ padding:3px 8px;
+ box-shadow:none !important;
+ color-scheme:dark;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .ts-fishing-panel select option{
+ background:#142f44;color:#d4efff;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .window-content button{
+ color:#d4efff !important;
+ background:#60baff0d !important;
+ border:1px solid #a2d7ff60 !important;
+ border-radius:3px;
+ box-shadow:none !important;
+ min-height:30px;
+ font:600 12px/1.3 system-ui,sans-serif;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .window-content button:not(:disabled):is(:hover,:focus-visible){
+ background:#65caff29 !important;
+ border-color:#c3edff !important;
+ box-shadow:0 0 7px #66caff40 !important;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .window-content :is(button,select):focus-visible{
+ outline:1px solid #c3edff;
+ outline-offset:1px;
+}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .window-content button:disabled{opacity:.45;}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) :is(.dialog-buttons,.form-footer){gap:6px;margin-top:8px;padding:0;}
+body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel)) .ts-fish-last{background:#60baff0d;border-color:#a2d7ff42;}

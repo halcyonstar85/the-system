@@ -31,7 +31,7 @@ export async function fishingPrompt(a,spot){
  const t=await ioTable(spot);if(!t)return {};
  const choices=availableStyles(a).map(([ability,name])=>({ability,name,bonus:getNumber(a.system.abilities?.[ability]?.mod)+Math.floor(getNumber(a.system.skills?.sur?.value)*getNumber(a.system.attributes?.prof))}));
  const select='<select name="ability">'+choices.map(x=>'<option value="'+esc(x.ability)+'">'+esc(x.name)+' · '+(x.bonus>=0?"+":"")+x.bonus+'</option>').join("")+'</select>';
- return foundry.applications.api.DialogV2.wait({window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header><label>Fishing style</label>'+select+'<p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing · "+spot.name},position:{width:420},content:'<section class="ts-fishing-panel"><header><i class="fas fa-fish"></i><div><strong>'+esc(spot.name)+'</strong><small>'+esc(t.name)+'</small></div></header><label>Fishing style</label>'+select+'<p>Cast your line to discover what is biting.</p></section>',buttons:[{action:"cast",label:"Cast Line",callback:(_e,b)=>({ability:b.form.elements.ability.value,interactive:true})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
 // Only presentation and player choices run on the requesting client. All dice,
 // reward decisions and attempt counts remain authoritative on the GM.
@@ -52,14 +52,14 @@ export async function fishingStepDialog(step,fxId=null){
   body='<div class="ts-fish-last good">Catch secured!</div><div class="ts-fish-stat"><span>Weight</span><b>'+esc(step.weight)+' lb</b></div><div class="ts-fish-stat"><span>Fish level</span><b>'+esc(step.level)+'</b></div><p>Choose what to do with your catch.</p>';
   buttons=safeButtons([["keep","Keep"],["harvest","Harvest"],["release","Release"]]);
  }
- return foundry.applications.api.DialogV2.wait({window:{title:"Fishing Encounter"},position:{width:420},content:'<section class="ts-fishing-panel">'+header+body+'</section>',buttons,close:()=>fallback,rejectClose:false});
+ return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Fishing Encounter"},position:{width:420},content:'<section class="ts-fishing-panel">'+header+body+'</section>',buttons,close:()=>fallback,rejectClose:false});
 }
 export async function fishingResultDialog(result,fxId=null){
  const e=result.fishing;if(!e)return;
  if(e.kind==="escaped")fishingFX(fxId,"miss");else if(e.kind==="fish"||e.kind==="junk"||e.caught)fishingFX(fxId,"splash");
  const rows=(result.rewards??[]).map(r=>'<div class="ts-fish-stat"><span>'+esc(r.name)+'</span><b>×'+esc(r.quantity)+'</b></div>').join("");
  const history=(e.checks??[]).map((v,i)=>'<div class="ts-fish-stat"><span>Check '+(i+1)+'</span><b class="'+(v.success?"good":"bad")+'">'+esc(v.total)+' · '+(v.success?"Success":"Miss")+'</b></div>').join("");
- await foundry.applications.api.DialogV2.prompt({window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{fishingFX(fxId,e.kind==="nothing"?"empty":"miss");return true;}},rejectClose:false});
+ await foundry.applications.api.DialogV2.prompt({classes:["ts-holographic-dialog"],window:{title:"Fishing Result"},position:{width:420},content:'<section class="ts-fishing-panel"><header>'+(e.img?'<img src="'+esc(e.img)+'" alt="">':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(e.name??"Fishing")+'</strong><small>'+esc(e.outcome??"")+'</small></div></header><p>'+esc(result.message)+'</p>'+history+(rows?'<h3>Rewards</h3>'+rows:"")+'</section>',ok:{label:"Continue",callback:()=>{fishingFX(fxId,e.kind==="nothing"?"empty":"miss");return true;}},rejectClose:false});
  // Closing the dialog is equivalent to continuing, including no-bite retrieval.
  fishingFX(fxId,e.kind==="nothing"?"empty":"miss");
 }
