@@ -4,7 +4,7 @@ import {hitCraftingStation,stationOptions,chooseStationProfession,closeStationPi
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,miningRank,miningTalentDescription,miningForkSpent,purchaseMiningRank,migrateMining,miningYield,miningXP,smeltingRefunds,smeltingQuantity} from "./mining-talents.mjs";
 import {resolveLootBestiary,validateLootTable} from "./loot-bestiary.mjs";
 import {resourceRecord,resourceUsed,receiptKey,writeResourceRecord,reserveRecord,completeRecord,sceneActors,migrateSceneUses,nodePeriod,fishingReservations,resourcePending,reserveFishingRecord,settleFishingRecord,createResourceQueue} from "./shared-resource-uses.mjs";
-import {installResourceMarkers} from "./resource-markers.mjs";
+import {installResourceMarkers,nodeRankVisible} from "./resource-markers.mjs";
 import {migrateDefaultNodeArt} from "./resource-node-art.mjs";
 import {editMiningNodes,sceneMiningNodes,createStationTile,editFishingNodes,sceneFishingNodes} from "./scene-crafting-tiles.mjs";
 import {selectGatherNode,showGatheringRewards,rewardRow,installGatherClicks,gatheringRewardAnchor} from "./gathering-ui.mjs";
@@ -587,7 +587,7 @@ export async function harvestNearbyPlant(a){
  const scene=canvas.scene.id,s=professionState(a),centers=gatheringCenters(a);if(!centers.length)throw Error("Your character must be on the current scene.");
  const nearby=nearbyHarvestNodes(spots(),n=>gatheringContext(a,s,"harvesting",n,centers)).filter(n=>n.remaining>0);
  if(!nearby.length)throw Error("No plants within gathering range. Move your character closer to a botanical resource, or target a defeated enemy.");
- const rows=nearby.map(entry=>{const n=entry.node,m=n.definition??catalog().materials[n.material]??{};return {...entry,showRank:game.user.isGM||harvestRank(s.learned.harvesting?.talents,"2-0")>0,rarity:m.rarity??"common",img:materialIcon(n.material,m)};});
+ const rows=nearby.map(entry=>{const n=entry.node,m=n.definition??catalog().materials[n.material]??{};return {...entry,showRank:nodeRankVisible(n,s,game.user.isGM,true),rarity:m.rarity??"common",img:materialIcon(n.material,m)};});
  const choice=await selectGatherNode(a,rows);if(!choice)return;if(canvas.scene?.id!==scene)throw Error("The scene changed. Open Harvest again.");
  if(!rows.some(n=>n.node.id===choice&&n.allowed))throw Error("Invalid resource selection.");
  return gather(a,choice,"harvesting",{direct:true});

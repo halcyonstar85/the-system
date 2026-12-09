@@ -4,7 +4,12 @@ import {NODE_ART} from "./resource-node-art.mjs";
 import {harvestRank} from "./harvesting-talents.mjs";
 const ID="the-system",FADE=800;
 export const exhausted=(node,used)=>Number(used??0)>=Number(node.uses??1);
-export function nodeRankVisible(node,state,isGM=false){return node.profession==="harvesting"?(isGM||harvestRank(state?.learned?.harvesting?.talents,"2-0")>0):node.profession==="mining"&&(isGM||miningRank(state?.learned?.mining?.talents,"0-0")>0);}
+export function nodeRankVisible(node,state,isGM=false,hasSelection=state!=null){
+ // GM inspection is only for an unselected canvas. A controlled character
+ // always uses its own knowledge, even when controlled by the GM.
+ const inspect=isGM&&!hasSelection&&state==null;
+ return node.profession==="harvesting"?(inspect||harvestRank(state?.learned?.harvesting?.talents,"2-0")>0):node.profession==="mining"&&(inspect||miningRank(state?.learned?.mining?.talents,"0-0")>0);
+}
 function selectedActor(){
  const actors=[...new Map((canvas.tokens?.controlled??[]).filter(t=>t.actor?.isOwner&&t.actor.type==="character"&&!t.document.hidden).map(t=>[t.actor.uuid,t.actor])).values()];
  if(actors.length===1)return actors[0];
@@ -53,7 +58,7 @@ export function installResourceMarkers(api){
  function refresh(){
   queued=0;if(!canvas?.ready||!canvas.scene)return;
   if(activeScene!==canvas.scene.id){clear();activeScene=canvas.scene.id;}
-  const actor=selectedActor(),state=actor?api.state(actor):null,keep=new Set(),nodeTiles=new Set();
+  const actor=selectedActor(),state=actor?api.state(actor):null,hasSelection=!!actor||(canvas.tokens?.controlled??[]).length>0,keep=new Set(),nodeTiles=new Set();
   for(const node of api.nodes()){
    if(node.tileId){
     const tile=canvas.tiles?.get(node.tileId),mesh=tile?.mesh;
@@ -69,7 +74,7 @@ export function installResourceMarkers(api){
     }
    }
    if(node.leviathan&&!exhausted(node,api.used(node))&&visible({x:node.x,y:node.y})){const key="leviathan:"+node.id;keep.add(key);const tile=canvas.scene.tiles.get(node.tileId);overlay(key,{x:node.x,y:node.y},"leviathan",0,Number(tile?.width??canvas.scene.grid?.size*2??200));}
-   if(!node.locationRules&&(actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
+   if(!node.locationRules&&(actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM,hasSelection)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
     const key="rank:"+node.id;keep.add(key);
     const tile=node.tileId?canvas.scene.tiles.get(node.tileId):null;
     overlay(key,{x:node.x,y:node.y-Number(tile?.height??canvas.scene.grid?.size??100)*.39},"rank",node.rank??1,0);
