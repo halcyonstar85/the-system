@@ -1,0 +1,66 @@
+export const STAGES=["ancestry","class","background"];
+export const PROMPTS={ancestry:"Who are you?",class:"What power have you awakened?",background:"What have you done?"};
+const costs=[0,1,2,3,4,5,7,9];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+export function validScores(scores){return Array.isArray(scores)&&scores.length===6&&scores.every(v=>Number.isInteger(v)&&v>=8&&v<=15)&&scores.reduce((n,v)=>n+costs[v-8],0)===27;}
+const worlds=[["Ocean world","#318bbb","#88e9df"],["Verdant world","#458a6a","#b5e6a0"],["Desert world","#bc8254","#f4d3a2"],["Glacial world","#6eabd1","#e0f5ff"],["Volcanic world","#a95555","#ffb66e"],["Twilight world","#7558ae","#d0b4f8"]];
+const roll=(r,n)=>Math.floor(r()*n);
+export function generateOrigins(r=Math.random){
+ const first=roll(r,worlds.length),used=new Set();
+ return Array.from({length:3},(_,i)=>{
+  let number=100+roll(r,999999900),letter=String.fromCharCode(65+roll(r,26)),universe=number+"-"+letter;
+  while(used.has(universe))universe=(++number)+"-"+letter;
+  used.add(universe);
+  return {universe,kind:worlds[(first+2*i)%worlds.length][0],seed:roll(r,2147483647),rings:roll(r,3)===0,moons:roll(r,3)};
+ });
+}
+export function originRecord(s){
+ if(s.group!=="Extraplanar")return null;
+ const card=s.origins?.[s.originIndex],planet=s.planetName?.trim();return card&&planet&&planet.length<=80?{...card,planet}:null;
+}
+export function stageValid(s){
+ const identity=!!s.race&&!!s.name?.trim(),power=!!s.class&&validScores(s.scores);
+ if(s.step==="ancestry")return identity;
+ if(s.step==="class")return identity&&power;
+ if(s.step==="background")return identity&&power&&!!s.background&&(!s.background.training?.kit||!!s.kit)&&(s.group!=="Extraplanar"||!!originRecord(s));
+ return false;
+}
+export const MINISTRY_STAMP='<div class="ts-stamp ts-ministry-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<strong>APPROVED</strong>EXTRAPLANAR REGISTRY • LAVSTEAD</div>';
+export function starChart(o,scope="creator"){
+ if(!o||!/^\d+-[A-Z]$/.test(o.universe)||!Number.isInteger(o.seed))return "";
+ const [,color,accent]=worlds.find(w=>w[0]===o.kind)??worlds[0];
+ let seed=o.seed>>>0;const r=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const id="ts-world-"+String(scope).replace(/[^a-zA-Z0-9_-]/g,"")+"-"+o.universe+"-"+o.seed;
+ const stars=Array.from({length:45},()=>'<circle cx="'+(r()*260).toFixed(1)+'" cy="'+(r()*130).toFixed(1)+'" r="'+(.35+r()*1.1).toFixed(1)+'" fill="#bceaff" opacity="'+(.25+r()*.7).toFixed(2)+'"/>').join("");
+ const bands=Array.from({length:7},(_,i)=>'<path d="M94 '+(26+i*12)+' Q117 '+(12+i*12+r()*14)+' 145 '+(30+i*12)+' T190 '+(30+i*12)+'" stroke="'+accent+'" stroke-width="'+(2+r()*9).toFixed(1)+'" opacity=".38" fill="none"/>').join("");
+ const moons=Array.from({length:Math.min(2,Math.max(0,Math.floor(Number(o.moons)||0)))},(_,i)=>'<circle cx="'+(47+i*31)+'" cy="'+(24+i*13)+'" r="'+(3+i)+'" fill="#a2bdd5" stroke="#d9efff" stroke-width=".5"/>').join("");
+ return '<svg class="ts-origin-chart" viewBox="0 0 260 130" aria-hidden="true"><defs><radialGradient id="'+id+'g" cx="32%" cy="25%" r="80%"><stop stop-color="'+accent+'"/><stop offset=".53" stop-color="'+color+'"/><stop offset="1" stop-color="#091a2e"/></radialGradient><clipPath id="'+id+'c"><circle cx="145" cy="64" r="36"/></clipPath></defs><rect width="260" height="130" rx="7" fill="#081a2b"/>'+stars+'<g fill="none" stroke="#5793b7" opacity=".55"><ellipse cx="145" cy="64" rx="93" ry="44" transform="rotate(-20 145 64)" stroke-dasharray="3 5"/><ellipse cx="145" cy="64" rx="70" ry="24" transform="rotate(20 145 64)"/><path d="M145 7V18M145 110V123M95 64H82M195 64H208M10 22V10H22M238 120H250V108"/></g>'+moons+'<circle cx="145" cy="64" r="39" fill="none" stroke="'+color+'"/><circle cx="145" cy="64" r="36" fill="url(#'+id+'g)"/><g clip-path="url(#'+id+'c)">'+bands+'</g>'+(o.rings?'<ellipse cx="145" cy="64" rx="55" ry="12" transform="rotate(-23 145 64)" stroke="'+accent+'" stroke-width="3" fill="none"/>':"")+'<circle cx="145" cy="64" r="36" fill="none" stroke="'+accent+'" opacity=".6"/><path d="M12 110H73M12 115H43" stroke="#699cb5"/></svg>';
+}
+export function originProfile(actor,scope="profile"){
+ if(actor.getFlag("the-system","origin")!=="extraplanar")return "";
+ const o=actor.getFlag("the-system","planetOrigin");
+ return '<section class="ts-profile-origin"><small>S.I.D.E. // EXTRAPLANAR ORIGIN REGISTRY</small>'+(o?'<h3>'+esc(o.planet)+'</h3><p>Universe '+esc(o.universe)+' · '+esc(o.kind)+'</p>'+starChart(o,scope):'<p>Planet of origin not recorded.</p>')+MINISTRY_STAMP+'</section>';
+}
+export function auditReferences(items){
+ const ids=new Set(items.map(i=>i.id??i._id)),issues=[];
+ for(const i of items){const data=i.toObject?.()??i;for(const a of Object.values(data.system?.advancement??{})){if(!["ItemGrant","ItemChoice"].includes(a.type))continue;for(const [id,v] of Object.entries(a.value?.added??{})){for(const ref of typeof v==="string"?[id]:v&&typeof v==="object"?Object.keys(v):[])if(!ids.has(ref))issues.push(i.name+": missing advancement grant ("+ref+").");}}}
+ return issues;
+}
+export function auditIdentity(actor,s,origin,p,training){
+ const items=[...actor.items],issues=[],flag=(i,k)=>i.getFlag?.("the-system",k),match=(types,name)=>items.filter(i=>types.includes(i.type)&&i.name===name);
+ if(actor.name!==s.name.trim()||match(["race","species"],s.race.name).length!==1||match(["background"],s.background.name).length!==1)issues.push("Identity, ancestry or background is missing.");
+ const cls=items.filter(i=>i.type==="class");if(cls.length!==1||Number(cls[0]?.system.levels)!==1||String(cls[0]?.system.identifier??cls[0]?.name).toLowerCase().replace(/[^a-z0-9]/g,"")!==s.class.key)issues.push("Initial class or level is incorrect.");
+ if(origin&&!match(["subclass"],origin).length)issues.push("Initial specialization is missing.");
+ if(p?.initial!==s.class.key||p?.level!==1||!p?.lines?.[s.class.key])issues.push("Initial attunement is missing.");
+ if(!items.some(i=>i.type==="feat"&&flag(i,"backgroundId")===s.background.id)||training?.id!==s.background.id)issues.push("Background feature or occupational training is missing.");
+ if(s.background.training?.kit&&(training?.kit!==s.kit||!items.some(i=>flag(i,"backgroundKit")===s.background.id)))issues.push("Starting artisan kit is missing.");
+ if(!validScores(s.scores)||["str","dex","con","int","wis","cha"].some(k=>!Number.isInteger(actor.system.abilities?.[k]?.value)||actor.system.abilities[k].value<1))issues.push("Attribute allocation is invalid.");
+ const hp=actor.system.attributes?.hp;if(!Number.isFinite(hp?.max)||hp.max<1||hp.value!==hp.max)issues.push("Starting HP is incomplete.");
+ const expected=originRecord(s),saved=flag(actor,"planetOrigin");if(expected?Object.keys(expected).some(k=>expected[k]!==saved?.[k]):!!saved)issues.push("Extraplanar origin registration is incomplete.");
+ return issues;
+}
+export function auditTraits(actor){
+ const issues=[];
+ for(const i of actor.items){const data=i.toObject?.()??i;for(const a of Object.values(data.system?.advancement??{})){if(a.type!=="Trait")continue;for(const key of Array.from(a.value?.chosen??[])){const [kind,...parts]=String(key).split(":"),id=parts.at(-1);let value;if(kind==="skills")value=actor.system.skills?.[id]?.value;else if(kind==="saves")value=actor.system.abilities?.[id]?.proficient;else if(kind==="tool"||kind==="tools")value=actor.system.tools?.[id]?.value;else if(kind==="languages"&&actor.system.traits?.languages?.value)value=Array.from(actor.system.traits.languages.value).some(x=>String(x).split(":").at(-1)===id)?1:0;if(value!==undefined&&Number(value)<(a.configuration?.mode==="expertise"?2:1))issues.push(i.name+": recorded proficiency not applied ("+key+").");}}}
+ return issues;
+}

@@ -9,6 +9,7 @@ import {prepareCraftedConsumable} from "./crafted-consumables.mjs";
 import { abilityArtwork, standardArtwork } from "./ability-artwork.mjs";
 import { conditionRule } from "./condition-rules.mjs";
 import { levelReady, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity, skillLineDisplay } from "./progression.mjs";
+import {originProfile} from "./creator-registry.mjs";
 const ID="the-system";
 const windows=new Map();
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -556,7 +557,7 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  const slots=page==="spells"?'<div class="ccs-cs-traits">'+Object.entries(s.spells??{}).filter(([,v])=>v.max>0).map(([k,v])=>'<div>'+esc(k)+' '+esc(v.value)+' / '+esc(v.max)+'</div>').join("")+'</div>':'<div class="ccs-cs-traits"><small>Attunement</small> '+esc(att.value??0)+' / '+esc(att.max??3)+'</div>';
  return currency+slots+'<div class="ccs-cs-items">'+items.map(i=>inventoryRow(i,page)).join("")+'</div>';
  }
- if(page==="profile")return '<div class="ccs-cs-traits"><div>'+esc(s.details?.background?.name??a.items.find(i=>i.type==="background")?.name??"")+'</div>'+btn("native","Edit character profile","Edit Profile")+'</div>';
+ if(page==="profile")return '<div class="ccs-cs-traits"><div>'+esc(s.details?.background?.name??a.items.find(i=>i.type==="background")?.name??"")+'</div>'+originProfile(a,a.id)+btn("native","Edit character profile","Edit Profile")+'</div>';
  return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(standardArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+(page==="action"&&a.type==="character"&&!activities(a,"action").some(({item})=>item.getFlag(ID,"professionAbility")==="harvest")?btn("rule:Harvest","Harvest targeted defeated enemy",'<img src="icons/svg/item-bag.svg" alt=""><span>Harvest</span>'):"")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(compactAbilityLabel(item,activity))+'</span>')).join("")+'</div>';
 }
 

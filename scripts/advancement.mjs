@@ -452,7 +452,9 @@ async function applyFlow(flow,options={}){
  const fixed=[],optional=[];
  for(const e of c.items){const d=await fromUuid(e.uuid);if(!d)throw Error("Missing granted item: "+e.uuid);if(!normalProgressionOption(d))continue;if(c.optional||e.optional)optional.push(documentOption(d,e.uuid));else fixed.push(e.uuid);}
  const selected=[...fixed,...(optional.length?await choose(title,optional,optional.length,{optional:true}):[])];
- await a.apply(l,{selected,ability});return;
+ await a.apply(l,{selected,ability});
+ if(creatorReview){const saved=a.value.added??{};const granted=new Set(Object.entries(saved).filter(([id])=>a.actor.items.get(id)).map(([,uuid])=>uuid));if(selected.some(uuid=>!granted.has(uuid)))throw Error("Incomplete feature grant: "+title);}
+ return;
  }
  if(type==="ItemChoice"){
  const required=Number(c.choices[l]?.count??0);if(!required)return;
@@ -668,6 +670,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  if(Hooks.call("dnd5e.preAdvancementManagerComplete",manager,updates,create,item,remove)===false)throw Error("Advancement prevented.");
  const overlay=document.getElementById("ts-creator");if(overlay)workflowStatus(overlay,"Saving "+actor.name,"Applying completed advancement selections.");
  await actor.performBulkUpdate({actor:updates,create,item,delete:remove},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});
+ if(creatorReview){const missing=items.filter(d=>!actor.items.has(d._id));if(missing.length)throw Error("Advancement did not save: "+missing.map(d=>d.name).join(", "));}
  if(data.type==="race"||data.type==="species"){
  const ancestry=actor.items.find(i=>i.type===data.type&&i.name===data.name);
  if(!ancestry)throw Error("Ancestry was not saved: "+data.name);
@@ -864,6 +867,12 @@ export async function prepareStartingMagic(actor,key,{staged=false}={}){
  else await actor.updateEmbeddedDocuments("Item",spells.map(i=>({_id:i.id,"system.prepared":selected.has(i.id)?1:0})));
 }
 
+export function auditStartingMagic(actor,key){
+ const rule=STARTING_MAGIC[key];if(!rule)return [];const issues=[];
+ for(const [level,count] of [[0,rule.cantrips],[1,rule.known]])if(count){const spells=classSpells(actor,key,level),unique=new Set(spells.map(i=>norm(specialization(i.name))));if(unique.size!==count||spells.length!==unique.size)issues.push("Expected "+count+" distinct starting class "+(level?"spells":"cantrips")+", found "+unique.size+".");}
+ if(rule.prepared){const expected=Math.max(1,Number(actor.system.abilities[rule.prepared]?.mod??0)+(rule.half?0:1)),granted=new Set(actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===1&&Number(i.system.prepared)===2).map(i=>norm(specialization(i.name)))),available=classSpells(actor,key,1).filter(i=>rule.book||!granted.has(norm(specialization(i.name))));if(!available.length||available.filter(i=>Number(i.system.prepared)===1).length!==Math.min(expected,available.length))issues.push("Starting prepared spell allocation is incomplete.");}
+ return issues;
+}
 // The native class advancement remains responsible for explicit spell choices.
 // Fill absent ordinary known-spell and cantrip milestones without using
 // multiclass slot levels as permission to learn higher-level class spells.
