@@ -168,7 +168,7 @@ export function installGatherClicks(api){
   const special=api.specialAt?.(actors[0],point);if(special)return {actor:actors[0],node:special,scene:canvas.scene.id,view,special:true};
   // Do not steal token selection, token dragging, or clicks through fog.
   if((canvas.tokens.placeables??[]).some(t=>t.visible!==false&&(!t.document.hidden||game.user.isGM)&&point.x>=t.document.x&&point.x<=t.document.x+Number(t.w??t.document.width*(canvas.scene.grid?.size??100))&&point.y>=t.document.y&&point.y<=t.document.y+Number(t.h??t.document.height*(canvas.scene.grid?.size??100))))return null;
-  const n=hitGatherNode(point,api.nodes(),id=>canvas.scene.tiles.get(id),canvas.scene.grid?.size??100);if(!n||!["harvesting","mining","fishing","archaeology"].includes(n.profession))return null;
+  const n=hitGatherNode(point,api.nodes(actors[0]),id=>canvas.scene.tiles.get(id),canvas.scene.grid?.size??100);if(!n||!["harvesting","mining","fishing","archaeology"].includes(n.profession))return null;
   if(!game.user.isGM&&canvas.visibility?.tokenVision&&(!canvas.visibility.testVisibility({x:n.x,y:n.y},{tolerance:2})))return null;
   const cancel=!!api.cancelFishing?.(actors[0],n);if(!cancel){const status=api.access(actors[0],n);if(!status.allowed)return null;}
   return {actor:actors[0],node:n,scene:canvas.scene.id,view,cancel};

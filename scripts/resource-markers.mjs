@@ -1,3 +1,4 @@
+import {nodeDiscovered,discoveryViewers,discoveryLimited} from "./resource-discovery.mjs";
 import {mapToClient,canvasView} from "./map-geometry.mjs";
 import {miningRank} from "./mining-talents.mjs";
 import {NODE_ART} from "./resource-node-art.mjs";
@@ -20,10 +21,11 @@ function selectedActor(){
 function visible(point){return game.user.isGM||!canvas.visibility?.tokenVision||typeof canvas.visibility.testVisibility!=="function"||canvas.visibility.testVisibility(point,{tolerance:2});}
 function screenPoint(point){return mapToClient(canvas,point,canvasView(canvas));}
 export function installResourceMarkers(api){
- const fades=new Map(),overlays=new Map();
+ const fades=new Map(),overlays=new Map(),concealed=new Map();
  let frame=0,queued=0,activeScene=null;
  function restore(entry){if(entry.mesh&&!entry.mesh.destroyed)entry.mesh.alpha=entry.base;}
- function clear(){for(const entry of fades.values())restore(entry);fades.clear();for(const e of overlays.values())e.el.remove();overlays.clear();if(frame)cancelAnimationFrame(frame);if(queued)cancelAnimationFrame(queued);frame=queued=0;activeScene=null;}
+ function restoreDiscovery(entry){if(entry.mesh&&!entry.mesh.destroyed)entry.mesh.renderable=entry.renderable;}
+ function clear(){for(const entry of concealed.values())restoreDiscovery(entry);concealed.clear();for(const entry of fades.values())restore(entry);fades.clear();for(const e of overlays.values())e.el.remove();overlays.clear();if(frame)cancelAnimationFrame(frame);if(queued)cancelAnimationFrame(queued);frame=queued=0;activeScene=null;}
  function overlay(key,point,kind,rank,scale){
   let entry=overlays.get(key);
   if(!entry){const el=document.createElement(kind==="corpse"?"img":"div");el.className=kind==="corpse"?"ts-world-corpse-marker":kind==="leviathan"?"ts-world-leviathan-aura":"ts-world-resource-rank";el.setAttribute("aria-hidden","true");if(kind==="corpse"){el.src=NODE_ART.corpse;el.alt="";}document.body.append(el);entry={el};overlays.set(key,entry);}
@@ -58,12 +60,20 @@ export function installResourceMarkers(api){
  function refresh(){
   queued=0;if(!canvas?.ready||!canvas.scene)return;
   if(activeScene!==canvas.scene.id){clear();activeScene=canvas.scene.id;}
-  const actor=selectedActor(),state=actor?api.state(actor):null,hasSelection=!!actor||(canvas.tokens?.controlled??[]).length>0,keep=new Set(),nodeTiles=new Set();
+  const actor=selectedActor(),state=actor?api.state(actor):null,hasSelection=!!actor||(canvas.tokens?.controlled??[]).length>0,keep=new Set(),nodeTiles=new Set(),discoveryTiles=new Set(),observers=game.user.isGM?[]:discoveryViewers(canvas,game.user,a=>actor?.uuid===a.uuid?state:api.state(a));
   for(const node of api.nodes()){
+   const discovered=nodeDiscovered(node,observers,canvas.scene,{gm:game.user.isGM});
    if(node.tileId){
     const tile=canvas.tiles?.get(node.tileId),mesh=tile?.mesh;
     if(mesh&&!mesh.destroyed){
-     nodeTiles.add(node.tileId);let entry=fades.get(node.tileId);
+     nodeTiles.add(node.tileId);
+     if(discoveryLimited(node)){
+      discoveryTiles.add(node.tileId);let saved=concealed.get(node.tileId);
+      if(saved&&saved.mesh!==mesh){restoreDiscovery(saved);concealed.delete(node.tileId);saved=null;}
+      if(!discovered){if(!saved){saved={mesh,renderable:mesh.renderable};concealed.set(node.tileId,saved);}mesh.renderable=false;}
+      else if(saved){restoreDiscovery(saved);concealed.delete(node.tileId);}
+     }
+     let entry=fades.get(node.tileId);
      if(entry&&entry.mesh!==mesh){restore(entry);fades.delete(node.tileId);entry=null;}
      const hidden=exhausted(node,api.used(node));
      if(hidden){
@@ -74,12 +84,13 @@ export function installResourceMarkers(api){
     }
    }
    if(node.leviathan&&!exhausted(node,api.used(node))&&visible({x:node.x,y:node.y})){const key="leviathan:"+node.id;keep.add(key);const tile=canvas.scene.tiles.get(node.tileId);overlay(key,{x:node.x,y:node.y},"leviathan",0,Number(tile?.width??canvas.scene.grid?.size*2??200));}
-   if(!node.locationRules&&(actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM,hasSelection)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
+   if(discovered&&!node.locationRules&&(actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM,hasSelection)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
     const key="rank:"+node.id;keep.add(key);
     const tile=node.tileId?canvas.scene.tiles.get(node.tileId):null;
     overlay(key,{x:node.x,y:node.y-Number(tile?.height??canvas.scene.grid?.size??100)*.39},"rank",node.rank??1,0);
    }
   }
+  for(const [key,entry] of concealed)if(!discoveryTiles.has(key)){restoreDiscovery(entry);concealed.delete(key);}
   for(const [key,entry] of fades)if(!nodeTiles.has(key)){restore(entry);fades.delete(key);}
   for(const token of canvas.tokens?.placeables??[]){
    const doc=token.document,center=token.center;

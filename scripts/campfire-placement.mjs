@@ -7,8 +7,9 @@ export function incidentalFuelId(spot,material=spot?.definition){
  const type=String(material?.plantType??spot?.settings?.type??"").toLowerCase(),name=String(material?.name??spot?.name??"");
  return type.includes("fungus")||type==="spore"||spot?.material==="fungus"||spot?.material==="spore"||(material?.tags??[]).some(t=>t==="fungus"||t==="spore")||/mushroom|fungus|fungal|toadstool|mycelium/i.test(name)?"mushroom-fibers":"twigs";
 }
-// Incidental fuel is always exactly one. Woodcraft applies only to a successful wood-node yield.
-export const woodYield=(success,talents={},dedicated=false,quantity=0)=>dedicated&&success?Math.min(100,Math.max(1,Number(quantity)||1)+(Number(talents.woodcraft)>0?1:0)):1;
+// Incidental fuel is always exactly one. Dedicated nodes retain their normal yield.
+// The former Woodcraft talent ID now represents Resource Awareness, not extra wood.
+export const woodYield=(success,_talents={},dedicated=false,quantity=0)=>dedicated&&success?Math.min(100,Math.max(1,Number(quantity)||1)):1;
 export function isCampfireFuel(id,material){
  return FUEL_IDS.includes(id)||FUEL_IDS.includes(material?.baseId)||material?.plantType==="wood"||(material?.tags??[]).includes("campfire-fuel");
 }
