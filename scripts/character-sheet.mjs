@@ -803,4 +803,14 @@ Hooks.once("ready",()=>{document.body.dataset.ccsSkin="holographic";});
 
 Hooks.once("init",()=>game.settings.register(ID,"hpDisplayStyle",{name:"HP display style",hint:"Choose hearts representing 10 HP each or the standard liquid health bar.",scope:"client",config:true,type:String,choices:{hearts:"Hearts",tube:"Standard"},default:"hearts",onChange:()=>{for(const w of windows.values())paint(w);}}));
 
-Hooks.once("ready",()=>{installShellRules();wrapTemplatePlacement(globalThis.dnd5e?.canvas?.TemplatePlacement?.prototype,()=>[...windows.values(),...spellbooks.values(),...bags.values(),...learnedSkillWindows.values()].map(w=>w.root));});
+Hooks.once("ready",()=>{
+ installShellRules();
+ // BasePlacement is shared by native spell areas (regions), summoned tokens,
+ // and future dnd5e placement implementations. Only character-owned UI is included.
+ const roots=()=>document.querySelectorAll(".ccs-character-window,.ccs-bag,.ccs-action-popup,.ts-progression,.ts-prof-window,.ts-q-log");
+ const placement=globalThis.dnd5e?.canvas;
+ if(!wrapTemplatePlacement(placement?.BasePlacement?.prototype,roots)){
+  wrapTemplatePlacement(placement?.TemplatePlacement?.prototype,roots);
+  wrapTemplatePlacement(placement?.TokenPlacement?.prototype,roots);
+ }
+});
