@@ -25,7 +25,7 @@ function constrainChat(app,s){
 function decorate(app){
  const el=app.element;if(!el?.isConnected)return;
  let s=states.get(app);if(!s){s={ready:false,collapsed:false,changing:false};states.set(app,s);}
- el.classList.add("ccs-floating-chat");el.classList.toggle("ccs-chat-collapsed",s.collapsed);
+ el.classList.add("ccs-floating-chat");el.classList.toggle("ccs-chat-collapsed",s.collapsed);el.style.setProperty("--ts-chat-text-scale",String(game.settings.get(ID,"chatTextScale")||1));
  const header=el.querySelector(".window-header");if(header){installNativeLock(app,"chat");
  const title=header.querySelector(".window-title");if(title)title.textContent="◆ CHAT";
  if(!header.querySelector(".ccs-chat-minimize")){
@@ -54,6 +54,7 @@ async function openChat(){
 }
 async function toggleChat(){if(current?.rendered){const s=states.get(current);if(s?.collapsed){minimize(current,s);raiseWindow(current.element);return;}remember(current,s);await current.close();return;}return openChat();}
 Hooks.once("init",()=>{
+ game.settings.register(ID,"chatTextScale",{name:"Chat message text scale",hint:"Scale chat message text without resizing the chat window.",scope:"client",config:true,type:Number,range:{min:.65,max:1.5,step:.05},default:1,onChange:v=>current?.element?.style.setProperty("--ts-chat-text-scale",String(v))});
  game.settings.register(ID,"chatGeometry",{scope:"client",config:false,type:Object,default:{}});
  game.settings.register(ID,"floatingChat",{name:"Floating chat window",hint:"Open chat in a movable window instead of the sidebar.",scope:"client",config:true,type:Boolean,default:true,onChange:async v=>{if(v)await openChat();else if(current?.rendered)await current.close();else restoreSidebar();}});
  game.keybindings.register(ID,"chat",{name:"Toggle floating chat",editable:[{key:"KeyH",modifiers:["Alt"]}],onDown:()=>{if(!enabled())return false;toggleChat();return true;}});

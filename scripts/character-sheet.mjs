@@ -11,6 +11,8 @@ import { conditionRule } from "./condition-rules.mjs";
 import { levelReady, levelUpFighter, state, characterLevel, useProgressionItem, learnedSkills, bookCapacity, skillLineDisplay } from "./progression.mjs";
 import {originProfile} from "./creator-registry.mjs";
 const ID="the-system";
+import {shellFeature,activeShell,toggleShellDefense,installShellRules} from "./shell-defense.mjs";
+import {wrapTemplatePlacement} from "./template-window.mjs";
 const windows=new Map();
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sign=v=>Number(v??0)>=0?"+"+Number(v??0):String(v);
@@ -63,6 +65,8 @@ async function useItemOptions(item,event,w){
  if(item?.getFlag(ID,"professionAbility")==="harvest")return game.modules.get(ID).api.harvestTarget(item.actor);
 
  if(!item?.isOwner)return;
+ if(shellFeature(item))return toggleShellDefense(item);
+ if(activeShell(item.actor)){ui.notifications.warn("Emerge from Shell Defense before using an item.");return;}
  if(isSpellScroll(item))return castSpellScroll(item,event);
  const api=game.modules.get(ID)?.api;if(api?.isRawFood?.(item))return api.eatRawMaterial(item);if(api?.isMeal?.(item))return api.useMeal(item);
  if(item.type==="consumable"&&item.getFlag(ID,"craftedRecipe")&&!item.system.activities?.size){const data=prepareCraftedConsumable(item.toObject(),!!item.getFlag(ID,"meal")||/food\/|stew|meal|feast|banquet|ramen|broth/i.test(item.img+" "+item.name));if(Object.keys(data.system.activities??{}).length)await item.update({"system.activities":data.system.activities,"system.type":data.system.type,"system.uses":data.system.uses});}
@@ -70,7 +74,7 @@ async function useItemOptions(item,event,w){
  if(choices.length<=1||event?.shiftKey)return item.use({event});
  return pickAction(w??{actor:item.actor},item.name,choices.map(a=>["activity:"+item.id+":"+a.id,a.name||item.name,abilityArtwork(item,a)]),event);
 }
-async function basicAction(w,name,event){const a=w.actor;
+async function basicAction(w,name,event){const a=w.actor;if(activeShell(a)){ui.notifications.warn("Emerge from Shell Defense before taking another action.");return;}
  if(name==="Attack"||name==="Opportunity Attack"){
  const choices=[];
  for(const item of a.items){if(item.type==="spell"||item.type==="weapon"&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.type!=="attack"||!activity.canUse)continue;if(name==="Opportunity Attack"&&(activity.attack?.type?.value!=="melee"||item.type!=="weapon"&&!/unarmed strike/i.test(item.name)))continue;choices.push(["basicattack:"+item.id+":"+activity.id,item.name+(activity.name&&activity.name!==item.name?" — "+activity.name:""),abilityArtwork(item,activity)]);}}
@@ -558,7 +562,7 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  return currency+slots+'<div class="ccs-cs-items">'+items.map(i=>inventoryRow(i,page)).join("")+'</div>';
  }
  if(page==="profile")return '<div class="ccs-cs-traits"><div>'+esc(s.details?.background?.name??a.items.find(i=>i.type==="background")?.name??"")+'</div>'+originProfile(a,a.id)+btn("native","Edit character profile","Edit Profile")+'</div>';
- return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(standardArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+(page==="action"&&a.type==="character"&&!activities(a,"action").some(({item})=>item.getFlag(ID,"professionAbility")==="harvest")?btn("rule:Harvest","Harvest targeted defeated enemy",'<img src="icons/svg/item-bag.svg" alt=""><span>Harvest</span>'):"")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(compactAbilityLabel(item,activity))+'</span>')).join("")+'</div>';
+ return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(standardArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+((page==="action"&&!activeShell(a)||page==="bonus"&&activeShell(a))&&a.items.some(shellFeature)?btn("useitem:"+a.items.find(shellFeature).id,activeShell(a)?"Emerge from Shell (Bonus Action)":"Shell Defense (Action)",'<img src="'+esc(a.items.find(shellFeature).img)+'"><span>'+(activeShell(a)?"Emerge from Shell":"Shell Defense")+'</span>'):"")+(page==="action"&&a.type==="character"&&!activities(a,"action").some(({item})=>item.getFlag(ID,"professionAbility")==="harvest")?btn("rule:Harvest","Harvest targeted defeated enemy",'<img src="icons/svg/item-bag.svg" alt=""><span>Harvest</span>'):"")+activities(a,page).filter(({item})=>!shellFeature(item)).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(compactAbilityLabel(item,activity))+'</span>')).join("")+'</div>';
 }
 
 const nativeSheets=new WeakMap();
@@ -804,3 +808,5 @@ Hooks.once("ready",()=>window.addEventListener("resize",()=>{for(const w of wind
 Hooks.once("ready",()=>{document.body.dataset.ccsSkin="holographic";});
 
 Hooks.once("init",()=>game.settings.register(ID,"hpDisplayStyle",{name:"HP display style",hint:"Choose hearts representing 10 HP each or the standard liquid health bar.",scope:"client",config:true,type:String,choices:{hearts:"Hearts",tube:"Standard"},default:"hearts",onChange:()=>{for(const w of windows.values())paint(w);}}));
+
+Hooks.once("ready",()=>{installShellRules();wrapTemplatePlacement(globalThis.dnd5e?.canvas?.TemplatePlacement?.prototype,()=>[...windows.values(),...spellbooks.values(),...bags.values(),...learnedSkillWindows.values()].map(w=>w.root));});

@@ -904,3 +904,6 @@ body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel))
 .ccs-floating-chat :is(.chat-log,#chat-log,.chat-scroll){min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere}
 .ccs-floating-chat :is(.chat-message,.message-content){min-width:0;max-width:100%;overflow-wrap:anywhere}
 .ccs-floating-chat .message-content :is(img,table,pre){max-width:100%;overflow:auto}
+
+.ccs-floating-chat .chat-message{font-size:calc(14px * var(--ts-chat-text-scale,1))}
+.ccs-floating-chat .chat-message .message-content{font-size:inherit;line-height:1.4}
