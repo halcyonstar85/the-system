@@ -42,6 +42,25 @@ async function worldActor(source){
  })();
  imports.set(source.uuid,task);try{return await task;}finally{imports.delete(source.uuid);}
 }
+// Multiple fishing decisions share the same world pause. Only resume a pause
+// we introduced, after the final pending decision has finished.
+let pendingCatchPauses=0,resumeAfterCatch=false;
+export function beginCombatCatchPause(){
+ if(!game.user.isGM)throw Error("GM authority required.");
+ if(pendingCatchPauses===0)resumeAfterCatch=!game.paused;
+ pendingCatchPauses++;
+ try{if(!game.paused)game.togglePause(true,{broadcast:true});}
+ catch(e){console.warn(ID,"Combat catch decision pause failed",e);}
+ let finished=false;
+ return (keepPaused=false)=>{
+  if(finished)return;finished=true;
+  if(keepPaused)resumeAfterCatch=false;
+  if(--pendingCatchPauses!==0)return;
+  const resume=resumeAfterCatch;resumeAfterCatch=false;
+  try{if(resume&&game.paused)game.togglePause(false,{broadcast:true});}
+  catch(e){console.warn(ID,"Combat catch decision resume failed",e);}
+ };
+}
 export async function spawnCombatCatch(scene,spot,encounter,requestId){
  if(!game.user.isGM||!encounter.combatActorUuid)throw Error("GM authority and a linked combat catch are required.");
  const existing=scene.tokens.find(t=>t.getFlag(ID,"combatCatchRequest")===requestId);
@@ -55,6 +74,8 @@ export async function spawnCombatCatch(scene,spot,encounter,requestId){
  const data=token.toObject();delete data._id;
  const [created]=await scene.createEmbeddedDocuments("Token",[data]);
  if(!created)throw Error("Could not create the combat catch token.");
+ // An encounter spawned while another catch is pending must keep the world paused.
+ if(pendingCatchPauses>0)resumeAfterCatch=false;
  try{if(!game.paused)await game.togglePause(true,{broadcast:true});}catch(e){console.warn(ID,"Combat catch spawned but pause failed",e);}
  return created;
 }
