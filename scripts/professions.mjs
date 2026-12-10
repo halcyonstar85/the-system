@@ -1,3 +1,4 @@
+import {evaluateFishingRoll,postFishingRoll} from "./fishing-roll-chat.mjs";
 import {hitQuestGiver,interactQuestGiver} from "./quests.mjs";
 import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingSalvage} from "./fishing-talents.mjs";
 import {encounterRole,rollHarvestCrystal,chooseProgressionReward} from "./progression-loot.mjs";
@@ -645,8 +646,8 @@ export async function gather(a,id,k,{direct=false}={}){
 }
 function pick(xs){return xs[Math.floor(Math.random()*xs.length)];}
 async function resolveFishingReward(a,scene,id,requester,requestId,period,options={}){const {spot}=checkSpot(a,id,"fishing",scene,requester);const table=await ioTable(spot);if(table)return resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options);let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const selected=fishingLoadout(tx.items,s.fishingEquipment),ability=options.ability??"wis",baitId=options.baitId??selected.bait,bait=tx.items.find(i=>i._id===baitId&&fishingBait(i,spot.environment,ability));if((spot.bait!==false||baitId)&&!bait)throw Error("Equip compatible bait in the Fishing profession.");if(ability!=="wis"&&!availableStyles(a,s).some(([k])=>k===ability))throw Error("Fishing style not learned.");if(ability!=="wis")resolveFishingLoadout(tx.items,{tackle:options.tackleId??selected.tackle,rod:options.rodId??selected.rod},ability,spot.tackle);s.fishingEquipment={...selected,bait:bait?._id??"",style:ability,enchantedStyle:enchantedStyle(options.enchantedStyle??s.fishingEquipment?.enchantedStyle)};
- const mod=Number(a.system.abilities[ability]?.mod??0)+fishingTalentBonus(p.talents,{attempt:0,lunker:false,known:false})+(fishingBait(bait,spot.environment,ability)?.check??0);roll=await new Roll("1d20 + @mod",{mod}).evaluate();let success=roll.total>=Number(spot.dc??10);
- const reroll="fish-reroll:"+day();if(!success&&has(s,"fishing","capstone")&&!s.claims[reroll]){s.claims[reroll]=true;roll=await new Roll("1d20 + @mod",{mod}).evaluate();success=roll.total>=Number(spot.dc??10);}
+ const mod=Number(a.system.abilities[ability]?.mod??0)+fishingTalentBonus(p.talents,{attempt:0,lunker:false,known:false})+(fishingBait(bait,spot.environment,ability)?.check??0);roll=await evaluateFishingRoll("1d20 + @mod",{mod});let success=roll.total>=Number(spot.dc??10);
+ const reroll="fish-reroll:"+day();if(!success&&has(s,"fishing","capstone")&&!s.claims[reroll]){s.claims[reroll]=true;roll=await evaluateFishingRoll("1d20 + @mod",{mod});success=roll.total>=Number(spot.dc??10);}
  verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
  const baitInfo=fishingBait(bait,spot.environment,ability),baitWear=bait&&success?spendFishingBait(tx,bait):"";if(!success)return {message:"Nothing bites.",success};
  const table=catalog().fishTables[spot.environment??"freshwater"];if(!table?.length)throw Error("Missing fish table.");const material=pick(table),qty=1;grantMaterial(tx,material,qty);discover(s,"fishing",material);earned(s,"fishing",fishingXP(1,rankOf(p.xp,"fishing"),p.talents));
@@ -656,7 +657,7 @@ async function resolveFishingReward(a,scene,id,requester,requestId,period,option
  if(spot.treasure&&Math.random()<chance){grantMaterial(tx,"treasure",1);rewards.push(rewardRow("treasure",catalog().materials.treasure,1,materialIcon("treasure",catalog().materials.treasure)));message+="; Waterlogged Treasure";}
  if(spot.lunker&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker sighted! GM resolves the encounter.";s.claims["lunker:"+scene.id+":"+spot.id]=true;}
  if(spot.worldfish&&rankOf(p.xp)>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
- if(baitWear)message+=" · "+baitWear;message+=await caughtBaitReward(tx,baitInfo,rewards);return {message,success,rewards};});try{await roll?.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Fishing",flags:{"dice-so-nice":{skip:true}}});await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
+ if(baitWear)message+=" · "+baitWear;message+=await caughtBaitReward(tx,baitInfo,rewards);return {message,success,rewards};});try{await postFishingRoll(a,roll,"Fishing");await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
 const fishingActors=new Map();
 function canCancelFishing(a,node){const s=fishingActors.get(a.uuid);return s?.phase==="waiting"&&s.node===node.id&&s.scene===canvas.scene?.id;}
 Hooks.on("canvasTearDown",()=>{for(const session of fishingActors.values())if(session.phase==="waiting")session.cancel?.();});
@@ -1230,7 +1231,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   try{const token=await spawnCombatCatch(scene,catchSpot,encounter,requestId);result.fishing.outcome="Combat catch!";result.message=token.name+" emerged from the water. Defeat it and search its remains to claim the enhanced catch.";}
   catch(e){console.warn(ID,"Combat catch spawn failed",e);result.message=encounter.item.name+" — combat catch placement failed. GM resolution required.";ui.notifications.warn("Combat catch: "+e.message+" — award the fish manually if needed.");}
  }
- try{for(const {roll,label} of encounter.rolls){const conceal=encounter.kind==="escaped"&&!encounter.previouslyKnown&&label==="Fishing Table";await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:label,flags:{"dice-so-nice":{skip:true}},...(conceal?{whisper:game.users.filter(u=>u.isGM).map(u=>u.id)}:{})});}await announcement(a,"Fishing",result.message);if(encounter.kind==="manual"){await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),whisper:game.users.filter(u=>u.isGM).map(u=>u.id),content:"<p>"+esc(encounter.message)+"</p>"+(encounter.source?"<p>"+esc("@UUID["+encounter.source+"]")+"</p>":"")+(encounter.special?"<p>"+esc(encounter.special)+"</p>":"")});}}catch(e){console.warn(ID,"Fishing chat failed",e);}
+ try{for(const {roll,label} of encounter.rolls){const conceal=encounter.kind==="escaped"&&!encounter.previouslyKnown&&label==="Fishing Table";await postFishingRoll(a,roll,label,conceal?{whisper:game.users.filter(u=>u.isGM).map(u=>u.id)}:{});}await announcement(a,"Fishing",result.message);if(encounter.kind==="manual"){await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),whisper:game.users.filter(u=>u.isGM).map(u=>u.id),content:"<p>"+esc(encounter.message)+"</p>"+(encounter.source?"<p>"+esc("@UUID["+encounter.source+"]")+"</p>":"")+(encounter.special?"<p>"+esc(encounter.special)+"</p>":"")});}}catch(e){console.warn(ID,"Fishing chat failed",e);}
  return result;
  }finally{finishCatchPause?.(keepCombatPause);}
 }
@@ -1280,12 +1281,12 @@ export async function prepareFish(item){
   const source=tx.items.find(i=>i._id===item.id),details=fishPreparation(source);
   if(!details||Number(source.system.quantity??0)<1)throw Error("The fish is no longer available.");
   const mod=Number(a.system.abilities?.wis?.mod??0)+Math.floor(Number(a.system.skills?.sur?.value??0)*Number(a.system.attributes?.prof??0));
-  roll=await new Roll("1d20 + @mod",{mod}).evaluate();
+  roll=await evaluateFishingRoll("1d20 + @mod",{mod});
   const success=roll.total>=details.dc,m=fishMaterialReward(source,details,success);
   tx.take(source,1);grantMaterial(tx,m.id,m.quantity,m.definition);
   return {success,name:source.name,rewards:[rewardRow(m.id,m.definition,m.quantity,materialIcon(m.id,m.definition))]};
  });
- try{await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:"Prepare "+result.name});}catch(e){console.warn(ID,"Fish preparation roll message",e);}
+ try{await postFishingRoll(a,roll,"Prepare "+result.name);}catch(e){console.warn(ID,"Fish preparation roll message",e);}
  try{showGatheringRewards("fishing",result.rewards,{anchor:gatheringRewardAnchor(a),note:result.success?"Fish prepared":"Reduced yield"});}catch(e){console.warn(ID,"Fish preparation display",e);}
  return result;
 }

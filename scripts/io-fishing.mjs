@@ -1,3 +1,4 @@
+import {evaluateFishingRoll} from "./fishing-roll-chat.mjs";
 import {fishingWeather} from "./fishing-talents.mjs";
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 import {fishingFX,fishingBiteCue,finishFishingRetrieval} from "./fishing-fx.mjs";
@@ -143,7 +144,7 @@ function bonuses(a,key){
 export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0,choose=null,knowledge={},spot={},equipment={}){
  const ability=options.ability??"wis";if(!availableStyles(a,knowledge).some(([k])=>k===ability))throw Error("Fishing style not learned.");
  let disposition=["keep","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
- const roll=async(formula,mod,label)=>{const r=await new Roll(formula,{mod}).evaluate();rolls.push({roll:r,label});return r.total;};
+ const roll=async(formula,mod,label)=>{const r=await evaluateFishingRoll(formula,{mod});rolls.push({roll:r,label});return r.total;};
  const weather=fishingWeather(talents,nodeWeather(spot));
  const day=Number(equipment.day??0),trained=id=>trainingRank(knowledge,FISHING_TRAINING.find(e=>e.id===id),a.items);
  const offer=async(id,name,description,limit)=>{
