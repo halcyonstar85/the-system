@@ -148,7 +148,7 @@ function paint(e,now,frame){
   const loop=(flight?.loop??((stopped?.loop??0)*(1-settle)))*remain;
   d=flyLinePath(tip,bob,Math.atan2(tip.y-hand.y,tip.x-hand.x),loop,size);
   ripplePoint=surface;
-  flyContact=flyRipple(visualAltitude/Math.max(1e-6,gridPixels))*deploy;
+  flyContact=deploy>=.999?flyRipple(visualAltitude/Math.max(1e-6,gridPixels)):0;
   flyRippleRadius=Math.max(2,size*(.035+flyContact*.09));
  }else{
   bob=add(end,nx*wiggle,ny*wiggle-arc+(e.mode==="line"?Math.sin(now/210)*1.4+dip:0));
