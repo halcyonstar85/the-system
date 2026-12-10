@@ -5,6 +5,7 @@ import {SHOP_PANELS,shopLayout,dragShopPanel,compactShopAppearance,SHOP_LAYOUT_V
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
 import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,artificialFlyStock,tinkerBaitStock,SIDE_VENDOR,sidePackName,missingSidePacks} from "./shop-economy.mjs";
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
+import {fishingGear,fishingBait} from "./fishing-equipment.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
 const ID="the-system",FLAG="shop",ICON="modules/the-system/assets/professions/shop-marker.svg";
@@ -31,8 +32,9 @@ function cleanItem(d){const data=clone(d.toObject?d.toObject():d);for(const k of
 const packNames=new Set(["ts-prof-materials","ts-prof-crafted","ts-prof-kits","ts-prof-training","ts-recipes-trainer","ts-standard-ascensions","ts-extended-ascensions","ts-fishing-ascensions","ts-general-books","ts-class-books"]);
 async function stockSources(config){
  const result=[],seen=new Set(),missing=[];
- const add=d=>{if(!PHYSICAL.includes(d.type)||d.system?.source?.rules==="2024"||d.system?.identified===false)return;const key=d.name.toLowerCase()+":"+d.type+":"+rarityTier(d);if(seen.has(key))return;seen.add(key);result.push(d);};
+ const add=d=>{if(!PHYSICAL.includes(d.type)||d.system?.source?.rules==="2024"||d.system?.identified===false)return;if(itemCategory(d)==="fishing"&&!fishingGear(d)&&!fishingBait(d,""))return;const key=d.name.toLowerCase()+":"+d.type+":"+rarityTier(d);if(seen.has(key))return;seen.add(key);result.push(d);};
  const packs=[...game.packs].filter(p=>p.documentName==="Item"&&(p.collection.startsWith("dnd5e.")&&!/2024|2025/i.test(p.collection)||config.vendor===SIDE_VENDOR&&/ddb-(?:items|equipment|weapons|armor|tools)(?:$|[-.])/i.test(p.collection)||p.collection.startsWith("io-wsd-fishing.")&&/equipment/i.test(p.collection)||p.collection.startsWith("world.ts-")&&packNames.has(p.collection.slice(6))||config.extraPacks?.includes(p.collection)));
+ packs.sort((a,b)=>Number(b.collection.startsWith("io-wsd-fishing."))-Number(a.collection.startsWith("io-wsd-fishing.")));
  for(const pack of packs){try{const docs=await pack.getDocuments();for(const d of docs)add(d);}catch(e){missing.push(pack.collection);}}
  for(const d of game.items)add(d);
  if(missing.length)ui.notifications.warn("Unreadable shop sources: "+missing.join(", "));
@@ -178,12 +180,26 @@ async function sellBasket(actor,tile,requester,request,atomic,old,shop){
  return result;
 }
 
+async function purchaseSource(row){
+ let source=row.data??await fromUuid(row.uuid);
+ if(row.category==="fishing"&&(!source||!fishingGear(source)&&!fishingBait(source,""))){
+  const pack=game.packs.get("io-wsd-fishing.io-wsd-fishing-equipment");
+  const index=pack?await pack.getIndex():[];
+  for(const entry of index){
+   if(entry.name!==row.name)continue;
+   const candidate=await pack.getDocument(entry._id??entry.id);
+   if(candidate&&(fishingGear(candidate)||fishingBait(candidate,""))){source=candidate;break;}
+  }
+  if(!source||!fishingGear(source)&&!fishingBait(source,""))throw Error("This stock item is not usable fishing equipment. No money was charged; ask the GM to restock.");
+ }
+ return source;
+}
 async function buyBasket(actor,tile,requester,request,atomic,old,shop){
  const deal=currentDeal(shop,actor.uuid,now()),quote=base=>shopQuote(base,deal).buy;
  const {lines,total}=validatePurchaseBasket(request.entries,shop.stock,quote,walletValue(actor.system.currency));
  const grants=[];
  for(const line of lines){
-  const source=line.row.data??await fromUuid(line.row.uuid);
+  const source=await purchaseSource(line.row);
   if(!source||!PHYSICAL.includes(source.type))throw Error("Source item missing. Ask the GM to restock.");
   const data=cleanItem(source);
   const pack=shop.vendor===SIDE_VENDOR&&sidePackName(line.row.name);
@@ -245,7 +261,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   if(!["buy","sell"].includes(request.action))throw Error("Invalid shop action.");
   const q=int(request.quantity,1,10000),deal=currentDeal(shop,key,now()),buy=request.action==="buy";
   let row,item,data,base,packContents=null;
-  if(buy){row=shop.stock.find(r=>r.id===request.id);if(!row||row.quantity<q)throw Error("Not enough stock.");base=row.base;const source=row.data??await fromUuid(row.uuid);if(!source)throw Error("Source item missing. Ask the GM to restock.");data=cleanItem(source);if(shop.vendor===SIDE_VENDOR&&sidePackName(row.name)){if(typeof Item.implementation.createWithContents!=="function"||!source.system)throw Error("Equipment pack contents unavailable.");const expanded=await Item.implementation.createWithContents([source]);if(!Array.isArray(expanded)||expanded.length<2)throw Error("Equipment pack is missing its contents. Ask the GM to check the compendium.");packContents=expanded.slice(1).map(d=>({data:cleanItem(d),quantity:Math.max(1,Number(d.system?.quantity)||1)}));}}
+  if(buy){row=shop.stock.find(r=>r.id===request.id);if(!row||row.quantity<q)throw Error("Not enough stock.");base=row.base;const source=await purchaseSource(row);if(!source)throw Error("Source item missing. Ask the GM to restock.");data=cleanItem(source);if(shop.vendor===SIDE_VENDOR&&sidePackName(row.name)){if(typeof Item.implementation.createWithContents!=="function"||!source.system)throw Error("Equipment pack contents unavailable.");const expanded=await Item.implementation.createWithContents([source]);if(!Array.isArray(expanded)||expanded.length<2)throw Error("Equipment pack is missing its contents. Ask the GM to check the compendium.");packContents=expanded.slice(1).map(d=>({data:cleanItem(d),quantity:Math.max(1,Number(d.system?.quantity)||1)}));}}
   else{item=actor.items.get(request.id);if(!item||!PHYSICAL.includes(item.type)||Number(item.system.quantity)<q)throw Error("Item unavailable.");if(actor.items.some(i=>i.system.container===item.id))throw Error("Empty the container before selling it.");data=cleanItem(item);base=marketPrice(item);}
   const unit=shopQuote(base,deal)[buy?"buy":"sell"],total=unit*q;if(!Number.isSafeInteger(total)||unit!==request.unit)throw Error("Price changed. Reopen the offer.");
   if(buy&&walletValue(actor.system.currency)<total)throw Error("Not enough money.");if(!buy&&shop.gold<total)throw Error("The shopkeeper cannot afford this sale.");

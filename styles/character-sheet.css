@@ -897,3 +897,10 @@ body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel))
 .ccs-cs .ccs-paper-doll>.ccs-gear-attunement{grid-column:1/-1;grid-row:2;justify-self:center}
 .ccs-cs:has(.ccs-paper-doll) .ccs-cs-content{max-height:460px}
 @container (max-width:450px){.ccs-character-window .ccs-paper-doll>.ccs-gear-center{grid-row:1;grid-column:1/-1}.ccs-character-window .ccs-paper-doll>.ccs-gear-center>button.ccs-gear-portrait{min-height:220px}.ccs-character-window .ccs-paper-doll>.ccs-gear-attunement{grid-row:3}}
+
+.ccs-cs-dots .ccs-death-roll{padding:3px 5px;cursor:pointer;color:#c4e6fa}
+.ccs-floating-chat.ccs-locked:not(.ccs-chat-collapsed){width:var(--ts-chat-width)!important;min-width:var(--ts-chat-width)!important;max-width:var(--ts-chat-width)!important;height:var(--ts-chat-height)!important;min-height:var(--ts-chat-height)!important;max-height:var(--ts-chat-height)!important;overflow:hidden}
+.ccs-floating-chat>.window-content{flex:1 1 0;min-height:0!important;min-width:0!important;overflow:hidden}
+.ccs-floating-chat :is(.chat-log,#chat-log,.chat-scroll){min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere}
+.ccs-floating-chat :is(.chat-message,.message-content){min-width:0;max-width:100%;overflow-wrap:anywhere}
+.ccs-floating-chat .message-content :is(img,table,pre){max-width:100%;overflow:auto}

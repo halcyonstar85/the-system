@@ -1,6 +1,7 @@
 // Spawn newly finalized characters on the active scene, even when the creating
 // player cannot create scene tokens. Use Foundry's document update hook, not a
 // client-supplied socket request, so the initiating user ID is authoritative.
+import {initializeCreatorToken,creatorArtwork} from "./creator-art.mjs";
 const ID="the-system";
 const inFlight=new Set();
 const primaryGM=()=>game.users.activeGM??[...game.users].find(u=>u.isGM&&u.active);
@@ -63,6 +64,10 @@ Hooks.on("updateActor",(actor,change,_options,userId)=>{
    if(!scene)throw Error("No active scene.");
    if(current.sceneId&&current.sceneId!==scene.id)throw Error("The active scene changed during creation.");
    if(!game.user.isGM&&!game.user.can("TOKEN_CREATE"))throw Error("No active GM is available and you do not have token creation permission.");
+   // If the player's upload or approval permissions prevented Tokenizer, the
+   // active GM generates the token from the original selected racial artwork.
+   const art=creatorArtwork(actor.getFlag(ID,"equipmentArt")?.path);
+   if(game.user.isGM&&art.token&&actor.prototypeToken?.texture?.src===art.token)await initializeCreatorToken(actor,art.token);
    const token=await spawnCreatedActor(actor,scene);
    await actor.setFlag(ID,"creatorSpawn",{...current,status:"complete",sceneId:scene.id,tokenId:token.id});
   }catch(error){

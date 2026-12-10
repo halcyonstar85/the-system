@@ -405,8 +405,9 @@ async function applyFlow(flow,options={}){
  const heading=({skills:"Skill Proficiencies",languages:"Languages",tool:"Tool Proficiencies",tools:"Tool Proficiencies",weapon:"Weapon Proficiencies",armor:"Armor Proficiencies",saves:"Saving Throws"})[kind]??"Proficiencies";
  const mixed=new Set(opts.map(o=>o.value.split(":")[0])).size>1;
  const name=c.mode==="expertise"?"Expertise":mixed?"Tools and Languages":heading;
- const choices=opts.map(o=>({...o,group:mixed?(o.value.startsWith("languages:")?"Language":"Tool"):kind==="languages"?o.group?.replace(/^Languages - /,""):undefined}));
- const selected=await choose(flow.item.name+" — "+name,choices,count);
+ const choices=opts.map(o=>({...o,group:mixed?(o.value.startsWith("languages:")?"Language":"Tool proficiency"):kind==="languages"?undefined:o.group})).sort((a,b)=>String(a.group??"").localeCompare(String(b.group??""))||String(label(a.label)).localeCompare(String(label(b.label))));
+ const hint=mixed?"Choose "+count+" total from either category, not "+count+" from each.":kind==="languages"?"Choose "+count+" language"+(count===1?"":"s")+" your character can speak.":kind==="tool"||kind==="tools"?"Choose "+count+" tool proficienc"+(count===1?"y":"ies")+" (training, not equipment).":"";
+ const selected=await choose(flow.item.name+" — "+name,choices,count,{selectionHint:hint});
  for(const key of selected){
  const current=await a.availableChoices();
  if(!current?.choices.asSet().has(key))throw Error("Invalid proficiency selection: "+key);
