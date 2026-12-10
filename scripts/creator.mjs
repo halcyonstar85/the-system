@@ -1,3 +1,4 @@
+import {grantSideJumpsuit} from "./starter-clothing.mjs";
 import {backgroundTrainingText} from "./background-training.mjs";
 import {KIT_TYPES,STATION_TYPES} from "./crafting-stations.mjs";
 import {attunementIntro,preloadCreatorArt} from "./attunement-intro.mjs";
@@ -216,6 +217,7 @@ async function openCreator(){
  advance();phase="Finishing character";workflowStatus(el,phase,"Setting background feature and maximum HP.");
  if(s.background.id&&!draft.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){const [feature]=await draft.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);if(!feature)throw Error("Background feature could not be created.");}
  const professionAPI=game.modules.get(ID)?.api;if(!professionAPI?.initializeBackgroundTraining)throw Error("Background profession training is unavailable.");await professionAPI.initializeBackgroundTraining(draft,s.background.id,s.kit);
+ phase="Issuing S.I.D.E. jumpsuit";await grantSideJumpsuit(draft);
  await draft.update({"system.attributes.hp.value":draft.system.attributes.hp.max});advance();
  phase="S.I.D.E. security audit";await runCreatorAudit(el,draft,s,origin,professionAPI);
  const decision=await confirmCharacter(draft,s,review);
