@@ -925,3 +925,8 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
  color:#e2f6ff!important;
  box-shadow:0 0 6px #78d1ff40!important;
 }
+
+/* Temporary placement minimization is separate from the player's own collapsed state. */
+.ccs-cs.ts-placement-minimized{height:32px!important;min-height:0!important;max-height:32px!important;overflow:hidden!important;resize:none!important}
+.ccs-cs.ts-placement-minimized>header{display:flex!important;flex:0 0 30px!important;min-height:30px!important;max-height:32px!important;visibility:visible!important}
+.ccs-cs.ts-placement-minimized>:not(header){display:none!important}
