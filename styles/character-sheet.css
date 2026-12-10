@@ -907,3 +907,26 @@ body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel))
 
 .ccs-floating-chat .chat-message{font-size:calc(14px * var(--ts-chat-text-scale,1))}
 .ccs-floating-chat .chat-message .message-content{font-size:inherit;line-height:1.4}
+
+/* Native controls retain the same holographic palette even before floating
+   attachment, after a core rerender, or if floating controls are disabled.
+   No position, size, layout, or user fade settings are overridden. */
+body[data-ccs-skin="holographic"] :is(#scene-controls,#controls) :is(button,.scene-control,.control-tool){
+ background-color:#142c40!important;
+ background-image:linear-gradient(145deg,#60baff13,#07192915)!important;
+ border:1px solid #9acfff85!important;
+ border-radius:3px;
+ color:#c4eaff!important;
+ box-shadow:inset 0 1px 0 #a6ddff16!important;
+}
+body[data-ccs-skin="holographic"] :is(#scene-controls,#controls) :is(button,.scene-control,.control-tool):is(:hover,.active,.selected,[aria-pressed="true"],[aria-selected="true"]){
+ background-color:#28516a!important;
+ border-color:#c3edff!important;
+ color:#e2f6ff!important;
+ box-shadow:0 0 6px #78d1ff40!important;
+}
+body[data-ccs-skin="holographic"]:not(.ccs-sidebar-replaced) #sidebar :is(.sidebar-tab, [role="tab"],nav button){
+ --button-background-color:#142c40;
+ --button-border-color:#9acfff85;
+ --button-text-color:#c4eaff;
+}

@@ -1,15 +1,21 @@
 import {installScaleGrip} from "./hud-scale.mjs";
 const ID="the-system";
 const records=new Map();
-let layout={},timer,ready=false;
+let layout={},timer,ready=false,refreshQueued=false;
 const targets={controls:{selector:"#scene-controls, #controls",name:"Scene Controls"},hotbar:{selector:"#hotbar",name:"Hotbar"}};
 function save(){clearTimeout(timer);timer=setTimeout(()=>game.settings.set(ID,"hudLayout",foundry.utils.deepClone(layout)).catch(console.error),200);}
 function button(title,ico,fn){const b=document.createElement("button");b.type="button";b.title=title;b.setAttribute("aria-label",title);b.innerHTML='<i class="fas fa-'+ico+'"></i>';b.addEventListener("click",fn);return b;}
-function locate(key){const app=key==="hotbar"?ui.hotbar:ui.controls;const el=app?.element;return el instanceof HTMLElement?el:document.querySelector(targets[key].selector);}
+export function connectedHUDControl(element,selector,doc=document){
+ if(element?.isConnected){if(element.matches?.(selector))return element;const nested=element.querySelector?.(selector);if(nested?.isConnected)return nested;}
+ const fallback=doc.querySelector(selector);return fallback?.isConnected?fallback:null;
+}
+function locate(key){const app=key==="hotbar"?ui.hotbar:ui.controls;return connectedHUDControl(app?.element,targets[key].selector);}
+function applyHUDSkin(){document.body.dataset.ccsSkin="holographic";}
+function scheduleRefresh(){if(!ready||refreshQueued)return;refreshQueued=true;requestAnimationFrame(()=>{refreshQueued=false;for(const key of Object.keys(targets)){try{refresh(key);}catch(e){console.warn(ID,"HUD refresh",key,e);}}});}
 function clamp(r){const {root}=r,box=root.getBoundingClientRect();const left=Math.max(0,Math.min(Math.max(0,innerWidth-box.width),box.left));const top=Math.max(0,Math.min(Math.max(0,innerHeight-box.height),box.top));root.style.left=left/(Number(root.style.zoom)||1)+"px";root.style.top=top/(Number(root.style.zoom)||1)+"px";return {left,top};}
 function remember(r){layout[r.key]={...layout[r.key],...clamp(r),scale:Number(r.root.style.zoom)||1,locked:r.root.classList.contains("ccs-locked"),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};save();}
-function detach(r){if(!r.el)return;r.el.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");if(r.marker?.isConnected&&r.el.parentNode===r.root)r.marker.replaceWith(r.el);else r.marker?.remove();}
-function attach(r,el){r.el=el;r.marker=document.createComment("ccs-hud-original-position");el.before(r.marker);r.root.append(el);el.classList.add("ccs-hud-native");}
+function detach(r){if(!r.el)return;r.el.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");if(r.el.parentNode===r.root){if(r.marker?.isConnected)r.marker.replaceWith(r.el);else if(r.originalParent?.isConnected)r.originalParent.append(r.el);}r.marker?.remove();}
+function attach(r,el){r.el=el;r.originalParent=el.parentElement;r.marker=document.createComment("ccs-hud-original-position");el.before(r.marker);r.root.append(el);el.classList.add("ccs-hud-native");}
 function restore(key){const r=records.get(key);if(!r)return;detach(r);r.root.remove();records.delete(key);}
 function markMacroList(el){
  const candidates=[...el.querySelectorAll("#macro-list,.macro-list,.macro-slots,[data-slot],.macro,.macro-slot,[data-macro-id]")];
@@ -45,7 +51,7 @@ function refresh(key){
  if(!ready||!game.settings.get(ID,key==="hotbar"?"themedHotbar":"floatingControls")){restore(key);return;}
  const el=locate(key);if(!el?.isConnected)return;
  let r=records.get(key);
- if(r){if(r.el!==el){detach(r);attach(r,el);}else if(el.parentNode!==r.root){r.marker?.remove();attach(r,el);}align(r);clamp(r);return;}
+ if(r){if(!r.root.isConnected)document.body.append(r.root);if(r.el!==el){detach(r);attach(r,el);}else if(el.parentNode!==r.root){r.marker?.remove();attach(r,el);}else el.classList.add("ccs-hud-native");align(r);clamp(r);return;}
  const p=el.getBoundingClientRect(),stored=layout[key]??{};
  const root=document.createElement("div");root.className="ccs-hud-frame ccs-hud-"+key;root.style.left=(stored.left??Math.max(0,p.left))+"px";root.style.top=(stored.top??Math.max(0,p.top-25))+"px";
  root.style.zoom=String(Math.max(.55,Math.min(2.2,Number(stored.scale)||1)));root.style.left=(stored.left??Math.max(0,p.left))/Number(root.style.zoom)+"px";root.style.top=(stored.top??Math.max(0,p.top-25))/Number(root.style.zoom)+"px";
@@ -61,8 +67,23 @@ Hooks.once("init",()=>{
  game.settings.register(ID,"hudLayout",{scope:"client",config:false,type:Object,default:{}});
  for(const [key,name] of [["floatingControls","Floating scene controls"],["themedHotbar","Holographic hotbar"]])game.settings.register(ID,key,{name,scope:"client",config:true,type:Boolean,default:true,onChange:()=>{refresh("controls");refresh("hotbar");}});
 });
-Hooks.once("ready",()=>{ready=true;layout=game.settings.get(ID,"hudLayout")??{};refresh("controls");refresh("hotbar");window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}});});
-for(const event of ["renderSceneControls","renderHotbar","renderApplicationV2","canvasReady"])Hooks.on(event,()=>{if(ready){refresh("controls");refresh("hotbar");}});
+Hooks.once("init",applyHUDSkin);
+Hooks.once("ready",()=>{
+ applyHUDSkin();ready=true;layout=game.settings.get(ID,"hudLayout")??{};scheduleRefresh();
+ // Core can replace the native controls when changing scenes or tools without
+ // preserving the custom wrapper class. Repair only when a control is detached.
+ const observer=new MutationObserver(()=>{
+  if(!ready)return;
+  for(const key of Object.keys(targets)){
+   if(!game.settings.get(ID,key==="hotbar"?"themedHotbar":"floatingControls"))continue;
+   const el=locate(key),r=records.get(key);
+   if(el&&(!r||!r.root.isConnected||r.el!==el||el.parentNode!==r.root||!el.classList.contains("ccs-hud-native"))){scheduleRefresh();break;}
+  }
+ });
+ observer.observe(document.body,{childList:true,subtree:true});
+ window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}});
+});
+for(const event of ["renderSceneControls","renderHotbar","renderApplicationV2","canvasReady"])Hooks.on(event,scheduleRefresh);
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
  for(const r of records.values()){const b=r.root.getBoundingClientRect();layout[r.key]={...layout[r.key],left:b.left,top:b.top,width:b.width,height:b.height,scale:Number(r.root.style.zoom)||1,locked:r.root.classList.contains("ccs-locked"),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};}
