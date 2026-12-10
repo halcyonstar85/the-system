@@ -6,6 +6,7 @@ import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
 import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,artificialFlyStock,tinkerBaitStock,SIDE_VENDOR,sidePackName,missingSidePacks} from "./shop-economy.mjs";
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {fishingGear,fishingBait} from "./fishing-equipment.mjs";
+import {isExplorerPack,explorerContents} from "./playtest-rewards.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
 const ID="the-system",FLAG="shop",ICON="modules/the-system/assets/professions/shop-marker.svg";
@@ -194,6 +195,16 @@ async function purchaseSource(row){
  }
  return source;
 }
+async function expandPackContents(source,shop,name){
+ let expanded=[];
+ if(typeof Item.implementation.createWithContents==="function"&&source instanceof Item){
+  try{expanded=await Item.implementation.createWithContents([source])??[];}catch(e){console.warn(ID,"Native pack expansion failed",name,e);}
+ }
+ if(expanded.length>1)return expanded.slice(1).map(d=>({data:cleanItem(d),quantity:Math.max(1,Number(d.system?.quantity)||1)}));
+ if(!isExplorerPack(name))throw Error("Equipment pack is missing its contents. Ask the GM to check the compendium.");
+ const available=await stockSources(shop);
+ return explorerContents(available).map(({source,q})=>({data:cleanItem(source),quantity:q}));
+}
 async function buyBasket(actor,tile,requester,request,atomic,old,shop){
  const deal=currentDeal(shop,actor.uuid,now()),quote=base=>shopQuote(base,deal).buy;
  const {lines,total}=validatePurchaseBasket(request.entries,shop.stock,quote,walletValue(actor.system.currency));
@@ -202,17 +213,14 @@ async function buyBasket(actor,tile,requester,request,atomic,old,shop){
   const source=await purchaseSource(line.row);
   if(!source||!PHYSICAL.includes(source.type))throw Error("Source item missing. Ask the GM to restock.");
   const data=cleanItem(source);
-  const pack=shop.vendor===SIDE_VENDOR&&sidePackName(line.row.name);
+  const pack=sidePackName(line.row.name);
   data.system.price={value:pack?0:line.base/100,denomination:"gp"};
   grants.push({item:data,q:line.q});
   if(pack){
-   if(typeof Item.implementation.createWithContents!=="function")throw Error("Equipment pack contents unavailable.");
-   const expanded=await Item.implementation.createWithContents([source]);
-   if(!Array.isArray(expanded)||expanded.length<2)throw Error("Equipment pack is missing its contents. Ask the GM to check the compendium.");
-   for(const item of expanded.slice(1)){
-    const q=(Number(item.system?.quantity)||1)*line.q;
+   for(const entry of await expandPackContents(source,shop,line.row.name)){
+    const q=entry.quantity*line.q;
     if(!Number.isSafeInteger(q)||q<1)throw Error("Invalid equipment pack quantity.");
-    grants.push({item:cleanItem(item),q});
+    grants.push({item:entry.data,q});
    }
   }
  }
@@ -233,6 +241,7 @@ async function buyBasket(actor,tile,requester,request,atomic,old,shop){
   });
  }catch(e){console.error(ID,"Purchase basket interrupted",id,e);if(await recoverShop(tile)==="committed")return result;throw Error("Purchase cancelled; no items or coins transferred. "+e.message);}
  if(!hasReceipt(actor,id)){if(await recoverShop(tile)==="committed")return result;throw Error("Purchase cancelled; no items or coins transferred.");}
+ if(!matches(actorTradeState(actor,check),check.after))throw Error("Purchase receipt exists but inventory verification failed. Ask the GM to inspect the transaction; do not retry.");
  try{await clearPending(tile,next);}catch(e){console.warn(ID,"Purchase saved; shop synchronization will retry",id,e);}
  return result;
 }
@@ -261,7 +270,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   if(!["buy","sell"].includes(request.action))throw Error("Invalid shop action.");
   const q=int(request.quantity,1,10000),deal=currentDeal(shop,key,now()),buy=request.action==="buy";
   let row,item,data,base,packContents=null;
-  if(buy){row=shop.stock.find(r=>r.id===request.id);if(!row||row.quantity<q)throw Error("Not enough stock.");base=row.base;const source=await purchaseSource(row);if(!source)throw Error("Source item missing. Ask the GM to restock.");data=cleanItem(source);if(shop.vendor===SIDE_VENDOR&&sidePackName(row.name)){if(typeof Item.implementation.createWithContents!=="function"||!source.system)throw Error("Equipment pack contents unavailable.");const expanded=await Item.implementation.createWithContents([source]);if(!Array.isArray(expanded)||expanded.length<2)throw Error("Equipment pack is missing its contents. Ask the GM to check the compendium.");packContents=expanded.slice(1).map(d=>({data:cleanItem(d),quantity:Math.max(1,Number(d.system?.quantity)||1)}));}}
+  if(buy){row=shop.stock.find(r=>r.id===request.id);if(!row||row.quantity<q)throw Error("Not enough stock.");base=row.base;const source=await purchaseSource(row);if(!source)throw Error("Source item missing. Ask the GM to restock.");data=cleanItem(source);if(sidePackName(row.name))packContents=await expandPackContents(source,shop,row.name);}
   else{item=actor.items.get(request.id);if(!item||!PHYSICAL.includes(item.type)||Number(item.system.quantity)<q)throw Error("Item unavailable.");if(actor.items.some(i=>i.system.container===item.id))throw Error("Empty the container before selling it.");data=cleanItem(item);base=marketPrice(item);}
   const unit=shopQuote(base,deal)[buy?"buy":"sell"],total=unit*q;if(!Number.isSafeInteger(total)||unit!==request.unit)throw Error("Price changed. Reopen the offer.");
   if(buy&&walletValue(actor.system.currency)<total)throw Error("Not enough money.");if(!buy&&shop.gold<total)throw Error("The shopkeeper cannot afford this sale.");
@@ -270,8 +279,9 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   else{next.gold-=total;next.stock.push({id:foundry.utils.randomID(),name:data.name,img:data.img,type:data.type,category:itemCategory(data),tier:rarityTier(data),base,quantity:q,data});}
   // Preserve the exact sale/buy price basis across resales, including books and crystals.
   data.system.price={value:packContents?0:base/100,denomination:"gp"};
-  const id=foundry.utils.randomID(24),check={name:data.name,type:data.type,itemId:buy?null:item.id};
-  check.before=actorTradeState(actor,check);check.after={wallet:check.before.wallet+(buy?-total:total),quantity:check.before.quantity+(buy?q:-q)};
+  const id=foundry.utils.randomID(24),check=buy&&packContents?{groups:basketGroups([{item:data,q},...packContents.map(e=>({item:e.data,q:e.quantity*q}))])}:{name:data.name,type:data.type,itemId:buy?null:item.id};
+  check.before=actorTradeState(actor,check);
+  check.after=check.groups?{wallet:check.before.wallet-total,quantities:check.before.quantities.map((v,i)=>v+check.groups[i].quantity)}:{wallet:check.before.wallet+(buy?-total:total),quantity:check.before.quantity+(buy?q:-q)};
   const pending={id,actor:actor.uuid,description:(buy?"Buy ":"Sell ")+q+" × "+data.name+" for "+showMoney(total),before:shop,after:next,check};
   if(JSON.stringify(cfg(tile))!==JSON.stringify(old)||!shopInRange(actor,tile,requester))throw Error("Shop changed. Reopen the offer.");
   await tile.setFlag(ID,FLAG,{...shop,pending});
@@ -288,6 +298,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
    if(await recoverShop(tile)==="committed")return {name:data.name,quantity:q,total};
    throw Error("Trade cancelled; no items or coins transferred.");
   }
+  if(!matches(actorTradeState(actor,check),check.after))throw Error("Trade receipt exists but inventory verification failed. Ask the GM to inspect the transaction; do not retry.");
   try{await clearPending(tile,next);}catch(e){
    console.warn(ID,"Trade saved; shop synchronization will retry",id,e);
    // The actor receipt is saved. Never ask the player to repeat a completed trade.

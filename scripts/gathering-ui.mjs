@@ -1,4 +1,5 @@
 import {playEnchantedFishingCue} from "./enchanted-fishing-audio.mjs";
+import {positiveXPChanges} from "./playtest-rewards.mjs";
 import {tileContains,tileCenter,clientToMap,canvasView} from "./map-geometry.mjs";
 import {rarityAttribute,normalizeRarity,RARITY_COLORS} from "./item-rarity-frame.mjs";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -125,10 +126,11 @@ export function gatheringSound(kind,rarity="common",gainScale=1){
  }catch(e){console.debug("The System gathering audio",e);}
 }
 export function rewardRow(id,material,quantity,img){return {id,name:material?.name??id,rarity:normalizeRarity(material?.rarity)||"common",quantity:Number(quantity)||0,img:img??material?.img};}
-export function showGatheringRewards(kind,rows,{note="",anchor=null,sound=true}={}){
+export function showGatheringRewards(kind,rows,{note="",anchor=null,sound=true,broadcast=true}={}){
  const list=(rows??[]).filter(r=>r.quantity>0);if(!list.length)return;
  const top=list.reduce((a,b)=>tiers.indexOf(b.rarity)>tiers.indexOf(a.rarity)?b:a,list[0]).rarity;
  if(sound)gatheringSound(kind,top);
+ if(broadcast&&anchor)game.socket.emit("module.the-system",{type:"sharedGatheringReward",sender:game.user.id,kind,rows:list,note,anchor});
  const entry=getRewardStack(anchor),rewards=entry.el;
  const card=document.createElement("section");card.className="ts-gather-reward";card.dataset.tier=top;card.style.setProperty("--gather-color",RARITY_COLORS[top]??RARITY_COLORS.common);
  card.innerHTML='<div class="ts-gather-reward-head"><span>'+esc(labels[kind]??"Gathering")+' · SUCCESS</span><button type="button" aria-label="Dismiss reward">×</button></div>'+list.map(r=>'<div class="ts-gather-reward-row" style="--item-color:'+RARITY_COLORS[r.rarity]+'"><img'+rarityAttribute(r.rarity)+' src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(r.name)+'</b><small>'+esc(cap(r.rarity))+'</small></div><strong>×'+esc(r.quantity)+'</strong></div>').join("")+(note?'<div class="ts-gather-reward-note">'+esc(note)+'</div>':"");
@@ -186,4 +188,41 @@ export function installGatherClicks(api){
  document.addEventListener("pointercancel",()=>{pressed=null;clearCursor();},true);
  document.addEventListener("pointermove",e=>{if(pressed)return;let c;try{c=candidate(e);}catch{}if(c&&!blocked(c)){if(board!==c.view){clearCursor();board=c.view;oldCursor=board.style.cursor;}board.style.cursor="pointer";}else clearCursor();},true);
  window.addEventListener("blur",()=>{pressed=null;clearCursor();});
+}
+
+const xpSnapshots=new Map();
+function readXP(actor){
+ const out={character:Number(actor.system?.details?.xp?.value??0)};
+ for(const [key,value] of Object.entries(actor.getFlag("the-system","professions")?.learned??{}))out[key]=Number(value?.xp??0);
+ return out;
+}
+function rememberXP(actor){if(actor?.type==="character")xpSnapshots.set(actor.uuid,readXP(actor));}
+function showXP(actor,changes){
+ const anchor=gatheringRewardAnchor(actor);if(!anchor||!changes.length)return;
+ const entry=getRewardStack(anchor);
+ for(const {key,amount} of changes){
+  const el=document.createElement("div");el.className="ts-floating-xp";el.textContent="+"+amount+" "+(key==="character"?"XP":cap(key)+" XP");entry.el.append(el);
+  setTimeout(()=>el.remove(),1900);
+ }
+ positionRewardStack(entry);if(!rewardFrame)rewardFrame=requestAnimationFrame(followRewards);
+}
+if(globalThis.Hooks){
+ Hooks.once("ready",()=>{
+  for(const actor of game.actors)rememberXP(actor);
+  game.socket.on("module.the-system",message=>{
+   if(message?.type!=="sharedGatheringReward"||message.sender===game.user.id||message.anchor?.sceneId!==canvas.scene?.id||!Object.hasOwn(labels,message.kind)||!Array.isArray(message.rows))return;
+   const token=canvas.tokens?.get(message.anchor.tokenId),sender=game.users.get(message.sender);
+   if(!token||token.document.hidden||token.visible===false||token.actor?.uuid!==message.anchor.actorUuid||!sender||!token.actor.testUserPermission(sender,"OWNER"))return;
+   const rows=message.rows.slice(0,40).filter(r=>r&&tiers.includes(r.rarity)&&Number.isFinite(Number(r.quantity))&&Number(r.quantity)>0);
+   showGatheringRewards(message.kind,rows,{anchor:message.anchor,note:String(message.note??"").slice(0,300),sound:false,broadcast:false});
+  });
+ });
+ Hooks.on("canvasReady",()=>{for(const token of canvas.tokens?.placeables??[])rememberXP(token.actor);});
+ Hooks.on("createActor",rememberXP);
+ Hooks.on("updateActor",actor=>{
+  if(actor.type!=="character")return;
+  const before=xpSnapshots.get(actor.uuid),after=readXP(actor);xpSnapshots.set(actor.uuid,after);
+  if(before&&!actor.getFlag("the-system","draft"))showXP(actor,positiveXPChanges(before,after));
+ });
+ Hooks.on("deleteActor",actor=>xpSnapshots.delete(actor.uuid));
 }

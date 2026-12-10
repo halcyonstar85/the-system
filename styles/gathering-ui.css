@@ -17,3 +17,7 @@
 @keyframes ts-gather-rise{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes ts-gather-rise-out{to{opacity:0;transform:translateY(-12px)}}
 @media(prefers-reduced-motion:reduce){.ts-gather-reward-stack.anchored .ts-gather-reward,.ts-gather-reward-stack.anchored .ts-gather-reward.leaving{animation:none!important}}
+
+.ts-floating-xp{align-self:center;pointer-events:none;white-space:nowrap;font:800 17px/1.3 system-ui;color:#a6fbd6;text-shadow:0 2px 3px #081420,0 0 8px #4dcc95;animation:ts-xp-rise 1.9s ease-out forwards}
+@keyframes ts-xp-rise{0%{opacity:0;transform:translateY(8px)}15%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translateY(-48px)}}
+@media(prefers-reduced-motion:reduce){.ts-floating-xp{animation:none}}
