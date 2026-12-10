@@ -60,7 +60,7 @@ import {buildFishingAscensions,crystalData,ioFishingCrystals,syncPurchasedFishin
 import {ioTable,fishingPrompt,availableStyles,resolveIOFishing,caughtItem,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
 import {learnFishEncounter,fishKnowledge} from "./fishing-knowledge.mjs";
 import {waitForBite,usesFishingBait} from "./fishing-wait.mjs";
-import {spawnCombatCatch} from "./fishing-combat.mjs";
+import {spawnCombatCatch,combatCatchPrice,normalCombatCatch,chooseCombatCatch} from "./fishing-combat.mjs";
 import {bossSpawnKey} from "./leviathan-pools.mjs";
 import {hasRequiredTackle} from "./fishing-location.mjs";
 import {fishingGear,fishingTackle,fishingSpecialRod,fishingLoadout,resolveFishingLoadout,fishingBait,fishingGearRecipes,purchasedGearData,artificialFlyItems,tinkerBaitItems,spendFishingBait} from "./fishing-equipment.mjs";
@@ -1172,7 +1172,7 @@ async function caughtBaitReward(tx,baitInfo,rewards){
  const data=pick(candidates[pick(kinds)]);tx.add(data,1);rewards.push(rewardRow(data.flags[ID].consumable.key,{name:data.name,rarity:itemRarity(data)},1,data.img));return " · Bait bonus: "+data.name+" discovered!";
 }
 async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options){
- let encounter,catchSpot;
+ let encounter,catchSpot,normalData,combatData;
  const result=await atomic(a,async tx=>{
   const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);
   const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");
@@ -1185,6 +1185,13 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   s.fishingEquipment={...(options.ability==="str"?saved:selection),bait:bait?._id??"",style:options.ability??"wis",enchantedStyle:enchantedStyle(options.enchantedStyle??s.fishingEquipment?.enchantedStyle)};
   catchSpot={...spot};
   encounter=await resolveIOFishing(a,table,options,p.talents??{},baitInfo?.check??0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null,s,spot,{...equipment,tableBonus:baitInfo?.table??0,day:day()});
+  if(encounter.combatActorUuid&&encounter.caught){
+   const normal=normalCombatCatch(encounter);normalData=caughtItem(normal);combatData=copy(normalData);
+   combatData.system.price=combatCatchPrice(encounter.special,encounter.item.system?.price);
+   combatData.flags[ID].fishingCatch.combat=true;
+   if(await chooseCombatCatch(a,encounter,normalData,combatData)==="fight")encounter.rewardItem=combatData;
+   else encounter=normal;
+  }
   if(encounter.frostUsed){const rod=tx.items.find(i=>i._id===equipment.rod.id);rod.system.uses.spent=Number(rod.system.uses.spent??0)+1;tx.touch(rod);}
   verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);
   s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
@@ -1223,8 +1230,8 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
  // Spawn only after the catch and bait transaction commits. A placement error
  // must not roll back a successful catch or allow the resource to be claimed twice.
  if(encounter.combatActorUuid){
-  try{const token=await spawnCombatCatch(scene,catchSpot,encounter,requestId);result.fishing.outcome="Combat catch!";result.message=token.name+" emerged from the water. Prepare for combat.";}
-  catch(e){console.warn(ID,"Combat catch spawn failed",e);result.message=encounter.item.name+" — combat catch; automatic placement failed. GM resolution required.";ui.notifications.warn("Combat catch: "+e.message);}
+  try{const token=await spawnCombatCatch(scene,catchSpot,encounter,requestId);result.fishing.outcome="Combat catch!";result.message=token.name+" emerged from the water. Defeat it and search its remains to claim the enhanced catch.";}
+  catch(e){console.warn(ID,"Combat catch spawn failed",e);result.message=encounter.item.name+" — combat catch placement failed. GM resolution required.";ui.notifications.warn("Combat catch: "+e.message+" — award the fish manually if needed.");}
  }
  try{for(const {roll,label} of encounter.rolls){const conceal=encounter.kind==="escaped"&&!encounter.previouslyKnown&&label==="Fishing Table";await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:a}),flavor:label,...(conceal?{whisper:game.users.filter(u=>u.isGM).map(u=>u.id)}:{})});}await announcement(a,"Fishing",result.message);if(encounter.kind==="manual"){await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),whisper:game.users.filter(u=>u.isGM).map(u=>u.id),content:"<p>"+esc(encounter.message)+"</p>"+(encounter.source?"<p>"+esc("@UUID["+encounter.source+"]")+"</p>":"")+(encounter.special?"<p>"+esc(encounter.special)+"</p>":"")});}}catch(e){console.warn(ID,"Fishing chat failed",e);}
  return result;

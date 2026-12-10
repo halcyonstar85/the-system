@@ -177,6 +177,9 @@ export function createCorpseLoot(api){
     const investigation=partyInvestigation({...searchMember(leader,state.leader.user),total:leadTotal},assists,dc);
     requireAuthority();
     const rows=await generate(info,investigation.total,bestiary,role);requireAuthority();
+    // A combat catch is a guaranteed bonus fish after defeat, not a second
+    // reward at hook time. The existing shared corpse receipt prevents duplicates.
+    const fish=flag(corpse,"combatCatchReward");if(fish){const item=api.clean(clone(fish));rows.push({id:uid(),kind:"item",quantity:1,item});}
     state={version:2,status:"ready",name:corpse.name,investigation,rows};await corpse.setFlag(ID,CORPSE,state);
     try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:leader}),content:'<h3>Party search — '+esc(corpse.name)+'</h3><p>'+esc(investigation.leader)+' '+leadTotal+investigation.helpers.map(h=>'<br>'+esc(h.name)+': '+(h.total===null?'Unavailable':h.total+(h.success?' (+2 assistance)':' (no bonus)'))).join("")+'</p><p><strong>'+esc(investigation.quality)+' · '+investigation.total+' / DC '+dc+'</strong> (assistance +'+investigation.bonus+', loot ×'+investigation.factor+')</p>'});}catch(e){console.warn(ID,"Party search chat summary",e);}
 

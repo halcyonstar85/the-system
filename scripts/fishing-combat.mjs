@@ -51,10 +51,28 @@ export async function spawnCombatCatch(scene,spot,encounter,requestId){
  const actor=await worldActor(source);
  const prototype=source.prototypeToken;
  const position=combatCatchPosition(spot,scene,prototype?.width,prototype?.height,{allowPool:!!encounter.boss});
- const token=await actor.getTokenDocument({...position,actorLink:false,hidden:false,disposition:-1,flags:{[ID]:{combatCatchRequest:requestId,combatCatchSource:source.uuid,...(encounter.boss?{leviathanBoss:true}: {})}}},{parent:scene});
+ const token=await actor.getTokenDocument({...position,actorLink:false,hidden:false,disposition:-1,flags:{[ID]:{combatCatchRequest:requestId,combatCatchSource:source.uuid,...(encounter.boss?{leviathanBoss:true}: {}),...(encounter.rewardItem?{combatCatchReward:encounter.rewardItem}:{})}}},{parent:scene});
  const data=token.toObject();delete data._id;
  const [created]=await scene.createEmbeddedDocuments("Token",[data]);
  if(!created)throw Error("Could not create the combat catch token.");
  try{if(!game.paused)await game.togglePause(true,{broadcast:true});}catch(e){console.warn(ID,"Combat catch spawned but pause failed",e);}
  return created;
+}
+
+// Individual fish entries override the chapter's general combat value rule.
+export function combatCatchPrice(special,normalPrice={}){
+ const text=String(special??"").replace(/<[^>]*>/g," ").replace(/&nbsp;|\u00a0/g," ");
+ const match=text.match(/market\s+value\s+(?:becomes|is|increases\s+to)\s+([\d,]+(?:\.\d+)?)\s*(gp|sp|cp|ep|pp)\b/i);
+ if(match){const value=Number(match[1].replace(/,/g,""));if(Number.isFinite(value)&&value>0)return {value,denomination:match[2].toLowerCase()};}
+ return {value:Math.max(0,Number(normalPrice.value)||0)*10,denomination:normalPrice.denomination??"gp"};
+}
+export function normalCombatCatch(encounter){
+ return {...encounter,kind:"fish",disposition:"keep",combatActorUuid:null,special:null,message:encounter.item.name+" · "+encounter.weight+" lb"+(encounter.encounter?.successes>1?" · Lunker":"")};
+}
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+export async function chooseCombatCatch(actor,encounter,normalData,combatData){
+ if(!game.user.isGM)throw Error("GM authority required.");
+ const price=data=>esc(data.system?.price?.value??0)+" "+esc(data.system?.price?.denomination??"gp");
+ const choice=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Combat Catch · GM Decision"},position:{width:480},content:'<div class="ts-fish-result-hero"><div class="ts-fish-result-art"><img src="'+esc(normalData.img)+'" alt=""></div><div><h2>'+esc(encounter.item.name)+'</h2><p>'+esc(actor.name)+' has successfully landed this fish.</p><p>Normal catch: <strong>'+price(normalData)+'</strong></p><p>Combat catch: <strong>'+price(combatData)+'</strong> after defeating the creature.</p></div></div><p>Begin the encounter or give the angler the normal fish immediately. Closing this prompt awards the normal catch.</p>',buttons:[{action:"fight",label:"Begin Encounter",icon:"fas fa-swords",callback:()=>"fight"},{action:"fish",label:"Give Fish",icon:"fas fa-fish",callback:()=>"fish"}],default:"fish",close:()=>"fish",rejectClose:false});
+ return choice==="fight"?"fight":"fish";
 }
