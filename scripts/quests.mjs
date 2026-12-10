@@ -7,13 +7,26 @@ const ART="modules/the-system/assets/quest-marker.svg";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>foundry.utils.randomID();
 const gmOnly=()=>{if(!game.user.isGM)throw Error("GM only.");};
-const catalog=()=>game.settings.get(ID,CAT)??{};
-const entries=a=>a?.getFlag(ID,FLAG)??{};
+// Normalize the read view only; do not rewrite existing quest records on open.
+export function questRecords(raw){
+ const records=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
+ return Object.fromEntries(Object.entries(records).filter(([id,q])=>id&&!id.startsWith("-=")&&q&&typeof q==="object"&&!Array.isArray(q)).map(([id,q])=>[id,{
+  ...q,id,title:typeof q.title==="string"&&q.title.trim()?q.title:"Untitled Quest ("+id+")",
+  objectives:Array.isArray(q.objectives)?q.objectives.filter(o=>o&&typeof o==="object"&&!Array.isArray(o)):[],
+  range:Number.isFinite(Number(q.range))&&q.range!=null?Math.max(0,Number(q.range)):15
+ }]));
+}
+export function questRecordOrder(a,b){return String(a?.title??a?.id??"").localeCompare(String(b?.title??b?.id??""))||String(a?.id??"").localeCompare(String(b?.id??""));}
+export function questActorName(a){return String(a?.name??"").trim()||"Unnamed Character ("+String(a?.id??a?.uuid??"unknown")+")";}
+export function questActorOrder(a,b){return questActorName(a).localeCompare(questActorName(b))||String(a?.uuid??"").localeCompare(String(b?.uuid??""));}
+const rawCatalog=()=>game.settings.get(ID,CAT)??{};
+const catalog=()=>questRecords(rawCatalog());
+const entries=a=>questRecords(a?.getFlag(ID,FLAG));
 const tracked=a=>a?.getFlag(ID,"trackedQuest")??"";
 const playerOwners=a=>[...game.users].filter(u=>!u.isGM&&a.testUserPermission(u,"OWNER"));
 const primaryGM=()=>game.users.activeGM??[...game.users].find(u=>u.isGM&&u.active);
 const isGM=()=>game.user.isGM&&primaryGM()?.id===game.user.id;
-const actorList=()=>[...new Map([...game.actors,...(canvas?.scene?.tokens??[])].map(x=>x.documentName==="Token"?x.actor:x).filter(a=>a?.type==="character").map(a=>[a.uuid,a])).values()].sort((a,b)=>a.name.localeCompare(b.name));
+const actorList=()=>[...new Map([...game.actors,...(canvas?.scene?.tokens??[])].map(x=>x.documentName==="Token"?x.actor:x).filter(a=>a?.type==="character"&&a.uuid).map(a=>[a.uuid,a])).values()].sort(questActorOrder);
 const owned=()=>actorList().filter(a=>a.isOwner);
 export function controlledQuestActors(tokens){return [...new Map((tokens??[]).filter(t=>t.actor?.type==="character"&&t.actor.isOwner&&!t.document.hidden).map(t=>[t.actor.uuid,t.actor])).values()];}
 const selectedQuestActors=()=>controlledQuestActors(canvas?.tokens?.controlled??[]);
@@ -115,10 +128,10 @@ function refresh(a){if(a?.type!=="character")return;paintLog(a);if(hudActor?.uui
 async function editQuest(q=null){
  gmOnly();const initial=q??{id:uid(),type:"dynamic",title:"",description:"",summary:"",rewards:"",objectives:[],range:15,category:""};
  const result=await foundry.applications.api.DialogV2.wait({window:{title:q?"Edit Quest":"Create Quest"},position:{width:560},content:'<div class="ts-q-editor"><label>Quest type<select name="type">'+options(Object.entries(TYPES),initial.type)+'</select></label><label>Title<input required name="title" value="'+esc(initial.title)+'"></label><label>Class / profession label (optional)<input name="category" value="'+esc(initial.category)+'"></label><label>Quest description<textarea name="description" rows="4">'+esc(initial.description)+'</textarea></label><label>Short tracker details<textarea name="summary" rows="2">'+esc(initial.summary)+'</textarea></label><label>Objectives (one per line)<textarea name="objectives" rows="5">'+esc(initial.objectives.map(o=>o.text).join("\n"))+'</textarea></label><label>Reward details (GM awards manually)<textarea name="rewards" rows="2">'+esc(initial.rewards)+'</textarea></label><label>Trigger / interaction radius (scene distance units)<input type="number" min="0" max="10000" name="range" value="'+esc(initial.range??15)+'"></label></div>',buttons:[{action:"save",label:"Save Quest",callback:(_e,b)=>{const f=b.form.elements,title=f.title.value.trim(),objectives=lines(f.objectives.value),range=Number(f.range.value);if(!title||!objectives.length||!Number.isFinite(range)||range<0)throw Error("Enter a title, at least one objective, and a nonnegative radius.");return {id:initial.id,type:f.type.value,title,category:f.category.value.trim(),description:f.description.value.trim(),summary:f.summary.value.trim(),rewards:f.rewards.value.trim(),range,objectives:objectives.map((text,i)=>({id:initial.objectives[i]?.id??uid(),text}))};}},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
- if(!result)return null;await game.settings.set(ID,CAT,{...catalog(),[result.id]:result});return result;
+ if(!result)return null;await game.settings.set(ID,CAT,{...rawCatalog(),[result.id]:result});return result;
 }
 export const canPlaceQuestTile=q=>!!q?.id&&Object.hasOwn(TYPES,q.type);
-async function pickQuest(){const qs=Object.values(catalog()).filter(canPlaceQuestTile).sort((a,b)=>a.title.localeCompare(b.title));if(!qs.length){ui.notifications.info("Create a quest in Quest Manager first.");return null;}const id=await foundry.applications.api.DialogV2.wait({window:{title:"Select Quest"},content:'<label>Quest <select name="quest">'+options(qs.map(q=>[q.id,TYPES[q.type]+" · "+q.title]))+'</select></label>',buttons:[{action:"select",label:"Select",callback:(_e,b)=>b.form.elements.quest.value},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});return catalog()[id]??null;}
+async function pickQuest(){const qs=Object.values(catalog()).filter(canPlaceQuestTile).sort(questRecordOrder);if(!qs.length){ui.notifications.info("Create a quest in Quest Manager first.");return null;}const id=await foundry.applications.api.DialogV2.wait({window:{title:"Select Quest"},content:'<label>Quest <select name="quest">'+options(qs.map(q=>[q.id,(TYPES[q.type]??"Unknown Quest Type")+" · "+q.title]))+'</select></label>',buttons:[{action:"select",label:"Select",callback:(_e,b)=>b.form.elements.quest.value},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});return catalog()[id]??null;}
 export async function placeQuestTile(q=null){
  gmOnly();q=q??await pickQuest();if(!canPlaceQuestTile(q))return;
  const scene=canvas.scene;if(!scene)throw Error("Open a scene first.");const size=Number(scene.grid?.size)||100;
@@ -148,9 +161,9 @@ async function pushQuest(q){
 }
 function paintManager(){
  const w=manager;if(!w?.root.isConnected)return;
- const qs=Object.values(catalog()).sort((a,b)=>a.title.localeCompare(b.title));if(!qs.some(q=>q.id===w.id))w.id=qs[0]?.id;const q=catalog()[w.id],actors=actorList();if(!actors.some(a=>a.uuid===w.progressActor))w.progressActor=actors[0]?.uuid;const a=actors.find(a=>a.uuid===w.progressActor);
+ const qs=Object.values(catalog()).sort(questRecordOrder);if(!qs.some(q=>q.id===w.id))w.id=qs[0]?.id;const q=catalog()[w.id],actors=actorList();if(!actors.some(a=>a.uuid===w.progressActor))w.progressActor=actors[0]?.uuid;const a=actors.find(a=>a.uuid===w.progressActor);
  const rows=a?Object.entries(entries(a)).map(([id,q])=>({...q,id,title:q?.title??id,objectives:Array.isArray(q?.objectives)?q.objectives:[]})):[];const row=rows.find(v=>v.id===w.progressId)??rows[0];w.progressId=row?.id;
- w.root.querySelector(".ts-q-body").innerHTML='<div class="ts-q-manager-grid"><section><small class="ts-q-kicker">QUEST TEMPLATES</small><select data-q-field="template">'+options(qs.map(q=>[q.id,TYPES[q.type]+" · "+q.title]),w.id)+'</select><div class="ts-q-tools">'+button("new","Create Quest")+(q?button("edit","Edit Quest")+button("delete","Delete Template"):"")+'</div>'+(q?'<h3>'+esc(q.title)+'</h3><small>'+esc(TYPES[q.type])+(q.category?" · "+esc(q.category):"")+'</small>'+details(q)+'<div class="ts-q-tools">'+(q.type==="dynamic"?"":q.type==="npc"?button("npc","Assign to Selected NPC")+button("removenpc","Remove from Selected NPC"):button("push","Issue Quest"))+button("place","Place Quest Tile")+'</div>':'<p>Create a quest to begin.</p>')+'</section><section><small class="ts-q-kicker">CHARACTER QUEST PROGRESS</small><select data-q-field="actor">'+options(actors.map(a=>[a.uuid,a.name]),w.progressActor)+'</select><select data-q-field="issued">'+options(rows.map(r=>[r.id,r.title+" · "+questStatus(r)]),row?.id)+'</select>'+(row?'<h3>'+esc(row.title)+'</h3><small>'+esc(questStatus(row))+'</small><div class="ts-q-progress">'+row.objectives.map(o=>'<label><input type="checkbox" data-q-objective="'+esc(o.id)+'" '+(o.done?"checked":"")+' '+(!["active","completed"].includes(row.status)?"disabled":"")+'><span>'+esc(o.text)+'</span></label>').join("")+'</div>'+button("reset","Delete / Reset Character Quest"):'<p>No offered or accepted quests for this character.</p>')+'<div class="ts-q-tools">'+(row&&["active","completed"].includes(row.status)?button("partyprogress","Apply Objective States to Party"):"")+'</div></section></div>';
+ w.root.querySelector(".ts-q-body").innerHTML='<div class="ts-q-manager-grid"><section><small class="ts-q-kicker">QUEST TEMPLATES</small><select data-q-field="template">'+options(qs.map(q=>[q.id,(TYPES[q.type]??"Unknown Quest Type")+" · "+q.title]),w.id)+'</select><div class="ts-q-tools">'+button("new","Create Quest")+(q?button("edit","Edit Quest")+button("delete","Delete Template"):"")+'</div>'+(q?'<h3>'+esc(q.title)+'</h3><small>'+esc(TYPES[q.type])+(q.category?" · "+esc(q.category):"")+'</small>'+details(q)+'<div class="ts-q-tools">'+(q.type==="dynamic"?"":q.type==="npc"?button("npc","Assign to Selected NPC")+button("removenpc","Remove from Selected NPC"):button("push","Issue Quest"))+button("place","Place Quest Tile")+'</div>':'<p>Create a quest to begin.</p>')+'</section><section><small class="ts-q-kicker">CHARACTER QUEST PROGRESS</small><select data-q-field="actor">'+options(actors.map(a=>[a.uuid,questActorName(a)]),w.progressActor)+'</select><select data-q-field="issued">'+options(rows.map(r=>[r.id,r.title+" · "+questStatus(r)]),row?.id)+'</select>'+(row?'<h3>'+esc(row.title)+'</h3><small>'+esc(questStatus(row))+'</small><div class="ts-q-progress">'+row.objectives.map(o=>'<label><input type="checkbox" data-q-objective="'+esc(o.id)+'" '+(o.done?"checked":"")+' '+(!["active","completed"].includes(row.status)?"disabled":"")+'><span>'+esc(o.text)+'</span></label>').join("")+'</div>'+button("reset","Delete / Reset Character Quest"):'<p>No offered or accepted quests for this character.</p>')+'<div class="ts-q-tools">'+(row&&["active","completed"].includes(row.status)?button("partyprogress","Apply Objective States to Party"):"")+'</div></section></div>';
 }
 async function updateObjective(a,id,oid,value){
  gmOnly();return serial(a,async()=>{const q=entries(a)[id];if(!q||!["active","completed"].includes(q.status))return;
@@ -163,7 +176,7 @@ export function openQuestManager(a=null){
  root.addEventListener("click",async e=>{const b=e.target.closest("[data-q-action]");if(!b||b.disabled||b.dataset.qAction==="close")return;b.disabled=true;try{const q=catalog()[manager.id],a=await byActor(manager.progressActor),row=entries(a)[manager.progressId];switch(b.dataset.qAction){
  case "new":{const r=await editQuest();if(r)manager.id=r.id;break;}
  case "edit":{const r=await editQuest(q);if(r)manager.id=r.id;break;}
- case "delete":if(q&&await foundry.applications.api.DialogV2.confirm({window:{title:"Delete Quest Template"},content:"<p>Remove "+esc(q.title)+" from the catalog? Existing character quests remain.</p>"})){const next={...catalog()};delete next[q.id];await game.settings.set(ID,CAT,next);}break;
+ case "delete":if(q&&await foundry.applications.api.DialogV2.confirm({window:{title:"Delete Quest Template"},content:"<p>Remove "+esc(q.title)+" from the catalog? Existing character quests remain.</p>"})){const next={...rawCatalog()};delete next[q.id];await game.settings.set(ID,CAT,next);}break;
  case "place":await placeQuestTile(q);break;
  case "npc":await assignNPC(q);break;
  case "removenpc":{const t=(canvas?.tokens?.controlled??[]).find(t=>t.actor?.type==="npc")?.document;if(!t)throw Error("Select an NPC token.");await t.setFlag(ID,"questGiver",(t.getFlag(ID,"questGiver")??[]).filter(id=>id!==q.id));break;}
