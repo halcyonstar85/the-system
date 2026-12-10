@@ -1,3 +1,4 @@
+import {BACKGROUND_SLOTS,backgroundChoiceOptions,validBackgroundChoices,randomBackgroundChoices,fixedBackgroundConflicts} from "./background-choices.mjs";
 import {grantSideJumpsuit} from "./starter-clothing.mjs";
 import {backgroundTrainingText} from "./background-training.mjs";
 import {KIT_TYPES,STATION_TYPES} from "./crafting-stations.mjs";
@@ -14,7 +15,7 @@ import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
 import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,NATIVE_BORN_STAMP,birthRecord,setBirthplace,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader,extraGalleryChoice,confirmExtraChoice,fullCharacterName,rerollOrigins,reviewPortraitSources,reviewPortraitMarkup} from "./creator-registry.mjs";
 import {state as progressionState} from "./progression.mjs";
-import {auditStartingMagic,hasMissingFeatChoices} from "./advancement.mjs";
+import {auditStartingMagic,hasMissingFeatChoices,legalTraitOption} from "./advancement.mjs";
 const ID="the-system";
 const keys=["str","dex","con","int","wis","cha"],costs=[0,1,2,3,4,5,7,9];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -28,6 +29,14 @@ function standardizeBackground(data){
  const trait=(name,pool)=>({_id:foundry.utils.randomID(),type:"Trait",name,level:0,configuration:{mode:"default",allowReplacements:false,grants:[],choices:[{count:2,pool}]},value:{chosen:[]}});
  const advancements=[trait("Skill Proficiencies",["skills:*"]),trait("Tools and Languages",["tool:*","languages:*"]),...retained];
  data.system.advancement=Array.isArray(original)?advancements:Object.fromEntries(advancements.map(a=>[a._id,a]));
+}
+async function loadBackgroundOptions(){
+ const trait=game.dnd5e?.documents?.Trait??globalThis.dnd5e?.documents?.Trait;
+ if(!trait?.choices)throw Error("Native proficiency catalog unavailable.");
+ const rows=await Promise.all(["skills","tool","languages"].map(k=>trait.choices(k,{prefixed:true})));
+ const emptyActor={system:{traits:{languages:{value:[]}}}};
+ const convert=(list,kind)=>list.asOptions().filter(o=>!o.disabled&&o.value&&!/:ALL$|:\*$/.test(o.value)&&legalTraitOption(o,emptyActor)).map(o=>({value:o.value,label:game.i18n.localize(o.label),group:kind==="skills"?"":kind==="tool"?"Tool proficiency":"Language"})).sort((a,b)=>a.label.localeCompare(b.label));
+ return {skills:convert(rows[0],"skills"),extra:[...convert(rows[1],"tool"),...convert(rows[2],"languages")]};
 }
 async function runCreatorAudit(el,actor,selection,origin,api){
  const groups=[
@@ -51,7 +60,8 @@ function confirmCharacter(actor,selection,review){
  const scores=keys.map(k=>k.toUpperCase()+" "+actor.system.abilities[k].value).join(" / ");
  const names=type=>actor.items.filter(i=>i.type===type).map(i=>esc(i.name)).sort().join(", ")||"None";
  const spells=actor.items.filter(i=>i.type==="spell"&&(Number(i.system.level)===0||i.system.prepared>0||!i.system.canPrepare)).map(i=>esc(i.name)).sort().join(", ")||"None";
- const details='<h3>Occupational Training</h3><p>'+esc(backgroundTrainingText(selection.background.id))+(selection.kit?" · "+esc(STATION_TYPES[selection.kit]):"")+'</p><h3>Specialization</h3><p>'+names("subclass")+'</p><h3>Features & Feats</h3><p>'+names("feat")+'</p><h3>Cantrips & Available Spells</h3><p>'+spells+'</p>';
+ const bg=actor.items.find(i=>i.type==="background");const bgKeys=Object.values(bg?.toObject().system?.advancement??{}).filter(a=>a.type==="Trait").flatMap(a=>Array.from(a.value?.chosen??[]));const bgNames=bgKeys.map(k=>[...selection.backgroundOptions.skills,...selection.backgroundOptions.extra].find(o=>o.value===k)?.label??k.split(":").at(-1));
+ const details='<h3>Background Proficiencies</h3><p>'+esc(bgNames.join(", "))+'</p><h3>Occupational Training</h3><p>'+esc(backgroundTrainingText(selection.background.id))+(selection.kit?" · "+esc(STATION_TYPES[selection.kit]):"")+'</p><h3>Specialization</h3><p>'+names("subclass")+'</p><h3>Features & Feats</h3><p>'+names("feat")+'</p><h3>Cantrips & Available Spells</h3><p>'+spells+'</p>';
  workflowPage(el,'<div class="ts-window ts-creator-review"><header><small>S.I.D.E. // AUDIT VERIFIED</small><h1>'+esc(actor.name)+'</h1></header><main class="ts-review-layout">'+reviewPortraitMarkup(actor,selection)+'<section class="ts-review-summary" tabindex="0" aria-label="Character summary"><aside><h3>'+esc(selection.race.name)+' · '+esc(selection.class.name)+' · '+esc(selection.background.name)+'</h3><p>'+esc(scores)+'</p><p>HP '+esc(actor.system.attributes.hp.max)+'</p><h3>Skill Proficiencies</h3><p>'+esc(skills.join(", "))+'</p>'+details+'</aside>'+originProfile(actor,"review")+'</section></main><footer><button data-final="discard">Discard Character</button><button data-final="back">Back</button><button data-final="create">Create Character</button></footer></div>');
  const portrait=el.querySelector(".ts-review-race-image"),sources=reviewPortraitSources(actor,selection);let sourceIndex=0;
  if(portrait){const next=()=>{if(++sourceIndex<sources.length)portrait.src=sources[sourceIndex];};portrait.addEventListener("error",next,{signal:controller.signal});if(portrait.complete&&!portrait.naturalWidth)next();}
@@ -70,15 +80,15 @@ async function openCreator(){
  let el;
  try{
  el=workflowWindow();el.classList.add("ts-creation-session");bindCreatorSounds(el);
- const [ancestries,classes]=await attunementIntro(el,async(report)=>{
-  let completed=0;const track=promise=>Promise.resolve(promise).then(value=>{report(++completed,2);return value;});
-  const data=await Promise.all([track(loadAncestries()),track(initialClassCatalog())]);
+ const [ancestries,classes,backgroundOptions]=await attunementIntro(el,async(report)=>{
+  let completed=0;const track=promise=>Promise.resolve(promise).then(value=>{report(++completed,3);return value;});
+  const data=await Promise.all([track(loadAncestries()),track(initialClassCatalog()),track(loadBackgroundOptions())]);
   if(!data[1].length||!towerBackgrounds.length)throw Error("Missing 2014 class or background compendium content.");
-  preloadCreatorArt(...data);return data;
+  preloadCreatorArt(data[0],data[1]);return data;
  },workflowPage);
  const catalog={class:classes,background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
- const groups=[...ancestries.native,{name:"Extraplanar",img:"icons/svg/portal.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
- const s={kit:null,step:"ancestry",group:null,extraGroup:null,bornOnOrenthis:null,origins:null,originIndex:null,planetName:"",race:null,class:null,background:null,name:"",surname:"",scores:[8,8,8,8,8,8]};
+ const groups=[...ancestries.native,{name:"Extraplanar",img:"modules/the-system/assets/backgrounds/extraplanar-arrow.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
+ const s={kit:null,backgroundChoices:{},backgroundKnown:[],backgroundOptions,step:"ancestry",group:null,extraGroup:null,bornOnOrenthis:null,origins:null,originIndex:null,planetName:"",race:null,class:null,background:null,name:"",surname:"",scores:[8,8,8,8,8,8]};
  const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
  el=workflowWindow();registerCreatorIdentity(el,s);let busy=false,controller,extraOverlay=null;
  const stages=()=>STAGES;
@@ -132,7 +142,20 @@ async function openCreator(){
  });
  paint();overlay.querySelector("button:not(:disabled)")?.focus();
  }
- function valid(){return stageValid(s);}
+ function valid(){return stageValid(s)&&(s.step!=="background"||validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown));}
+ async function updateBackgroundKnown(){
+  const docs=await Promise.all([s.race,s.class].map(e=>e?.uuid?fromUuid(e.uuid):null));
+  s.backgroundKnown=docs.flatMap(d=>fixedBackgroundConflicts(d?.toObject?.()??d));
+  for(const slot of BACKGROUND_SLOTS){if(!backgroundChoiceOptions(slot,backgroundOptions,s.backgroundChoices,s.backgroundKnown).some(o=>o.value===s.backgroundChoices[slot.key]))delete s.backgroundChoices[slot.key];}
+ }
+ function backgroundChoiceHTML(){
+  return '<div class="ts-background-training"><h4>Background Proficiencies</h4><p>Choose two skills and two additional tool proficiencies or languages in any combination.</p>'+BACKGROUND_SLOTS.map(slot=>{
+   const opts=backgroundChoiceOptions(slot,backgroundOptions,s.backgroundChoices,s.backgroundKnown);
+   const options=rows=>rows.map(o=>'<option value="'+esc(o.value)+'" '+(s.backgroundChoices[slot.key]===o.value?"selected":"")+'>'+esc(o.label)+'</option>').join("");
+   const group=(label,rows)=>rows.length?'<optgroup label="'+esc(label)+'">'+options(rows)+'</optgroup>':"";
+   return '<label>'+esc(slot.label)+'<select data-background-choice="'+esc(slot.key)+'"><option value="">Choose '+(slot.kind==="skills"?"a skill":"a tool or language")+'</option>'+(slot.kind==="skills"?options(opts):group("Tool proficiencies",opts.filter(o=>o.group==="Tool proficiency"))+group("Languages",opts.filter(o=>o.group==="Language")))+'</select></label>';
+  }).join("")+'</div>';
+ }
  function render(){
  clearAncestryTooltips(el);
  clearCreatorProgress(el);
@@ -154,13 +177,14 @@ async function openCreator(){
  body+='</section>';
  }
  body+='<div class="ts-grid">'+catalog.background.map((e,i)=>card(e,'data-choice="'+i+'"',s.background?.uuid===e.uuid)).join("")+'</div>';
- if(s.background)body+='<aside><h3>'+esc(s.background.name)+'</h3><p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p><div class="ts-background-training"><h4>Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+(s.background.training?.kit?'<label>Artisan’s Kit<select id="ts-background-kit"><option value="">Choose a kit</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div></aside>';
+ if(s.background)body+='<aside><h3>'+esc(s.background.name)+'</h3><p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p>'+backgroundChoiceHTML()+'<div class="ts-background-training"><h4>Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+(s.background.training?.kit?'<label>Artisan’s Kit<select id="ts-background-kit"><option value="">Choose a kit</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div></aside>';
  }
  const list=stages();
  workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div data-identity-slot="'+(step==="ancestry"?"edit":"read")+'"></div><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div><div class="ts-registration-prompt"><h2>'+esc(PROMPTS[step])+'</h2>'+(step==="ancestry"?'<small>Where do you come from?</small>':"")+'</div></header><main>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+'<button data-action="fate">⚄ Let the Fates Decide</button>'+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
  if(step==="ancestry")bindAncestryTooltips(el,[...ancestries.native,...ancestries.extra].flatMap(g=>g.variants));
  const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;const main=el.querySelector(".ts-window>main");if(main)main.scrollTop=mainScroll;
  el.querySelector("#ts-planet-name")?.addEventListener("input",e=>{s.planetName=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
+ for(const select of el.querySelectorAll("[data-background-choice]"))select.addEventListener("change",e=>{s.backgroundChoices[select.dataset.backgroundChoice]=e.target.value;render();});
  el.querySelector("#ts-background-kit")?.addEventListener("change",e=>{s.kit=e.target.value||null;el.querySelector('[data-action="next"]').disabled=!valid();});
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
  el.querySelector("#ts-surname")?.addEventListener("input",e=>{s.surname=e.target.value;});
@@ -168,7 +192,7 @@ async function openCreator(){
  function randomAttributes(){do{s.scores=keys.map(()=>8);while(spent()<27){const options=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!options.length)break;s.scores[pick(options)]++;}}while(spent()!==27);}
  function fate(){if(s.step==="ancestry"){const g=pick(groups.filter(g=>g.variants.length));if(!g)return;selectGroup(g);s.race=pick(g.variants);if(g.name==="Extraplanar")s.extraGroup=ancestries.extra.find(x=>x.variants.some(v=>v.uuid===s.race.uuid))?.name??null;}
  else if(s.step==="class"){s.class=pick(catalog.class);randomAttributes();}
- else if(s.step==="background"){s.background=pick(catalog.background);s.kit=s.background.training?.kit?pick(KIT_TYPES):null;if(s.group==="Extraplanar"&&s.bornOnOrenthis===false){s.origins??=generateOrigins();s.originIndex??=Math.floor(Math.random()*s.origins.length);}}
+ else if(s.step==="background"){s.background=pick(catalog.background);s.kit=s.background.training?.kit?pick(KIT_TYPES):null;s.backgroundChoices=randomBackgroundChoices(backgroundOptions,s.backgroundKnown);if(s.group==="Extraplanar"&&s.bornOnOrenthis===false){s.origins??=generateOrigins();s.originIndex??=Math.floor(Math.random()*s.origins.length);}}
  }
  function bind(){controller?.abort();controller=new AbortController();el.addEventListener("click",onClick,{signal:controller.signal});render();}
  function errorPage(err,cleanupError){
@@ -204,7 +228,7 @@ async function openCreator(){
  if(!draft)throw Error("Actor creation canceled.");advance();
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
- const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data);
+ const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data,data.type==="background"?{backgroundChoices:s.backgroundChoices}:{});
  if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key,"flags.the-system.progressionRank":1})));
  phase="Checking starting spells";await completeStartingMagic(draft,s.class.key);}
  advance();
@@ -264,7 +288,7 @@ async function openCreator(){
  case "next":
  if(!valid())return;
  if(s.step==="background"){clearAncestryTooltips(el);await finish();return;}
- s.step=stages()[stages().indexOf(s.step)+1];el.querySelector(".ts-window>main")?.scrollTo(0,0);break;
+ if(s.step==="class"){busy=true;try{await updateBackgroundKnown();}catch(err){console.error(ID,err);ui.notifications.error("Unable to load background proficiencies: "+err.message);return;}finally{busy=false;}}s.step=stages()[stages().indexOf(s.step)+1];el.querySelector(".ts-window>main")?.scrollTo(0,0);break;
  }
  render();
  }

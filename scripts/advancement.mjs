@@ -1,3 +1,4 @@
+import {preferredBackgroundChoices,traitIdentity} from "./background-choices.mjs";
 import {FEAT_SPELL_CLASSES,SPELL_FEATS,featSpellKey,eligibleFeatSpell,spellAdvancement,featGrantLevel,linkedSpellIds,missingSpellFeatChoices} from "./feat-choices.mjs";
 import {cleanFoundryReferences,formatRulesHTML} from "./rules-description.mjs";
 import {isInvocation,invocationEligible,invocationChoice,advancementRank,spellChoiceWithinRank} from "./invocation-rules.mjs";
@@ -393,6 +394,14 @@ async function applyFlow(flow,options={}){
  if(type==="Trait"){
  // Apply native fixed grants first, then ask for the remaining legal choices.
  await a.apply(l,{}, {initial:true});
+ if(flow.item.type==="background"&&options.backgroundChoices){
+  for(const preferred of preferredBackgroundChoices(options.backgroundChoices,Array.from(c.choices??[]).flatMap(x=>Array.from(x.pool??[])))){
+   const available=await a.availableChoices();
+   const opts=available?.choices.asOptions().filter(o=>!o.disabled&&o.value&&legalTraitOption(o,a.actor))??[];
+   const selected=opts.find(o=>o.value===preferred)??opts.find(o=>traitIdentity(o.value)===traitIdentity(preferred));
+   if(selected){await a.apply(l,{key:selected.value});a.actor.reset();}
+  }
+ }
  for(let i=0;i<100;i++){
  const available=await a.availableChoices();
  if(!available)break;
@@ -545,8 +554,8 @@ async function applyFlow(flow,options={}){
  if(type==="Subclass"||type==="ScaleValue")return;
  throw Error("Unsupported advancement: "+type+" ("+title+")");
 }
-export async function applySystemAdvancement(M,actor,data){
- return runSystemAdvancement(M,M.forNewItem(actor,data),data);
+export async function applySystemAdvancement(M,actor,data,options={}){
+ return runSystemAdvancement(M,M.forNewItem(actor,data),data,options);
 }
 // A class-linked advancement is bounded by the class that granted it.
  // In particular, a high-level multiclass character must not receive future
