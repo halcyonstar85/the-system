@@ -123,3 +123,14 @@ export function resolveFishingLoadout(items,selection={},ability="wis",required=
  if(!suitableGear(tackle,required))throw Error(required?"Equip "+required+" for this location.":"Equip an owned fishing tackle set before casting.");
  return {tackle,rod,visual:rod??tackle};
 }
+
+// Ordinary PHB fishing tackle is a loot item, not a profession tool.
+export function namedFishingTackle(item){
+ return /^(?:Masterwork )?(?:(?:Ice|Gravity|Obsidian|Desert) )?Fishing Tackle(?:,? \+[123])?$/i.test(String(item?.name??"").trim());
+}
+export function ordinaryFishingTackle(item){
+ if(!item)return false;
+ const source=item.data??item;
+ return (namedFishingTackle(source)||namedFishingTackle(item))&&!["container","equipment","tool"].includes(source.type??item.type);
+}
+export function withoutOrdinaryTackle(rows=[]){return rows.filter(row=>!ordinaryFishingTackle(row));}
