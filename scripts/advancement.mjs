@@ -234,7 +234,10 @@ function spellOption(actor,d,uuid=d.uuid,{allowKnown=false}={}){
 export function legalTraitOption(o,actor){
  const key=String(o.value??"");if(!key.startsWith("languages:"))return true;
  const leaf=key.split(":").at(-1).toLowerCase();
- if(["all","alllanguages","any","*","standard","exotic","rare","secret"].includes(leaf)||/^all\s+languages$/i.test(String(label(o.label)).trim()))return false;
+ const display=String(label(o.label)).trim();
+ // Imported language catalogs may register Warcraft choices under a source-tagged name or group.
+ if([key,display,o.label,o.group,typeof o.group==="string"?label(o.group):""].some(v=>/\b(?:wow|warcraft|azeroth)\b|world[\s._-]*of[\s._-]*warcraft/i.test(String(v??""))))return false;
+ if(["all","alllanguages","any","*","standard","exotic","rare","secret"].includes(leaf)||/^all\s+languages$/i.test(display))return false;
  const known=Array.from(actor.system.traits?.languages?.value??[]).map(v=>String(v).split(":").at(-1).toLowerCase());
  return !known.includes(leaf);
 }
