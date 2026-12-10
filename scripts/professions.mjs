@@ -65,7 +65,7 @@ import {bossSpawnKey} from "./leviathan-pools.mjs";
 import {hasRequiredTackle} from "./fishing-location.mjs";
 import {fishingGear,fishingTackle,fishingSpecialRod,fishingLoadout,resolveFishingLoadout,fishingBait,fishingGearRecipes,purchasedGearData,artificialFlyItems,tinkerBaitItems,spendFishingBait} from "./fishing-equipment.mjs";
 import {fishingRodKey} from "./fishing-rod-art.mjs";
-import {FISHING_TRAINING,migrateFishing,trainingOffer,trainingRank,fishingXP,fishingTalentBonus,fishingTableBonus,fishingTrainingDescription} from "./fishing-progression.mjs";
+import {FISHING_TRAINING,migrateFishing,trainingOffer,trainingRank,fishingXP,fishingTalentBonus,fishingTableBonus} from "./fishing-progression.mjs";
 import {configureProfessionTrainer,trainerConfig,trainerInRange,trainerOffers,hitProfessionTrainer,trainerWindow} from "./profession-trainers.mjs";
 import {hitShop,openShop,resolveShopAction} from "./shops.mjs";
 import {hitPuzzle,openPuzzle,resolvePuzzleAction} from "./puzzles.mjs";
@@ -713,7 +713,7 @@ export function materialUses(id,definition=null){const c=catalog(),m=definition?
 function materialPresentation(id,m,state,{revealAll=false}={}){const c=catalog(),uses=materialUses(id,m);return materialInfo(id,m,state,uses.map(u=>c.professions[u.profession]?.name??u.profession),{revealAll});}
 export function materialTooltip(item,a){const id=item?.getFlag(ID,"material");if(!id)return null;const m=materialDefinition(item)??{name:item.name,rarity:item.system?.rarity,tags:[]};return materialPresentation(id,m,(a??item.actor??game.user.character)?.getFlag(ID,KEY),{revealAll:game.user.isGM});}
 function materialUseHTML(id,m,c){const uses=materialUses(id,m);return '<details class="ts-prof-uses"><summary>Used in '+uses.length+' '+(uses.length===1?'recipe or activity':'recipes or activities')+'</summary>'+uses.map(u=>'<div><b>'+esc(u.name)+'</b> <small>'+esc(c.professions[u.profession]?.name??u.profession)+(u.rank?' · Rank '+u.rank:'')+'</small></div>').join("")+'</details>';}
-function professionTabs(key){const c=catalog(),category=c.professions[key]?.category,recipes=(category!=="gather"||key==="mining")&&(category==="craft"||Object.values(c.recipes).some(r=>r.profession===key));return [...(recipes?["Recipes"]:[]),"Talents",...(key==="fishing"?["Training"]:[]),"Projects","Collection"];}
+function professionTabs(key){const c=catalog(),category=c.professions[key]?.category,recipes=(category!=="gather"||key==="mining")&&(category==="craft"||Object.values(c.recipes).some(r=>r.profession===key));return [...(recipes?["Recipes"]:[]),"Talents","Projects","Collection"];}
 function defaultProfessionTab(key){return ["harvesting","mining","fishing"].includes(key)?"Talents":professionTabs(key).includes("Recipes")?"Recipes":"Talents";}
 function recipeCard(k,r,s,p,n,c,inventory,ctx){
  const reason=recipeReason(s,k,r),loc=craftingAccess(r,ctx);let missing="";
@@ -775,12 +775,6 @@ async function chooseFishingSlot(a,slot){
   tx.s.fishingEquipment={...saved,style:tx.s.fishingEquipment?.style??"wis",enchantedStyle:enchantedStyle(tx.s.fishingEquipment?.enchantedStyle),[slot]:picked};
  });
 }
-function fishingTrainingHTML(a,s){
- return '<p>Visit a fishing trainer to learn styles and techniques. Your GM authorizes the lesson and payment. GM-resolved entries use the installed fishing module’s rules rather than the normal cast workflow.</p>'+["style","technique"].map(kind=>'<h3>'+(kind==="style"?"Fishing Styles":"Fishing Techniques")+'</h3><div class="ts-fishing-training-list">'+FISHING_TRAINING.filter(e=>e.kind===kind).map(e=>{
- const o=trainingOffer(s,e,a.items),level=o.known?(e.kind==="style"?"Learned":["","Novice","Adept","Expert"][o.known]):"Untrained";
- return '<article class="ts-fishing-training-row"><div><b>'+esc(e.name)+'</b><small>'+esc([e.environment,e.requirement,e.manual?"GM-resolved":"Automatic"].filter(Boolean).join(" · "))+'</small><small>'+esc(fishingTrainingDescription(e))+'</small></div><div><b>'+esc(level)+'</b><small>'+esc(o.reason||("Rank "+o.rank+" · "+o.cost+" gp"))+'</small></div></article>';
- }).join("")+'</div>').join("");
-}
 async function trainFishing(a){
  gm();ensure(a);const s=professionState(a);if(!s.learned.fishing)throw Error("Learn Fishing first.");
  const offers=FISHING_TRAINING.map(e=>({e,o:trainingOffer(s,e,a.items)})).filter(x=>!x.o.reason);
@@ -799,7 +793,6 @@ function renderProf(w){const a=w.actor,s=professionState(a),c=catalog(),d=c.prof
  if(w.selected==="harvesting")main+='<div class="ts-prof-resource"><b>Harvest</b><small>Target a defeated enemy, or clear your targets to gather nearby plants. Move within gathering range first.</small>'+button("harvest","Harvest")+'</div>';
  if(w.selected==="cooking"){const fire=campfireStatus(a);main+='<div class="ts-prof-resource ts-campfire-action"><img src="modules/the-system/assets/professions/cooking-fire.svg" alt=""><div><b>Cooking Fire</b><small>2 fuel materials · reusable Tinderbox · '+esc(fire.quantity)+' fuel available</small><small>'+esc(fire.reason)+'</small></div>'+button("campfire","Place Fire",!fire.allowed)+'</div>';}
  if(w.tab==="Talents"){main+=renderTalentTree(p,d);}
- if(w.tab==="Training"&&w.selected==="fishing")main+=fishingTrainingHTML(a,s);
  if(w.tab==="Recipes"){const inventory=a.items.map(i=>i.toObject()),ctx=sceneContext(a);const rows=Object.entries(c.recipes).filter(([k,r])=>r.profession===w.selected&&knowsRecipe(s,k,r)&&(!w.runeFilter||w.runeFilter==="all"||w.selected!=="enchanting"||r.runeCategory===w.runeFilter));if(w.selected==="enchanting")main+='<nav class="ts-prof-tabs">'+[["all","All"],["weapon","Weapon"],["armor","Armor"],["accessory","Accessory"],["consumable","Consumable"]].map(([k,n])=>button("runefilter:"+k,n,false,(w.runeFilter??"all")===k?"active":"")).join("")+'</nav>';main+=rows.length?'<div class="ts-prof-recipes">'+rows.map(([k,r])=>recipeCard(k,r,s,p,n,c,inventory,ctx)).join("")+'</div>':"<p>No known recipes.</p>";}
  if(w.tab==="Projects"){main+='<h3>Crafting Queue</h3>'+(s.projects.length?s.projects.map(q=>'<article class="ts-prof-resource"><b>'+esc(q.name)+' ×'+q.quantity+'</b><small>'+(q.ready<=now()?"Ready":Math.ceil((q.ready-now())/60)+" min remaining")+'</small><small>'+esc(showCraftResult(q.challenge))+'</small>'+button("claim:"+q.id,"Collect",q.ready>now()||!projectStation(a,q))+(q.ready<=now()&&!projectStation(a,q)?'<small>Return to '+esc(q.station?.name??STATION_TYPES[q.profession])+'</small>':"")+'</article>').join(""):"<p>No active projects.</p>");}
  if(w.tab==="Collection"){main+='<h3>Discoveries</h3>'+Object.keys(s.discoveries).filter(k=>k.startsWith(w.selected+":")).map(k=>{const v=s.discoveries[k];if(v?.kind==="recipe")return '<article class="ts-prof-resource"><b>'+esc(v.name)+'</b><small>'+(v.masterwork?"Masterwork discovered":"Discovered")+' · '+v.crafted+' crafted</small></article>';return '<p>'+esc((typeof v==="object"?v.name:null)??c.materials[k.split(":")[1]]?.name??k)+'</p>';}).join("");if(w.selected==="fishing")main+='<h3>Fishing Journal</h3>'+Object.entries(s.fishLog).map(([k,v])=>'<article class="ts-prof-resource"><b>'+esc(v.name??c.materials[k]?.name??k)+'</b><small>'+v.count+' caught · Largest '+v.largest+' lb · '+esc(v.environments.join(", "))+'</small></article>').join("");main+='<h3>Contracts</h3>'+Object.entries(c.contracts).filter(([k,v])=>v.profession===w.selected).map(([k,v])=>'<p>'+esc(v.name)+' · '+(s.contracts[k]?"Complete":v.quantity+" supplies · "+v.xp+" PXP")+'</p>').join("");}
