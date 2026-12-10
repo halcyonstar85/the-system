@@ -7,6 +7,7 @@ import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeW
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
 import {isExplorerPack,explorerContents} from "./playtest-rewards.mjs";
+import {playerSoldStock,prepareRestockStock,restockShop} from "./shop-restock.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
 const ID="the-system",FLAG="shop",ICON="modules/the-system/assets/professions/shop-marker.svg";
@@ -61,8 +62,8 @@ export async function configureShop(){
  const second=await dialog("Shopfront & Economy",field("Daily reserve (gp)",input("reserve",same?old.reserve/100:size.gold,"number"))+field("Current shop funds (gp)",input("cash",old?old.gold/100:size.gold,"number"))+field("Barter DC",input("dc",same?old.dc:size.dc,"number"))+(first.vendor===SIDE_VENDOR?'<p>Complete starting equipment stock · settlement, grade and random stock limits do not restrict this vendor.</p>':field("Distinct stock entries",input("stockCount",same?old.stockCount??size.stock:size.stock,"number")))+field("Background image path",input("background",old?.background??""))+field("Shopkeeper image path",input("portrait",old?.portrait??keeper?.img??""))+field("Portrait horizontal position (%)",input("portraitX",compactShopAppearance(old??{}).portraitX,"number"))+field("Portrait vertical position (%)",input("portraitY",old?.portraitY??100,"number"))+field("Portrait height (%)",input("portraitScale",old?.portraitScale??92,"number"))+field("Additional item compendium IDs (comma-separated)",input("extraPacks",old?.extraPacks?.join(",")??""))+field("Generate / replace stock",check("generate",!old||old.vendor!==first.vendor))+field("Hidden from players",check("hidden",tile?.hidden??false)),["reserve","cash","dc","stockCount","background","portrait","portraitX","portraitY","portraitScale","extraPacks","generate","hidden"],old?"Save Shop":"Place Shop",580);
  if(!second)return;
  const reserve=int(second.reserve,0,1000000)*100,cash=int(Math.round(Number(second.cash)*100),0,100000000);
- const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,reserve,dc:int(second.dc,5,35),stockCount:first.vendor===SIDE_VENDOR?200:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:old?.stock??[],pending:null,artificialFlyStockVersion:old?.artificialFlyStockVersion??0,tinkerBaitStockVersion:old?.tinkerBaitStockVersion??0,layout:compactShopAppearance(old??{}).layout,layoutVersion:SHOP_LAYOUT_VERSION,sounds:shopSounds(old?.sounds)};
- if(second.generate){if(old&&!await confirmShop("Replace Stock","<p>Replace the current inventory, including items sold by players?</p>","Replace Stock"))return;const sources=await stockSources(shop);shop.stock=generateStock(sources,shop).map(r=>({...r,id:foundry.utils.randomID()}));if(shop.vendor===SIDE_VENDOR){const missing=missingSidePacks(sources);if(missing.length)ui.notifications.warn("Starting equipment packs missing from installed compendiums: "+missing.join(", "));}shop.artificialFlyStockVersion=shop.vendor==="fishing"?1:0;shop.tinkerBaitStockVersion=shop.vendor==="fishing"?1:0;if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
+ const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,reserve,dc:int(second.dc,5,35),stockCount:first.vendor===SIDE_VENDOR?200:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:prepareRestockStock(withoutOrdinaryTackle(old?.stock??[])),restockCredit:old?.restockCredit??0,pending:null,artificialFlyStockVersion:old?.artificialFlyStockVersion??0,tinkerBaitStockVersion:old?.tinkerBaitStockVersion??0,layout:compactShopAppearance(old??{}).layout,layoutVersion:SHOP_LAYOUT_VERSION,sounds:shopSounds(old?.sounds)};
+ if(second.generate){if(old&&!await confirmShop("Replace Stock","<p>Replace the current inventory, including items sold by players?</p>","Replace Stock"))return;const sources=await stockSources(shop);shop.stock=prepareRestockStock(generateStock(sources,shop).map(r=>({...r,id:foundry.utils.randomID()})));if(shop.vendor===SIDE_VENDOR){const missing=missingSidePacks(sources);if(missing.length)ui.notifications.warn("Starting equipment packs missing from installed compendiums: "+missing.join(", "));}shop.artificialFlyStockVersion=shop.vendor==="fishing"?1:0;shop.tinkerBaitStockVersion=shop.vendor==="fishing"?1:0;if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
  if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
  if(tile){if(cfg(tile)?.pending||JSON.stringify(cfg(tile))!==JSON.stringify(old))throw Error("Shop changed while editing. Reopen settings.");await tile.update({hidden:second.hidden,"flags.the-system.shop":shop});}
  else{const g=Number(scene.grid?.size)||100;if(!await placeNewTile(scene,{width:g,height:g,hidden:second.hidden,texture:{src:ICON},flags:{[ID]:{[FLAG]:shop}}},shop.name))return;}
@@ -99,22 +100,30 @@ async function findStockItem(){
 }
 async function manageInventory(tile){
  if(!game.user.isGM)throw Error("GM only.");
- const old=cfg(tile);if(!old||old.pending)throw Error("Shop is synchronizing a transaction. Reopen before editing.");
- let rows=clone(withoutOrdinaryTackle(old.stock));
+ let old=cfg(tile);if(!old||old.pending)throw Error("Shop is synchronizing a transaction. Reopen before editing.");
+ let rows=clone(prepareRestockStock(withoutOrdinaryTackle(old.stock)));
  while(true){
-  const html='<p>Set stock quantities and market values. A quantity of zero keeps an item available for later restocking. Prices are in gold pieces, before barter.</p><div class="ts-stock-head"><span>Item</span><span>Quantity</span><span>Value (gp)</span><span>Remove</span></div><div class="ts-stock-editor">'+rows.map(r=>'<div class="ts-stock-line" data-id="'+esc(r.id)+'"><div><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>'+esc(CATEGORIES[r.category]??r.type)+'</small></span></div><input aria-label="Quantity" type="number" min="0" max="100000" step="1" name="q_'+esc(r.id)+'" value="'+r.quantity+'"><input aria-label="Market value in gold" type="number" min="0" max="1000000" step="0.01" name="p_'+esc(r.id)+'" value="'+(r.base/100)+'"><input aria-label="Remove item" type="checkbox" name="remove_'+esc(r.id)+'"></div>').join("")+'</div>';
-  const collect=(_e,b)=>{const form=b.form;return rows.map(r=>{const q=form.elements["q_"+r.id],p=form.elements["p_"+r.id];if(!q.value.trim()||!p.value.trim())throw Error("Enter a quantity and price for every item.");return {...r,quantity:int(q.value,0,100000),base:int(Math.round(Number(p.value)*100),0,100000000),remove:form.elements["remove_"+r.id].checked};}).filter(r=>!r.remove).map(({remove,...r})=>r);};
-  const result=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category"],window:{title:"Inventory · "+old.name},position:{width:760},content:html,buttons:[{action:"save",label:"Save Inventory",callback:(e,b)=>({action:"save",rows:collect(e,b)})},{action:"add",label:"Add Item",callback:(e,b)=>({action:"add",rows:collect(e,b)})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+  const legacy=(old.stock??[]).some(r=>!playerSoldStock(r)&&r.restockQuantity==null);
+  const html='<p>Set current stock, restock quantities and market values (gp). Player-sold items are liquidated at their listed value when restocking.</p>'+(legacy?'<p>Original quantities were not recorded for this older shop. Adjust the restock quantities as needed; current quantities are used initially.</p>':"")+'<div class="ts-stock-head"><span>Item</span><span>Current</span><span>Restock</span><span>Value (gp)</span><span>Remove</span></div><div class="ts-stock-editor">'+rows.map(r=>'<div class="ts-stock-line" data-id="'+esc(r.id)+'"><div><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>'+esc(playerSoldStock(r)?"Player-sold · liquidate on restock":CATEGORIES[r.category]??r.type)+'</small></span></div><input aria-label="Quantity" type="number" min="0" max="100000" step="1" name="q_'+esc(r.id)+'" value="'+r.quantity+'"><input aria-label="Restock quantity" type="number" min="0" max="100000" step="1" name="restock_'+esc(r.id)+'" value="'+r.restockQuantity+'" '+(playerSoldStock(r)?"disabled":"")+'> <input aria-label="Market value in gold" type="number" min="0" max="1000000" step="0.01" name="p_'+esc(r.id)+'" value="'+(r.base/100)+'"><input aria-label="Remove item" type="checkbox" name="remove_'+esc(r.id)+'"></div>').join("")+'</div>';
+  const collect=(_e,b)=>{const form=b.form;return rows.map(r=>{const q=form.elements["q_"+r.id],p=form.elements["p_"+r.id];if(!q.value.trim()||!p.value.trim())throw Error("Enter a quantity and price for every item.");return {...r,quantity:int(q.value,0,100000),restockQuantity:playerSoldStock(r)?0:int(form.elements["restock_"+r.id].value,0,100000),base:int(Math.round(Number(p.value)*100),0,100000000),remove:form.elements["remove_"+r.id].checked};}).filter(r=>!r.remove).map(({remove,...r})=>r);};
+  const result=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category"],window:{title:"Inventory · "+old.name},position:{width:760},content:html,buttons:[{action:"save",label:"Save Inventory",callback:(e,b)=>({action:"save",rows:collect(e,b)})},{action:"add",label:"Add Item",callback:(e,b)=>({action:"add",rows:collect(e,b)})},{action:"restock",label:"Restock",icon:"fas fa-boxes-stacked",callback:(e,b)=>({action:"restock",rows:collect(e,b)})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
   if(!result)return;
   rows=result.rows;
   if(result.action==="save"){await saveShopFields(tile,{stock:old.stock},{stock:rows});ui.notifications.info("Shop inventory saved.");return;}
+  if(result.action==="restock"){
+   const next=restockShop({...old,stock:rows});
+   if(!await confirmShop("Restock "+old.name,"<p>Restore vendor stock to its restock quantities and liquidate "+next.liquidated+" remaining player-sold items?</p><p>Gold added: <b>"+showMoney(next.credit)+"</b> · New shop funds: <b>"+showMoney(next.gold)+"</b>.</p>","Restock"))continue;
+   await saveShopFields(tile,{stock:old.stock,gold:old.gold,restockCredit:old.restockCredit},{stock:next.stock,gold:next.gold,restockCredit:0});
+   ui.notifications.info(old.name+" restocked · "+showMoney(next.credit)+" added to shop funds.");
+   old=cfg(tile);rows=clone(prepareRestockStock(old.stock));continue;
+  }
   try{
    const item=await findStockItem();if(!item)continue;
    if(item.documentName!=="Item"||!PHYSICAL.includes(item.type))throw Error("Select a valid inventory item.");
    if(ordinaryFishingTackle(item)||namedFishingTackle(item)&&!fishingGear(item))throw Error("Select the functional profession Fishing Tackle, not the ordinary loot item.");
    const existing=rows.find(r=>r.uuid===item.uuid);
-   if(existing){existing.quantity=Math.min(100000,existing.quantity+1);continue;}
-   rows.push({id:foundry.utils.randomID(),uuid:item.uuid,name:item.name,img:item.img,type:item.type,category:itemCategory(item),tier:rarityTier(item),base:marketPrice(item),quantity:1});
+   if(existing){existing.quantity=Math.min(100000,existing.quantity+1);if(!playerSoldStock(existing))existing.restockQuantity=Math.min(100000,existing.restockQuantity+1);continue;}
+   rows.push({id:foundry.utils.randomID(),uuid:item.uuid,name:item.name,img:item.img,type:item.type,category:itemCategory(item),tier:rarityTier(item),base:marketPrice(item),quantity:1,stockOrigin:"vendor",restockQuantity:1});
   }catch(e){ui.notifications.warn(e.message);}
  }
 }
@@ -161,7 +170,8 @@ async function sellBasket(actor,tile,requester,request,atomic,old,shop){
  const next=clone(shop);next.gold-=total;
  for(const line of lines){
   const data=cleanItem(line.item);data.system.price={value:line.base/100,denomination:"gp"};
-  if(!ordinaryFishingTackle(data))next.stock.push({id:foundry.utils.randomID(),name:data.name,img:data.img,type:data.type,category:itemCategory(data),tier:rarityTier(data),base:line.base,quantity:line.q,data});
+  if(!ordinaryFishingTackle(data))next.stock.push({id:foundry.utils.randomID(),name:data.name,img:data.img,type:data.type,category:itemCategory(data),tier:rarityTier(data),base:line.base,quantity:line.q,data,stockOrigin:"player",restockQuantity:0});
+  else next.restockCredit=(next.restockCredit??0)+line.base*line.q;
  }
  const id=foundry.utils.randomID(24),groups=basketGroups(lines),check={groups};
  check.before=actorTradeState(actor,check);check.after={wallet:check.before.wallet+total,quantities:check.before.quantities.map((q,i)=>q-groups[i].quantity)};
@@ -265,6 +275,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   shop.stock=checked.filter(Boolean);
   if(shop.vendor==="fishing"&&!shop.artificialFlyStockVersion){for(const row of artificialFlyStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.artificialFlyStockVersion=1;}
   if(shop.vendor==="fishing"&&!shop.tinkerBaitStockVersion){for(const row of tinkerBaitStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.tinkerBaitStockVersion=1;}
+  shop.stock=prepareRestockStock(shop.stock);
   if(request.action==="barter"){
    if(shop.friendly)return {success:true,total:null};
    if(!canBarter(shop,key,now()))throw Error("You have already bartered here in the last 24 hours.");
@@ -285,7 +296,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   if(buy&&walletValue(actor.system.currency)<total)throw Error("Not enough money.");if(!buy&&shop.gold<total)throw Error("The shopkeeper cannot afford this sale.");
   const next=clone(shop);
   if(buy){next.stock.find(r=>r.id===row.id).quantity-=q;next.gold+=total;}
-  else{next.gold-=total;if(!ordinaryFishingTackle(data))next.stock.push({id:foundry.utils.randomID(),name:data.name,img:data.img,type:data.type,category:itemCategory(data),tier:rarityTier(data),base,quantity:q,data});}
+  else{next.gold-=total;if(!ordinaryFishingTackle(data))next.stock.push({id:foundry.utils.randomID(),name:data.name,img:data.img,type:data.type,category:itemCategory(data),tier:rarityTier(data),base,quantity:q,data,stockOrigin:"player",restockQuantity:0});else next.restockCredit=(next.restockCredit??0)+base*q;}
   // Preserve the exact sale/buy price basis across resales, including books and crystals.
   data.system.price={value:packContents?0:base/100,denomination:"gp"};
   const id=foundry.utils.randomID(24),check=buy&&packContents?{groups:basketGroups([{item:data,q},...packContents.map(e=>({item:e.data,q:e.quantity*q}))])}:{name:data.name,type:data.type,itemId:buy?null:item.id};

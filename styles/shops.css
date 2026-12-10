@@ -20,7 +20,7 @@
 .ts-shop-front.editing .ts-shop-portrait:active{cursor:grabbing}
 .ts-shop-edit-note{font-size:12px;line-height:1.5;color:#a6c5d7;margin:0 0 4px}
 .ts-shop-size{display:grid;grid-template-columns:1fr auto;gap:6px;margin:10px 0;color:#c4eaff}.ts-shop-size input{grid-column:1/-1;width:100%;accent-color:#8ccce9}
-.ts-stock-head,.ts-stock-line{display:grid;grid-template-columns:minmax(0,1fr) 95px 115px 58px;gap:8px;align-items:center}
+.ts-stock-head,.ts-stock-line{display:grid;grid-template-columns:minmax(0,1fr) 74px 74px 98px 54px;gap:8px;align-items:center}
 .ts-stock-head{padding:6px;color:#a6c5d7;font-size:11px}.ts-stock-editor{max-height:55vh;overflow:auto;display:grid;gap:4px;padding:3px}
 .ts-stock-line{padding:5px;border:1px solid #79c7e744;background:#60baff0b;border-radius:4px}
 .ts-stock-line>div{display:flex;align-items:center;gap:8px;min-width:0}.ts-stock-line img{width:34px;height:34px;object-fit:contain;border:1px solid #79c7e744;border-radius:4px}.ts-stock-line b,.ts-stock-line small{display:block;overflow-wrap:anywhere}.ts-stock-line small{font-size:11px;color:#a6c5d7}
