@@ -11,10 +11,11 @@ export function connectedHUDControl(element,selector,doc=document){
 }
 function locate(key){const app=key==="hotbar"?ui.hotbar:ui.controls;return connectedHUDControl(app?.element,targets[key].selector);}
 function applyHUDSkin(){document.body.dataset.ccsSkin="holographic";}
+function syncHUDPreferences(){document.body.classList.toggle("ccs-controls-enabled",!!game.settings.get(ID,"floatingControls"));document.body.classList.toggle("ccs-hotbar-enabled",!!game.settings.get(ID,"themedHotbar"));}
 function scheduleRefresh(){if(!ready||refreshQueued)return;refreshQueued=true;requestAnimationFrame(()=>{refreshQueued=false;for(const key of Object.keys(targets)){try{refresh(key);}catch(e){console.warn(ID,"HUD refresh",key,e);}}});}
 function clamp(r){const {root}=r,box=root.getBoundingClientRect();const left=Math.max(0,Math.min(Math.max(0,innerWidth-box.width),box.left));const top=Math.max(0,Math.min(Math.max(0,innerHeight-box.height),box.top));root.style.left=left/(Number(root.style.zoom)||1)+"px";root.style.top=top/(Number(root.style.zoom)||1)+"px";return {left,top};}
 function remember(r){layout[r.key]={...layout[r.key],...clamp(r),scale:Number(r.root.style.zoom)||1,locked:r.root.classList.contains("ccs-locked"),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};save();}
-function detach(r){if(!r.el)return;r.el.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");if(r.el.parentNode===r.root){if(r.marker?.isConnected)r.marker.replaceWith(r.el);else if(r.originalParent?.isConnected)r.originalParent.append(r.el);}r.marker?.remove();}
+function detach(r){if(!r.el)return;r.el.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");for(const node of r.el.querySelectorAll(".ccs-macro-list,.ccs-hotbar-grid,.ccs-hotbar-utility-group,.ccs-hotbar-utility-button,.ccs-macro-wrapper"))node.classList.remove("ccs-macro-list","ccs-hotbar-grid","ccs-hotbar-utility-group","ccs-hotbar-utility-button","ccs-macro-wrapper");if(r.el.parentNode===r.root){if(r.marker?.isConnected)r.marker.replaceWith(r.el);else if(r.originalParent?.isConnected)r.originalParent.append(r.el);}r.marker?.remove();}
 function attach(r,el){r.el=el;r.originalParent=el.parentElement;r.marker=document.createComment("ccs-hud-original-position");el.before(r.marker);r.root.append(el);el.classList.add("ccs-hud-native");}
 function restore(key){const r=records.get(key);if(!r)return;detach(r);r.root.remove();records.delete(key);}
 function markMacroList(el){
@@ -48,7 +49,9 @@ function markMacroList(el){
 function align(r){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;el.classList.toggle("ccs-hud-vertical",root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));if(r.key==="hotbar")markMacroList(el);}
 
 function refresh(key){
- if(!ready||!game.settings.get(ID,key==="hotbar"?"themedHotbar":"floatingControls")){restore(key);return;}
+ if(!ready)return;
+ syncHUDPreferences();
+ if(!game.settings.get(ID,key==="hotbar"?"themedHotbar":"floatingControls")){restore(key);return;}
  const el=locate(key);if(!el?.isConnected)return;
  let r=records.get(key);
  if(r){if(!r.root.isConnected)document.body.append(r.root);if(r.el!==el){detach(r);attach(r,el);}else if(el.parentNode!==r.root){r.marker?.remove();attach(r,el);}else el.classList.add("ccs-hud-native");align(r);clamp(r);return;}
@@ -59,17 +62,17 @@ function refresh(key){
  r={key,root,el};records.set(key,r);
  const grip=document.createElement("span");grip.className="ccs-hud-grip";grip.title="Move "+targets[key].name;grip.innerHTML='<i class="fas fa-grip"></i>';
  const minimize=button("Minimize / restore",root.classList.contains("collapsed")?"window-maximize":"minus",()=>{root.classList.toggle("collapsed");minimize.innerHTML='<i class="fas fa-'+(root.classList.contains("collapsed")?"window-maximize":"minus")+'"></i>';align(r);remember(r);});
- const handle=document.createElement("div");handle.className="ccs-hud-handle";handle.append(grip,button("Change orientation","arrows-rotate",()=>{root.classList.toggle("vertical");align(r);remember(r);}),minimize,button("Restore native "+targets[key].name,"xmark",()=>game.settings.set(ID,key==="hotbar"?"themedHotbar":"floatingControls",false)));
+ const handle=document.createElement("div");handle.className="ccs-hud-handle";handle.append(grip,button("Change orientation","arrows-rotate",()=>{root.classList.toggle("vertical");align(r);remember(r);}),minimize);
  const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";const lock=button("Lock toolbar","lock-open",()=>{root.classList.toggle("ccs-locked");lock.innerHTML='<i class="fas fa-'+(root.classList.contains("ccs-locked")?"lock":"lock-open")+'"></i>';remember(r);});root.classList.toggle("ccs-locked",!!stored.locked);lock.innerHTML='<i class="fas fa-'+(stored.locked?"lock":"lock-open")+'"></i>';lock.classList.add("ccs-lock");handle.insertBefore(lock,minimize);if(key==="controls"){const led=document.createElement("span");led.className="ccs-projector-led";led.setAttribute("aria-hidden","true");handle.append(led);}root.append(handle,resize);installScaleGrip(root,resize,()=>remember(r));document.body.append(root);attach(r,el);align(r);clamp(r);
  grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;grip.setPointerCapture(e.pointerId);const move=e=>{root.style.left=(e.clientX-dx)/(Number(root.style.zoom)||1)+"px";root.style.top=(e.clientY-dy)/(Number(root.style.zoom)||1)+"px";clamp(r);align(r);};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);align(r);remember(r);},{once:true});});
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"hudLayout",{scope:"client",config:false,type:Object,default:{}});
- for(const [key,name] of [["floatingControls","Floating scene controls"],["themedHotbar","Holographic hotbar"]])game.settings.register(ID,key,{name,scope:"client",config:true,type:Boolean,default:true,onChange:()=>{refresh("controls");refresh("hotbar");}});
+ for(const [key,name] of [["floatingControls","System scene controls / toolbar"],["themedHotbar","System hotbar"]])game.settings.register(ID,key,{name,hint:"Uncheck to restore the original Foundry interface.",scope:"client",config:true,type:Boolean,default:true,onChange:()=>{if(ready){syncHUDPreferences();scheduleRefresh();}}});
 });
 Hooks.once("init",applyHUDSkin);
 Hooks.once("ready",()=>{
- applyHUDSkin();ready=true;layout=game.settings.get(ID,"hudLayout")??{};scheduleRefresh();
+ applyHUDSkin();ready=true;syncHUDPreferences();layout=game.settings.get(ID,"hudLayout")??{};scheduleRefresh();
  // Core can replace the native controls when changing scenes or tools without
  // preserving the custom wrapper class. Repair only when a control is detached.
  const observer=new MutationObserver(()=>{

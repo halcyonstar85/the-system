@@ -60,12 +60,11 @@ async function apply(){
  active=game.settings.get(ID,"floatingSidebar");
  document.body.classList.toggle("ccs-sidebar-replaced",active);
  if(active){layout=game.settings.get(ID,"sidebarLayout")??{};ui.sidebar.collapse();build();if(!toolbar.querySelector(".ccs-launcher-buttons").children.length){document.body.classList.remove("ccs-sidebar-replaced");toolbar.remove();toolbar=null;active=false;ui.sidebar.expand();ui.notifications.warn("Floating sidebar tabs unavailable.");return;}for(const [k,app] of Object.entries(ui.sidebar.popouts))if(app?.rendered)track(k,app);}
- else{toolbar?.remove();toolbar=null;for(const [k,s] of [...panels]){if(k==="chat")continue;try{await s.app.close();}catch(e){console.error(ID,e);}}panels.clear();if(!game.settings.get(ID,"floatingChat"))ui.sidebar.expand();}
+ else{toolbar?.remove();toolbar=null;for(const [k,s] of [...panels]){if(k==="chat")continue;try{await s.app.close();}catch(e){console.error(ID,e);}}panels.clear();ui.sidebar.expand();}
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"sidebarLayout",{scope:"client",config:false,type:Object,default:{}});
- game.settings.register(ID,"floatingSidebar",{name:"Floating sidebar toolbar",hint:"Replace the sidebar with independent floating windows.",scope:"client",config:true,type:Boolean,default:true,onChange:apply});
- game.keybindings.register(ID,"sidebar",{name:"Toggle floating sidebar toolbar",editable:[{key:"KeyJ",modifiers:["Alt"]}],onDown:()=>{game.settings.set(ID,"floatingSidebar",!game.settings.get(ID,"floatingSidebar"));return true;}});
+ game.settings.register(ID,"floatingSidebar",{name:"System sidebar",hint:"Use independent holographic sidebar windows. Uncheck to restore the original Foundry sidebar.",scope:"client",config:true,type:Boolean,default:true,onChange:apply});
 });
 Hooks.once("ready",()=>{apply();window.addEventListener("resize",updatePosition);});
 Hooks.on("renderApplicationV2",app=>{if(!active)return;for(const [k,p] of Object.entries(ui.sidebar.popouts))if(p===app){track(k,p);break;}});

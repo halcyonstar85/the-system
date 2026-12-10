@@ -49,14 +49,14 @@ function decorate(app){
 async function openChat(){
  if(!enabled())return ui.chat.renderPopout();
  if(opening)return opening;
- opening=(async()=>{const app=ui.sidebar?.popouts?.chat??await ui.chat.renderPopout();if(!app?.element)throw Error("Native chat popout unavailable.");current=app;const s=decorate(app);if(s?.collapsed)minimize(app,s);app.bringToFront?.();raiseWindow(app.element);ui.sidebar.collapse();return app;})().catch(e=>{console.error(ID,e);restoreSidebar();ui.notifications.error("Floating chat could not open.");}).finally(()=>opening=null);
+ opening=(async()=>{const app=ui.sidebar?.popouts?.chat??await ui.chat.renderPopout();if(!app?.element)throw Error("Native chat popout unavailable.");current=app;const s=decorate(app);if(s?.collapsed)minimize(app,s);app.bringToFront?.();raiseWindow(app.element);if(game.settings.get(ID,"floatingSidebar"))ui.sidebar.collapse();return app;})().catch(e=>{console.error(ID,e);restoreSidebar();ui.notifications.error("Floating chat could not open.");}).finally(()=>opening=null);
  return opening;
 }
 async function toggleChat(){if(current?.rendered){const s=states.get(current);if(s?.collapsed){minimize(current,s);raiseWindow(current.element);return;}remember(current,s);await current.close();return;}return openChat();}
 Hooks.once("init",()=>{
  game.settings.register(ID,"chatTextScale",{name:"Chat message text scale",hint:"Scale chat message text without resizing the chat window.",scope:"client",config:true,type:Number,range:{min:.65,max:1.5,step:.05},default:1,onChange:v=>current?.element?.style.setProperty("--ts-chat-text-scale",String(v))});
  game.settings.register(ID,"chatGeometry",{scope:"client",config:false,type:Object,default:{}});
- game.settings.register(ID,"floatingChat",{name:"Floating chat window",hint:"Open chat in a movable window instead of the sidebar.",scope:"client",config:true,type:Boolean,default:true,onChange:async v=>{if(v)await openChat();else if(current?.rendered)await current.close();else restoreSidebar();}});
+ game.settings.register(ID,"floatingChat",{name:"System chat",hint:"Use the holographic chat window. Uncheck to use native Foundry chat.",scope:"client",config:true,type:Boolean,default:true,onChange:async v=>{if(v)await openChat();else if(current?.rendered)await current.close();else restoreSidebar();}});
  game.keybindings.register(ID,"chat",{name:"Toggle floating chat",editable:[{key:"KeyH",modifiers:["Alt"]}],onDown:()=>{if(!enabled())return false;toggleChat();return true;}});
 });
 Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.openChat=openChat;if(enabled())openChat();});

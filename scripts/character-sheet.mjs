@@ -166,7 +166,6 @@ function moveWindow(root){installWindowLock(root);
 function toggleBag(a){const w=bags.get(a.uuid);if(w?.root.isConnected){w.root.remove();bags.delete(a.uuid);return;}return openBag(a);}
 function openBag(a,filter="all"){
  if(!a?.isOwner)return;
- if(!game.settings.get(ID,"compactInventory"))return showNative(a,"inventory");
  let w=bags.get(a.uuid);if(w){w.filter=filter;raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
  const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,"inventory");
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
@@ -256,7 +255,6 @@ function paintSpellbook(w){
 }
 function openSpellbook(a){
  if(!a?.isOwner)return;
- if(!game.settings.get(ID,"compactSpellbook"))return showNative(a,"spells");
  let w=spellbooks.get(a.uuid);if(w?.root.isConnected){w.root.classList.remove("collapsed");raiseWindow(w.root);return;}
  const root=document.createElement("section");root.className="ccs-cs ccs-bag ccs-spellbook";
  root.innerHTML='<header><span>◆ SPELLBOOK · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-spell-slots"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search spells" aria-label="Search spells"><nav class="ccs-spell-filters"></nav><label class="ccs-spell-prepared"><input type="checkbox"> Prepared / available</label></div><small class="ccs-spell-count"></small><div class="ccs-bag-grid"></div></div>';
@@ -568,8 +566,8 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
 const nativeSheets=new WeakMap();
 function getNativeSheet(a){let sheet=nativeSheets.get(a);if(!sheet){const C=dnd5e.applications.actor.CharacterActorSheet;sheet=new C({document:a});nativeSheets.set(a,sheet);}return sheet;}
 async function sheetOptions(a){
- const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Character Sheet Options"},content:"",buttons:[{action:"native",label:"Open Original Sheet",icon:"fas fa-book-open"},...(a.isOwner||game.user.isGM?[{action:"edit",label:"Edit Character",icon:"fas fa-pen-to-square"}]:[]),{action:"settings",label:"Module Settings",icon:"fas fa-gear"}],close:()=>null});
- if(choice==="native")return showNative(a);
+ const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Character Sheet Options"},content:"",buttons:[...(game.user.isGM?[{action:"native",label:"Open Original Sheet",icon:"fas fa-book-open"}]:[]),...(a.isOwner||game.user.isGM?[{action:"edit",label:"Edit Character",icon:"fas fa-pen-to-square"}]:[]),{action:"settings",label:"Module Settings",icon:"fas fa-gear"}],close:()=>null});
+ if(choice==="native"&&game.user.isGM)return showNative(a);
  if(choice==="edit")return editCharacter(a);
  if(choice==="settings"){const app=new foundry.applications.settings.SettingsConfig({initialCategory:ID});await app.render({force:true});const category=app.element?.querySelector(`[data-category="${ID}"]`);if(category)category.click();app.bringToFront?.();return app;}
 }
@@ -580,7 +578,7 @@ function registerCompactSheet(){
  const Base=dnd5e.applications.actor.CharacterActorSheet;
  class CompactCharacterSheet extends Base {
   render(options={},...args){
-   if(!game.settings.get(ID,"compactSheet")||!this.document?.isOwner)return super.render(options,...args);
+   if(!this.document?.isOwner)return super.render(options,...args);
    openCharacter(this.document);return this;
   }
   async close(options={}){const w=windows.get(this.document.uuid);if(w?.root.classList.contains("ccs-locked"))return this;if(w){w.root.remove();windows.delete(this.document.uuid);}return super.close(options);}
@@ -750,7 +748,7 @@ function installCharacterScaling(root){
  grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",end,{once:true});
  });
 }
-export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(!game.settings.get(ID,"compactSheet"))return showNative(a);if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.classList.remove("collapsed");raiseWindow(w.root);return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.innerHTML='<header><span>◆ CHARACTER</span><div>'+'<span class="ccs-system-level">'+systemLevelButton(a)+'</span>'+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);
+export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.classList.remove("collapsed");raiseWindow(w.root);return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.innerHTML='<header><span>◆ CHARACTER</span><div>'+'<span class="ccs-system-level">'+systemLevelButton(a)+'</span>'+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);
  root.addEventListener("contextmenu",async e=>{if(!e.target.closest(".ccs-gear-portrait"))return;e.preventDefault();e.stopPropagation();try{await editEquipmentArt(a);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  const header=root.querySelector("header");
 
@@ -778,16 +776,12 @@ function refreshNow(a){const w=windows.get(a?.uuid);if(w&&w.root.isConnected)pai
 Hooks.on("updateActor",refresh);
 for(const event of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(event,d=>refresh(d.parent?.documentName==="Actor"?d.parent:d.parent?.parent));
 Hooks.on("deleteActor",a=>{closeLearnedSkills(a);closeSpellbook(a);closeActionPopup(a);windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);bags.get(a.uuid)?.root.remove();bags.delete(a.uuid);});
-Hooks.on("renderApplicationV2",(app,html)=>{if(!game.settings.get(ID,"compactSheet"))return;const a=app.document;if(a?.type!=="character"||!a.isOwner||app!==a.sheet)return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ccs-cs-launch"))return;const b=document.createElement("button");b.className="ccs-cs-launch header-control";b.title="The System";b.innerHTML=icon("user");b.onclick=()=>openCharacter(a);h.append(b);});
-Hooks.once("init",()=>{game.settings.register(ID,"showXP",{name:"Show XP bar",hint:"Hide for milestone advancement.",scope:"client",config:true,type:Boolean,default:true,onChange:()=>{for(const w of windows.values())paint(w);}});registerCompactSheet();game.keybindings.register(ID,"character",{name:"Open System character sheet",editable:[{key:"KeyC",modifiers:["Alt"]}],onDown:()=>{if(!game.settings.get(ID,"compactSheet"))return false;const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)openCharacter(a);else{const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner);if(actors.length===1)openCharacter(actors[0]);else ui.notifications.info("Select a character or open its sheet.");}return true;}});});
+Hooks.on("renderApplicationV2",(app,html)=>{const a=app.document;if(a?.type!=="character"||!a.isOwner||app!==a.sheet)return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ccs-cs-launch"))return;const b=document.createElement("button");b.className="ccs-cs-launch header-control";b.title="The System";b.innerHTML=icon("user");b.onclick=()=>openCharacter(a);h.append(b);});
+Hooks.once("init",()=>{game.settings.register(ID,"showXP",{name:"Show XP bar",hint:"Hide for milestone advancement.",scope:"client",config:true,type:Boolean,default:true,onChange:()=>{for(const w of windows.values())paint(w);}});registerCompactSheet();game.keybindings.register(ID,"character",{name:"Open System character sheet",editable:[{key:"KeyC",modifiers:["Alt"]}],onDown:()=>{const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)openCharacter(a);else{const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner);if(actors.length===1)openCharacter(actors[0]);else ui.notifications.info("Select a character or open its sheet.");}return true;}});});
 
 Hooks.once("init",()=>{
  game.settings.register(ID,"windowLocks",{scope:"client",config:false,type:Object,default:{}});
  game.settings.register(ID,"characterScale",{scope:"client",config:false,type:Number,default:1});
- const clearWindows=collection=>{for(const w of collection.values())w.root.remove();collection.clear();};
- game.settings.register(ID,"compactSheet",{name:"Compact character sheet",hint:"Use the compact character sheet instead of the original D&D sheet.",scope:"client",config:true,type:Boolean,default:true,onChange:enabled=>{if(!enabled){clearWindows(windows);for(const el of actionPopups.values())el.remove();actionPopups.clear();document.querySelectorAll(".ccs-cs-launch").forEach(el=>el.remove());}}});
- game.settings.register(ID,"compactInventory",{name:"Compact inventory",hint:"Use the separate compact inventory window; disable to open the native inventory.",scope:"client",config:true,type:Boolean,default:true,onChange:enabled=>{if(!enabled)clearWindows(bags);}});
- game.settings.register(ID,"compactSpellbook",{name:"Compact spellbook",hint:"Use the separate compact spellbook; disable to open the native spell list.",scope:"client",config:true,type:Boolean,default:true,onChange:enabled=>{if(!enabled)clearWindows(spellbooks);}});
  game.settings.register(ID,"tokenizerIntegration",{name:"Tokenizer 2 integration",hint:"Use Tokenizer 2 when editing character artwork, if installed.",scope:"client",config:true,type:Boolean,default:true});
  game.settings.register(ID,"hudFade",{name:"Fade inactive HUD windows",hint:"Fade floating toolbars, hotbar, chat and sidebar windows when not in use.",scope:"client",config:true,type:Boolean,default:true,onChange:enabled=>document.body.classList.toggle("ccs-no-hud-fade",!enabled)});
 });
