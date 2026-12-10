@@ -1,4 +1,4 @@
-import {artificialFlyItems,tinkerBaitItems,TINKER_BAIT,fishingGear,fishingBait,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
+import {basicFishingTackleItem,artificialFlyItems,tinkerBaitItems,TINKER_BAIT,fishingGear,fishingBait,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
 // Campaign stock and price policy. Arithmetic is always integer copper.
 export const COINS={pp:1000,gp:100,ep:50,sp:10,cp:1};
 export const SETTLEMENTS={
@@ -143,6 +143,23 @@ export function tinkerBaitStock(config){
  const quantity=Math.max(3,SETTLEMENTS[config.settlement]?.quantity??3),grade=Number(config.grade)||0;
  return tinkerBaitItems().filter(i=>grade>=(TINKER_BAIT.find(b=>b.id===flag(i).tinkerBait)?.grade??0)).map(i=>({key:"tinker-bait:"+flag(i).tinkerBait,name:i.name,img:i.img,type:i.type,category:"fishing",tier:0,base:marketPrice(i),quantity,data:i}));
 }
+export function basicTackleStock(config){
+ const data=basicFishingTackleItem();
+ return {key:"fishing-gear:Fishing Tackle:0",name:data.name,img:data.img,type:data.type,category:"fishing",tier:0,base:marketPrice(data),quantity:Math.max(1,SETTLEMENTS[config.settlement]?.quantity??3),data};
+}
+// Existing shops receive one permanent staple row; a sold-out row is preserved
+// until a GM restocks. Player-sold gear never counts as vendor staple stock.
+export function ensureBasicTackleStock(rows,config,makeId){
+ if(config.vendor!=="fishing")return rows;
+ const has=rows.some(row=>{
+  if(row.stockOrigin==="player"||(!row.stockOrigin&&row.data&&!row.key&&!row.uuid))return false;
+  const item=row.data??row,gear=fishingGear({...item,system:{...item.system,quantity:1}});
+  return gear?.family==="Fishing Tackle"&&gear.bonus===0&&!ordinaryFishingTackle(row);
+ });
+ if(has)return rows;
+ const row=basicTackleStock(config);
+ return [...rows,{...row,id:makeId(),stockOrigin:"vendor",restockQuantity:row.quantity}];
+}
 export function generateStock(items,config,rng=Math.random){
  if(config.vendor===SIDE_VENDOR)return sideStartingStock(items);
  const size=SETTLEMENTS[config.settlement],vendor=VENDORS[config.vendor],pool=items.filter(i=>!flag(i).artificialFly&&!flag(i).tinkerBait&&eligibleStock(i,config));
@@ -152,8 +169,8 @@ export function generateStock(items,config,rng=Math.random){
  const take=i=>{const key=stockKey(i);if(seen.has(key))return;seen.add(key);const cat=itemCategory(i),tier=rarityTier(i),bulk=["ammo","food","materials","fishing","goods","potions"].includes(cat)&&tier===0;
  const quantity=["ascensions","skills"].includes(cat)||tier>=2?1:cat==="fishing"&&/bait/i.test(i.name)?Math.max(12,Math.ceil(rng()*size.quantity*8)):Math.max(1,Math.ceil(rng()*size.quantity/(bulk?1:3)));
  rows.push({key,uuid:i.uuid,name:i.name,img:i.img,type:i.type,category:cat,tier,base:marketPrice(i),quantity});};
- // Guarantee staple bait and baseline tackle where available.
- if(config.vendor==="fishing"){for(const re of [/^Fishing Bait$/i,/^Fishing Tackle$/i]){const i=pool.find(x=>re.test(x.name));if(i&&rows.length<target)take(i);}if(config.grade>0&&rows.length<target){const advanced=pool.filter(i=>!seen.has(stockKey(i))&&!/bait/i.test(i.name)).sort((a,b)=>rarityTier(b)-rarityTier(a)||marketPrice(b)-marketPrice(a));if(advanced.length)take(advanced[0]);}}
+ // Basic tackle is mandatory, even with a one-entry stock limit or absent compendium.
+ if(config.vendor==="fishing"){const basic=pool.find(i=>{const g=fishingGear(i);return g?.family==="Fishing Tackle"&&g.bonus===0;});if(basic)take(basic);else{const row=basicTackleStock(config);rows.push(row);seen.add(row.key);}const bait=pool.find(x=>/^Fishing Bait$/i.test(x.name));if(bait&&rows.length<target)take(bait);if(config.grade>0&&rows.length<target){const advanced=pool.filter(i=>!seen.has(stockKey(i))&&!/bait/i.test(i.name)).sort((a,b)=>rarityTier(b)-rarityTier(a)||marketPrice(b)-marketPrice(a));if(advanced.length)take(advanced[0]);}}
  if(["ascension","skillbook"].includes(config.vendor)&&config.grade>0&&rows.length<target){const advanced=pool.slice().sort((a,b)=>rarityTier(b)-rarityTier(a)||marketPrice(b)-marketPrice(a));if(advanced.length)take(advanced[0]);}
  const pick=g=>{const candidates=(groups.get(g)??[]).filter(i=>!seen.has(stockKey(i)));if(!candidates.length)return false;const weight=i=>1/Math.pow(3,rarityTier(i)),total=candidates.reduce((n,i)=>n+weight(i),0);let n=rng()*total;const chosen=candidates.find(i=>(n-=weight(i))<=0)??candidates.at(-1);take(chosen);return true;};
  for(const g of groups.keys())if(rows.length<target)pick(g);

@@ -12,6 +12,10 @@ export function fishingGear(i){
  if(!BASIC_KITS.includes(name)&&name!=="Frost Rod")return null;
  return {id:idOf(i),name:i.name,family:name,bonus, frost:name==="Frost Rod",attuned:i.system.attunement!=="required"||i.system.attuned===true,charges:Math.max(0,Number(i.system.uses?.max??0)-Number(i.system.uses?.spent??0)),img:i.img};
 }
+// Self-contained baseline gear for vendors without a usable compendium source.
+export function basicFishingTackleItem(){
+ return {name:"Fishing Tackle",type:"equipment",img:"icons/tools/fishing/rod-wood-blue-tan.webp",system:{quantity:1,source:{rules:"2014"},rarity:"common",type:{value:"trinket"},price:{value:1,denomination:"gp"},weight:{value:4,units:"lb"},description:{value:"<p>A basic fishing tackle box with a rod, line, hooks and floats. Equip in the Fishing profession Tackle slot to fish. Grants no bonus to fishing checks.</p>"}},flags:{[ID]:{fishingGear:{name:"Fishing Tackle"}}}};
+}
 export function defaultTackle(environment,location=""){
  if(environment==="arctic")return "Ice Fishing Tackle";
  if(environment==="deep-ocean")return "Gravity Fishing Tackle";

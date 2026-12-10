@@ -3,7 +3,7 @@ import {gatheringSound,unlockGatheringAudio} from "./gathering-ui.mjs";
 import {validateSaleBasket,validatePurchaseBasket,basketQuantities,basketGroups,sameTradeState} from "./shop-basket.mjs";
 import {SHOP_PANELS,shopLayout,dragShopPanel,compactShopAppearance,SHOP_LAYOUT_VERSION} from "./shop-layout.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
-import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,artificialFlyStock,tinkerBaitStock,SIDE_VENDOR,sidePackName,missingSidePacks} from "./shop-economy.mjs";
+import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,ensureBasicTackleStock,artificialFlyStock,tinkerBaitStock,SIDE_VENDOR,sidePackName,missingSidePacks} from "./shop-economy.mjs";
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
 import {isExplorerPack,explorerContents} from "./playtest-rewards.mjs";
@@ -101,7 +101,7 @@ async function findStockItem(){
 async function manageInventory(tile){
  if(!game.user.isGM)throw Error("GM only.");
  let old=cfg(tile);if(!old||old.pending)throw Error("Shop is synchronizing a transaction. Reopen before editing.");
- let rows=clone(prepareRestockStock(withoutOrdinaryTackle(old.stock)));
+ let rows=clone(prepareRestockStock(ensureBasicTackleStock(withoutOrdinaryTackle(old.stock),old,()=>foundry.utils.randomID())));
  while(true){
   const legacy=(old.stock??[]).some(r=>!playerSoldStock(r)&&r.restockQuantity==null);
   const html='<p>Set current stock, restock quantities and market values (gp). Player-sold items are liquidated at their listed value when restocking.</p>'+(legacy?'<p>Original quantities were not recorded for this older shop. Adjust the restock quantities as needed; current quantities are used initially.</p>':"")+'<div class="ts-stock-head"><span>Item</span><span>Current</span><span>Restock</span><span>Value (gp)</span><span>Remove</span></div><div class="ts-stock-editor">'+rows.map(r=>'<div class="ts-stock-line" data-id="'+esc(r.id)+'"><div><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>'+esc(playerSoldStock(r)?"Player-sold · liquidate on restock":CATEGORIES[r.category]??r.type)+'</small></span></div><input aria-label="Quantity" type="number" min="0" max="100000" step="1" name="q_'+esc(r.id)+'" value="'+r.quantity+'"><input aria-label="Restock quantity" type="number" min="0" max="100000" step="1" name="restock_'+esc(r.id)+'" value="'+r.restockQuantity+'" '+(playerSoldStock(r)?"disabled":"")+'> <input aria-label="Market value in gold" type="number" min="0" max="1000000" step="0.01" name="p_'+esc(r.id)+'" value="'+(r.base/100)+'"><input aria-label="Remove item" type="checkbox" name="remove_'+esc(r.id)+'"></div>').join("")+'</div>';
@@ -111,7 +111,7 @@ async function manageInventory(tile){
   rows=result.rows;
   if(result.action==="save"){await saveShopFields(tile,{stock:old.stock},{stock:rows});ui.notifications.info("Shop inventory saved.");return;}
   if(result.action==="restock"){
-   const next=restockShop({...old,stock:rows});
+   const next=restockShop({...old,stock:ensureBasicTackleStock(rows,old,()=>foundry.utils.randomID())});
    if(!await confirmShop("Restock "+old.name,"<p>Restore vendor stock to its restock quantities and liquidate "+next.liquidated+" remaining player-sold items?</p><p>Gold added: <b>"+showMoney(next.credit)+"</b> · New shop funds: <b>"+showMoney(next.gold)+"</b>.</p>","Restock"))continue;
    await saveShopFields(tile,{stock:old.stock,gold:old.gold,restockCredit:old.restockCredit},{stock:next.stock,gold:next.gold,restockCredit:0});
    ui.notifications.info(old.name+" restocked · "+showMoney(next.credit)+" added to shop funds.");
@@ -272,7 +272,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
    if(!namedFishingTackle(row))return row;
    try{const source=row.data??await fromUuid(row.uuid);return source&&fishingGear(source)&&!ordinaryFishingTackle(source)?row:null;}catch{return null;}
   }));
-  shop.stock=checked.filter(Boolean);
+  shop.stock=ensureBasicTackleStock(checked.filter(Boolean),shop,()=>foundry.utils.randomID());
   if(shop.vendor==="fishing"&&!shop.artificialFlyStockVersion){for(const row of artificialFlyStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.artificialFlyStockVersion=1;}
   if(shop.vendor==="fishing"&&!shop.tinkerBaitStockVersion){for(const row of tinkerBaitStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.tinkerBaitStockVersion=1;}
   shop.stock=prepareRestockStock(shop.stock);
