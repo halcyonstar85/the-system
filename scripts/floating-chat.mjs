@@ -24,9 +24,18 @@ function constrainChat(app,s){
 }
 // Foundry may replace either the ApplicationV2 instance or its DOM after a render.
 // Use the sidebar registry as authority; never reopen a deliberately closed chat.
+let lastChatRender=null;
+function isChatPopout(app){
+ const ChatPopout=foundry.applications.sidebar?.apps?.ChatPopout;
+ return !!app&&(app===ui.sidebar?.popouts?.chat||app.constructor?.name==="ChatPopout"||(typeof ChatPopout==="function"&&app instanceof ChatPopout));
+}
+function attachedChat(app){return !!app?.element?.isConnected&&app.element.ownerDocument===document&&!!app.element.querySelector(".window-header");}
 function liveChat(){
- const app=ui.sidebar?.popouts?.chat??current;
- return app?.element?.isConnected?app:null;
+ const registered=ui.sidebar?.popouts?.chat;
+ for(const app of [registered,lastChatRender,current])if(attachedChat(app))return app;
+ const ChatPopout=foundry.applications.sidebar?.apps?.ChatPopout;
+ try{for(const app of ChatPopout?.instances?.()??[])if(isChatPopout(app)&&attachedChat(app))return app;}catch(error){console.debug(ID,"Chat instance lookup",error);}
+ return null;
 }
 function stopObserving(s){s?.rootObserver?.disconnect();s?.headerObserver?.disconnect();if(s){s.observedRoot=null;s.observedHeader=null;}}
 function needsRepair(app,s){
@@ -35,6 +44,7 @@ function needsRepair(app,s){
  return !s?.ready||s.root!==el||!el.classList.contains("ccs-floating-chat")||el.classList.contains("ccs-chat-collapsed")!==s.collapsed||
   !el.querySelector(":scope > .ccs-chat-resize")||
   !!header&&(s.header!==header||!header.querySelector(".ccs-lock")||!header.querySelector(".ccs-chat-minimize")||
+   el.classList.contains("ccs-locked")!==(header.querySelector(".ccs-lock")?.getAttribute("aria-pressed")==="true")||
    !!header.querySelector(".window-title")&&header.querySelector(".window-title").textContent!=="◆ CHAT");
 }
 function adoptChat(app){
@@ -110,14 +120,25 @@ function decorate(app){
 async function openChat(){
  if(!enabled())return ui.chat.renderPopout();
  if(opening)return opening;
- opening=(async()=>{const app=liveChat()??await ui.chat.renderPopout();if(!app?.element?.isConnected)throw Error("Native chat popout unavailable.");const s=adoptChat(app);if(s?.collapsed)minimize(app,s);app.bringToFront?.();raiseWindow(app.element);if(game.settings.get(ID,"floatingSidebar"))ui.sidebar.collapse();return app;})().catch(e=>{console.error(ID,e);restoreSidebar();ui.notifications.error("Floating chat could not open.");}).finally(()=>opening=null);
+ opening=(async()=>{const existing=liveChat(),rendered=existing??await ui.chat.renderPopout(),app=liveChat()??rendered;if(!attachedChat(app))throw Error("Native chat popout unavailable.");const s=adoptChat(app);if(s?.collapsed)minimize(app,s);app.bringToFront?.();raiseWindow(app.element);if(game.settings.get(ID,"floatingSidebar"))ui.sidebar.collapse();return app;})().catch(e=>{console.error(ID,e);restoreSidebar();ui.notifications.error("Floating chat could not open.");}).finally(()=>opening=null);
  return opening;
 }
 async function toggleChat(){reconcileChat();if(current?.rendered&&current.element?.isConnected){const s=states.get(current);if(s?.collapsed){minimize(current,s);raiseWindow(current.element);return;}remember(current,s);await current.close();return;}return openChat();}
 Hooks.once("init",()=>{
  game.settings.register(ID,"chatTextScale",{name:"Chat message text scale",hint:"Scale chat message text without resizing the chat window.",scope:"client",config:true,type:Number,range:{min:.65,max:1.5,step:.05},default:1,onChange:v=>current?.element?.style.setProperty("--ts-chat-text-scale",String(v))});
  game.settings.register(ID,"chatGeometry",{scope:"client",config:false,type:Object,default:{}});
- game.settings.register(ID,"floatingChat",{name:"System chat",hint:"Use the holographic chat window. Uncheck to use native Foundry chat.",scope:"client",config:true,type:Boolean,default:true,onChange:async v=>{if(v)await openChat();else{const app=liveChat();stopObserving(states.get(current));if(app?.rendered)await app.close();else restoreSidebar();}}});
+ game.settings.register(ID,"floatingChat",{name:"System chat",hint:"Use the holographic chat window. Uncheck to use native Foundry chat.",scope:"client",config:true,type:Boolean,default:true,onChange:async v=>{if(v)await openChat();else{
+ const app=liveChat();stopObserving(states.get(current));
+ if(app){const s=states.get(app);if(s){remember(app,s);stopObserving(s);s.headerAbort?.abort();s.header=null;}
+  // Remove custom restrictions before closing even if the native render flag is stale.
+  const el=app.element;el.classList.remove("ccs-floating-chat","ccs-chat-collapsed","ccs-locked");
+  for(const control of el.querySelectorAll(".ccs-chat-minimize,.ccs-chat-resize,.window-header .ccs-lock"))control.remove();
+  const title=el.querySelector(".window-title");if(title&&title.textContent==="◆ CHAT")title.textContent=app.title;
+  for(const key of ["--ts-chat-width","--ts-chat-height","--ts-chat-text-scale"])el.style.removeProperty(key);
+  try{await app.close({animate:false});}catch(error){console.warn(ID,"Native chat close failed",error);}
+ }
+ restoreSidebar();
+}}});
  game.keybindings.register(ID,"chat",{name:"Toggle floating chat",editable:[{key:"KeyH",modifiers:["Alt"]}],onDown:()=>{if(!enabled())return false;toggleChat();return true;}});
 });
 Hooks.once("ready",()=>{
@@ -127,7 +148,9 @@ Hooks.once("ready",()=>{
  // Only watch direct application mount/unmount, not chat messages or editor mutations.
  const observer=new MutationObserver(queueReconcile);observer.observe(document.body,{childList:true});
 });
-Hooks.on("renderApplicationV2",app=>{if(!game.ready||!enabled())return;if(app===current||app===ui.sidebar?.popouts?.chat)queueReconcile();});
+function chatRendered(app){if(!isChatPopout(app)&&app!==current)return;lastChatRender=app;queueReconcile();}
+Hooks.on("renderApplicationV2",chatRendered);
+Hooks.on("renderChatPopout",chatRendered);
 Hooks.on("renderSidebar",queueReconcile);
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
