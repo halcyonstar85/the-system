@@ -1461,3 +1461,13 @@ body[data-ccs-skin="leather"] .ccs-cs-identity>.ccs-inspiration:not(.selected){c
 body[data-ccs-skin="leather"] #hotbar.ccs-hud-native :is(.macro-key,.keybind,.macro-number,.slot-number){
  color:#eee5d7;background:#2c2018d9;text-shadow:0 1px 1px #130d08;
 }
+
+/* Preserve actual locked chat rectangle regardless of message contents. */
+.ccs-floating-chat.ccs-locked:not(.ccs-chat-collapsed){width:var(--ts-chat-width)!important;min-width:var(--ts-chat-width)!important;max-width:var(--ts-chat-width)!important;height:var(--ts-chat-height)!important;min-height:var(--ts-chat-height)!important;max-height:var(--ts-chat-height)!important;left:var(--ts-chat-left)!important;top:var(--ts-chat-top)!important;right:auto!important;bottom:auto!important;box-sizing:border-box!important;flex:none!important;overflow:hidden!important}
+.ccs-floating-chat>.window-content{flex:1 1 0;min-height:0!important;min-width:0!important;overflow:hidden}
+.ccs-floating-chat :is(.chat-log,#chat-log,.chat-scroll){min-width:0;min-height:0;overflow-y:auto!important;overflow-x:hidden!important;overflow-wrap:anywhere}
+.ccs-floating-chat :is(.chat-message,.message-content){min-width:0;max-width:100%;overflow-wrap:anywhere}
+.ccs-floating-chat .message-content :is(img,table,pre){max-width:100%;overflow:auto}
+.ccs-floating-chat .chat-message{font-size:calc(14px * var(--ts-chat-text-scale,1))}
+.ccs-cs .ccs-cs-initiative{display:flex;align-items:center;justify-content:center;gap:4px;min-height:20px;padding:2px 3px;font-size:11px;white-space:nowrap}
+.ccs-cs>header .ccs-window-detach{flex:none;width:24px;cursor:pointer}
