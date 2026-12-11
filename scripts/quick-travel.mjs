@@ -15,6 +15,7 @@ const pending=new Map(),locks=new Set();
 let manager=null,travel=null;
 const save=async data=>{gm();await game.settings.set(ID,KEY,data);};
 function destination(p){
+ if(!p?.scene||!p.region||!p.level)return null;
  const scene=game.scenes.get(p?.scene),region=scene?.regions.get(p?.region),level=scene?.levels.get(p?.level);
  return scene&&region&&level&&Array.from(region.levels??[]).includes(level.id)?{scene,region,level}:null;
 }
@@ -29,6 +30,7 @@ function eligible(t,tile,user){
  return !!(t&&tile&&tile.getFlag(ID,FLAG)&&!tile.hidden&&!t.hidden&&t.actor?.type==="character"&&t.parent?.id===tile.parent?.id&&assigned(tile,levelId(t))&&t.testUserPermission(user,"OWNER")&&range(t,tile));
 }
 function sourceToken(a,tile){
+ if(!a||!tile?.parent?.tokens)return null;
  const selected=(canvas.tokens?.controlled??[]).map(t=>t.document).filter(t=>t.actor?.uuid===a.uuid&&eligible(t,tile,game.user));
  if(selected.length===1)return selected[0];if(selected.length>1)return null;
  const found=[...tile.parent.tokens].filter(t=>t.actor?.uuid===a.uuid&&eligible(t,tile,game.user));
@@ -52,7 +54,7 @@ function shell(title,onClose){
  return root;
 }
 function mapHTML(data,selected,editing){
- if(!data.image)return '<div class="ts-travel-empty">No city map configured.</div>';
+ if(!data.image)return '<div class="ts-travel-empty">No city map configured. Use Set Map Image first.</div>';
  return '<div class="ts-travel-map-scroll"><div class="ts-travel-map"><img draggable="false" src="'+esc(data.image)+'" alt="Lavstead city map">'+(data.points??[]).filter(p=>editing||p.enabled!==false).map(p=>'<button type="button" class="ts-travel-pin '+(p.id===selected?"selected":"")+'" style="left:'+Math.max(0,Math.min(100,Number(p.x)||0))+'%;top:'+Math.max(0,Math.min(100,Number(p.y)||0))+'%" data-pin="'+esc(p.id)+'" title="'+esc(p.name)+'" aria-label="'+esc(p.name)+'"><i class="fas fa-gem"></i><span>'+esc(p.name)+'</span></button>').join("")+'</div></div>';
 }
 function coordinates(event,root){
@@ -63,22 +65,27 @@ function coordinates(event,root){
 const options=(rows,value)=>rows.map(([id,name])=>'<option value="'+esc(id)+'" '+(id===value?"selected":"")+'>'+esc(name)+'</option>').join("");
 async function editPoint(p){
  gm();const scenes=[...game.scenes].sort((a,b)=>a.name.localeCompare(b.name));
- const content=document.createElement("div");content.className="ts-travel-editor";
- content.innerHTML='<label>Location name<input name="name" required value="'+esc(p.name??"")+'"></label><label>Area information<textarea name="description" rows="5">'+esc(p.description??"")+'</textarea></label><label>Area artwork (optional path)<input name="art" value="'+esc(p.art??"")+'"></label><label>Destination scene<select name="scene">'+options([["","Choose a scene"],...scenes.map(s=>[s.id,s.name])],p.scene)+'</select></label><label>Arrival region<select name="region"></select></label><label><input type="checkbox" name="enabled" '+(p.enabled===false?"":"checked")+'> Available to players</label><p>Use a single-level landing region. Create one with Place Arrival on the destination scene if needed.</p>';
- const sceneInput=content.querySelector('[name="scene"]'),regionInput=content.querySelector('[name="region"]');
- function regions(){const s=game.scenes.get(sceneInput.value);const rows=[...s?.regions??[]].filter(r=>Array.from(r.levels??[]).length===1).sort((a,b)=>a.name.localeCompare(b.name));regionInput.innerHTML=options([["","Not configured"],...rows.map(r=>[r.id,r.name])],s?.id===p.scene?p.region:"");}
- sceneInput.onchange=regions;regions();
- const v=await foundry.applications.api.DialogV2.wait({window:{title:"Travel Destination"},position:{width:480},content,buttons:[{action:"save",label:"Save Destination",callback:(_e,b)=>{const f=b.form.elements;return {name:f.name.value.trim(),description:f.description.value,art:f.art.value.trim(),scene:f.scene.value,region:f.region.value,enabled:f.enabled.checked};}},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ const content=document.createElement("div");
+ const fields=document.createElement("div");fields.className="ts-travel-editor";content.append(fields);
+ fields.innerHTML='<label>Location name<input name="name" required value="'+esc(p.name??"")+'"></label><label>Area information<textarea name="description" rows="5">'+esc(p.description??"")+'</textarea></label><label>Area artwork (optional path)<input name="art" value="'+esc(p.art??"")+'"></label><label>Destination scene<select name="scene">'+options([["","Choose a scene"],...scenes.map(s=>[s.id,s.name])],p.scene)+'</select></label><label>Arrival region<select name="region"></select></label><label><input type="checkbox" name="enabled" '+(p.enabled===false?"":"checked")+'> Available to players</label><p>Use a single-level landing region. Create one with Place Arrival on the destination scene if needed.</p>';
+ function bindRegions(root){const sceneInput=root.querySelector('[name="scene"]'),regionInput=root.querySelector('[name="region"]');if(!sceneInput||!regionInput)return;
+  function regions(preferred=""){const s=game.scenes.get(sceneInput.value);const rows=[...(s?.regions??[])].filter(r=>Array.from(r.levels??[]).length===1).sort((a,b)=>a.name.localeCompare(b.name));regionInput.innerHTML=options([["","Not configured"],...rows.map(r=>[r.id,r.name])],preferred);}
+  sceneInput.onchange=()=>regions();regions(sceneInput.value===p.scene?p.region:"");
+ }
+ const v=await foundry.applications.api.DialogV2.wait({window:{title:"Travel Destination"},position:{width:480},content,render:(_e,dialog)=>bindRegions(dialog.element),buttons:[{action:"save",label:"Save Destination",callback:(_e,b)=>{const f=b.form.elements,get=k=>f.namedItem(k);return {name:get("name").value.trim(),description:get("description").value,art:get("art").value.trim(),scene:get("scene").value,region:get("region").value,enabled:get("enabled").checked};}},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
  if(!v)return null;if(!v.name)throw Error("Enter a location name.");
  const r=game.scenes.get(v.scene)?.regions.get(v.region);
  return {...p,...v,level:Array.from(r?.levels??[])[0]??""};
 }
 async function editMap(){
- gm();const content=document.createElement("div");content.className="ts-travel-editor";
- content.innerHTML='<label>Lavstead map image<input name="image" value="'+esc(cfg().image)+'" placeholder="worlds/.../lavstead.webp"></label><button type="button" data-browse>Browse files</button>';
- content.querySelector("[data-browse]").onclick=()=>new foundry.applications.apps.FilePicker.implementation({type:"image",current:content.querySelector("input").value,callback:path=>content.querySelector("input").value=path}).render(true);
- const image=await foundry.applications.api.DialogV2.wait({window:{title:"Configure Lavstead Map"},content,buttons:[{action:"save",label:"Save Map",callback:(_e,b)=>b.form.elements.image.value.trim()},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
- if(image!==null&&image!==undefined)await save({...cfg(),image});
+ gm();const content=document.createElement("div");
+ const fields=document.createElement("div");fields.className="ts-travel-editor";content.append(fields);
+ fields.innerHTML='<label>Lavstead map image<input name="image" value="'+esc(cfg().image)+'" placeholder="worlds/.../lavstead.webp"></label><button type="button" data-browse>Browse files</button>';
+ const image=await foundry.applications.api.DialogV2.wait({window:{title:"Configure Lavstead Map"},content,render:(_e,dialog)=>{
+  const input=dialog.element.querySelector('[name="image"]'),browse=dialog.element.querySelector("[data-browse]");if(!input||!browse)return;
+  browse.onclick=()=>{try{new foundry.applications.apps.FilePicker.implementation({type:"image",current:input.value,callback:path=>{input.value=path;}}).render(true);}catch(err){error(err);}};
+ },buttons:[{action:"save",label:"Save Map",callback:(_e,b)=>b.form.elements.namedItem("image").value.trim()},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ if(typeof image==="string"&&image.trim()){await save({...cfg(),image:image.trim()});ui.notifications.info("Lavstead map saved. Click Add Location to place a crystal.");}
 }
 async function placeArrival(){
  gm();const s=canvas.scene,l=canvas.level;if(!s||!l)throw Error("Open the destination scene and floor.");
@@ -93,11 +100,12 @@ export async function placeTravelObelisk(){
  const result=await foundry.applications.api.DialogV2.wait({window:{title:"Place Travel Obelisk"},content:'<div class="form-group"><label>Artwork path</label><input name="art" value="'+ART+'"></div><div class="form-group"><label>Interaction range (ft)</label><input name="range" type="number" min="0" max="100" value="15"></div>',buttons:[{action:"place",label:"Place Obelisk",callback:(_e,b)=>({art:b.form.elements.art.value.trim()||ART,range:Math.max(0,Math.min(100,Number(b.form.elements.range.value)||0))})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
  if(!result)return;
  const size=Number(s.grid.size)||100;
- await placeNewTile(s,{name:"Travel Obelisk",width:size,height:size,elevation:l.elevation.bottom,levels:[l.id],hidden:false,texture:{src:result.art},flags:{[ID]:{[FLAG]:{range:result.range}}}},"Travel Obelisk");
+ const tile=await placeNewTile(s,{name:"Travel Obelisk",width:size,height:size,elevation:l.elevation.bottom,levels:[l.id],hidden:false,texture:{src:result.art},flags:{[ID]:{[FLAG]:{range:result.range}}}},"Travel Obelisk");
+ if(tile)ui.notifications.info("Travel Obelisk placed. Switch to Token Controls, select a character within range, then click the obelisk.");
 }
 function paintManager(){
  if(!manager?.root.isConnected)return;const w=manager,d=cfg(),p=points().find(x=>x.id===w.selected),dest=destination(p);
- w.root.querySelector(".ts-travel-body").innerHTML='<div class="ts-travel-toolbar"><button data-act="map">Set Map Image</button><button data-act="add" '+(!d.image?"disabled":"")+'>Add Location</button><button data-act="obelisk">Place Obelisk</button></div><div class="ts-travel-layout">'+mapHTML(d,w.selected,true)+'<aside><small>DESTINATION MANAGEMENT</small><select data-locations>'+options([["","Select a location"],...points().map(x=>[x.id,x.name])],w.selected)+'</select>'+(p?'<h2>'+esc(p.name)+'</h2><p class="ts-travel-description">'+esc(p.description)+'</p><p>'+esc(dest?dest.scene.name+" · "+dest.level.name:"No arrival configured")+'</p><button data-act="edit">Edit Details</button><button data-act="move">Move Crystal</button><button data-act="arrival">Place Arrival on Current Scene</button><button data-act="delete">Delete Location</button>':'<p>Choose a crystal or add a location.</p>')+'<div class="ts-travel-hint">'+esc(w.mode==="add"?"Click the city map to add a crystal.":w.mode==="move"?"Click the new crystal position.":"Map points are shared with all players.")+'</div></aside></div>';
+ w.root.querySelector(".ts-travel-body").innerHTML='<div class="ts-travel-toolbar"><button data-act="map">Set Map Image</button><button data-act="add" title="'+(!d.image?"Set the city map image first":"Click a location on the map to place a crystal")+'" '+(!d.image?"disabled":"")+'>Add Location</button><button data-act="obelisk">Place Obelisk</button></div><div class="ts-travel-layout">'+mapHTML(d,w.selected,true)+'<aside><small>DESTINATION MANAGEMENT</small><select data-locations>'+options([["","Select a location"],...points().map(x=>[x.id,x.name])],w.selected)+'</select>'+(p?'<h2>'+esc(p.name)+'</h2><p class="ts-travel-description">'+esc(p.description)+'</p><p>'+esc(dest?dest.scene.name+" · "+dest.level.name:"No arrival configured")+'</p><button data-act="edit">Edit Details</button><button data-act="move">Move Crystal</button><button data-act="arrival">Place Arrival on Current Scene</button><button data-act="delete">Delete Location</button>':'<p>Choose a crystal or add a location.</p>')+'<div class="ts-travel-hint">'+esc(w.mode==="add"?"Click the city map to add a crystal.":w.mode==="move"?"Click the new crystal position.":"Map points are shared with all players.")+'</div></aside></div>';
 }
 export function openTravelManager(){
  gm();if(manager?.root.isConnected){raiseWindow(manager.root);paintManager();return;}
@@ -112,14 +120,14 @@ export function openTravelManager(){
   try{
    if(b)switch(b.dataset.act){
     case "map":await editMap();break;
-    case "add":w.mode="add";break;
+    case "add":if(!cfg().image)throw Error("Set the city map image first.");w.mode=w.mode==="add"?"":"add";ui.notifications.info(w.mode?"Click a location on the city map to place a crystal.":"Crystal placement cancelled.");break;
     case "move":if(p)w.mode="move";break;
     case "edit":if(p){const v=await editPoint(p);if(v)await save({...cfg(),points:points().map(x=>x.id===v.id?v:x)});}break;
     case "delete":if(p&&await foundry.applications.api.DialogV2.confirm({window:{title:"Delete Travel Location"},content:"Remove "+esc(p.name)+" from the network? Its arrival region and obelisks are retained."})){await save({...cfg(),points:points().filter(x=>x.id!==p.id)});w.selected="";}break;
     case "obelisk":{root.style.visibility="hidden";try{await placeTravelObelisk();}finally{root.style.visibility="";}break;}
     case "arrival":if(p){root.style.visibility="hidden";let v;try{v=await placeArrival();}finally{root.style.visibility="";}if(v)await save({...cfg(),points:points().map(x=>x.id===p.id?{...x,...v}:x)});}break;
    }else if(w.mode==="add"){
-    const v=await editPoint({id:foundry.utils.randomID(),...pos,enabled:true});if(v){await save({...cfg(),points:[...points(),v]});w.selected=v.id;}w.mode="";
+    w.mode="";const v=await editPoint({id:foundry.utils.randomID(),...pos,enabled:true});if(v){await save({...cfg(),points:[...points(),v]});w.selected=v.id;}w.mode="";
    }else if(w.mode==="move"&&p){await save({...cfg(),points:points().map(x=>x.id===p.id?{...x,...pos}:x)});w.mode="";}
   }catch(err){error(err);}finally{w.busy=false;paintManager();}
  });
@@ -156,6 +164,7 @@ async function confirmTravel(w){
 }
 export async function interactTravelObelisk(a,node){
  const tile=await fromUuid(node.tileUuid);if(!tile||!sourceToken(a,tile))throw Error("Select one character within reach of the obelisk.");
+ if(!cfg().image){ui.notifications.warn("The Lavstead travel network has no map yet. A GM must configure it first.");return;}
  if(travel?.root.isConnected){travel.root.remove();travel=null;}
  const root=shell("THE SYSTEM // QUICK TRAVEL",()=>travel=null),w=travel={root,actor:a,tile:tile.uuid,selected:"",busy:false};
  root.addEventListener("click",async e=>{
