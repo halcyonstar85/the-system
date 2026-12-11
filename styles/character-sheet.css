@@ -930,3 +930,10 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-cs.ts-placement-minimized{height:32px!important;min-height:0!important;max-height:32px!important;overflow:hidden!important;resize:none!important}
 .ccs-cs.ts-placement-minimized>header{display:flex!important;flex:0 0 30px!important;min-height:30px!important;max-height:32px!important;visibility:visible!important}
 .ccs-cs.ts-placement-minimized>:not(header){display:none!important}
+
+/* Locked chat geometry is captured synchronously, independently of message content. */
+.ccs-floating-chat.ccs-locked:not(.ccs-chat-collapsed){left:var(--ts-chat-left)!important;top:var(--ts-chat-top)!important;right:auto!important;bottom:auto!important;box-sizing:border-box!important;flex:none!important}
+.ccs-floating-chat.ccs-locked>.window-content{flex:1 1 0!important;min-height:0!important;min-width:0!important;overflow:hidden!important}
+.ccs-floating-chat.ccs-locked :is(.chat-log,#chat-log,.chat-scroll){min-height:0!important;min-width:0!important;overflow-y:auto!important;overflow-x:hidden!important}
+.ccs-cs .ccs-cs-initiative{display:flex;align-items:center;justify-content:center;gap:4px;min-height:20px;padding:2px 3px;font-size:11px;white-space:nowrap}
+.ccs-cs>header .ccs-window-detach{flex:none;width:24px;cursor:pointer}
