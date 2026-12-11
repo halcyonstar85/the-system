@@ -1,64 +1,178 @@
+
 import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 const ID="compact-character-sheet";
-let current=null,opening=null,geometry=null,timer=null;
+let current=null,opening=null,geometry=null,timer=null,reconcileQueued=false;
 const states=new WeakMap();
 function enabled(){return game.settings.get(ID,"floatingChat");}
 function rect(el){const r=el.getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};}
 function fit(p){const width=Math.min(innerWidth-8,Math.max(280,Number(p.width)||380)),height=Math.min(innerHeight-8,Math.max(230,Number(p.height)||560));return {width,height,left:Math.max(0,Math.min(innerWidth-width,Number(p.left)||0)),top:Math.max(0,Math.min(innerHeight-height,Number(p.top)||0))};}
 function persist(){clearTimeout(timer);if(geometry)timer=setTimeout(()=>game.settings.set(ID,"chatGeometry",{...geometry}).catch(console.error),200);}
-function remember(app,s){if(!s.ready||s.changing||!app.element?.isConnected)return;const p=rect(app.element);if(s.collapsed)geometry={...geometry,left:p.left,top:p.top};else if(p.height>60&&p.width>0)geometry=p;persist();}
+function remember(app,s){if(!s?.ready||s.changing||app!==current||!app.element?.isConnected||app.element.ownerDocument!==document)return;if(app.element.classList.contains("ccs-locked")&&!s.collapsed){constrainChat(app,s);return;}const p=rect(app.element);if(s.collapsed)geometry={...geometry,left:p.left,top:p.top};else if(p.height>60&&p.width>0)geometry=p;persist();}
 function restoreSidebar(){if(game.settings.get(ID,"floatingSidebar"))return;ui.chat?.activate();ui.sidebar?.expand();}
 function minimize(app,s){
  const el=app.element;s.changing=true;
  if(!s.collapsed){geometry=rect(el);s.collapsed=true;el.classList.add("ccs-chat-collapsed");}
  else{const p=rect(el);s.collapsed=false;el.classList.remove("ccs-chat-collapsed");app.setPosition(fit({...geometry,left:p.left,top:p.top}));}
- s.changing=false;updateButton(el,s);remember(app,s);
+ s.changing=false;updateButton(el,s);constrainChat(app,s);remember(app,s);
 }
 function updateButton(el,s){const b=el.querySelector(".ccs-chat-minimize");if(!b)return;b.title=s.collapsed?"Restore":"Minimize";b.setAttribute("aria-label",b.title);b.innerHTML='<i class="fas fa-'+(s.collapsed?"window-maximize":"minus")+'"></i>';}
+function constrainChat(app,s){
+ const el=app.element;if(!el?.isConnected||s.changing)return;
+ const locked=el.classList.contains("ccs-locked"),p=geometry;
+ if(locked&&p?.width&&!s.collapsed&&el.ownerDocument===document){
+  for(const k of ["width","height","left","top"]){const value=p[k]+"px",prop="--ts-chat-"+k;if(el.style.getPropertyValue(prop)!==value)el.style.setProperty(prop,value);}
+ }else{for(const k of ["width","height","left","top"])el.style.removeProperty("--ts-chat-"+k);}
+}
+// Foundry may replace either the ApplicationV2 instance or its DOM after a render.
+// Use the sidebar registry as authority; never reopen a deliberately closed chat.
+let lastChatRender=null;
+function isChatPopout(app){
+ const ChatPopout=foundry.applications.sidebar?.apps?.ChatPopout;
+ return !!app&&(app===ui.sidebar?.popouts?.chat||app.constructor?.name==="ChatPopout"||(typeof ChatPopout==="function"&&app instanceof ChatPopout));
+}
+function attachedChat(app){return !!app?.element?.isConnected&&app.element.ownerDocument===document&&!!app.element.querySelector(".window-header");}
+function liveChat(){
+ const registered=ui.sidebar?.popouts?.chat;
+ for(const app of [registered,lastChatRender,current])if(attachedChat(app))return app;
+ const ChatPopout=foundry.applications.sidebar?.apps?.ChatPopout;
+ try{for(const app of ChatPopout?.instances?.()??[])if(isChatPopout(app)&&attachedChat(app))return app;}catch(error){console.debug(ID,"Chat instance lookup",error);}
+ return null;
+}
+function stopObserving(s){s?.rootObserver?.disconnect();s?.headerObserver?.disconnect();if(s){s.observedRoot=null;s.observedHeader=null;}}
+function needsRepair(app,s){
+ const el=app.element,header=el?.querySelector(".window-header");
+ if(!el?.isConnected)return false;
+ return !s?.ready||s.root!==el||!el.classList.contains("ccs-floating-chat")||el.classList.contains("ccs-chat-collapsed")!==s.collapsed||
+  !el.querySelector(":scope > .ccs-chat-resize")||
+  !!header&&(s.header!==header||!header.querySelector(".ccs-lock")||!header.querySelector(".ccs-chat-minimize")||
+   el.classList.contains("ccs-locked")!==(header.querySelector(".ccs-lock")?.getAttribute("aria-pressed")==="true")||
+   !!header.querySelector(".window-title")&&header.querySelector(".window-title").textContent!=="◆ CHAT");
+}
+function adoptChat(app){
+ if(!app?.element?.isConnected||!enabled())return;
+ if(current!==app){stopObserving(states.get(current));current=app;}
+ const s=states.get(app);if(needsRepair(app,s))return decorate(app);
+ // An instance can become authoritative again without needing new DOM.
+ observeChat(app,s);return s;
+}
+function reconcileChat(){
+ if(!game.ready||!enabled())return;
+ const app=liveChat();if(app)adoptChat(app);
+}
+function queueReconcile(){
+ if(reconcileQueued)return;reconcileQueued=true;
+ queueMicrotask(()=>{reconcileQueued=false;try{reconcileChat();}catch(e){console.warn(ID,"Chat skin repair failed",e);}});
+}
+function observeChat(app,s){
+ const el=app.element,header=el.querySelector(".window-header");
+ if(s.observedRoot!==el){
+  s.rootObserver?.disconnect();s.observedRoot=el;
+  s.rootObserver=new MutationObserver(()=>{if(current!==app||!enabled())return;if(needsRepair(app,s))queueReconcile();else constrainChat(app,s);});
+  s.rootObserver.observe(el,{attributes:true,attributeFilter:["class","style"],childList:true});
+ }
+ if(s.observedHeader!==header){
+  s.headerObserver?.disconnect();s.observedHeader=header;
+  if(header){s.headerObserver=new MutationObserver(()=>{if(current===app&&enabled()&&needsRepair(app,s))queueReconcile();});s.headerObserver.observe(header,{childList:true,subtree:true,characterData:true});}
+ }
+}
 function decorate(app){
  const el=app.element;if(!el?.isConnected)return;
  let s=states.get(app);if(!s){s={ready:false,collapsed:false,changing:false};states.set(app,s);}
- el.classList.add("ccs-floating-chat");el.classList.toggle("ccs-chat-collapsed",s.collapsed);
+ const rootChanged=s.root!==el;s.root=el;
+ el.classList.add("ccs-floating-chat");el.classList.toggle("ccs-chat-collapsed",s.collapsed);el.style.setProperty("--ts-chat-text-scale",String(game.settings.get(ID,"chatTextScale")||1));
  const header=el.querySelector(".window-header");if(header){installNativeLock(app,"chat");
- const title=header.querySelector(".window-title");if(title)title.textContent="◆ CHAT";
+ const lock=header.querySelector(".ccs-lock");if(lock)el.classList.toggle("ccs-locked",lock.getAttribute("aria-pressed")==="true");
+ const title=header.querySelector(".window-title");if(title&&title.textContent!=="◆ CHAT")title.textContent="◆ CHAT";
  if(!header.querySelector(".ccs-chat-minimize")){
  const b=document.createElement("button");b.type="button";b.className="ccs-chat-minimize header-control";b.addEventListener("pointerdown",e=>e.stopPropagation());b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();minimize(app,s);});header.append(b);
  }
  updateButton(el,s);orderWindowHeader(header);
- if(s.header!==header){s.header=header;header.addEventListener("dblclick",e=>{if(e.target.closest("button"))return;e.preventDefault();e.stopImmediatePropagation();minimize(app,s);},true);}
+ if(s.header!==header){
+ s.headerAbort?.abort();s.headerAbort=new AbortController();s.header=header;
+ const options={capture:true,signal:s.headerAbort.signal};
+ header.addEventListener("dblclick",e=>{if(e.target.closest("button,a")||app.element.classList.contains("ccs-locked"))return;e.preventDefault();e.stopImmediatePropagation();minimize(app,s);},options);
+ // Rebuilt native headers can lose their original delegated close action.
+ // Keep the intentional lock behavior, but close through the live app otherwise.
+ header.addEventListener("click",e=>{
+  const control=e.target.closest('button[data-action="close"],a[data-action="close"],.header-control.close,.header-button.close,button.close,button[aria-label="Close"]')??e.target.closest(".fa-xmark,.fa-times")?.closest("button,a");
+  if(!control||!header.contains(control)||current!==app)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(app.element.classList.contains("ccs-locked"))return;
+  Promise.resolve(app.close()).catch(error=>console.warn(ID,"Chat close failed",error));
+ },options);
+ }
  }
  if(!el.querySelector(":scope > .ccs-chat-resize")){
  const grip=document.createElement("div");grip.className="ccs-chat-resize";grip.title="Resize window";el.append(grip);
- grip.addEventListener("pointerdown",e=>{if(e.button!==0||s.collapsed)return;e.preventDefault();e.stopPropagation();const p=rect(el),x=e.clientX,y=e.clientY;grip.setPointerCapture(e.pointerId);
- const move=e=>{app.setPosition(fit({...p,width:Math.max(280,Math.min(innerWidth-p.left,p.width+e.clientX-x)),height:Math.max(230,Math.min(innerHeight-p.top,p.height+e.clientY-y))}));remember(app,s);};
+ grip.addEventListener("pointerdown",e=>{if(e.button!==0||s.collapsed||el.classList.contains("ccs-locked"))return;e.preventDefault();e.stopPropagation();const p=rect(el),x=e.clientX,y=e.clientY;grip.setPointerCapture(e.pointerId);
+ const move=e=>{if(el.classList.contains("ccs-locked"))return;app.setPosition(fit({...p,width:Math.max(280,Math.min(innerWidth-p.left,p.width+e.clientX-x)),height:Math.max(230,Math.min(innerHeight-p.top,p.height+e.clientY-y))}));remember(app,s);};
  grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);remember(app,s);},{once:true});
  });
  }
- if(!s.ready){const stored=geometry??game.settings.get(ID,"chatGeometry");geometry=fit(stored?.width?stored:{width:380,height:560,left:innerWidth-455,top:innerHeight-660});app.setPosition(geometry);s.ready=true;app.addEventListener("position",()=>remember(app,s));app.addEventListener("close",()=>{persist();states.delete(app);if(current===app){current=null;restoreSidebar();}},{once:true});}
+ if(!s.ready){
+  const stored=geometry??game.settings.get(ID,"chatGeometry");geometry=fit(stored?.width?stored:{width:380,height:560,left:innerWidth-455,top:innerHeight-660});app.setPosition(geometry);s.ready=true;
+  s.positionListener=()=>remember(app,s);app.addEventListener("position",s.positionListener);
+  app.addEventListener("close",()=>{stopObserving(s);s.headerAbort?.abort();app.removeEventListener?.("position",s.positionListener);states.delete(app);if(current===app){persist();current=null;restoreSidebar();}},{once:true});
+ }else if(rootChanged&&geometry){s.changing=true;try{app.setPosition(fit(geometry));}finally{s.changing=false;}}
+ observeChat(app,s);
+ constrainChat(app,s);
  return s;
 }
 async function openChat(){
  if(!enabled())return ui.chat.renderPopout();
  if(opening)return opening;
- opening=(async()=>{const app=ui.sidebar?.popouts?.chat??await ui.chat.renderPopout();if(!app?.element)throw Error("Native chat popout unavailable.");current=app;const s=decorate(app);if(s?.collapsed)minimize(app,s);app.bringToFront?.();ui.sidebar.collapse();return app;})().catch(e=>{console.error(ID,e);restoreSidebar();ui.notifications.error("Floating chat could not open.");}).finally(()=>opening=null);
+ opening=(async()=>{const existing=liveChat(),rendered=existing??await ui.chat.renderPopout(),app=liveChat()??rendered;if(!attachedChat(app))throw Error("Native chat popout unavailable.");const s=adoptChat(app);if(s?.collapsed)minimize(app,s);app.bringToFront?.();if(game.settings.get(ID,"floatingSidebar"))ui.sidebar.collapse();return app;})().catch(e=>{console.error(ID,e);restoreSidebar();ui.notifications.error("Floating chat could not open.");}).finally(()=>opening=null);
  return opening;
 }
-async function toggleChat(){if(current?.rendered){const s=states.get(current);if(s?.collapsed){minimize(current,s);return;}remember(current,s);await current.close();return;}return openChat();}
+async function toggleChat(){reconcileChat();if(current?.rendered&&current.element?.isConnected){const s=states.get(current);if(s?.collapsed){minimize(current,s);return;}remember(current,s);await current.close();return;}return openChat();}
 Hooks.once("init",()=>{
+ game.settings.register(ID,"chatTextScale",{name:"Chat message text scale",hint:"Scale chat message text without resizing the chat window.",scope:"client",config:true,type:Number,range:{min:.65,max:1.5,step:.05},default:1,onChange:v=>current?.element?.style.setProperty("--ts-chat-text-scale",String(v))});
  game.settings.register(ID,"chatGeometry",{scope:"client",config:false,type:Object,default:{}});
- game.settings.register(ID,"floatingChat",{name:"Floating chat window",hint:"Open chat in a movable window instead of the sidebar.",scope:"client",config:true,type:Boolean,default:true,onChange:async v=>{if(v)await openChat();else if(current?.rendered)await current.close();else restoreSidebar();}});
+ game.settings.register(ID,"floatingChat",{name:"System chat",hint:"Use the holographic chat window. Uncheck to use native Foundry chat.",scope:"client",config:true,type:Boolean,default:true,onChange:async v=>{if(v)await openChat();else{
+ const app=liveChat();stopObserving(states.get(current));
+ if(app){const s=states.get(app);if(s){remember(app,s);stopObserving(s);s.headerAbort?.abort();s.header=null;}
+  // Remove custom restrictions before closing even if the native render flag is stale.
+  const el=app.element;el.classList.remove("ccs-floating-chat","ccs-chat-collapsed","ccs-locked");
+  for(const control of el.querySelectorAll(".ccs-chat-minimize,.ccs-chat-resize,.window-header .ccs-lock"))control.remove();
+  const title=el.querySelector(".window-title");if(title&&title.textContent==="◆ CHAT")title.textContent=app.title;
+  for(const key of ["--ts-chat-width","--ts-chat-height","--ts-chat-left","--ts-chat-top","--ts-chat-text-scale"])el.style.removeProperty(key);
+  try{await app.close({animate:false});}catch(error){console.warn(ID,"Native chat close failed",error);}
+ }
+ restoreSidebar();
+}}});
  game.keybindings.register(ID,"chat",{name:"Toggle floating chat",editable:[{key:"KeyH",modifiers:["Alt"]}],onDown:()=>{if(!enabled())return false;toggleChat();return true;}});
 });
-Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.openChat=openChat;if(enabled())openChat();});
-Hooks.on("renderApplicationV2",app=>{if(!game.ready||!enabled())return;if(app===current)decorate(app);});
+Hooks.once("ready",()=>{
+ const m=game.modules.get(ID);m.api??={};m.api.openChat=openChat;if(enabled())openChat();
+ window.addEventListener("focus",queueReconcile);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueReconcile();});
+ // Only watch direct application mount/unmount, not chat messages or editor mutations.
+ const observer=new MutationObserver(queueReconcile);observer.observe(document.body,{childList:true});
+});
+function chatRendered(app){if(!isChatPopout(app)&&app!==current)return;lastChatRender=app;if(app.element?.ownerDocument!==document){const s=states.get(app);if(s){stopObserving(s);constrainChat(app,s);}return;}queueReconcile();}
+Hooks.on("renderApplicationV2",chatRendered);
+Hooks.on("renderChatPopout",chatRendered);
+Hooks.on("renderSidebar",queueReconcile);
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
- if(current?.element?.isConnected){const p=rect(current.element),s=states.get(current);geometry=s?.collapsed?{...geometry,left:p.left,top:p.top}:p;}
+ if(current?.element?.isConnected&&current.element.ownerDocument===document&&!current.element.classList.contains("ccs-locked")){const p=rect(current.element),s=states.get(current);geometry=s?.collapsed?{...geometry,left:p.left,top:p.top}:p;}
  snapshot.chat=foundry.utils.deepClone(geometry??game.settings.get(ID,"chatGeometry"));
 });
 Hooks.on("ccsApplyLayout",snapshot=>{
  if(!snapshot.chat?.width)return;
  clearTimeout(timer);geometry=fit(snapshot.chat);
- if(current?.element?.isConnected){const s=states.get(current);if(s){s.changing=true;s.collapsed=false;current.element.classList.remove("ccs-chat-collapsed");updateButton(current.element,s);}current.setPosition(geometry);if(s)s.changing=false;}
+ if(current?.element?.isConnected){const s=states.get(current);if(s){s.changing=true;s.collapsed=false;current.element.classList.remove("ccs-chat-collapsed");updateButton(current.element,s);}current.setPosition(geometry);if(s){s.changing=false;constrainChat(current,s);}}
  persist();
+});
+
+Hooks.on("ccsBeforeNativeLock",(app,key,locked)=>{
+ if(key!=="chat"||!locked||app.element?.ownerDocument!==document)return;
+ const state=states.get(app);if(!state?.ready)return;
+ if(!state.collapsed)geometry=rect(app.element);
+ persist();
+});
+Hooks.on("ccsAfterNativeLock",(app,key,locked)=>{
+ if(key!=="chat")return;const s=states.get(app);if(!s)return;
+ if(locked){constrainChat(app,s);persist();}
+ else{constrainChat(app,s);if(geometry&&app.element?.ownerDocument===document&&!s.collapsed){s.changing=true;try{app.setPosition(geometry);}finally{s.changing=false;}}}
 });
