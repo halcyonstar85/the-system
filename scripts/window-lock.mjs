@@ -10,7 +10,7 @@ export function installNativeLock(app,key){
  const b=document.createElement("button");b.type="button";b.className="ccs-lock header-control";
  const paint=()=>{el.classList.toggle("ccs-locked",state.locked);b.title=state.locked?"Unlock window":"Lock window";b.innerHTML='<i class="fas fa-'+(state.locked?"lock":"lock-open")+'"></i>';b.setAttribute("aria-pressed",String(state.locked));};
  b.addEventListener("pointerdown",e=>e.stopPropagation());
- b.addEventListener("click",async e=>{e.preventDefault();e.stopPropagation();state.locked=!state.locked;paint();await game.settings.set(ID,"windowLocks",{...game.settings.get(ID,"windowLocks"),[key]:state.locked});});
+ b.addEventListener("click",async e=>{e.preventDefault();e.stopPropagation();Hooks.callAll("ccsBeforeNativeLock",app,key,!state.locked);state.locked=!state.locked;paint();Hooks.callAll("ccsAfterNativeLock",app,key,state.locked);await game.settings.set(ID,"windowLocks",{...game.settings.get(ID,"windowLocks"),[key]:state.locked});});
  header.append(b);paint();orderWindowHeader(header);
  // Block only window manipulation; never intercept Escape or canvas input.
  header.addEventListener("pointerdown",e=>{if(state.locked&&!e.target.closest("button")){e.preventDefault();e.stopImmediatePropagation();}},true);
