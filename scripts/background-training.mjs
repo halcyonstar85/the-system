@@ -3,7 +3,7 @@ export const BACKGROUND_TRAINING={
  "mining-corps-worker":{profession:"mining",xp:30,unlock:true,text:"Mining starts at Rank 2 and does not count toward the crafting profession limit."},
  "royal-scout":{text:"+5 ft. gathering node detection range."},
  "tower-guard":{text:"10% chance to preserve one supporting blacksmithing material per craft."},
- "guild-retainer":{text:"5% discount at guild-affiliated vendors (pending vendor affiliation support)."},
+ "guild-retainer":{text:"5% discount at guild-affiliated vendors."},
  "acolyte":{text:"Healing consumables crafted through Alchemy restore 10% more HP (manual until healing activity support is added)."},
  "artisan":{kit:true,text:"Start with an Artisan’s Kit of your choice; +5 percentage points of quality upgrade chance in its associated profession."},
  "merchant":{text:"5% better buying and selling prices."},
