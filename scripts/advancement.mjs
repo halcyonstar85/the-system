@@ -257,7 +257,15 @@ const CHOICE_GROUPS={
 };
 function featureChoiceKey(doc,group){
  const spec=CHOICE_GROUPS[group];if(!spec||doc?.type!=="feat")return null;
- const clean=specialization(doc.name).replace(spec.prefix,"").replace(/\s*\((?:metamagic|fighting style|maneuver|pact boon)\)$/i,"").trim();
+ const raw=specialization(doc.name);
+ const clean=raw.replace(spec.prefix,"").replace(/\s*\((?:metamagic|fighting style|maneuver|pact boon)\)$/i,"").trim();
+ if(group==="style"){
+  const marked=doc.getFlag?.("the-system","choiceGroup")==="style"&&doc.getFlag?.("the-system","choiceKey");
+  if(typeof marked==="string"&&marked)return marked;
+  const names=[...spec.names,"Blind Fighting","Interception","Superior Technique","Thrown Weapon Fighting","Unarmed Fighting","Blessed Warrior","Druidic Warrior","Close Quarters Shooter","Mariner","Tunnel Fighter"];
+  const candidates=[raw,clean,doc.system?.identifier].filter(Boolean).map(v=>norm(String(v).replace(/\s*\((?:fighter|paladin|ranger|fighting style|tcoe|phb|ua)\)\s*$/i,"")));
+  return names.find(name=>candidates.some(key=>[norm(name),"fightingstyle"+norm(name),norm(name)+"fightingstyle"].includes(key)))??null;
+ }
  const key=norm(clean);
  return spec.names.find(name=>norm(name)===key)??null;
 }
@@ -405,7 +413,7 @@ async function applyFlow(flow,options={}){
  for(let i=0;i<100;i++){
  const available=await a.availableChoices();
  if(!available)break;
- const opts=available.choices.asOptions().filter(o=>!o.disabled&&o.value&&legalTraitOption(o,a.actor));
+ let opts=available.choices.asOptions().filter(o=>!o.disabled&&o.value&&legalTraitOption(o,a.actor));
  if(!opts.length)break;
  const {available:slots}=await a.unfulfilledChoices();
  const keys=new Set(opts.map(o=>o.value));
@@ -418,6 +426,13 @@ async function applyFlow(flow,options={}){
  const replacement=c.allowReplacements&&slots.every(slot=>slot.choices.asSet().size===0);
  const count=Math.min(opts.length,(same||replacement)?slots.length:1);
  if(!count)break;
+ // Choices already made on the background screen take priority. Do not
+ // offer them for ordinary ancestry/class proficiency picks if alternatives exist.
+ if(flow.item.type!=="background"&&c.mode!=="expertise"&&options.reservedBackgroundChoices){
+  const reserved=new Set(Object.values(options.reservedBackgroundChoices).filter(Boolean).map(traitIdentity));
+  const remaining=opts.filter(o=>!reserved.has(traitIdentity(o.value)));
+  if(remaining.length>=count)opts=remaining;
+ }
  const kind=opts[0].value.split(":")[0];
  const heading=({skills:"Skill Proficiencies",languages:"Languages",tool:"Tool Proficiencies",tools:"Tool Proficiencies",weapon:"Weapon Proficiencies",armor:"Armor Proficiencies",saves:"Saving Throws"})[kind]??"Proficiencies";
  const mixed=new Set(opts.map(o=>o.value.split(":")[0])).size>1;
@@ -479,7 +494,7 @@ async function applyFlow(flow,options={}){
  if(type==="ItemChoice"){
  const required=Number(c.choices[l]?.count??0);if(!required)return;
  const completed=Object.keys(a.value.added?.[l]??{}).filter(id=>a.actor.items.get(id)).length;
- const count=required-completed;if(count<=0)return;
+ let count=required-completed;if(count<=0)return;
  const choiceTitle=String(title),classKey=norm(flow.item.system?.identifier??flow.item.name),context=options.flowContext??null,rank=advancementRank(context,l),invocations=invocationChoice(flow,choiceTitle);
  // Imported data must not expose Warlock invocation choices before the 2014 rank-2 milestone.
  if(invocations&&c.type==="feat"&&(context?.key==="warlock"||classKey==="warlock")&&rank<2)return;
@@ -514,6 +529,16 @@ async function applyFlow(flow,options={}){
  }
  const explicit=await Promise.all(Array.from(c.pool??[]).map(async e=>{const uuid=e.uuid??e;try{return {uuid,d:await fromUuid(uuid)};}catch{return null;}}));
  for(const e of explicit)if(e)add(e.d,e.uuid);
+ // Imported class records can include a redundant fighting-style choice,
+ // or use a feature name that the legacy fallback does not recognize.
+ const styleRule=context&&c.type==="feat"&&!racialFeat?classChoiceRequirements(context.key,rank,"").find(r=>r.group==="style"):null;
+ const styleFlow=!!styleRule&&(/fighting\s*style/i.test(choiceTitle)||explicit.length>0&&explicit.every(e=>e?.d&&featureChoiceKey(e.d,"style")));
+ if(styleFlow){
+  const already=knownClassChoices(actor,context.key,styleRule);
+  if(already.size>=styleRule.count)return;
+  count=Math.min(count,styleRule.count-already.size);
+  for(const e of explicit)if(e?.d&&already.has(featureChoiceKey(e.d,"style")))opts.delete(norm(specialization(e.d.name)));
+ }
  if(racialFeat){for(const d of await coreFeatOptions())add(d);}
  if(c.type==="feat"&&!racialFeat&&selectableOptions([...opts.values()]).length<count){for(const d of await restrictedFeaturePool(c.restriction))add(d); }
  if(spell&&selectableOptions([...opts.values()]).length<count&&!(isCoreFeat(flow.item)&&String(a.id).startsWith("tsFeatSpell"))){
@@ -553,7 +578,17 @@ async function applyFlow(flow,options={}){
  const abilities=Array.from(c.spell?.ability??[]);
  const [ability]=abilities.length>1?await choose("Spellcasting Attribute",abilities.map(k=>option(k,label(CONFIG.DND5E.abilities[k]?.label??k)))):[abilities[0]];
  await a.apply(l,{selected,ability});
- if(Object.keys(a.value.added?.[l]??{}).filter(id=>a.actor.items.get(id)).length<required)throw Error("Incomplete item selection: "+title);
+ const added=Object.keys(a.value.added?.[l]??{}).filter(id=>a.actor.items.get(id));
+ if(styleFlow){
+  for(const id of added){
+   const item=actor.items.get(id);
+   if(!item||item.type!=="feat")continue;
+   const name=featureChoiceKey(item,"style")??item.name;
+   item.updateSource({"flags.the-system.choiceGroup":"style","flags.the-system.choiceKey":name,"flags.the-system.progressionSource":"class:"+context.key,"flags.the-system.progressionRank":rank});
+  }
+  actor.reset();
+ }
+ if(added.length<(styleFlow?completed+count:required))throw Error("Incomplete item selection: "+title);
  return;
  }
  if(type==="Subclass"||type==="ScaleValue")return;
