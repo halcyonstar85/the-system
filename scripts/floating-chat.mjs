@@ -21,7 +21,7 @@ function constrainChat(app,s){
  const locked=el.classList.contains("ccs-locked"),p=geometry;
  if(locked&&p?.width&&!s.collapsed&&el.ownerDocument===document){
   for(const k of ["width","height","left","top"]){const value=p[k]+"px",prop="--ts-chat-"+k;if(el.style.getPropertyValue(prop)!==value)el.style.setProperty(prop,value);}
- }else{for(const k of ["width","height","left","top"])el.style.removeProperty("--ts-chat-"+k);}
+ }else{for(const k of ["width","height","left","top"]){const prop="--ts-chat-"+k;if(el.style.getPropertyValue(prop))el.style.removeProperty(prop);}}
 }
 // Foundry may replace either the ApplicationV2 instance or its DOM after a render.
 // Use the sidebar registry as authority; never reopen a deliberately closed chat.
