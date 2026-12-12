@@ -1,6 +1,6 @@
 // Two skills and two additional tool/language choices for each campaign background.
 export const BACKGROUND_SLOTS=[{key:"skill1",label:"Skill proficiency 1",kind:"skills"},{key:"skill2",label:"Skill proficiency 2",kind:"skills"},{key:"extra1",label:"Tool proficiency or language 1",kind:"extra"},{key:"extra2",label:"Tool proficiency or language 2",kind:"extra"}];
-export function traitIdentity(key){const parts=String(key??"").split(":");return parts[0]+":"+parts.at(-1).toLowerCase();}
+export function traitIdentity(key){const parts=String(key??"").split(":");const kind=({tools:"tool",skill:"skills",language:"languages"})[parts[0]]??parts[0];return kind+":"+parts.at(-1).toLowerCase();}
 export function backgroundChoiceOptions(slot,options,selected={},known=[]){
  const used=new Set([...known,...Object.entries(selected).filter(([k])=>k!==slot.key).map(([,v])=>v)].filter(Boolean).map(traitIdentity));
  return (options[slot.kind]??[]).filter(o=>!used.has(traitIdentity(o.value)));
