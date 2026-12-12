@@ -118,3 +118,18 @@
 
 /* Defensive suppression during full-record review. */
 #ts-creator.ts-creation-session .ts-extra-gallery:has(.ts-ancestry-full-panel) .ts-ancestry-tooltip{display:none!important}
+
+/* Highlight the attribute budget and show size choices beside ancestry options. */
+#ts-creator .ts-attribute-header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}
+#ts-creator .ts-attribute-header>.ts-registration-header{grid-column:1/-1}
+#ts-creator .ts-attribute-budget{padding:9px 20px;min-width:155px;text-align:center;border:1px solid #77b4ce;border-radius:5px;background:#102b40;color:#c1ebff;box-shadow:inset 0 0 14px #8bdfff14}
+#ts-creator .ts-attribute-budget small{font-size:11px;letter-spacing:1.5px}
+#ts-creator .ts-attribute-budget strong{display:block;font-size:32px;line-height:1.2;color:#d4f7ff;font-variant-numeric:tabular-nums}
+#ts-creator .ts-attribute-budget strong span{font-size:18px;color:#8aafc4}
+#ts-creator .ts-attribute-budget.unspent{border-color:#8ee5ff;box-shadow:0 0 12px #65d6ff40,inset 0 0 16px #65d6ff20}
+#ts-creator .ts-race-size{padding:10px 12px;margin:10px 0;border:1px solid #46728c;border-radius:5px;background:#102b40}
+#ts-creator .ts-race-size h3{margin:0 0 8px;font-size:15px}
+#ts-creator .ts-race-size-options{display:flex;flex-wrap:wrap;gap:8px}
+#ts-creator .ts-race-size-options button{flex:1 1 90px;min-height:38px}
+#ts-creator .ts-race-size-options button.selected{border-color:#8ee5ff;box-shadow:0 0 8px #65d6ff44;color:#e3faff}
+@media(max-width:550px){#ts-creator .ts-attribute-budget{padding:6px 9px;min-width:105px}#ts-creator .ts-attribute-budget strong{font-size:24px}}

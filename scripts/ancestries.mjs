@@ -1,3 +1,4 @@
+import {ancestrySizeChoices} from "./creator-size.mjs";
 // Only publication qualifiers are stripped; mechanically distinct variants remain separate.
 const ID="the-system";
 const sourceTags=new Set(["ee","elementalevil","vgm","mordenkainenspresentsmonstersofthemultiverse","motm","phb","srd","basicrules","playershandbook","playershandbook2014","2014","legacy","xgte","xge","xanatharsguidetoeverything","tcoe","tce","tashascauldronofeverything","vgtm","volosguidetomonsters","mtof","mordenkainens tome of foes","mpmm","motm","monstersofthemultiverse","scag","swordcoastadventurersguide","erlw","eberronrisingfromthelastwar","egtw","explorersguidetowildemount","ggr","ggtr","guildmastersguidetoravnica","mtof","mtf","vg tm","vgtm","scag","ee pc","phb14","srd51","dndbeyond","moot","mythicodysseysoftheros","ftod","fizbanstreasuryofdragons","scc","strixhavencurriculumofchaos","vrgr","vanrichtensguidetoravenloft","sja","spelljammeradventuresinspace","sat","astraladventurersguide","aag","bgg","bigbypresentsgloryofthegiants","dsotdq","dragonlanceshadowofthedragonqueen","locathahrising","onegrungabove","ai","acquisitionsincorporated","eepc","elementalevilplayerscompanion","dmg","dungeonmastersguide","oota","outoftheabyss"].map(s=>s.replace(/[^a-z0-9]/g,"")));
@@ -108,7 +109,7 @@ export async function loadPurchasedAncestries(){
   // This particular purchased source supplies 2014 races. Explicit 2024
   // documents still never enter the creator, even if added in a future update.
   if(rule==="2024"||/\b2024\b/.test(data.name))continue;
-  records.push({name:doc.name,uuid:doc.uuid??"Compendium."+pack.collection+".Item."+doc.id,img:doc.img,score:30,extraplanar:true});
+  records.push({name:doc.name,uuid:doc.uuid??"Compendium."+pack.collection+".Item."+doc.id,img:doc.img,score:30,extraplanar:true,sizeChoices:ancestrySizeChoices(data)});
  }
  if(!records.length)console.warn(ID,"No eligible purchased fishing ancestries found.");
  return records;
@@ -118,7 +119,7 @@ export async function loadAncestries(){
  if(ancestryCache)return ancestryCache;
  const fallback="dnd5e.races",packs=[...new Set([...game.packs.filter(p=>p.documentName==="Item"&&p.collection.endsWith("ddb-species")),game.packs.get(fallback)].filter(Boolean))];
  const results=await Promise.allSettled(packs.map(async p=>{
- const index=await p.getIndex({fields:["type","system.source"]});
+ const index=await p.getIndex({fields:["type","system.source","system.advancement"]});
  return index.filter(d=>["race","species"].includes(d.type)).flatMap(d=>{
  const source=d.system?.source,rule=String(source?.rules??"");
  if(rule==="2024"||/\b2024\b/.test(d.name))return [];
@@ -129,7 +130,7 @@ export async function loadAncestries(){
  const revised=/\b(?:MPMM|MOTM)\b|monsters of the multiverse|fizban/i.test(provenance);
  const phb=/\bPHB\b|player.s handbook/i.test(provenance);
  const score=(rule==="2014"?10:0)+(revised?8:phb?5:0)+(p.collection!==fallback?2:0);
- return [{name:d.name,uuid:d.uuid??"Compendium."+p.collection+".Item."+d._id,img:d.img,score}];
+ return [{name:d.name,uuid:d.uuid??"Compendium."+p.collection+".Item."+d._id,img:d.img,score,...(d.system?.advancement!=null?{sizeChoices:ancestrySizeChoices(d)}:{})}];
  });
  }));
  const records=results.flatMap(x=>x.status==="fulfilled"?x.value:[]);
@@ -139,6 +140,9 @@ export async function loadAncestries(){
  const catalog=raceOptions(records);
  // Art and rules are selected independently. A newer rules record may have a generic item icon.
  const all=[...catalog.native,...catalog.extra];
+ // Resolve only winning records when a compendium index omits advancement fields.
+ const unresolved=all.flatMap(g=>g.variants).filter(v=>v.sizeChoices===undefined);
+ for(let i=0;i<unresolved.length;i+=12)await Promise.all(unresolved.slice(i,i+12).map(async v=>{const doc=await fromUuid(v.uuid);if(!doc)throw Error("Missing ancestry rules: "+v.name);v.sizeChoices=ancestrySizeChoices(doc.toObject());}));
  const missing=all.filter(g=>!g.img||g.variants.some(v=>!v.img));
  if(missing.length){
  const wanted=new Set(missing.flatMap(g=>[norm(g.name),...g.variants.filter(v=>!v.img).map(v=>norm(v.name))]));

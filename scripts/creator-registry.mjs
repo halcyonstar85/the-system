@@ -1,3 +1,4 @@
+import {validAncestrySizes,carryAncestrySizes} from "./creator-size.mjs";
 export const STAGES=["ancestry","class","background"];
 export const PROMPTS={ancestry:"Who are you?",class:"What power have you awakened?",background:"What have you done?"};
 const costs=[0,1,2,3,4,5,7,9];
@@ -29,6 +30,7 @@ export function missingStageRequirements(s){
  if(!STAGES.includes(s.step))return ["Complete the current registration step."];
  if(!s.name?.trim())missing.push("Enter your character's first name.");
  if(!s.race)missing.push(!s.group?"Select an ancestry.":s.group==="Extraplanar"?"Select and confirm your extraplanar ancestry.":"Select an ancestry variant.");
+ if(s.race&&!validAncestrySizes(s.race,s.raceSizes))missing.push("Select your ancestry size.");
  if(s.step==="ancestry")return missing;
  if(!s.class)missing.push("Select a class.");
  if(!validScores(s.scores)){
@@ -121,13 +123,14 @@ export function attachCreatorIdentity(root){
 }
 
 
-export function extraGalleryChoice(family,preferred=null){
- return {family:family??null,race:family?.variants.find(v=>v.uuid===preferred?.uuid)??(family?.variants.length===1?family.variants[0]:null)};
+export function extraGalleryChoice(family,preferred=null,selected={}){
+ const race=family?.variants.find(v=>v.uuid===preferred?.uuid)??(family?.variants.length===1?family.variants[0]:null);
+ return {family:family??null,race,raceSizes:carryAncestrySizes(preferred,race,selected)};
 }
 export function confirmExtraChoice(s,choice){
  const race=choice?.family?.variants.find(v=>v.uuid===choice.race?.uuid);
- if(!race)return false;
- s.group="Extraplanar";s.extraGroup=choice.family.name;s.race=race;return true;
+ if(!race||!validAncestrySizes(race,choice.raceSizes))return false;
+ s.group="Extraplanar";s.extraGroup=choice.family.name;s.race=race;s.raceSizes={...choice.raceSizes};return true;
 }
 export function fullCharacterName(s){return [s.name,s.surname].map(v=>String(v??"").trim()).filter(Boolean).join(" ");}
 export function rerollOrigins(s,rng=Math.random){

@@ -1,3 +1,4 @@
+import {validAncestrySizes} from "./creator-size.mjs";
 // Shared requirement hints for genuinely disabled workflow buttons.
 // A focusable wrapper receives pointer events even when the button cannot.
 export function setRequirementButton(button,blocked,reasons=[]){
@@ -17,7 +18,7 @@ export function setRequirementButton(button,blocked,reasons=[]){
  wrapper.setAttribute("aria-label",button.textContent.trim()+". "+message);
 }
 export function missingGalleryRequirements(choice){
- return choice.race?[]:[choice.family?"Select an ancestry variant.":"Select an extraplanar ancestry."];
+ return choice.race?(validAncestrySizes(choice.race,choice.raceSizes)?[]:["Select your ancestry size."]):[choice.family?"Select an ancestry variant.":"Select an extraplanar ancestry."];
 }
 export function missingSelectionRequirements(choices,count,{optional=false,allowed=true,hint="",quotas=null}={}){
  const missing=[];

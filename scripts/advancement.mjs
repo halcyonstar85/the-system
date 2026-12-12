@@ -1,3 +1,4 @@
+import {selectedAdvancementSize} from "./creator-size.mjs";
 import {preferredBackgroundChoices,traitIdentity} from "./background-choices.mjs";
 import {FEAT_SPELL_CLASSES,SPELL_FEATS,featSpellKey,eligibleFeatSpell,spellAdvancement,featGrantLevel,linkedSpellIds,missingSpellFeatChoices} from "./feat-choices.mjs";
 import {cleanFoundryReferences,formatRulesHTML} from "./rules-description.mjs";
@@ -208,7 +209,7 @@ function allocateAttributes(a,points){
  const spent=()=>Object.values(allocations).reduce((x,y)=>x+y,0);
  const render=()=>{
  const remaining=points-spent();
- workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>Attribute Improvement</h1><small>'+remaining+' / '+points+' POINTS AVAILABLE</small></header><main><div class="ts-attribute-allocation">'+entries.map(([k,v])=>'<div class="ts-stat"><span>'+esc(label(v.label))+'</span><span class="ts-score-before">'+values[k]+'</span><span class="ts-score-arrow">→</span><button data-attribute="'+k+'" data-delta="-1" '+(!allocations[k]?"disabled":"")+'>−</button><b>'+ (values[k]+allocations[k])+'</b><button data-attribute="'+k+'" data-delta="1" '+(!remaining||allocations[k]>=limits[k]?"disabled":"")+'>+</button><span class="ts-score-delta">'+(allocations[k]?"+"+allocations[k]:"—")+'</span></div>').join("")+'</div></main><footer><button data-alloc="cancel">Cancel</button>'+(step?'<button data-alloc="back">Back</button>':"")+'<button data-alloc="reset">Reset</button><button data-alloc="fate">Let the Fates Decide</button><button data-alloc="next" '+(remaining?"disabled":"")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header class="ts-attribute-header"><div><small>THE SYSTEM</small><h1>Attribute Improvement</h1></div><div class="ts-attribute-budget '+(remaining?'unspent':'complete')+'"><small>POINTS AVAILABLE</small><strong>'+remaining+' <span>/ '+points+'</span></strong></div></header><main><div class="ts-attribute-allocation">'+entries.map(([k,v])=>'<div class="ts-stat"><span>'+esc(label(v.label))+'</span><span class="ts-score-before">'+values[k]+'</span><span class="ts-score-arrow">→</span><button data-attribute="'+k+'" data-delta="-1" '+(!allocations[k]?"disabled":"")+'>−</button><b>'+ (values[k]+allocations[k])+'</b><button data-attribute="'+k+'" data-delta="1" '+(!remaining||allocations[k]>=limits[k]?"disabled":"")+'>+</button><span class="ts-score-delta">'+(allocations[k]?"+"+allocations[k]:"—")+'</span></div>').join("")+'</div></main><footer><button data-alloc="cancel">Cancel</button>'+(step?'<button data-alloc="back">Back</button>':"")+'<button data-alloc="reset">Reset</button><button data-alloc="fate">Let the Fates Decide</button><button data-alloc="next" '+(remaining?"disabled":"")+'>Continue</button></footer></div>');
  setRequirementButton(el.querySelector('[data-alloc="next"]'),!!remaining,missingAttributeRequirements(remaining));
  };
  el.addEventListener("click",e=>{
@@ -473,7 +474,8 @@ async function applyFlow(flow,options={}){
  return;
  }
  if(type==="Size"){
- const sizes=Array.from(c.sizes);const [size]=sizes.length>1?await choose("Size",sizes.map(k=>option(k,label(CONFIG.DND5E.actorSizes[k]?.label??k)))):[sizes[0]??"med"];
+ const sizes=Array.from(c.sizes);const preselected=selectedAdvancementSize(flow.item.type,a.id,sizes,options.ancestrySizes);
+ const [size]=preselected?[preselected]:sizes.length>1?await choose("Size",sizes.map(k=>option(k,label(CONFIG.DND5E.actorSizes[k]?.label??k)))):[sizes[0]??"med"];
  await a.apply(l,{size});return;
  }
  if(type==="HitPoints"){
