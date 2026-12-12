@@ -1064,7 +1064,7 @@ export async function completeCreatorExpertise(M,actor,records){
   if(seen.has(id))continue;seen.add(id);
   const item=work.items.get(record.itemId);
   if(!item)throw Error("Missing expertise source during character creation.");
-  const flow=M.flowsForLevel(item,record.level).find(f=>f.advancement.id===record.advancementId);
+  const flow=Array.from(M.flowsForLevel(item,record.level)).find(f=>f.advancement.id===record.advancementId);
   if(!flow)throw Error("Missing expertise advancement: "+item.name);
   await applyFlow(flow);work.reset();
  }
@@ -1073,6 +1073,23 @@ export async function completeCreatorExpertise(M,actor,records){
  await actor.performBulkUpdate({actor:data,create,item,delete:[]},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});
 }
 
+// PHB patrons are available at creation; their expanded lists add options,
+// not extra known spells. Do not automatically grant these spells.
+const STARTING_PATRON_SPELLS={
+ archfey:["Faerie Fire","Sleep"],
+ fiend:["Burning Hands","Command"],
+ greatoldone:["Dissonant Whispers","Tasha's Hideous Laughter"]
+};
+async function creatorKnownPool(key,sub){
+ let pool=await withWorldfishSpells(await startingPool(key,1),key,[1],sub);
+ if(key!=="warlock")return pool;
+ const names=new Set((STARTING_PATRON_SPELLS[norm(specialization(sub))]??[]).map(norm));
+ if(!names.size)return pool;
+ const extra=await rankedSpellPool(["bard","cleric","druid","sorcerer","wizard"],[1]);
+ const merged=new Map(pool.map(d=>[spellNameKey(d),d]));
+ for(const d of extra)if(names.has(spellNameKey(d))&&!merged.has(spellNameKey(d)))merged.set(spellNameKey(d),d);
+ return [...merged.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
 /** One screen for independent level-one cantrip and leveled spell selections.
  * For Wizards the spellbook must exist before the daily preparation choice. */
 export async function completeCreatorMagic(actor,key,sub=""){
@@ -1097,7 +1114,7 @@ export async function completeCreatorMagic(actor,key,sub=""){
   if(missing){
    const group=rule.book?"Spellbook":"1st-Level Spells";
    quotas.set(group,missing);
-   const pool=await withWorldfishSpells(await startingPool(key,1),key,[1],sub);
+   const pool=await creatorKnownPool(key,sub);
    for(const d of pool)add(d,group,names.has(spellNameKey(d)));
   }
  }
