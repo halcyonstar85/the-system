@@ -1278,7 +1278,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
      const tile=scene.tiles.get(current.tileId);
      if(!tile)throw Error("Leviathan Pool tile missing.");
      if(!tile.getFlag(ID,"leviathanBossSpawned")){
-      const key=bossSpawnKey(scene.id,current.id)+"-"+saved.cycle;
+      const key=bossSpawnKey(scene.id,current.id)+(saved.cycle?"-"+saved.cycle:"");
       const boss=await spawnCombatCatch(scene,current,{combatActorUuid:current.bossUuid,boss:true},key);
       await tile.setFlag(ID,"leviathanBossSpawned",boss.id);
       try{await ChatMessage.create({content:'<p><strong>Leviathan Pool exhausted!</strong> '+esc(boss.name)+' emerges from the depths.</p>'});}catch(e){console.warn(ID,"Leviathan Pool announcement",e);}
