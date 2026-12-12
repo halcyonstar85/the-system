@@ -1212,7 +1212,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   const rewards=[];let message=encounter.message+(baitWear?" · "+baitWear:"");
   const learned=learnFishEncounter(s,encounter);if(learned.learnedSeen)message+=" · You got a look at the fish.";if(learned.learnedDC)message+=" · Catch DC learned for future encounters.";
   const newDiscovery=learned.newDiscovery===true;
-  if(newDiscovery&&encounter.kind!=="fish")discover(s,"fishing","io-"+encounter.item.id,{name:encounter.item.name});
+  if(newDiscovery&&encounter.item&&encounter.kind!=="fish")discover(s,"fishing","io-"+encounter.item.id,{name:encounter.item.name});
   const unknown=encounter.kind==="escaped"&&!encounter.previouslyKnown,knowledge=encounter.item&&encounter.encounter?fishKnowledge(s,encounter.item,encounter.encounter.dc):null;
   if(encounter.kind==="junk"){
    if(p.talents.salvager)earned(s,"fishing",3);
@@ -1235,14 +1235,14 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
    discover(s,"fishing",key,{name:fish.name});earned(s,"fishing",Math.max(1,Math.round(fishingXP(encounter.level,rankOf(p.xp,"fishing"),p.talents,newDiscovery,encounter.disposition==="release",encounter.encounter.successes>1)*encounter.multiplier)));
    if(encounter.disposition==="keep"){const data=caughtItem(encounter);tx.add(data,1);rewards.push(rewardRow(key,{name:fish.name,rarity:itemRarity(data)},1,data.img));}
    else message+=" · Released";
-   if(encounter.encounter.successes>1&&Math.random()<.03){const crystals=await ioFishingCrystals();if(crystals.length){const crystal=crystals[Math.floor(Math.random()*crystals.length)];tx.add(crystal,1);rewards.push(rewardRow(crystal.flags[ID].consumable.key,{name:crystal.name,rarity:itemRarity(crystal)},1,crystal.img));message+=" · Ascension Crystal discovered!";}}
+   if(encounter.encounter.successes>1&&encounter.disposition==="keep"&&Math.random()<.003){const crystals=await ioFishingCrystals();if(crystals.length){const eligible=crystals.filter(x=>!s.claims["fishing-crystal:"+x.flags[ID].consumable.key]);const crystal=eligible[Math.floor(Math.random()*eligible.length)];if(crystal){s.claims["fishing-crystal:"+crystal.flags[ID].consumable.key]=true;tx.add(crystal,1);rewards.push(rewardRow(crystal.flags[ID].consumable.key,{name:crystal.name,rarity:itemRarity(crystal)},1,crystal.img));message+=" · Ascension Crystal discovered!";}}}
   }
   if(encounter.kind==="fish"||encounter.kind==="junk")message+=await caughtBaitReward(tx,baitInfo,rewards);
   return {success:rewards.length>0,rewards,message,fishing:{kind:encounter.kind,caught:!!encounter.caught,newDiscovery,unknown,name:unknown?"Unknown Fish":encounter.item?.name??"Fishing",img:encounter.item&&(!unknown||knowledge?.seen)?fishArtwork(encounter.item):null,weight:encounter.kind==="fish"||encounter.caught?encounter.weight??null:null,level:encounter.kind==="fish"||encounter.caught?encounter.level??null:null,lunker:(encounter.kind==="fish"||encounter.caught)&&encounter.encounter?.successes>1,dc:knowledge?.dcKnown?encounter.encounter?.dc??null:null,outcome:encounter.kind==="fish"?"Catch secured":encounter.kind==="escaped"?"Fish escaped":encounter.kind==="junk"?"Junk recovered":encounter.kind==="manual"?"GM resolution required":"No bite",checks:encounter.checks??[]}};
  });
  // Spawn only after the catch and bait transaction commits. A placement error
  // must not roll back a successful catch or allow the resource to be claimed twice.
- if(encounter.combatActorUuid){
+ if(encounter.combatActorUuid&&encounter.rewardItem){
   keepCombatPause=true;
   try{const token=await spawnCombatCatch(scene,catchSpot,encounter,requestId);result.fishing.outcome="Combat catch!";result.message=token.name+" emerged from the water. Defeat it and search its remains to claim the enhanced catch.";}
   catch(e){console.warn(ID,"Combat catch spawn failed",e);result.message=encounter.item.name+" — combat catch placement failed. GM resolution required.";ui.notifications.warn("Combat catch: "+e.message+" — award the fish manually if needed.");}
