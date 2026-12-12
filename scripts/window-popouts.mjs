@@ -61,6 +61,6 @@ export function focusDetached(root){const state=detached.get(root);if(state&&!st
 function scan(root){if(root?.matches?.(".ccs-cs"))headerButton(root);for(const el of root?.querySelectorAll?.(".ccs-cs")??[])headerButton(el);}
 Hooks.once("ready",()=>{
  scan(document.body);
- const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1)scan(node);});
- observer.observe(document.body,{childList:true,subtree:true});
+ const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1&&node.matches(".ccs-cs"))headerButton(node);});
+ observer.observe(document.body,{childList:true});
 });
