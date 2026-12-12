@@ -15,7 +15,7 @@ export function renderItemTooltip({item=null,a=null,visible=item&&(game.user.isG
  const appendRows=(heading,rows)=>{if(!rows?.length)return;appendText(el,"b",heading,"ccs-crafted-heading");const list=document.createElement("dl");list.className="ccs-crafted-stats";for(const row of rows){appendText(list,"dt",row.label);appendText(list,"dd",row.value);}el.append(list);};
  const material=visible?materialView(item,a):null;if(material){el.classList.add("ts-material-tooltip");el.innerHTML=materialInfoHTML({...material,name:title});}else{
  const h=document.createElement("strong");h.textContent=title+(activity?.name&&activity.name!==title?" — "+activity.name:"");el.append(h);
- const meta=document.createElement("small");meta.textContent=[fish?"Fish":item?.type,visible?itemRarity(item,game.user.isGM):null,activity?.activation?.type,effect?(effect.disabled?"Disabled effect":"Active effect"):condition||exhaustion?"Condition · 2014":null].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
+ const meta=document.createElement("small");meta.textContent=[fish?"Fish":itemTypeLabel(item),visible?itemRarity(item,game.user.isGM):null,activity?.activation?.type,effect?(effect.disabled?"Disabled effect":"Active effect"):condition||exhaustion?"Condition · 2014":null].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
  if(view?.runes.length){const strip=document.createElement("div");strip.className="ccs-crafted-tip-runes";strip.setAttribute("aria-label","Applied runes");for(const rune of view.runes){const img=document.createElement("img");img.src=rune.img;img.alt=rune.name;img.dataset.tsRarity=rune.tier;strip.append(img);}el.append(strip);}
  if(visible&&item.getFlag(ID,"fishingSalvage")&&Number(item.system.price?.value)>0)appendRows("Salvage",[{label:"Market value",value:item.system.price.value+" "+item.system.price.denomination}]);
  if(view){appendRows(fish?"Catch details":"Item stats",view.stats);appendRows("Bonuses",view.bonuses);
@@ -33,3 +33,5 @@ export function placeItemTooltip(el,node){
  const r=node.getBoundingClientRect(),t=el.getBoundingClientRect();el.style.left=Math.max(6,Math.min(innerWidth-t.width-6,r.right+8))+"px";el.style.top=Math.max(6,Math.min(innerHeight-t.height-6,r.top))+"px";
  if(r.right+t.width+8>innerWidth&&r.left>t.width+8)el.style.left=(r.left-t.width-8)+"px";
 }
+
+export function itemTypeLabel(item){const type=item?.type,sub=item?.system?.type?.value;if(type==="weapon")return ({simpleM:"Simple Weapon · Melee",simpleR:"Simple Weapon · Ranged",martialM:"Martial Weapon · Melee",martialR:"Martial Weapon · Ranged",natural:"Natural Weapon",improv:"Improvised Weapon",siege:"Siege Weapon"})[sub]??"Weapon";if(type==="equipment")return ({light:"Light Armor",medium:"Medium Armor",heavy:"Heavy Armor",shield:"Shield",clothing:"Clothing",trinket:"Trinket",natural:"Natural Armor"})[sub]??"Equipment";return type?type.charAt(0).toUpperCase()+type.slice(1):"";}
