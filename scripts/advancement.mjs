@@ -286,7 +286,7 @@ export function classChoiceRequirements(k,rank,subclass=""){
 }
 function grantReferenceIds(root){
  const ids=new Set();
- for(const adv of Object.values(root?.toObject().system?.advancement??{}))for(const group of Object.values(adv.value?.added??{}))if(group&&typeof group==="object")for(const id of Object.keys(group))ids.add(id);
+ for(const adv of Object.values(root?.toObject().system?.advancement??{}))for(const [key,group] of Object.entries(adv.value?.added??{})){if(typeof group==="string")ids.add(key);else if(group&&typeof group==="object")for(const id of Object.keys(group))ids.add(id);}
  return ids;
 }
 function classGrantIds(actor,k){
@@ -531,7 +531,8 @@ async function applyFlow(flow,options={}){
  for(const e of explicit)if(e)add(e.d,e.uuid);
  // Imported class records can include a redundant fighting-style choice,
  // or use a feature name that the legacy fallback does not recognize.
- const styleRule=context&&c.type==="feat"&&!racialFeat?classChoiceRequirements(context.key,rank,"").find(r=>r.group==="style"):null;
+ const styleSubclass=context?actor.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===context.key)?.name??"":"";
+ const styleRule=context&&c.type==="feat"&&!racialFeat?classChoiceRequirements(context.key,rank,styleSubclass).find(r=>r.group==="style"):null;
  const styleFlow=!!styleRule&&(/fighting\s*style/i.test(choiceTitle)||explicit.length>0&&explicit.every(e=>e?.d&&featureChoiceKey(e.d,"style")));
  if(styleFlow){
   const already=knownClassChoices(actor,context.key,styleRule);
