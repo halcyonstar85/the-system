@@ -218,7 +218,7 @@ async function openCreator(){
  body+='</section>';
  }
  body+='<div class="ts-grid">'+catalog.background.map((e,i)=>card(e,'data-choice="'+i+'"',s.background?.uuid===e.uuid)).join("")+'</div>';
- if(s.background)body+='<aside><h3>'+esc(s.background.name)+'</h3><p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p>'+backgroundChoiceHTML()+'<div class="ts-background-training"><h4>Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+(s.background.training?.kit?'<label>Artisan’s Kit<select id="ts-background-kit"><option value="">Choose a kit</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div></aside>';
+ if(s.background)body+='<aside><h3>'+esc(s.background.name)+'</h3><p>'+esc(s.background.description)+'</p><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p>'+backgroundChoiceHTML()+'<div class="ts-background-training"><h4>Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+((s.background.training?.kit||s.background.training?.choice)?'<label>Training Profession / Kit<select id="ts-background-kit"><option value="">Choose a profession</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(s.background.training?.choice?k.charAt(0).toUpperCase()+k.slice(1):STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div></aside>';
  }
  const list=stages();
  workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div data-identity-slot="'+(step==="ancestry"?"edit":"read")+'"></div><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div><div class="ts-registration-prompt"><h2>'+esc(PROMPTS[step])+'</h2>'+(step==="ancestry"?'<small>Where do you come from?</small>':"")+'</div></header><main>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+'<button data-action="fate">⚄ Let the Fates Decide</button>'+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
@@ -234,7 +234,7 @@ async function openCreator(){
  function randomAttributes(){do{s.scores=keys.map(()=>8);while(spent()<27){const options=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!options.length)break;s.scores[pick(options)]++;}}while(spent()!==27);}
  function fate(){if(s.step==="ancestry"){const g=pick(groups.filter(g=>g.variants.length));if(!g)return;selectGroup(g);setRace(pick(g.variants));s.raceSizes=randomAncestrySizes(s.race);if(g.name==="Extraplanar")s.extraGroup=ancestries.extra.find(x=>x.variants.some(v=>v.uuid===s.race.uuid))?.name??null;}
  else if(s.step==="class"){s.class=pick(catalog.class);randomAttributes();}
- else if(s.step==="background"){s.background=pick(catalog.background);s.kit=s.background.training?.kit?pick(KIT_TYPES):null;s.backgroundChoices=randomBackgroundChoices(backgroundOptions,s.backgroundKnown);if(s.group==="Extraplanar"&&s.bornOnOrenthis===false){s.origins??=generateOrigins();s.originIndex??=Math.floor(Math.random()*s.origins.length);}}
+ else if(s.step==="background"){s.background=pick(catalog.background);s.kit=(s.background.training?.kit||s.background.training?.choice)?pick(KIT_TYPES):null;s.backgroundChoices=randomBackgroundChoices(backgroundOptions,s.backgroundKnown);if(s.group==="Extraplanar"&&s.bornOnOrenthis===false){s.origins??=generateOrigins();s.originIndex??=Math.floor(Math.random()*s.origins.length);}}
  }
  function bind(){controller?.abort();controller=new AbortController();el.addEventListener("click",onClick,{signal:controller.signal});render();}
  function errorPage(err,cleanupError){
@@ -301,7 +301,7 @@ async function openCreator(){
  
  // The native ring and texture are already in the prototype. The GM-side update hook
  // handles scene placement for players who cannot create tokens themselves.
- await draft.update({"system.currency.gp":50,"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
+ await draft.update({"system.currency.gp":s.background.id==="noble"?100:50,"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
  advance();const actor=draft;draft=null;
  el.remove();
  try{actor.sheet.render(true);}catch(e){console.error(ID,"Sheet opening failed",e);ui.notifications.warn("Character created, but the character sheet could not open automatically.");}
