@@ -53,7 +53,7 @@ function adoptChat(app){
  if(current!==app){stopObserving(states.get(current));current=app;}
  const s=states.get(app);if(needsRepair(app,s))return decorate(app);
  // An instance can become authoritative again without needing new DOM.
- observeChat(app,s);return s;
+ observeChat(app,s);constrainChat(app,s);return s;
 }
 function reconcileChat(){
  if(!game.ready||!enabled())return;
@@ -61,13 +61,13 @@ function reconcileChat(){
 }
 function queueReconcile(){
  if(reconcileQueued)return;reconcileQueued=true;
- queueMicrotask(()=>{reconcileQueued=false;try{reconcileChat();}catch(e){console.warn(ID,"Chat skin repair failed",e);}});
+ requestAnimationFrame(()=>{reconcileQueued=false;try{reconcileChat();}catch(e){console.warn(ID,"Chat skin repair failed",e);}});
 }
 function observeChat(app,s){
  const el=app.element,header=el.querySelector(".window-header");
  if(s.observedRoot!==el){
   s.rootObserver?.disconnect();s.observedRoot=el;
-  s.rootObserver=new MutationObserver(()=>{if(current!==app||!enabled())return;if(needsRepair(app,s))queueReconcile();else constrainChat(app,s);});
+  s.rootObserver=new MutationObserver(()=>{if(current!==app||!enabled())return;queueReconcile();});
   s.rootObserver.observe(el,{attributes:true,attributeFilter:["class","style"],childList:true});
  }
  if(s.observedHeader!==header){
@@ -147,12 +147,12 @@ Hooks.once("ready",()=>{
  window.addEventListener("focus",queueReconcile);
  document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueReconcile();});
  // Only watch direct application mount/unmount, not chat messages or editor mutations.
- const observer=new MutationObserver(queueReconcile);observer.observe(document.body,{childList:true});
+ const observer=new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n===current?.element||n.matches?.(".ccs-floating-chat,.application.chat-popout,.application.chat")))))queueReconcile();});observer.observe(document.body,{childList:true});
 });
 function chatRendered(app){if(!isChatPopout(app)&&app!==current)return;lastChatRender=app;if(app.element?.ownerDocument!==document){const s=states.get(app);if(s){stopObserving(s);constrainChat(app,s);}return;}queueReconcile();}
 Hooks.on("renderApplicationV2",chatRendered);
 Hooks.on("renderChatPopout",chatRendered);
-Hooks.on("renderSidebar",queueReconcile);
+Hooks.on("renderSidebar",()=>{if(enabled()&&(!current?.element?.isConnected||needsRepair(current,states.get(current))))queueReconcile();});
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
  if(current?.element?.isConnected&&current.element.ownerDocument===document&&!current.element.classList.contains("ccs-locked")){const p=rect(current.element),s=states.get(current);geometry=s?.collapsed?{...geometry,left:p.left,top:p.top}:p;}
