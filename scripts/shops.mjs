@@ -4,6 +4,10 @@ import {validateSaleBasket,validatePurchaseBasket,basketQuantities,basketGroups,
 import {SHOP_PANELS,shopLayout,dragShopPanel,compactShopAppearance,SHOP_LAYOUT_VERSION} from "./shop-layout.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
 import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,ensureBasicTackleStock,artificialFlyStock,tinkerBaitStock,SIDE_VENDOR,sidePackName,missingSidePacks} from "./shop-economy.mjs";
+
+// Keep monetary arithmetic and plain-text notifications unchanged; color only HTML displays.
+function coloredMoney(cp){return showMoney(cp).replace(/([\d,]+) (gp|sp|cp)\b/g,(_,amount,coin)=>'<span class="ts-coin ts-coin-'+coin+'" style="display:inline;font:inherit;white-space:nowrap;'+(coin==="gp"?'':'color:'+(coin==="sp"?'#c8d0da':'#d99566')+';')+'">'+amount+' '+coin+'</span>');}
+
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
 import {isExplorerPack,explorerContents} from "./playtest-rewards.mjs";
@@ -112,7 +116,7 @@ async function manageInventory(tile){
   if(result.action==="save"){await saveShopFields(tile,{stock:old.stock},{stock:rows});ui.notifications.info("Shop inventory saved.");return;}
   if(result.action==="restock"){
    const next=restockShop({...old,stock:ensureBasicTackleStock(rows,old,()=>foundry.utils.randomID())});
-   if(!await confirmShop("Restock "+old.name,"<p>Restore vendor stock to its restock quantities and liquidate "+next.liquidated+" remaining player-sold items?</p><p>Gold added: <b>"+showMoney(next.credit)+"</b> · New shop funds: <b>"+showMoney(next.gold)+"</b>.</p>","Restock"))continue;
+   if(!await confirmShop("Restock "+old.name,"<p>Restore vendor stock to its restock quantities and liquidate "+next.liquidated+" remaining player-sold items?</p><p>Gold added: <b>"+coloredMoney(next.credit)+"</b> · New shop funds: <b>"+coloredMoney(next.gold)+"</b>.</p>","Restock"))continue;
    await saveShopFields(tile,{stock:old.stock,gold:old.gold,restockCredit:old.restockCredit},{stock:next.stock,gold:next.gold,restockCredit:0});
    ui.notifications.info(old.name+" restocked · "+showMoney(next.credit)+" added to shop funds.");
    old=cfg(tile);rows=clone(prepareRestockStock(old.stock));continue;
@@ -370,7 +374,7 @@ function installTradeTotal(scope,rows,deal,sell){
   const row=e.target.closest(".ts-shop-row");
   if(e.target.matches("[data-sale-quantity]")){const check=row?.querySelector('input[name="item"]');if(check)check.checked=true;}
   const out=catalog.querySelector("[data-sale-total]");
-  try{const entries=selectedTrade(catalog,rows,deal,sell);out.textContent=showMoney(entries.reduce((n,r)=>n+r.unit*r.quantity,0));catalog.querySelector("[data-sale-count]").textContent=entries.length+" selected";}
+  try{const entries=selectedTrade(catalog,rows,deal,sell);out.innerHTML=coloredMoney(entries.reduce((n,r)=>n+r.unit*r.quantity,0));catalog.querySelector("[data-sale-count]").textContent=entries.length+" selected";}
   catch{out.textContent="Invalid quantity";}
  };
  document.addEventListener("input",update,true);document.addEventListener("change",update,true);
@@ -384,8 +388,8 @@ async function browse(actor,tile,category,request){
   const tipScope=foundry.utils.randomID(24);
   const html='<section class="ts-shop-catalog ts-shop-sale-catalog" data-shop-sale-scope="'+tipScope+'"><div class="ts-shop-catalog-meta"><span>'+rows.length+' '+(rows.length===1?"item type":"item types")+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise</span><span>'+(sell?"Owned":"Stock")+'</span>'+'<span>'+(sell?"Sell qty":"Buy qty")+'</span>'+'<span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{
    const unit=shopQuote(r.base,deal)[sell?"sell":"buy"],saved=selected.get(r.id),name=esc(r.name),id=tipScope+"-"+r.id,img='<img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt="">',nameMarkup='<b style="color:'+rarityColor(r.tier)+'">'+name+'</b>';
-   return '<div class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="checkbox" id="'+esc(id)+'" name="item" value="'+esc(r.id)+'" aria-label="'+name+'" '+(saved?"checked":"")+'><label class="ts-shop-sale-item" for="'+esc(id)+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span></label><span class="ts-shop-stock-count">'+r.quantity+'</span><input class="ts-shop-sale-quantity" aria-label="Quantity to '+(sell?"sell":"buy")+': '+name+'" data-sale-quantity type="number" min="1" max="'+Math.min(r.quantity,10000)+'" step="1" value="'+Math.max(1,Math.min(r.quantity,10000,saved?.quantity??1))+'"><strong>'+showMoney(unit)+'</strong></div>';
-  }).join(""):'<div class="ts-shop-empty"><i class="fas fa-box-open"></i><p>No items available.</p></div>')+'</div>'+'<div class="ts-shop-catalog-controls ts-shop-sale-total"><small data-sale-count>'+rows.filter(r=>selected.has(r.id)).length+' selected</small><label>'+(sell?"Total payout":"Total cost")+'</label><strong data-sale-total>'+showMoney(rows.filter(r=>selected.has(r.id)).reduce((n,r)=>n+Math.min(r.quantity,10000,selected.get(r.id).quantity)*shopQuote(r.base,deal)[sell?"sell":"buy"],0))+'</strong></div>'+(!sell?'<small>Available: '+showMoney(walletValue(actor.system.currency))+'</small>':"")+'</section>';
+   return '<div class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="checkbox" id="'+esc(id)+'" name="item" value="'+esc(r.id)+'" aria-label="'+name+'" '+(saved?"checked":"")+'><label class="ts-shop-sale-item" for="'+esc(id)+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span></label><span class="ts-shop-stock-count">'+r.quantity+'</span><input class="ts-shop-sale-quantity" aria-label="Quantity to '+(sell?"sell":"buy")+': '+name+'" data-sale-quantity type="number" min="1" max="'+Math.min(r.quantity,10000)+'" step="1" value="'+Math.max(1,Math.min(r.quantity,10000,saved?.quantity??1))+'"><strong>'+coloredMoney(unit)+'</strong></div>';
+  }).join(""):'<div class="ts-shop-empty"><i class="fas fa-box-open"></i><p>No items available.</p></div>')+'</div>'+'<div class="ts-shop-catalog-controls ts-shop-sale-total"><small data-sale-count>'+rows.filter(r=>selected.has(r.id)).length+' selected</small><label>'+(sell?"Total payout":"Total cost")+'</label><strong data-sale-total>'+coloredMoney(rows.filter(r=>selected.has(r.id)).reduce((n,r)=>n+Math.min(r.quantity,10000,selected.get(r.id).quantity)*shopQuote(r.base,deal)[sell?"sell":"buy"],0))+'</strong></div>'+(!sell?'<small>Available: '+coloredMoney(walletValue(actor.system.currency))+'</small>':"")+'</section>';
   const disposeTips=installShopTips(tipScope,actor,id=>{const row=rows.find(r=>r.id===id);return row?(sell?actor.items.get(id):row.data??fromUuid(row.uuid)):null;});
   const disposeSale=installTradeTotal(tipScope,rows,deal,sell);
   let v;try{v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-catalog-dialog"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:650},content:html,buttons:[{action:"trade",label:sell?"Sell Selected":"Purchase Selected",callback:(_e,b)=>{
@@ -399,7 +403,7 @@ async function browse(actor,tile,category,request){
     if(!entries.length)throw Error(sell?"Select items to sell.":"Select items to purchase.");
     const total=entries.reduce((n,e)=>n+e.unit*e.quantity,0);
     if(!sell&&total>walletValue(actor.system.currency))throw Error("Not enough money for the selected items.");
-    const content='<div class="ts-shop-basket-summary">'+entries.map(e=>{const r=rows.find(r=>r.id===e.id);return '<div class="ts-shop-trade-summary"><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>Quantity: '+e.quantity+'</small></div><strong>'+showMoney(e.unit*e.quantity)+'</strong></div>';}).join("")+'</div><div class="ts-shop-basket-total"><b>'+(sell?"Total payout":"Total cost")+'</b><strong>'+showMoney(total)+'</strong></div>';
+    const content='<div class="ts-shop-basket-summary">'+entries.map(e=>{const r=rows.find(r=>r.id===e.id);return '<div class="ts-shop-trade-summary"><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>Quantity: '+e.quantity+'</small></div><strong>'+coloredMoney(e.unit*e.quantity)+'</strong></div>';}).join("")+'</div><div class="ts-shop-basket-total"><b>'+(sell?"Total payout":"Total cost")+'</b><strong>'+coloredMoney(total)+'</strong></div>';
     if(!await confirmShop(sell?"Confirm Sale":"Confirm Purchase",content,sell?"Sell Selected":"Purchase Selected"))continue;
     const result=await request(actor,tile,{action:sell?"sellBasket":"buyBasket",entries});playShopCue(cfg(tile)?.sounds,"trade");selected.clear();ui.notifications.info((sell?"Sold ":"Purchased ")+result.quantity+" items for "+showMoney(result.total)+".");continue;
    }
@@ -426,7 +430,7 @@ export async function openShop(actor,tile,request){
   root.classList.toggle("editing",!!draft);
   const tools=gm?(draft?'<button data-shop="artwork" title="Artwork settings"><i class="fas fa-image"></i> Artwork</button><button data-shop="sounds" title="Shop sound settings"><i class="fas fa-volume-high"></i> Sounds</button><button data-shop="resetLayout" title="Reset panel layout"><i class="fas fa-table-cells"></i> Reset Layout</button><button data-shop="save" title="Save appearance and layout"><i class="fas fa-check"></i> Save</button><button data-shop="cancel" title="Discard appearance and layout changes"><i class="fas fa-undo"></i> Cancel</button>':'<button data-shop="edit" title="Edit shop"><i class="fas fa-pen-to-square"></i> Edit Shop</button><button data-shop="inventory" title="Manage shop stock"><i class="fas fa-boxes-stacked"></i> Inventory</button>'):"";
   const title='<small>'+esc(GRADES[s.grade])+' · '+esc(VENDORS[s.vendor]?.name)+(draft?' · EDIT MODE':'')+'</small><h1>'+esc(s.name)+'</h1><span>'+esc(keeper?.name??"Shopkeeper")+'</span>';
-  const funds='<div class="ts-shop-balances"><span><i class="fas fa-wallet"></i> Your funds <b>'+showMoney(walletValue(actor.system.currency))+'</b></span><span><i class="fas fa-coins"></i> Shop funds <b>'+showMoney(s.gold)+'</b></span></div>';
+  const funds='<div class="ts-shop-balances"><span><i class="fas fa-wallet"></i> Your funds <b>'+coloredMoney(walletValue(actor.system.currency))+'</b></span><span><i class="fas fa-coins"></i> Shop funds <b>'+coloredMoney(s.gold)+'</b></span></div>';
   const deal=currentDeal(s,actor.uuid,now()),available=!s.friendly&&canBarter(s,actor.uuid,now()),attempt=s.barter?.[actor.uuid];
   const status=s.friendly?"Friendly shopkeeper":deal?"Negotiation successful":!available?"Negotiation attempted":"Negotiate better prices";
   const remaining=attempt?Math.max(0,Math.ceil((attempt.at+86400-now())/3600)):0;
