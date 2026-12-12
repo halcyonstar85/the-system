@@ -256,7 +256,7 @@ async function openCreator(){
  if(!draft)throw Error("Actor creation canceled.");advance();
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
- const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data,data.type==="background"?{backgroundChoices:s.backgroundChoices}:{});
+ const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data,data.type==="background"?{backgroundChoices:s.backgroundChoices}:{reservedBackgroundChoices:s.backgroundChoices});
  if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key,"flags.the-system.progressionRank":1})));
  phase="Checking starting spells";await completeStartingMagic(draft,s.class.key);}
  advance();
