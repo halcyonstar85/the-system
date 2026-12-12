@@ -7,7 +7,7 @@ export const receiptKey=(scene,node)=>"resource-receipt:"+scene.id+":"+nodeUseKe
 const safeCount=n=>Number.isFinite(Number(n))?Math.max(0,Math.floor(Number(n))):0;
 export function resourceRecord(scene,node,day){
  const old=scene?.getFlag(ID,FLAG)?.[nodeUseKey(node)],period=nodePeriod(node,day);
- const base={period,used:safeCount(old?.used),pending:old?.pending??null};
+ const base={period,used:safeCount(old?.used),pending:old?.pending??null,respawnAt:safeCount(old?.respawnAt),cycle:safeCount(old?.cycle)};
  if(node.profession==="fishing"){base.fishingPending=Array.isArray(old?.fishingPending)?old.fishingPending.map(p=>({...p})):[];if(base.pending&&!base.fishingPending.some(p=>p.id===base.pending.id))base.fishingPending.push(base.pending);base.pending=null;}
  return base;
 }
@@ -17,9 +17,11 @@ export function legacyResourceUsed(scene,node,day,actors){
  return Math.min(safeCount(node.uses??1),actors.reduce((sum,a)=>sum+safeCount(a.getFlag(ID,"professions")?.claims?.[key]),0));
 }
 export async function writeResourceRecord(scene,node,record){
+ const minutes=Number(node.respawnMinutes)||0;
+ if(minutes>0&&record.used>=Number(node.uses??1)&&!resourcePending(record)&&!record.respawnAt)record={...record,respawnAt:Date.now()+minutes*60000};
  await scene.update({["flags."+ID+"."+FLAG+"."+nodeUseKey(node)]:record});
  const stored=scene.getFlag(ID,FLAG)?.[nodeUseKey(node)];
- if(stored?.period!==record.period||safeCount(stored.used)!==safeCount(record.used)||(stored.pending?.id??null)!==(record.pending?.id??null)||JSON.stringify(stored.fishingPending??[])!==JSON.stringify(record.fishingPending??[]))throw Error("Resource use could not be verified.");
+ if(stored?.period!==record.period||safeCount(stored.used)!==safeCount(record.used)||(stored.pending?.id??null)!==(record.pending?.id??null)||JSON.stringify(stored.fishingPending??[])!==JSON.stringify(record.fishingPending??[])||safeCount(stored.respawnAt)!==safeCount(record.respawnAt)||safeCount(stored.cycle)!==safeCount(record.cycle))throw Error("Resource use could not be verified.");
 }
 export function reserveRecord(record,request,actor){
  if(record.pending)throw Error("This node already has a gathering attempt in progress or awaiting GM review.");
