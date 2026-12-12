@@ -7,7 +7,7 @@ function enabled(){return game.settings.get(ID,"floatingChat");}
 function rect(el){const r=el.getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};}
 function fit(p){const width=Math.min(innerWidth-8,Math.max(280,Number(p.width)||380)),height=Math.min(innerHeight-8,Math.max(230,Number(p.height)||560));return {width,height,left:Math.max(0,Math.min(innerWidth-width,Number(p.left)||0)),top:Math.max(0,Math.min(innerHeight-height,Number(p.top)||0))};}
 function persist(){clearTimeout(timer);if(geometry)timer=setTimeout(()=>game.settings.set(ID,"chatGeometry",{...geometry}).catch(console.error),200);}
-function remember(app,s){if(!s?.ready||s.changing||app!==current||!app.element?.isConnected||app.element.ownerDocument!==document)return;if(app.element.classList.contains("ccs-locked")&&!s.collapsed){constrainChat(app,s);return;}const p=rect(app.element);if(s.collapsed)geometry={...geometry,left:p.left,top:p.top};else if(p.height>60&&p.width>0)geometry=p;persist();}
+function remember(app,s){if(!s?.ready||s.changing||app!==current||!app.element?.isConnected||app.element.ownerDocument!==document)return;if(app.element.classList.contains("ccs-locked")&&!s.collapsed){constrainChat(app,s);return;}const p=rect(app.element);if(s.collapsed)geometry={...geometry,left:p.left,top:p.top};else if(p.height>=350&&p.width>=280)geometry=p;persist();}
 function restoreSidebar(){if(game.settings.get(ID,"floatingSidebar"))return;ui.chat?.activate();ui.sidebar?.expand();}
 function minimize(app,s){
  const el=app.element;s.changing=true;
@@ -19,7 +19,7 @@ function updateButton(el,s){const b=el.querySelector(".ccs-chat-minimize");if(!b
 function constrainChat(app,s){
  const el=app.element;if(!el?.isConnected||s.changing)return;
  const locked=el.classList.contains("ccs-locked"),p=geometry;
- if(locked&&p?.width&&!s.collapsed&&el.ownerDocument===document){
+ if(p?.width&&!s.collapsed&&el.ownerDocument===document){
   for(const k of ["width","height","left","top"]){const value=p[k]+"px",prop="--ts-chat-"+k;if(el.style.getPropertyValue(prop)!==value)el.style.setProperty(prop,value);}
  }else{for(const k of ["width","height","left","top"]){const prop="--ts-chat-"+k;if(el.style.getPropertyValue(prop))el.style.removeProperty(prop);}}
 }
@@ -110,10 +110,10 @@ function decorate(app){
  });
  }
  if(!s.ready){
-  const stored=geometry??game.settings.get(ID,"chatGeometry");geometry=fit(stored?.width?stored:{width:380,height:560,left:innerWidth-455,top:innerHeight-660});app.setPosition(geometry);s.ready=true;
+  const stored=geometry??game.settings.get(ID,"chatGeometry");geometry=fit(stored?.width&&stored.height>=350?stored:{width:440,height:Math.min(680,innerHeight-100),left:innerWidth-500,top:80});app.setPosition(geometry);s.ready=true;
   s.positionListener=()=>remember(app,s);app.addEventListener("position",s.positionListener);
   app.addEventListener("close",()=>{stopObserving(s);s.headerAbort?.abort();app.removeEventListener?.("position",s.positionListener);states.delete(app);if(current===app){persist();current=null;restoreSidebar();}},{once:true});
- }else if(rootChanged&&geometry){s.changing=true;try{app.setPosition(fit(geometry));}finally{s.changing=false;}}
+ }else if(geometry&&!s.collapsed&&(rootChanged||Math.abs(rect(el).height-geometry.height)>2)){s.changing=true;try{app.setPosition(fit(geometry));}finally{s.changing=false;}}
  observeChat(app,s);
  constrainChat(app,s);
  return s;
@@ -168,7 +168,7 @@ Hooks.on("ccsApplyLayout",snapshot=>{
 Hooks.on("ccsBeforeNativeLock",(app,key,locked)=>{
  if(key!=="chat"||!locked||app.element?.ownerDocument!==document)return;
  const state=states.get(app);if(!state?.ready)return;
- if(!state.collapsed)geometry=rect(app.element);
+ if(!state.collapsed&&rect(app.element).height>=350)geometry=rect(app.element);
  persist();
 });
 Hooks.on("ccsAfterNativeLock",(app,key,locked)=>{
