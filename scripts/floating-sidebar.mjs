@@ -18,7 +18,18 @@ function available(){
  });
 }
 function button(name,ico,action){const b=document.createElement("button");b.type="button";b.title=name;b.setAttribute("aria-label",name);b.innerHTML='<i class="fas fa-'+ico+'"></i>';b.addEventListener("click",action);return b;}
-function paintButtons(){if(!toolbar)return;const body=toolbar.querySelector(".ccs-launcher-buttons");body.replaceChildren();for(const {k,name,ico} of available()){const b=button(name,ico,()=>toggle(k));b.dataset.tabKey=k;b.classList.toggle("selected",!!ui.sidebar.popouts[k]?.rendered);body.append(b);}}
+let buttonFrame=false;
+function paintButtons(){
+ if(!toolbar)return;
+ const body=toolbar.querySelector(".ccs-launcher-buttons"),tabs=available();
+ const signature=JSON.stringify(tabs);
+ if(body.dataset.ccsTabs!==signature){
+  body.replaceChildren();body.dataset.ccsTabs=signature;
+  for(const {k,name,ico} of tabs){const b=button(name,ico,()=>toggle(k));b.dataset.tabKey=k;body.append(b);}
+ }
+ for(const b of body.children)b.classList.toggle("selected",!!ui.sidebar.popouts[b.dataset.tabKey]?.rendered);
+}
+function scheduleButtons(){if(buttonFrame||!active)return;buttonFrame=true;requestAnimationFrame(()=>{buttonFrame=false;paintButtons();});}
 function updatePosition(){if(!toolbar)return;const r=rect(toolbar);const left=Math.max(0,Math.min(innerWidth-r.width,r.left)),top=Math.max(0,Math.min(innerHeight-r.height,r.top)),scale=Number(toolbar.style.zoom)||1;toolbar.style.left=left/scale+"px";toolbar.style.top=top/scale+"px";layout.toolbar={...layout.toolbar,left,top,scale,locked:toolbar.classList.contains("ccs-locked")};save();}
 function build(){
  if(toolbar?.isConnected)return;
@@ -66,8 +77,8 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>{apply();window.addEventListener("resize",updatePosition);});
 Hooks.on("renderApplicationV2",app=>{if(!active)return;for(const [k,p] of Object.entries(ui.sidebar.popouts))if(p===app){track(k,p);break;}});
-Hooks.on("closeApplicationV2",app=>{if(!active)return;for(const [k,s] of panels)if(s.app===app)panels.delete(k);queueMicrotask(paintButtons);});
-Hooks.on("renderSidebar",()=>{if(active)paintButtons();});
+Hooks.on("closeApplicationV2",app=>{if(!active)return;for(const [k,s] of panels)if(s.app===app)panels.delete(k);scheduleButtons();});
+Hooks.on("renderSidebar",scheduleButtons);
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
  if(toolbar?.isConnected)layout.toolbar={...layout.toolbar,...rect(toolbar),scale:Number(toolbar.style.zoom)||1,vertical:toolbar.classList.contains("vertical")};
