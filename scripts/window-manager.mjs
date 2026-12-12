@@ -72,7 +72,10 @@ function savePosition(key,rect){if(!key||!Number.isFinite(rect.left)||!Number.is
 function windowElement(root){return root instanceof HTMLElement&&(root.matches(".ccs-cs")||root.matches(".application,.window-app")&&!!root.querySelector(":scope > .window-header"));}
 function applyStack(){
  order=order.filter(el=>el.isConnected);
- order.forEach((el,i)=>{el.classList.add("ccs-stack-managed");el.style.setProperty("--ccs-window-z",String(200+i));});
+ order.forEach((el,i)=>{
+  if(!el.classList.contains("ccs-stack-managed"))el.classList.add("ccs-stack-managed");
+  const z=String(200+i);if(el.style.getPropertyValue("--ccs-window-z")!==z)el.style.setProperty("--ccs-window-z",z);
+ });
 }
 export function raiseWindow(root){
  if(!root?.isConnected||!windowElement(root))return;
