@@ -939,3 +939,8 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-cs>header .ccs-window-detach{flex:none;width:24px;cursor:pointer}
 
 .ccs-floating-chat:not(.ccs-chat-collapsed){height:var(--ts-chat-height,560px)!important;min-height:var(--ts-chat-height,560px)!important;max-height:var(--ts-chat-height,560px)!important;}
+
+/* Skill proficiency: hollow, filled, or filled with an outer expertise ring. */
+.ccs-cs-skills .ccs-skill-proficiency{display:inline-block;box-sizing:border-box;width:8px;height:8px;border:1px solid currentColor;border-radius:50%;margin:0 5px 0 3px;vertical-align:1px;flex-shrink:0;font-style:normal}
+.ccs-cs-skills .ccs-skill-proficiency.proficient,.ccs-cs-skills .ccs-skill-proficiency.expertise{background:currentColor}
+.ccs-cs-skills .ccs-skill-proficiency.expertise{outline:1px solid currentColor;outline-offset:2px}
