@@ -9,24 +9,29 @@ export function creatorArtwork(source){
  return {portrait,token:portrait,equipment:source};
 }
 
-// These busts are tightly cropped, not padded dynamic-ring subject assets.
-// Let Foundry fit the entire ring and background using the standard token image.
+// Portrait busts remain tightly cropped. Their separate ring subjects have
+// transparent padding so the default ring never sits underneath the artwork.
 export function isBundledBust(path){
  const prefix=ROOT+"race-busts/";
  return typeof path==="string"&&path.startsWith(prefix)&&path.endsWith(".svg")&&BUNDLED.has(path.slice(prefix.length,-4));
 }
+export function creatorRingSubject(path){
+ return isBundledBust(path)?path.replace("/race-busts/","/race-token-subjects/"):null;
+}
 export function creatorPrototypeToken(art){
  const src=art?.token;
- return {actorLink:true,...(src?{texture:{src,...(isBundledBust(src)?{fit:"contain"}:{})},ring:{enabled:true,colors:{ring:null,background:null},subject:{texture:null,scale:1}}}:{})};
+ return {actorLink:true,...(src?{texture:{src,...(isBundledBust(src)?{fit:"contain"}:{})},ring:{enabled:true,colors:{ring:null,background:null},subject:{texture:creatorRingSubject(src),scale:1}}}:{})};
 }
 // Clear old bundled subjects on manual image changes, unless explicitly overridden.
 export function syncCreatorRingSubject(current,changes,prefix=""){
  const old=current?.texture?.src;
- if(!isBundledBust(old)||current?.ring?.subject?.texture!==old)return;
+ if(!isBundledBust(old))return;
+ const currentSubject=current?.ring?.subject?.texture;
+ if(currentSubject!==old&&currentSubject!==creatorRingSubject(old)&&currentSubject!=null)return;
  const read=path=>Object.hasOwn(changes,path)?changes[path]:path.split(".").reduce((value,key)=>value?.[key],changes);
  const key=prefix+"texture.src",next=read(key);
  if(typeof next!=="string"||next===old||read(prefix+"ring.subject.texture")!==undefined)return;
- const subject=null,scale=1;
+ const subject=creatorRingSubject(next),scale=1;
  if(Object.hasOwn(changes,key)){
   changes[prefix+"ring.subject.texture"]=subject;
   if(read(prefix+"ring.subject.scale")===undefined)changes[prefix+"ring.subject.scale"]=scale;
@@ -41,6 +46,11 @@ export function syncCreatorRingSubject(current,changes,prefix=""){
 // Only repair the exact legacy creator configuration; leave hand-edited art and rings alone.
 export function legacyCreatorRingRepair(token,prefix=""){
  const src=token?.texture?.src,subject=token?.ring?.subject;
- if(!isBundledBust(src)||!token?.ring?.enabled||subject?.texture!==src||!Number.isFinite(subject?.scale)||Math.abs(subject.scale-2/3)>0.005)return null;
- return {[prefix+"texture.fit"]:"contain",[prefix+"ring.subject.texture"]:null,[prefix+"ring.subject.scale"]:1};
+ if(!isBundledBust(src)||!token?.ring?.enabled||!subject||!Number.isFinite(subject.scale))return null;
+ // Repair both previously released defaults, not custom subjects or scale.
+ const near=(n)=>Math.abs(subject.scale-n)<0.005;
+ const oldExplicit=subject.texture===src&&(near(2/3)||near(1));
+ const oldInferred=!subject.texture&&near(1);
+ if(!oldExplicit&&!oldInferred)return null;
+ return {[prefix+"texture.fit"]:"contain",[prefix+"ring.subject.texture"]:creatorRingSubject(src),[prefix+"ring.subject.scale"]:1};
 }
