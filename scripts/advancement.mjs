@@ -152,12 +152,13 @@ export function choose(title,options,count=1,{optional=false,initialValues=[],se
  if(!selectableOptions(options).length){if(optional)return Promise.resolve([]);throw Error("No unlearned eligible options for "+title);}
  if(!optional&&selectableOptions(options).length<count)throw Error("Insufficient unlearned eligible options for "+title);
  const step=reviewStep("choice",title),prior=resolveRecordedOptions(step?.old,options,count,optional);
- if(step?.replay&&prior!==null)return Promise.resolve(prior.map(i=>options[i].value));
+ if(step?.replay&&prior!==null&&selectionAllowed(prior.map(i=>options[i])))return Promise.resolve(prior.map(i=>options[i].value));
  if(step?.replay){step.session.target=step.index;step.session.journal.length=step.index;}
  return new Promise((resolve,reject)=>{
  const el=workflowWindow();
  const defaults=options.flatMap((o,i)=>!o.disabled&&initialValues.includes(o.value)?[i]:[]).slice(0,count);
- let selected=new Set(prior??defaults),preview=prior?.[0]??defaults[0]??options.findIndex(o=>!!o.description);
+ const validPrior=prior&&selectionAllowed(prior.map(i=>options[i]))?prior:null;
+ let selected=new Set(validPrior??defaults),preview=validPrior?.[0]??defaults[0]??options.findIndex(o=>!!o.description);
  const hasDescriptions=options.some(o=>!!o.description);
  const allowed=indices=>selectionAllowed(indices.map(i=>options[i]));
  const canAdd=i=>selected.has(i)||allowed(count===1?[i]:[...selected,i]);
@@ -428,8 +429,8 @@ async function applyFlow(flow,options={}){
  if(!count)break;
  // Choices already made on the background screen take priority. Do not
  // offer them for ordinary ancestry/class proficiency picks if alternatives exist.
- if(flow.item.type!=="background"&&c.mode!=="expertise"&&options.reservedBackgroundChoices){
-  const reserved=new Set(Object.values(options.reservedBackgroundChoices).filter(Boolean).map(traitIdentity));
+ if(flow.item.type!=="background"&&c.mode!=="expertise"&&(options.reservedBackgroundChoices||options.reservedProficiencies)){
+  const reserved=new Set([...Object.values(options.reservedBackgroundChoices??{}),...(options.reservedProficiencies??[])].filter(Boolean).map(traitIdentity));
   const remaining=opts.filter(o=>!reserved.has(traitIdentity(o.value)));
   if(remaining.length>=count)opts=remaining;
  }
@@ -488,7 +489,7 @@ async function applyFlow(flow,options={}){
  for(const e of c.items){const d=await fromUuid(e.uuid);if(!d)throw Error("Missing granted item: "+e.uuid);if(!normalProgressionOption(d))continue;if(c.optional||e.optional)optional.push(documentOption(d,e.uuid));else fixed.push(e.uuid);}
  const selected=[...fixed,...(optional.length?await choose(title,optional,optional.length,{optional:true}):[])];
  await a.apply(l,{selected,ability});
- if(creatorReview){const saved=a.value.added??{};const granted=new Set(Object.entries(saved).filter(([id])=>a.actor.items.get(id)).map(([,uuid])=>uuid));if(selected.some(uuid=>!granted.has(uuid)))throw Error("Incomplete feature grant: "+title);}
+ if(creatorReview){const saved=a.value.added??{};const pairs=Object.entries(saved).flatMap(([id,value])=>typeof value==="string"?[[id,value]]:value&&typeof value==="object"?Object.entries(value):[]);const granted=new Set(pairs.filter(([id])=>a.actor.items.get(id)).map(([,uuid])=>uuid));if(selected.some(uuid=>!granted.has(uuid)))throw Error("Incomplete feature grant: "+title);}
  return;
  }
  if(type==="ItemChoice"){
@@ -663,6 +664,7 @@ export async function runSystemAdvancement(M,manager,data={},options={}){
  const independent=isCoreFeat(flow.item),own=independent?null:classAdvanceContext(flow.item,clone);
  const context=independent?null:own??inherited;
  if(options.skip?.(flow,context))return;
+ if(options.deferExpertise&&flow.advancement.toObject().type==="Trait"&&flow.advancement.configuration?.mode==="expertise"){options.deferExpertise({itemId:flow.item.id,advancementId:flow.advancement.id,level:flow.level});return;}
  if(independent&&handledFeats.has(flow.item.id)&&!Object.hasOwn((clone.items.get(flow.item.id)??flow.item).toObject().system.advancement??{},flow.advancement.id))return;
  if(context){
  // Subclass level zero traits are only valid once the subclass itself is
@@ -1045,6 +1047,91 @@ function ordinaryClassSpellFlow(flow,k,kind,context){
  // defaults to the leveled-spell entitlement. Explicit cantrips were handled above.
  return kind==="known"&&(direct||spellcasting.test(words));
 }
+
+/** Creation-only: use the established ordinary spell-flow classifier to avoid
+ * native/fallback double prompts. Racial, feat and subclass magic remain native. */
+export function skipCreatorSpellFlow(flow,key,context){
+ const rule=STARTING_MAGIC[key];if(!rule)return false;
+ return ordinaryClassSpellFlow(flow,key,"cantrips",context)||ordinaryClassSpellFlow(flow,key,"known",context);
+}
+
+/** Expertise depends on every ancestry, background and class proficiency. */
+export async function completeCreatorExpertise(M,actor,records){
+ if(!records.length)return;
+ const work=actor.clone({}, {keepId:true}),seen=new Set();
+ for(const record of records){
+  const id=record.itemId+":"+record.advancementId+":"+record.level;
+  if(seen.has(id))continue;seen.add(id);
+  const item=work.items.get(record.itemId);
+  if(!item)throw Error("Missing expertise source during character creation.");
+  const flow=M.flowsForLevel(item,record.level).find(f=>f.advancement.id===record.advancementId);
+  if(!flow)throw Error("Missing expertise advancement: "+item.name);
+  await applyFlow(flow);work.reset();
+ }
+ const data=work.toObject(),items=data.items;delete data.items;
+ const create=[],item=[];for(const i of items)(actor.items.has(i._id)?item:create).push(i);
+ await actor.performBulkUpdate({actor:data,create,item,delete:[]},{isAdvancement:true,updateOptions:{diff:false,recursive:false}});
+}
+
+/** One screen for independent level-one cantrip and leveled spell selections.
+ * For Wizards the spellbook must exist before the daily preparation choice. */
+export async function completeCreatorMagic(actor,key,sub=""){
+ const rule=STARTING_MAGIC[key];if(!rule)return;
+ const quotas=new Map(),options=[],docs=new Map();
+ const add=(doc,group,known=false)=>{
+  const value=group+":"+doc.uuid;docs.set(value,doc);
+  options.push({...documentOption(doc,value),group,known,disabled:known});
+ };
+ const existingCantrips=classSpells(actor,key,0);
+ const cantripMissing=rule.cantrips-new Set(existingCantrips.map(spellNameKey)).size;
+ if(cantripMissing<0)throw Error("Too many starting cantrips for "+key);
+ if(cantripMissing){
+  workflowStatus(workflowWindow(),"Starting Magic","Loading cantrips and starting spells.");
+  const pool=await withWorldfishSpells(await startingPool(key,0),key,[0],sub);
+  quotas.set("Cantrips",cantripMissing);
+  for(const d of pool)add(d,"Cantrips",knownCantrip(actor,d));
+ }
+ if(rule.known){
+  const names=new Set(classSpells(actor,key,1).map(spellNameKey)),missing=rule.known-names.size;
+  if(missing<0)throw Error("Too many starting spells for "+key);
+  if(missing){
+   const group=rule.book?"Spellbook":"1st-Level Spells";
+   quotas.set(group,missing);
+   const pool=await withWorldfishSpells(await startingPool(key,1),key,[1],sub);
+   for(const d of pool)add(d,group,names.has(spellNameKey(d)));
+  }
+ }
+ if(rule.prepared&&!rule.book){
+  const expected=Math.max(1,Number(actor.system.abilities[rule.prepared]?.mod??0)+(rule.half?0:1));
+  const granted=new Set(actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)===1&&Number(i.system.prepared)===2&&i.getFlag("the-system","progressionSource")!==classSpellSource(key)).map(spellNameKey));
+  const existing=new Set(classSpells(actor,key,1).map(spellNameKey));
+  const pool=(await startingPool(key,1)).filter(d=>!existing.has(spellNameKey(d))&&!granted.has(spellNameKey(d)));
+  await createClassSpells(actor,key,pool,{prepared:0});
+  const available=classSpells(actor,key,1).filter(i=>!granted.has(spellNameKey(i)));
+  const n=Math.min(expected,available.length);if(!n)throw Error("No starting spells to prepare for "+key);
+  quotas.set("Prepared Spells",n);
+  for(const d of available)add(d,"Prepared Spells");
+ }
+ if(quotas.size){
+  for(const [group,n] of quotas)if(options.filter(o=>o.group===group&&!o.disabled).length<n)throw Error("Not enough eligible "+group+" for "+key);
+  const total=[...quotas.values()].reduce((a,b)=>a+b,0);
+  const selected=await choose("Choose Starting Magic",options,total,{
+   selectionHint:[...quotas].map(([g,n])=>n+" "+g).join(" · "),
+   selectionAllowed:choices=>[...quotas].every(([g,n])=>choices.filter(o=>o.group===g).length<=n)
+  });
+  const picked=new Set(selected);
+  for(const [group] of quotas){
+   const rows=selected.filter(v=>v.startsWith(group+":")).map(v=>docs.get(v));
+   if(group==="Prepared Spells"){
+    const ids=new Set(rows.map(d=>d.id));
+    await actor.updateEmbeddedDocuments("Item",classSpells(actor,key,1).map(i=>({_id:i.id,"system.prepared":ids.has(i.id)?1:0})));
+   }else await createClassSpells(actor,key,rows,{prepared:group==="Spellbook"?0:2});
+  }
+ }
+ if(rule.book)await prepareStartingMagic(actor,key);
+ const issues=auditStartingMagic(actor,key);if(issues.length)throw Error(issues.join(" "));
+}
+
 export async function planRankMagic(actor,k,from,to,sub=""){
  const plan={cantrips:null,known:null};
  if(to-from<2||thirdCaster(k,sub))return plan;
