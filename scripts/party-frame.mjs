@@ -113,7 +113,19 @@ Hooks.once("init",()=>{
 Hooks.once("ready",()=>{ready=true;layout=foundry.utils.deepClone(settings());Object.assign(game.modules.get(ID).api??={},{configurePartyFrame,togglePartyFrame,togglePartyLayout});refresh();window.addEventListener("resize",()=>{for(const f of frames.values())clamp(f.el);});});
 Hooks.on("ccsCaptureLayout",snapshot=>{const members={...layout.members};for(const [id,f] of frames){const b=f.el.getBoundingClientRect();members[id]={left:b.left,top:b.top,scale:Number(f.el.style.zoom)||1};}snapshot.party={...layout,members};});
 Hooks.on("ccsApplyLayout",snapshot=>{if(!snapshot.party)return;layout=foundry.utils.deepClone(snapshot.party);for(const [i,[id,f]] of [...frames].entries())place(f.el,partyMemberLayout(layout,id,i));save();});
-for(const event of ["canvasReady","canvasTearDown","createActor","updateActor","deleteActor","createFolder","updateFolder","deleteFolder","createToken","updateToken","deleteToken","updateUser","userConnected","createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(event,schedule);
+// Only party members can change the displayed vitals; keep roster and
+// presence refreshes for membership changes, scene changes, and user status.
+const displayedActor=a=>!!a&&(frames.has(a.id)||frames.has(a.baseActor?.id));
+const rosterChange=changes=>!changes||Object.keys(changes).some(k=>["name","sort","folder","type","flags","flags.the-system","flags.the-system.draft","flags.the-system.-=draft"].includes(k));
+for(const event of ["canvasReady","canvasTearDown","createFolder","updateFolder","deleteFolder","updateUser","userConnected"])Hooks.on(event,schedule);
+for(const event of ["createActor","deleteActor"])Hooks.on(event,a=>{if(a?.type==="character"||displayedActor(a))schedule();});
+Hooks.on("updateActor",(a,changes)=>{if(displayedActor(a)||a?.type==="character"&&rosterChange(changes))schedule();});
+for(const event of ["createToken","deleteToken"])Hooks.on(event,t=>{if(displayedActor(t?.actor)||frames.has(t?.actorId))schedule();});
+Hooks.on("updateToken",(t,changes)=>{if(displayedActor(t?.actor)||frames.has(t?.actorId)||!changes||Object.hasOwn(changes,"actorId")||Object.hasOwn(changes,"actorLink"))schedule();});
+for(const event of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(event,d=>{
+ const parent=d?.parent,actor=parent?.documentName==="Actor"?parent:parent?.parent;
+ if(displayedActor(actor))schedule();
+});
 // Actor Directory folder context entry. Accept both native HTMLElement and legacy jQuery input.
 Hooks.on("getActorDirectoryFolderContext",(_html,entries)=>{
  if(!game.user.isGM||!Array.isArray(entries))return;
