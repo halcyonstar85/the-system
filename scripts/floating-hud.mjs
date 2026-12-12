@@ -39,13 +39,13 @@ function markMacroList(el){
  }
  }
 }
-function align(r){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;el.classList.toggle("ccs-hud-vertical",root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));if(r.key==="hotbar")markMacroList(el);}
+function align(r,{mark=false}={}){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;el.classList.toggle("ccs-hud-vertical",root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));if(r.key==="hotbar"&&mark)markMacroList(el);}
 
 function refresh(key){
  if(!ready||!game.settings.get(ID,key==="hotbar"?"themedHotbar":"floatingControls")){restore(key);return;}
  const el=locate(key);if(!el?.isConnected)return;
  let r=records.get(key);
- if(r){if(r.el!==el){detach(r);attach(r,el);}else if(el.parentNode!==r.root){r.marker?.remove();attach(r,el);}align(r);clamp(r);return;}
+ if(r){if(r.el!==el){detach(r);attach(r,el);}else if(el.parentNode!==r.root){r.marker?.remove();attach(r,el);}align(r,{mark:true});clamp(r);return;}
  const p=el.getBoundingClientRect(),stored=layout[key]??{};
  const root=document.createElement("div");root.className="ccs-hud-frame ccs-hud-"+key;root.style.left=(stored.left??Math.max(0,p.left))+"px";root.style.top=(stored.top??Math.max(0,p.top-25))+"px";
  root.style.zoom=String(Math.max(.55,Math.min(2.2,Number(stored.scale)||1)));root.style.left=(stored.left??Math.max(0,p.left))/Number(root.style.zoom)+"px";root.style.top=(stored.top??Math.max(0,p.top-25))/Number(root.style.zoom)+"px";
@@ -54,7 +54,7 @@ function refresh(key){
  const grip=document.createElement("span");grip.className="ccs-hud-grip";grip.title="Move "+targets[key].name;grip.innerHTML='<i class="fas fa-grip"></i>';
  const minimize=button("Minimize / restore",root.classList.contains("collapsed")?"window-maximize":"minus",()=>{root.classList.toggle("collapsed");minimize.innerHTML='<i class="fas fa-'+(root.classList.contains("collapsed")?"window-maximize":"minus")+'"></i>';align(r);remember(r);});
  const handle=document.createElement("div");handle.className="ccs-hud-handle";handle.append(grip,button("Change orientation","arrows-rotate",()=>{root.classList.toggle("vertical");align(r);remember(r);}),minimize,button("Restore native "+targets[key].name,"xmark",()=>game.settings.set(ID,key==="hotbar"?"themedHotbar":"floatingControls",false)));
- const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";const lock=button("Lock toolbar","lock-open",()=>{root.classList.toggle("ccs-locked");lock.innerHTML='<i class="fas fa-'+(root.classList.contains("ccs-locked")?"lock":"lock-open")+'"></i>';remember(r);});root.classList.toggle("ccs-locked",!!stored.locked);lock.innerHTML='<i class="fas fa-'+(stored.locked?"lock":"lock-open")+'"></i>';lock.classList.add("ccs-lock");handle.insertBefore(lock,minimize);if(key==="controls"){const led=document.createElement("span");led.className="ccs-projector-led";led.setAttribute("aria-hidden","true");handle.append(led);}root.append(handle,resize);installScaleGrip(root,resize,()=>remember(r));document.body.append(root);attach(r,el);align(r);clamp(r);
+ const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";const lock=button("Lock toolbar","lock-open",()=>{root.classList.toggle("ccs-locked");lock.innerHTML='<i class="fas fa-'+(root.classList.contains("ccs-locked")?"lock":"lock-open")+'"></i>';remember(r);});root.classList.toggle("ccs-locked",!!stored.locked);lock.innerHTML='<i class="fas fa-'+(stored.locked?"lock":"lock-open")+'"></i>';lock.classList.add("ccs-lock");handle.insertBefore(lock,minimize);if(key==="controls"){const led=document.createElement("span");led.className="ccs-projector-led";led.setAttribute("aria-hidden","true");handle.append(led);}root.append(handle,resize);installScaleGrip(root,resize,()=>remember(r));document.body.append(root);attach(r,el);align(r,{mark:true});clamp(r);
  grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;grip.setPointerCapture(e.pointerId);const move=e=>{root.style.left=(e.clientX-dx)/(Number(root.style.zoom)||1)+"px";root.style.top=(e.clientY-dy)/(Number(root.style.zoom)||1)+"px";clamp(r);align(r);};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);align(r);remember(r);},{once:true});});
 }
 Hooks.once("init",()=>{
@@ -62,7 +62,21 @@ Hooks.once("init",()=>{
  for(const [key,name] of [["floatingControls","Floating scene controls"],["themedHotbar","Holographic hotbar"]])game.settings.register(ID,key,{name,scope:"client",config:true,type:Boolean,default:true,onChange:()=>{refresh("controls");refresh("hotbar");}});
 });
 Hooks.once("ready",()=>{ready=true;layout=game.settings.get(ID,"hudLayout")??{};refresh("controls");refresh("hotbar");window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}});});
-for(const event of ["renderSceneControls","renderHotbar","renderApplicationV2","canvasReady"])Hooks.on(event,()=>{if(ready){refresh("controls");refresh("hotbar");}});
+const queued=new Set();let refreshFrame=false;
+function schedule(...keys){
+ if(!ready)return;
+ for(const key of keys)queued.add(key);
+ if(refreshFrame)return;
+ refreshFrame=true;
+ requestAnimationFrame(()=>{refreshFrame=false;const batch=[...queued];queued.clear();for(const key of batch)refresh(key);});
+}
+Hooks.on("renderSceneControls",()=>schedule("controls"));
+Hooks.on("renderHotbar",()=>schedule("hotbar"));
+Hooks.on("renderApplicationV2",app=>{
+ if(app===ui.controls)schedule("controls");
+ else if(app===ui.hotbar)schedule("hotbar");
+});
+Hooks.on("canvasReady",()=>schedule("controls","hotbar"));
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
  for(const r of records.values()){const b=r.root.getBoundingClientRect();layout[r.key]={...layout[r.key],left:b.left,top:b.top,width:b.width,height:b.height,scale:Number(r.root.style.zoom)||1,locked:r.root.classList.contains("ccs-locked"),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};}
