@@ -37,7 +37,7 @@ import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.m
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeCreatorMagic,completeCreatorExpertise,skipCreatorSpellFlow,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips,clearAncestryTooltips,renderFullAncestry} from "./ancestry-tooltip.mjs";
-import {initializeCreatorToken,creatorArtwork} from "./creator-art.mjs";
+import {creatorArtwork,creatorPrototypeToken,syncCreatorRingSubject} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
@@ -252,7 +252,7 @@ async function openCreator(){
  }));
  advance();phase="Creating draft actor";workflowStatus(el,phase,fullCharacterName(s));
  const art=creatorArtwork(s.race.img);
- draft=await Actor.create({name:fullCharacterName(s),type:"character",...(art.portrait?{img:art.portrait}:{}),prototypeToken:{actorLink:true,...(art.token?{texture:{src:art.token}}:{})},ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,registeredName:{given:s.name.trim(),surname:s.surname.trim()},...(art.equipment?{equipmentArt:{path:art.equipment,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...birthRecord(s)}}});
+ draft=await Actor.create({name:fullCharacterName(s),type:"character",...(art.portrait?{img:art.portrait}:{}),prototypeToken:creatorPrototypeToken(art),ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,registeredName:{given:s.name.trim(),surname:s.surname.trim()},...(art.equipment?{equipmentArt:{path:art.equipment,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...birthRecord(s)}}});
  if(!draft)throw Error("Actor creation canceled.");advance();
  const deferredExpertise=[];
  const fixedRace=items.find(i=>["race","species"].includes(i.type));
@@ -283,8 +283,8 @@ async function openCreator(){
  if(decision==="back")throw creatorBack(review.cursor);
  if(decision!=="create"){await draft.delete();draft=null;el.remove();return;}
  workflowStatus(el,"Finalizing registration","Saving initial features and preparing deployment.");await rememberInitialFeatures(draft);
- if(art.token){workflowStatus(el,"Generating character token","Applying selected ancestry artwork.");await initializeCreatorToken(draft,art.token);}
- // Finalize only after the prototype texture is ready. The GM-side update hook
+ 
+ // The native ring and texture are already in the prototype. The GM-side update hook
  // handles scene placement for players who cannot create tokens themselves.
  await draft.update({"system.currency.gp":50,"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
  advance();const actor=draft;draft=null;
@@ -333,3 +333,7 @@ async function openCreator(){
 Hooks.once("init",()=>{game.settings.register(ID,"creatorSounds",{name:"Character creation button sounds",hint:"Play short tactile clicks in the character creator.",scope:"client",config:true,type:Boolean,default:true});game.settings.register(ID,"untagged",{name:"Include untagged imported content",hint:"Only enable for imported 2014 content.",scope:"world",config:true,type:Boolean,default:false});game.keybindings.register(ID,"creator",{name:"Open character creator",editable:[{key:"KeyN",modifiers:["Alt"]}],onDown:()=>{openCreator();return true;}});});
 Hooks.once("ready",()=>Object.assign(game.modules.get(ID).api??={},{openCreator}));
 Hooks.on("renderActorDirectory",(app,html)=>{const root=html instanceof HTMLElement?html:html?.[0];if(!root)return;if(game.user.can("ACTOR_CREATE")&&!root.querySelector(".ts-launch")){const b=document.createElement("button");b.className="ts-launch";b.type="button";b.textContent="◆ The System — Create Character";b.onclick=openCreator;const header=root.querySelector(".directory-header,header.directory-header,.directory-controls,.header-actions");if(header)header.after(b);else {const list=root.querySelector(".directory-list");if(list)list.before(b);else root.append(b);}}});
+
+// Prevent an old bundled ring subject from overriding manually selected token art.
+Hooks.on("preUpdateActor",(actor,changes)=>syncCreatorRingSubject(actor.prototypeToken,changes,"prototypeToken."));
+Hooks.on("preUpdateToken",(token,changes)=>syncCreatorRingSubject(token,changes));

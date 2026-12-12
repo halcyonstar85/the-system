@@ -9,21 +9,30 @@ export function creatorArtwork(source){
  return {portrait,token:portrait,equipment:source};
 }
 
-// Character creation uses the selected ancestry image as a durable fallback.
-export async function initializeCreatorToken(actor,art){
- try{
-  if(!art||!actor?.isOwner||!game.settings.get("the-system","tokenizerIntegration"))return false;
-  const module=game.modules.get("tokenizer-2");
-  const api=module?.active?(module.api??globalThis.Tokenizer2):null;
-  if(typeof api?.tokenize!=="function")return false;
-  // Respect upload permissions and the world's approval policy.
-  if(!game.user.isGM&&(!game.user.can("FILES_UPLOAD")||typeof api.saveNeedsApproval!=="function"||await api.saveNeedsApproval(game.user)))return false;
-  const result=await api.tokenize(actor,{portraitSrc:art,useActorImg:true,filename:"SIDE-"+actor.id,updateActor:false});
-  if(!result?.prototypeToken||!result.prototypeToken["prototypeToken.texture.src"])return false;
-  await actor.update({...result.prototypeToken,...(result.layers?{"flags.tokenizer-2.layerStack":result.layers}:{})});
-  return true;
- }catch(error){
-  console.warn("the-system: automatic token generation failed; retained ancestry art",error);
-  return false;
+// Use Foundry's default ring and background, with a circular subject.
+export function isBundledBust(path){
+ const prefix=ROOT+"race-busts/";
+ return typeof path==="string"&&path.startsWith(prefix)&&path.endsWith(".svg")&&BUNDLED.has(path.slice(prefix.length,-4));
+}
+export function creatorPrototypeToken(art){
+ const src=art?.token;
+ return {actorLink:true,...(src?{texture:{src},ring:{enabled:true,colors:{ring:null,background:null},subject:{texture:isBundledBust(src)?src:null,scale:isBundledBust(src)?2/3:1}}}:{})};
+}
+// Clear old bundled subjects on manual image changes, unless explicitly overridden.
+export function syncCreatorRingSubject(current,changes,prefix=""){
+ const old=current?.texture?.src;
+ if(!isBundledBust(old)||current?.ring?.subject?.texture!==old)return;
+ const read=path=>Object.hasOwn(changes,path)?changes[path]:path.split(".").reduce((value,key)=>value?.[key],changes);
+ const key=prefix+"texture.src",next=read(key);
+ if(typeof next!=="string"||next===old||read(prefix+"ring.subject.texture")!==undefined)return;
+ const subject=isBundledBust(next)?next:null,scale=isBundledBust(next)?2/3:1;
+ if(Object.hasOwn(changes,key)){
+  changes[prefix+"ring.subject.texture"]=subject;
+  if(read(prefix+"ring.subject.scale")===undefined)changes[prefix+"ring.subject.scale"]=scale;
+ }else{
+  const target=prefix?(changes.prototypeToken??={}):changes;
+  const ring=target.ring??={},data=ring.subject??={};
+  data.texture=subject;
+  if(read(prefix+"ring.subject.scale")===undefined)data.scale=scale;
  }
 }
