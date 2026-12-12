@@ -11,9 +11,9 @@ export function nodeDiscovered(node,observers,scene,{gm=false}={}){
  if(gm||globallyRevealed(node,scene))return true;
  if(!Number.isFinite(node.x)||!Number.isFinite(node.y))return false;
  const size=Number(scene?.grid?.size)||100,distance=Number(scene?.grid?.distance)||5;
- return (observers??[]).some(o=>Number.isFinite(o.x)&&Number.isFinite(o.y)&&Math.hypot(o.x-node.x,o.y-node.y)*distance/size<=resourceDetectionRange(o.talents)+1e-8);
+ return (observers??[]).some(o=>Number.isFinite(o.x)&&Number.isFinite(o.y)&&Math.hypot(o.x-node.x,o.y-node.y)*distance/size<=resourceDetectionRange(o.talents)+(o.bonus??0)+1e-8);
 }
-export function discoveryObservers(centers,talents){return (centers??[]).map(c=>({x:c.x,y:c.y,talents}));}
+export function discoveryObservers(centers,talents,bonus=0){return (centers??[]).map(c=>({x:c.x,y:c.y,talents,bonus}));}
 export function gmDiscoveryInspection(canvas,user){return !!user?.isGM&&!(canvas?.tokens?.controlled??[]).length;}
 export function discoveryViewers(canvas,user,stateFor){
  const valid=t=>t.actor?.isOwner&&!t.document.hidden&&Number.isFinite(t.center?.x)&&Number.isFinite(t.center?.y);
@@ -24,7 +24,7 @@ export function discoveryViewers(canvas,user,stateFor){
  const assigned=tokens.filter(t=>t.actor.uuid===user.character?.uuid);
  const chosen=selected.length?selected.filter(t=>valid(t)&&(user.isGM||t.actor.type==="character")):user.isGM?[]:assigned.length?assigned:tokens;
  const states=new Map();
- return chosen.map(t=>{if(!states.has(t.actor.uuid))states.set(t.actor.uuid,t.actor.type==="character"?stateFor(t.actor)?.learned?.harvesting?.talents??{}:{});return {x:t.center.x,y:t.center.y,talents:states.get(t.actor.uuid)};});
+ return chosen.map(t=>{if(!states.has(t.actor.uuid))states.set(t.actor.uuid,t.actor.type==="character"?stateFor(t.actor)?.learned?.harvesting?.talents??{}:{});return {x:t.center.x,y:t.center.y,talents:states.get(t.actor.uuid),bonus:t.actor.type==="character"&&stateFor(t.actor)?.backgroundTraining?.id==="royal-scout"?5:0};});
 }
 export function hitDiscoveryNode(point,nodes,scene){
  const hits=[];const size=Number(scene.grid?.size)||100;
