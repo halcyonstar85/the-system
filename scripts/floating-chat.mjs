@@ -105,7 +105,7 @@ function decorate(app){
  if(!el.querySelector(":scope > .ccs-chat-resize")){
  const grip=document.createElement("div");grip.className="ccs-chat-resize";grip.title="Resize window";el.append(grip);
  grip.addEventListener("pointerdown",e=>{if(e.button!==0||s.collapsed||el.classList.contains("ccs-locked"))return;e.preventDefault();e.stopPropagation();const p=rect(el),x=e.clientX,y=e.clientY;grip.setPointerCapture(e.pointerId);
- const move=e=>{if(el.classList.contains("ccs-locked"))return;app.setPosition(fit({...p,width:Math.max(280,Math.min(innerWidth-p.left,p.width+e.clientX-x)),height:Math.max(230,Math.min(innerHeight-p.top,p.height+e.clientY-y))}));remember(app,s);};
+ const move=e=>{if(el.classList.contains("ccs-locked"))return;geometry=fit({...p,width:Math.max(280,Math.min(innerWidth-p.left,p.width+e.clientX-x)),height:Math.max(350,Math.min(innerHeight-p.top,p.height+e.clientY-y))});s.changing=true;try{app.setPosition(geometry);}finally{s.changing=false;}constrainChat(app,s);persist();};
  grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);remember(app,s);},{once:true});
  });
  }
