@@ -1,3 +1,4 @@
+import {backgroundXP} from "./background-training.mjs";
 // XP is per paid recipe run. Bonus output units never multiply XP.
 export function craftingXP(rank,recipeRank,base){
  const gap=Math.max(0,Number(rank)-Number(recipeRank)),n=Math.max(1,Math.floor(Number(base)||10));
@@ -12,7 +13,7 @@ export function craftDiscovery(state,project,record,recipe,rank){
  const name=recipe?.name??String(project.name??project.recipe).replace(/^Masterwork /,"");
  const runs=Math.max(1,Math.floor(Number(project.quantity)||1)),masterRuns=master?Math.min(runs,Math.max(1,Number(project.masterworkRuns??(project.challenge?.bulk?1:runs)))):0;
  const base=Math.max(1,Math.floor(Number(project.xp)||10)),repeat=craftingXP(rank,project.rank,base);
- const normalXP=repeat*runs,masterworkXP=Math.ceil(repeat/2)*masterRuns,discoveryXP=first?base*3:0,masterworkDiscoveryXP=firstMaster?base*2:0;
+ const normalXP=backgroundXP(state,project.profession,repeat*runs),masterworkXP=backgroundXP(state,project.profession,Math.ceil(repeat/2)*masterRuns),discoveryXP=backgroundXP(state,project.profession,first?base*3:0,true),masterworkDiscoveryXP=backgroundXP(state,project.profession,firstMaster?base*2:0,true);
  state.discoveries[key]={kind:"recipe",recipe:project.recipe,name,masterwork:!!old?.masterwork||master,crafted:previous+runs,img:project.output?.img??old?.img};
  return {normalXP,masterworkXP,discoveryXP,masterworkDiscoveryXP,total:normalXP+masterworkXP+discoveryXP+masterworkDiscoveryXP,first,firstMaster};
 }
