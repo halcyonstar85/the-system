@@ -34,7 +34,7 @@ import {attunementIntro,preloadCreatorArt} from "./attunement-intro.mjs";
 import {classData,initialClassCatalog} from "./skill-catalogue.mjs";
 import {initialize,initialOrigin,applyInitialOrigin,rememberInitialFeatures} from "./progression.mjs";
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
-import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeStartingMagic,prepareStartingMagic,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
+import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeCreatorMagic,completeCreatorExpertise,skipCreatorSpellFlow,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips,clearAncestryTooltips,renderFullAncestry} from "./ancestry-tooltip.mjs";
 import {initializeCreatorToken,creatorArtwork} from "./creator-art.mjs";
@@ -254,17 +254,24 @@ async function openCreator(){
  const art=creatorArtwork(s.race.img);
  draft=await Actor.create({name:fullCharacterName(s),type:"character",...(art.portrait?{img:art.portrait}:{}),prototypeToken:{actorLink:true,...(art.token?{texture:{src:art.token}}:{})},ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,registeredName:{given:s.name.trim(),surname:s.surname.trim()},...(art.equipment?{equipmentArt:{path:art.equipment,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...birthRecord(s)}}});
  if(!draft)throw Error("Actor creation canceled.");advance();
+ const deferredExpertise=[];
+ const fixedRace=items.find(i=>["race","species"].includes(i.type));
  for(const data of items){
  phase="Applying "+data.name;workflowStatus(el,phase,"Processing 2014 advancement choices.");
- const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data,data.type==="background"?{backgroundChoices:s.backgroundChoices}:{reservedBackgroundChoices:s.backgroundChoices});
+ const before=new Set(draft.items.map(i=>i.id));await applySystemAdvancement(M,draft,data,{
+ ...(data.type==="background"?{backgroundChoices:s.backgroundChoices}:{reservedBackgroundChoices:s.backgroundChoices}),
+ ...(data.type==="class"?{reservedProficiencies:fixedBackgroundConflicts(fixedRace),skip:(flow,context)=>skipCreatorSpellFlow(flow,s.class.key,context)}:{}),
+ deferExpertise:record=>deferredExpertise.push(record)
+ });
  if(data.type==="class"){const added=draft.items.filter(i=>!before.has(i.id));if(added.length)await draft.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,"flags.the-system.progressionSource":"class:"+s.class.key,"flags.the-system.progressionRank":1})));
- phase="Checking starting spells";await completeStartingMagic(draft,s.class.key);}
+ }
  advance();
  }
  phase="Initializing skill line";workflowStatus(el,phase,s.class.name);
  await initialize(draft,s.class.key,origin);
  await applyInitialOrigin(draft,s.class.key,origin);advance();
- phase="Preparing starting spells";await prepareStartingMagic(draft,s.class.key);
+ phase="Resolving expertise";await completeCreatorExpertise(M,draft,deferredExpertise);
+ phase="Choosing starting magic";await completeCreatorMagic(draft,s.class.key,origin??"");
  phase="Checking required class choices";if(missingClassChoices(draft,s.class.key,1,origin??""))await completeClassChoices(draft,s.class.key,1,origin??"",{managerClass:M,staged:false});
  advance();phase="Finishing character";workflowStatus(el,phase,"Setting background feature and maximum HP.");
  if(s.background.id&&!draft.items.some(i=>i.type==="feat"&&i.getFlag(ID,"backgroundId")===s.background.id)){const [feature]=await draft.createEmbeddedDocuments("Item",[backgroundFeature(s.background)]);if(!feature)throw Error("Background feature could not be created.");}
