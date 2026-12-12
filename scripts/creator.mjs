@@ -1,3 +1,31 @@
+
+// Imported ancestries sometimes store separate language-only Trait records
+// with identical pools. Consolidate compatible records on the copied item
+// before native advancement runs; never change the original compendium.
+export function consolidateRacialLanguages(data){
+ const source=data.system?.advancement;if(!source)return data;
+ const rows=Array.isArray(source)?source:Object.values(source);
+ const groups=new Map(),removed=new Set();
+ for(const row of rows){
+  if(row.type!=="Trait")continue;
+  const c=row.configuration??{},grants=Array.from(c.grants??[]),choices=Array.from(c.choices??[]);
+  const keys=[...grants,...choices.flatMap(x=>Array.from(x.pool??[]))];
+  if(!keys.length||!keys.every(k=>typeof k==="string"&&k.startsWith("languages:")))continue;
+  if(Array.from(row.value?.chosen??[]).length)continue;
+  // Preserve level, replacement policy and mode. Restricted pools retain
+  // their individual choice definitions; native Trait still applies them.
+  const key=JSON.stringify([row.level??0,c.mode??"default",!!c.allowReplacements]);
+  const first=groups.get(key);
+  if(!first){groups.set(key,row);continue;}
+  const target=first.configuration;
+  target.grants=[...new Set([...Array.from(target.grants??[]),...grants])];
+  target.choices=[...Array.from(target.choices??[]),...choices];
+  removed.add(row);
+ }
+ if(removed.size)data.system.advancement=Array.isArray(source)?rows.filter(row=>!removed.has(row)):Object.fromEntries(Object.entries(source).filter(([,row])=>!removed.has(row)));
+ return data;
+}
+
 import {BACKGROUND_SLOTS,backgroundChoiceOptions,validBackgroundChoices,randomBackgroundChoices,fixedBackgroundConflicts} from "./background-choices.mjs";
 import {grantSideJumpsuit} from "./starter-clothing.mjs";
 import {backgroundTrainingText} from "./background-training.mjs";
@@ -219,7 +247,7 @@ async function openCreator(){
  const data=custom?backgroundData(entry):doc.toObject();delete data._id;delete data.folder;delete data.ownership;
  if(data.type==="background")standardizeBackground(data);
  if(data.type==="class")return classData(doc);
- if(["race","species"].includes(data.type))data.name=entry.name;
+ if(["race","species"].includes(data.type)){data.name=entry.name;consolidateRacialLanguages(data);}
  return data;
  }));
  advance();phase="Creating draft actor";workflowStatus(el,phase,fullCharacterName(s));
