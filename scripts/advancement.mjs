@@ -393,7 +393,7 @@ async function applyFlow(flow,options={}){
  const title=label(a.name)||type;
  if(type==="Trait"){
  // Apply native fixed grants first, then ask for the remaining legal choices.
- await a.apply(l,{}, {initial:true});
+ await a.apply(l,{}, {initial:true});a.actor.reset();
  if(flow.item.type==="background"&&options.backgroundChoices){
   for(const preferred of preferredBackgroundChoices(options.backgroundChoices,Array.from(c.choices??[]).flatMap(x=>Array.from(x.pool??[])))){
    const available=await a.availableChoices();
@@ -409,7 +409,12 @@ async function applyFlow(flow,options={}){
  if(!opts.length)break;
  const {available:slots}=await a.unfulfilledChoices();
  const keys=new Set(opts.map(o=>o.value));
- const same=slots.every(slot=>{const set=slot.choices.asSet();return set.size===keys.size&&[...set].every(k=>keys.has(k));});
+ // Compare the same legal option sets, not raw pools containing headings,
+ // known languages or excluded imported entries. Each slot is one choice.
+ const same=slots.every(slot=>{
+  const set=new Set(slot.choices.asOptions().filter(o=>!o.disabled&&o.value&&legalTraitOption(o,a.actor)).map(o=>o.value));
+  return set.size===keys.size&&[...set].every(k=>keys.has(k));
+ });
  const replacement=c.allowReplacements&&slots.every(slot=>slot.choices.asSet().size===0);
  const count=Math.min(opts.length,(same||replacement)?slots.length:1);
  if(!count)break;
