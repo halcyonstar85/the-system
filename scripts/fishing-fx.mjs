@@ -18,9 +18,9 @@ const xy=p=>p.x.toFixed(2)+" "+p.y.toFixed(2);
 function path(el,d){el.setAttribute("d",d);}
 function shape(parent,tag,attrs){const el=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));parent.append(el);return el;}
 function markDone(id,seq){finished.set(id,seq);while(finished.size>256)finished.delete(finished.keys().next().value);}
-let raf=0,installed=false;
+let raf=0,installed=false,lastFrame=0;
 function remove(id){const e=active.get(id);if(!e)return;e.svg.remove();active.delete(id);markDone(id,e.seq);}
-function clear(){for(const id of [...active.keys()])remove(id);if(raf)cancelAnimationFrame(raf);raf=0;}
+function clear(){for(const id of [...active.keys()])remove(id);local.clear();if(raf)cancelAnimationFrame(raf);raf=0;lastFrame=0;}
 function visible(point){try{return game.user.isGM||!canvas.visibility?.tokenVision||canvas.visibility.testVisibility(point,{tolerance:2});}catch{return false;}}
 function tokenFor(m){if(!canvas?.ready||canvas.scene?.id!==m.sceneId)return null;const token=canvas.tokens?.get(m.tokenId);return token?.actor?.uuid===m.actorUuid?token:null;}
 function newEntry(m){
@@ -161,7 +161,7 @@ function paint(e,now,frame){
  const burst=e.splashAt?clamp((now-e.splashAt)/480):1;e.splash.style.display=burst<1?"":"none";
  if(burst<1){e.splash.setAttribute("opacity",1-burst);for(let i=0;i<e.drops.length;i++){const angle=i/e.drops.length*2*Math.PI;const r=4+burst*size*.45,pt=add(q,Math.cos(angle)*r,Math.sin(angle)*r-burst*(1-burst)*size*.75);path(e.drops[i],"M "+xy(pt)+" l "+(Math.cos(angle)*4)+" "+(Math.sin(angle)*4));}}
 }
-function tick(){raf=0;const now=performance.now(),frame=fishingFrame();for(const e of active.values())try{paint(e,now,frame);}catch(err){console.debug(ID,"Fishing overlay",err);remove(e.id);}if(active.size)raf=requestAnimationFrame(tick);}
+function tick(){raf=0;const now=performance.now();if(now-lastFrame<32){if(active.size)raf=requestAnimationFrame(tick);return;}lastFrame=now;const frame=fishingFrame();for(const e of active.values())try{paint(e,now,frame);}catch(err){console.debug(ID,"Fishing overlay",err);remove(e.id);}if(active.size)raf=requestAnimationFrame(tick);}
 function receive(m){
  if(m?.type!=="fishingWorldFX"||typeof m.id!=="string"||!Number.isInteger(m.seq)||!["ready","cast","bite","reel","empty","miss","splash","end"].includes(m.action))return;
  let e=active.get(m.id);
