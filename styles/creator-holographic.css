@@ -100,3 +100,16 @@
 #ts-creator.ts-creation-session [role="alert"] h2{color:#ffc4c9}
 @media(max-width:660px){#ts-creator.ts-creation-session .ts-window>header{padding:10px}#ts-creator.ts-creation-session .ts-window>footer{gap:6px}#ts-creator.ts-creation-session .ts-window>footer button{flex-basis:85px;min-height:36px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){#ts-creator.ts-creation-session button{transition:none!important}}
+
+/* Dedicated background configuration: keep choices beside the selected perks. */
+#ts-creator .ts-background-detail-page{display:flex;flex-direction:column;gap:14px;padding:4px 0}
+#ts-creator .ts-background-detail-header{display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px;border:1px solid #648fa9;border-radius:8px;background:#17364b}
+#ts-creator .ts-background-detail-header img{width:68px;height:68px;object-fit:contain;border:0}
+#ts-creator .ts-background-detail-header h3{font-size:24px;margin:4px 0}
+#ts-creator .ts-background-detail-header p{margin:0}
+#ts-creator .ts-background-detail-header button{width:auto;padding:8px 14px;min-height:36px}
+#ts-creator .ts-background-detail-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}
+#ts-creator .ts-background-detail-columns .ts-background-training{margin:0 0 12px;padding:14px}
+#ts-creator .ts-background-detail-columns label{display:block;margin-top:10px}
+#ts-creator .ts-background-detail-columns select{max-width:none;width:100%;min-height:34px}
+@media(max-width:700px){#ts-creator .ts-background-detail-columns{grid-template-columns:1fr}#ts-creator .ts-background-detail-header{grid-template-columns:56px minmax(0,1fr)}#ts-creator .ts-background-detail-header button{grid-column:1/-1}}
