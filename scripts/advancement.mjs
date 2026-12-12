@@ -437,7 +437,8 @@ async function applyFlow(flow,options={}){
  if(flow.item.type!=="background"&&c.mode!=="expertise"&&(options.reservedBackgroundChoices||options.reservedProficiencies)){
   const reserved=new Set([...Object.values(options.reservedBackgroundChoices??{}),...(options.reservedProficiencies??[])].filter(Boolean).map(traitIdentity));
   const remaining=opts.filter(o=>!reserved.has(traitIdentity(o.value)));
-  if(remaining.length>=count)opts=remaining;
+  if(flow.item.type==="class"&&remaining.length<count)throw Error("Not enough distinct class proficiencies remain. Return to background selection and choose different proficiencies.");
+  if(flow.item.type==="class"||remaining.length>=count)opts=remaining;
  }
  const kind=opts[0].value.split(":")[0];
  const heading=({skills:"Skill Proficiencies",languages:"Languages",tool:"Tool Proficiencies",tools:"Tool Proficiencies",weapon:"Weapon Proficiencies",armor:"Armor Proficiencies",saves:"Saving Throws"})[kind]??"Proficiencies";
