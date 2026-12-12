@@ -37,7 +37,7 @@ import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.m
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeCreatorMagic,completeCreatorExpertise,skipCreatorSpellFlow,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips,clearAncestryTooltips,renderFullAncestry} from "./ancestry-tooltip.mjs";
-import {creatorArtwork,creatorPrototypeToken,syncCreatorRingSubject} from "./creator-art.mjs";
+import {creatorArtwork,creatorPrototypeToken,syncCreatorRingSubject,legacyCreatorRingRepair} from "./creator-art.mjs";
 import "./creator-spawn.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
@@ -337,3 +337,21 @@ Hooks.on("renderActorDirectory",(app,html)=>{const root=html instanceof HTMLElem
 // Prevent an old bundled ring subject from overriding manually selected token art.
 Hooks.on("preUpdateActor",(actor,changes)=>syncCreatorRingSubject(actor.prototypeToken,changes,"prototypeToken."));
 Hooks.on("preUpdateToken",(token,changes)=>syncCreatorRingSubject(token,changes));
+
+// Repair existing prototypes and placed tokens once the active GM loads the world.
+// The repair is idempotent and only writes documents with the old creator settings.
+Hooks.once("ready",async()=>{
+ if(!game.user.isGM||game.users.activeGM?.id!==game.user.id)return;
+ const actors=game.actors.contents.flatMap(actor=>{
+  const changes=legacyCreatorRingRepair(actor.prototypeToken,"prototypeToken.");
+  return changes?[{_id:actor.id,...changes}]:[];
+ });
+ if(actors.length)try{await Actor.updateDocuments(actors);}catch(error){console.warn("The System | Could not repair creator prototype rings",error);}
+ for(const scene of game.scenes.contents){
+  const updates=scene.tokens.contents.flatMap(token=>{
+   const changes=legacyCreatorRingRepair(token);
+   return changes?[{_id:token.id,...changes}]:[];
+  });
+  if(updates.length)try{await scene.updateEmbeddedDocuments("Token",updates);}catch(error){console.warn("The System | Could not repair creator token rings",scene.id,error);}
+ }
+});

@@ -9,14 +9,15 @@ export function creatorArtwork(source){
  return {portrait,token:portrait,equipment:source};
 }
 
-// Use Foundry's default ring and background, with a circular subject.
+// These busts are tightly cropped, not padded dynamic-ring subject assets.
+// Let Foundry fit the entire ring and background using the standard token image.
 export function isBundledBust(path){
  const prefix=ROOT+"race-busts/";
  return typeof path==="string"&&path.startsWith(prefix)&&path.endsWith(".svg")&&BUNDLED.has(path.slice(prefix.length,-4));
 }
 export function creatorPrototypeToken(art){
  const src=art?.token;
- return {actorLink:true,...(src?{texture:{src},ring:{enabled:true,colors:{ring:null,background:null},subject:{texture:isBundledBust(src)?src:null,scale:isBundledBust(src)?2/3:1}}}:{})};
+ return {actorLink:true,...(src?{texture:{src,...(isBundledBust(src)?{fit:"contain"}:{})},ring:{enabled:true,colors:{ring:null,background:null},subject:{texture:null,scale:1}}}:{})};
 }
 // Clear old bundled subjects on manual image changes, unless explicitly overridden.
 export function syncCreatorRingSubject(current,changes,prefix=""){
@@ -25,7 +26,7 @@ export function syncCreatorRingSubject(current,changes,prefix=""){
  const read=path=>Object.hasOwn(changes,path)?changes[path]:path.split(".").reduce((value,key)=>value?.[key],changes);
  const key=prefix+"texture.src",next=read(key);
  if(typeof next!=="string"||next===old||read(prefix+"ring.subject.texture")!==undefined)return;
- const subject=isBundledBust(next)?next:null,scale=isBundledBust(next)?2/3:1;
+ const subject=null,scale=1;
  if(Object.hasOwn(changes,key)){
   changes[prefix+"ring.subject.texture"]=subject;
   if(read(prefix+"ring.subject.scale")===undefined)changes[prefix+"ring.subject.scale"]=scale;
@@ -35,4 +36,11 @@ export function syncCreatorRingSubject(current,changes,prefix=""){
   data.texture=subject;
   if(read(prefix+"ring.subject.scale")===undefined)data.scale=scale;
  }
+}
+
+// Only repair the exact legacy creator configuration; leave hand-edited art and rings alone.
+export function legacyCreatorRingRepair(token,prefix=""){
+ const src=token?.texture?.src,subject=token?.ring?.subject;
+ if(!isBundledBust(src)||!token?.ring?.enabled||subject?.texture!==src||!Number.isFinite(subject?.scale)||Math.abs(subject.scale-2/3)>0.005)return null;
+ return {[prefix+"texture.fit"]:"contain",[prefix+"ring.subject.texture"]:null,[prefix+"ring.subject.scale"]:1};
 }
