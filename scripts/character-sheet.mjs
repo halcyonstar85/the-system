@@ -588,7 +588,21 @@ Hooks.once("ready",()=>{
  },true);
 });
 
-function refresh(a){const w=windows.get(a?.uuid);if(w&&w.root.isConnected)paint(w);const b=bags.get(a?.uuid);if(b?.root.isConnected)paintBag(b);const sp=spellbooks.get(a?.uuid);if(sp?.root.isConnected)paintSpellbook(sp);}
+const pendingRefresh=new Map();let refreshFrame=false;
+function refresh(a){
+ if(!a?.uuid||![windows,bags,spellbooks].some(map=>map.get(a.uuid)?.root.isConnected))return;
+ pendingRefresh.set(a.uuid,a);
+ if(refreshFrame)return;
+ refreshFrame=true;
+ requestAnimationFrame(()=>{
+  refreshFrame=false;const actors=[...pendingRefresh.values()];pendingRefresh.clear();
+  for(const actor of actors){
+   const w=windows.get(actor.uuid);if(w?.root.isConnected)paint(w);
+   const b=bags.get(actor.uuid);if(b?.root.isConnected)paintBag(b);
+   const sp=spellbooks.get(actor.uuid);if(sp?.root.isConnected)paintSpellbook(sp);
+  }
+ });
+}
 Hooks.on("updateActor",refresh);
 for(const event of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(event,d=>refresh(d.parent?.documentName==="Actor"?d.parent:d.parent?.parent));
 Hooks.on("deleteActor",a=>{closeSpellbook(a);closeActionPopup(a);windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);bags.get(a.uuid)?.root.remove();bags.delete(a.uuid);});
