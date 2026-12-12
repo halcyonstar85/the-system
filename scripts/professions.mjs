@@ -867,7 +867,22 @@ Hooks.on("renderApplicationV2",app=>{const i=app.document;if(i?.getFlag?.(ID,"pr
 function queueProfRender(w){if(!w||w.busy||w.renderQueued||!w.root.isConnected)return;w.renderQueued=true;requestAnimationFrame(()=>{w.renderQueued=false;if(w.root.isConnected&&!w.busy)renderProf(w);});}
 Hooks.on("updateActor",a=>queueProfRender(windows.get(a.uuid)));
 Hooks.on("updateWorldTime",()=>{for(const w of windows.values())if(["Projects","Resources"].includes(w.tab))queueProfRender(w);});
-for(const hook of ["canvasReady","updateToken","updateTile","updateScene","createTile","deleteTile","updateCombat","deleteCombat"])Hooks.on(hook,()=>{for(const w of windows.values())if(["Recipes","Resources","Projects"].includes(w.tab))queueProfRender(w);});
+function queueSceneProfessionWindows(){for(const w of windows.values())if(["Recipes","Resources","Projects"].includes(w.tab))queueProfRender(w);}
+let professionCombatState=null;
+function professionCombatSignature(){
+ const c=game.combat,sceneId=canvas.scene?.id;
+ // sceneContext only needs to know whether combat has started in this scene.
+ // Campfires also check all active combats for this scene.
+ return JSON.stringify([sceneId,!!c?.started&&(!c.scene||c.scene.id===sceneId),
+  [...(game.combats??[])].some(c=>c.started&&(!c.scene||c.scene.id===sceneId))]);
+}
+function refreshProfessionCombat(){
+ const next=professionCombatSignature();if(next===professionCombatState)return;
+ professionCombatState=next;queueSceneProfessionWindows();
+}
+Hooks.on("canvasReady",()=>{professionCombatState=professionCombatSignature();queueSceneProfessionWindows();});
+for(const hook of ["updateToken","updateTile","updateScene","createTile","deleteTile"])Hooks.on(hook,queueSceneProfessionWindows);
+for(const hook of ["createCombat","updateCombat","deleteCombat"])Hooks.on(hook,refreshProfessionCombat);
 for(const hook of ["createItem","updateItem","deleteItem"])Hooks.on(hook,item=>queueProfRender(windows.get(item.parent?.uuid)));
 Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);});
 
