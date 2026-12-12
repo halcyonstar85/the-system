@@ -97,7 +97,7 @@ export function cookingMeal(state,recipe,inputs,upgraded,options={}){
  const bonuses=mealIngredientBonuses(inputs,1+.05*hearth,options.fortify);for(const b of bonuses)if(b.kind==="hp")m.hp=(Number(m.hp)||0)+b.value;
  if(bonuses.length)m.ingredientBonuses=bonuses;
  if(options.fortify){if(m.hp)m.hp*=2;if(m.minutes)m.minutes*=2;if(m.wisMinutes)m.wisMinutes*=2;}
- if(m.minutes)m.minutes=Math.round(m.minutes*100)/100;return m;
+ if(m.hp&&state.backgroundTraining?.id==="ordinary-upbringing")m.hp+=2;if(m.minutes)m.minutes=Math.round(m.minutes*100)/100;return m;
 }
 export function mealDescription(m){
  const lines=[m.servings===1?"Consume to immediately gain the following benefits.":"Up to "+m.servings+" creatures share this meal and immediately gain the following benefits."];
