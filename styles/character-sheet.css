@@ -937,3 +937,5 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-floating-chat.ccs-locked :is(.chat-log,#chat-log,.chat-scroll){min-height:0!important;min-width:0!important;overflow-y:auto!important;overflow-x:hidden!important}
 .ccs-cs .ccs-cs-initiative{display:flex;align-items:center;justify-content:center;gap:4px;min-height:20px;padding:2px 3px;font-size:11px;white-space:nowrap}
 .ccs-cs>header .ccs-window-detach{flex:none;width:24px;cursor:pointer}
+
+.ccs-floating-chat:not(.ccs-chat-collapsed){height:var(--ts-chat-height,560px)!important;min-height:var(--ts-chat-height,560px)!important;max-height:var(--ts-chat-height,560px)!important;}
