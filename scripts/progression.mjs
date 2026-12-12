@@ -1006,7 +1006,19 @@ export function openProgression(a,{focus=true}={}){
 }
 export function toggleProgression(a){a=currentProgressionActor(a,game.actors);if(!a)return;const w=windows.get(a.uuid);if(w?.isConnected){w.remove();windows.delete(a.uuid);}else openProgression(a);}
 function refresh(a){if(windows.get(a?.uuid)?.isConnected)openProgression(a,{focus:false});}
-Hooks.on("updateActor",refresh);for(const h of ["createItem","updateItem","deleteItem"])Hooks.on(h,i=>{if(i.actor)refresh(i.actor);});
+// An advancement or roll can update several embedded documents in one
+// frame. Repaint each open progression window once, without raising it.
+const progressionRefreshes=new Map();let progressionFrame=0;
+function queueProgressionRefresh(a){
+ if(!windows.get(a?.uuid)?.isConnected)return;
+ progressionRefreshes.set(a.uuid,a);
+ if(progressionFrame)return;
+ progressionFrame=requestAnimationFrame(()=>{
+  progressionFrame=0;const actors=[...progressionRefreshes.values()];progressionRefreshes.clear();
+  for(const actor of actors)refresh(actor);
+ });
+}
+Hooks.on("updateActor",queueProgressionRefresh);for(const h of ["createItem","updateItem","deleteItem"])Hooks.on(h,i=>{if(i.actor)queueProgressionRefresh(i.actor);});
 // A real user deletion is permanent. Internal staged advancement already writes its own book state.
 async function pruneDeletedBooks(a){const s=state(a);if(!s?.books?.length||!a.isOwner)return;const books=liveBooks(a,s);if(books.length!==s.books.length){s.books=books;await saveProgression(a,s);}}
 Hooks.on("deleteItem",(item,options,userId)=>{const a=item.actor??item.parent;if(!a||a.documentName!=="Actor"||userId!==game.user.id||options?.isAdvancement||locks.has(a.uuid)||!item.getFlag(ID,"bookKey"))return;pruneDeletedBooks(a).catch(e=>{console.error(ID,e);ui.notifications.error("Unable to remove learned Skill Book record: "+e.message);});});
