@@ -177,10 +177,17 @@ async function openCreator(){
  });
  paint();overlay.querySelector("button:not(:disabled)")?.focus();
  }
- function valid(){return stageValid(s)&&(s.step!=="background"||validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown));}
- function refreshContinue(){
-  const missing=missingStageRequirements(s);
+ function currentRequirements(){
+  const detail=s.step==="background"&&backgroundDetail;
+  const missing=detail?[]:missingStageRequirements(s);
+  if(detail&&!s.background)missing.push("Select a background.");
+  if(detail&&(s.background?.training?.kit||s.background?.training?.choice)&&!s.kit)missing.push(s.background.training.choice?"Choose a crafting profession.":"Choose an artisan’s kit.");
   if(s.step==="background"&&s.background)for(const slot of missingBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown))missing.push("Choose "+slot.label.toLowerCase()+".");
+  return missing;
+ }
+ function valid(){return currentRequirements().length===0&&(s.step!=="background"||validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown));}
+ function refreshContinue(){
+  const missing=currentRequirements();
   setRequirementButton(el.querySelector('[data-action="next"]'),!valid(),missing);
  }
  async function updateBackgroundKnown(){
@@ -217,11 +224,12 @@ async function openCreator(){
  else if(s.bornOnOrenthis===false){s.origins??=generateOrigins();body+='<div class="ts-origin-heading"><h3>Which world do you call home?</h3><button type="button" data-origin-reroll><i class="fa-solid fa-dice" aria-hidden="true"></i> Reroll Star Systems</button></div><p>Select your universe and name your homeworld.</p><div class="ts-origin-grid">'+s.origins.map((o,i)=>'<button data-origin="'+i+'" class="'+(s.originIndex===i?"selected":"")+'" aria-pressed="'+(s.originIndex===i)+'">'+starChart(o)+'<strong>Universe '+esc(o.universe)+'</strong><small>'+esc(o.kind)+'</small></button>').join("")+'</div>'+(s.originIndex!==null?'<label class="ts-creator-name">Planet name<input id="ts-planet-name" maxlength="80" value="'+esc(s.planetName)+'" placeholder="Name your homeworld"></label>':"");}
  body+='</section>';
  }
+ if(!backgroundDetail&&s.background)body+='<aside class="ts-background-summary"><h3>'+esc(s.background.name)+'</h3><p>'+esc(backgroundTrainingText(s.background.id))+'</p><p>'+(validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown)&&(!(s.background.training?.kit||s.background.training?.choice)||s.kit)?"Background choices complete.":"Background choices incomplete — select the background to finish.")+'</p></aside>';
  if(!backgroundDetail)body+='<div class="ts-grid">'+catalog.background.map((e,i)=>card(e,'data-choice="'+i+'"',s.background?.uuid===e.uuid)).join("")+'</div>';
  if(backgroundDetail&&s.background)body+='<section class="ts-background-detail-page"><div class="ts-background-detail-header"><img src="'+esc(s.background.img)+'" alt=""><div><small>SELECTED BACKGROUND</small><h3>'+esc(s.background.name)+'</h3><p>'+esc(s.background.description)+'</p></div><button type="button" data-action="change-background">Change Background / Origin</button></div><div class="ts-background-detail-columns"><section class="ts-background-perks"><div class="ts-background-training"><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p></div>'+'<div class="ts-background-training"><h4>Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+((s.background.training?.kit||s.background.training?.choice)?'<label>Training Profession / Kit<select id="ts-background-kit"><option value="">Choose a profession</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(s.background.training?.choice?k.charAt(0).toUpperCase()+k.slice(1):STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div></section><section class="ts-background-proficiency-panel">'+backgroundChoiceHTML()+'</section></div></section>';
  }
  const list=stages();
- workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div data-identity-slot="'+(step==="ancestry"?"edit":"read")+'"></div><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div><div class="ts-registration-prompt"><h2>'+esc(PROMPTS[step])+'</h2>'+(step==="ancestry"?'<small>Where do you come from?</small>':"")+'</div></header><main>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+'<button data-action="fate">⚄ Let the Fates Decide</button>'+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
+ workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div data-identity-slot="'+(step==="ancestry"?"edit":"read")+'"></div><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div><div class="ts-registration-prompt"><h2>'+esc(PROMPTS[step])+'</h2>'+(step==="ancestry"?'<small>Where do you come from?</small>':"")+'</div></header><main>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+'<button data-action="fate">⚄ Let the Fates Decide</button>'+'<button data-action="next" '+(!valid()?"disabled":"")+'>'+(step==="background"&&backgroundDetail?"Confirm":"Continue")+'</button></footer></div>');
  refreshContinue();
  if(step==="ancestry")bindAncestryTooltips(el,[...ancestries.native,...ancestries.extra].flatMap(g=>g.variants));
  const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;const main=el.querySelector(".ts-window>main");if(main)main.scrollTop=mainScroll;
@@ -339,7 +347,7 @@ async function openCreator(){
  case "fate":fate();if(s.step==="background"){backgroundDetail=true;el.querySelector(".ts-window>main")?.scrollTo(0,0);}break;
  case "next":
  if(!valid())return;
- if(s.step==="background"){if(!backgroundDetail){backgroundDetail=true;el.querySelector(".ts-window>main")?.scrollTo(0,0);render();return;}clearAncestryTooltips(el);await finish();return;}
+ if(s.step==="background"){if(backgroundDetail){backgroundDetail=false;el.querySelector(".ts-window>main")?.scrollTo(0,0);render();return;}clearAncestryTooltips(el);await finish();return;}
  if(s.step==="class"){busy=true;try{await updateBackgroundKnown();}catch(err){console.error(ID,err);ui.notifications.error("Unable to load background proficiencies: "+err.message);return;}finally{busy=false;}}s.step=stages()[stages().indexOf(s.step)+1];el.querySelector(".ts-window>main")?.scrollTo(0,0);break;
  }
  render();
