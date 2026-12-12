@@ -40,7 +40,7 @@ export function missingStageRequirements(s){
  }
  if(s.step==="class")return missing;
  if(!s.background)missing.push("Select a background.");
- if(s.background?.training?.kit&&!s.kit)missing.push("Choose an artisan's kit.");
+ if((s.background?.training?.kit||s.background?.training?.choice)&&!s.kit)missing.push(s.background.training.choice?"Choose a crafting profession.":"Choose an artisan’s kit.");
  if(s.group==="Extraplanar"&&s.bornOnOrenthis!==true&&!originRecord(s)){
   if(s.bornOnOrenthis!==false)missing.push("Answer whether you were born on Orenthis.");
   else{
@@ -94,6 +94,7 @@ export function auditIdentity(actor,s,origin,p,training){
  if(origin&&!match(["subclass"],origin).length)issues.push("Initial specialization is missing.");
  if(p?.initial!==s.class.key||p?.level!==1||!p?.lines?.[s.class.key])issues.push("Initial attunement is missing.");
  if(!items.some(i=>i.type==="feat"&&flag(i,"backgroundId")===s.background.id)||training?.id!==s.background.id)issues.push("Background feature or occupational training is missing.");
+ if(s.background.training?.choice&&training?.kit!==s.kit)issues.push("Chosen training profession is missing.");
  if(s.background.training?.kit&&(training?.kit!==s.kit||!items.some(i=>flag(i,"backgroundKit")===s.background.id)))issues.push("Starting artisan kit is missing.");
  if(!validScores(s.scores)||["str","dex","con","int","wis","cha"].some(k=>!Number.isInteger(actor.system.abilities?.[k]?.value)||actor.system.abilities[k].value<1))issues.push("Attribute allocation is invalid.");
  const hp=actor.system.attributes?.hp;if(!Number.isFinite(hp?.max)||hp.max<1||hp.value!==hp.max)issues.push("Starting HP is incomplete.");
