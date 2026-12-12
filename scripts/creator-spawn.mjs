@@ -25,6 +25,7 @@ export function centerSpawnPosition(bounds,size,occupied=[],step=100){
 export async function spawnCreatedActor(actor,scene){
  const existing=[...scene.tokens].find(t=>t.actorId===actor.id&&t.actorLink);
  if(existing)return existing;
+ if(actor.getFlag(ID,"draft")!==false||actor.getFlag(ID,"nativeAdvancementComplete")!==true)throw Error("Cannot deploy an unfinished character.");
  const token=await actor.getTokenDocument({actorLink:true,hidden:false},{parent:scene});
  const grid=Number(scene.grid?.size)||100;
  const d=scene.dimensions??scene.getDimensions?.();
@@ -33,6 +34,8 @@ export async function spawnCreatedActor(actor,scene){
  const occupied=[...scene.tokens].map(t=>({x:Number(t.x),y:Number(t.y),width:Number(t.width)*grid,height:Number(t.height)*grid}));
  const pos=centerSpawnPosition(bounds,size,occupied,grid);
  const data=token.toObject();delete data._id;
+ if(!game.actors.get(actor.id)||actor.getFlag(ID,"draft")!==false)throw Error("Character draft no longer exists.");
+ const again=[...scene.tokens].find(t=>t.actorId===actor.id);if(again)return again;
  const [created]=await scene.createEmbeddedDocuments("Token",[{...data,...pos,actorId:actor.id,actorLink:true,hidden:false}]);
  if(!created)throw Error("Token creation was canceled.");
  return created;
