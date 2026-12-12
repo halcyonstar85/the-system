@@ -1278,11 +1278,17 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
      const tile=scene.tiles.get(current.tileId);
      if(!tile)throw Error("Leviathan Pool tile missing.");
      if(!tile.getFlag(ID,"leviathanBossSpawned")){
-      const key=bossSpawnKey(scene.id,current.id);
+      const key=bossSpawnKey(scene.id,current.id)+"-"+saved.cycle;
       const boss=await spawnCombatCatch(scene,current,{combatActorUuid:current.bossUuid,boss:true},key);
       await tile.setFlag(ID,"leviathanBossSpawned",boss.id);
       try{await ChatMessage.create({content:'<p><strong>Leviathan Pool exhausted!</strong> '+esc(boss.name)+' emerges from the depths.</p>'});}catch(e){console.warn(ID,"Leviathan Pool announcement",e);}
      }
+    }
+    if(Number(current.respawnMinutes)>0){
+     if(!saved.respawnAt){await writeResourceRecord(scene,current,saved);return;}
+     if(saved.respawnAt>Date.now())return;
+     if(current.leviathan){const tile=scene.tiles.get(current.tileId);if(tile?.getFlag(ID,"leviathanBossSpawned"))await tile.unsetFlag(ID,"leviathanBossSpawned");}
+     await writeResourceRecord(scene,current,{...saved,used:0,respawnAt:0,cycle:saved.cycle+1});return;
     }
     if(current.tileId){const tile=scene.tiles.get(current.tileId);if(tile)await tile.delete();}
     else{const raw=scene.getFlag(ID,SPOTS)??[];await scene.setFlag(ID,SPOTS,raw.filter(n=>n.id!==current.id));}
@@ -1320,3 +1326,11 @@ async function resetFishingState(a){gm();if(activeGM()?.id!==game.user.id)throw 
  const msg={type:"fishingReset",user:game.user.id,actor:a.uuid};await professionSocket(msg);game.socket.emit(CHANNEL,msg);
  if(activeFishingActors.has(a.uuid)||locks.has(a.uuid)){ui.notifications.warn("Fishing cancellation requested. Close any open GM catch prompt and retry Reset once the current transaction ends.");return;}
  let count=0;for(const scene of game.scenes)await serializeFishingRecord(scene.id,async()=>{for(const spot of spots(scene,true).filter(n=>n.profession==="fishing")){let record=resourceRecord(scene,spot,day()),changed=false;for(const p of fishingReservations(record))if(p.actor===a.uuid&&!activeFishingRequests.has(p.id)){const receipt=a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];record=settleFishingRecord(record,p.id,receipt?.id===p.id?receipt:null);changed=true;count++;}if(changed)await writeResourceRecord(scene,spot,record);}});ui.notifications.info("Fishing reset: "+count+" abandoned reservations reconciled.");}
+
+// Check only scenes containing due real-time records. The active GM is the sole writer.
+let respawnScanRunning=false;
+async function processResourceRespawns(){
+ if(respawnScanRunning||activeGM()?.id!==game.user.id)return;
+ respawnScanRunning=true;try{const now=Date.now();for(const scene of game.scenes){const records=scene.getFlag(ID,"resourceUses")??{};if(!Object.values(records).some(r=>r?.respawnAt>0&&r.respawnAt<=now))continue;for(const spot of spots(scene,true)){const record=resourceRecord(scene,spot,day());if(record.respawnAt>0&&record.respawnAt<=now&&!sharedNodeLocks.has(scene.id+":"+spot.id))await retireResource(scene,spot,record);}}}finally{respawnScanRunning=false;}
+}
+Hooks.once("ready",()=>{setInterval(()=>{if(activeGM()?.id===game.user.id)processResourceRespawns().catch(e=>console.warn(ID,"Resource respawn",e));},5000);});
