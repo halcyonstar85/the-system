@@ -6,6 +6,7 @@ import {PHB_FEATS,coreFeatOptions,permitted,normalProgressionOption,norm,special
 import {WORLDFISH_SPELLS} from "./fishing-ascensions.mjs";
 import {loadingPanel,showCreatorPending} from "./creator-loading.mjs";
 import {attachCreatorIdentity} from "./creator-registry.mjs";
+import {setRequirementButton,missingSelectionRequirements,missingAttributeRequirements} from "./creator-requirements.mjs";
 // Custom advancement UI for D&D5e 6.0.6. All changes are staged on the native manager clone.
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const random=a=>a[Math.floor(Math.random()*a.length)];
@@ -147,7 +148,7 @@ export function readableRulesText(text){
  }
 
 const selectableOptions=options=>options.filter(o=>!o.disabled);
-export function choose(title,options,count=1,{optional=false,initialValues=[],selectionAllowed=()=>true,selectionHint=""}={}){
+export function choose(title,options,count=1,{optional=false,initialValues=[],selectionAllowed=()=>true,selectionHint="",selectionQuotas=null}={}){
  if(count===0)return Promise.resolve([]);
  if(!selectableOptions(options).length){if(optional)return Promise.resolve([]);throw Error("No unlearned eligible options for "+title);}
  if(!optional&&selectableOptions(options).length<count)throw Error("Insufficient unlearned eligible options for "+title);
@@ -170,6 +171,8 @@ export function choose(title,options,count=1,{optional=false,initialValues=[],se
  function render(){
  const scroll=el.querySelector(".ts-choice-grid")?.scrollTop??0;
  workflowPage(el,'<div class="ts-window"><header class="ts-choice-header"><div><small>THE SYSTEM · ATTUNEMENT</small><h1>'+esc(title)+'</h1></div><div class="ts-choice-counter"><small>Selections</small><strong>'+selected.size+' / '+count+'</strong>'+(selectionHint?'<small>'+esc(selectionHint)+'</small>':"")+'</div></header><main class="'+(hasDescriptions?"ts-choice-workspace":"")+'"><div class="ts-grid ts-choice-grid">'+options.map((o,i)=>'<button data-choice="'+i+'" class="'+(selected.has(i)?"selected ":"")+(o.known?"ts-known ":"")+'" '+(o.disabled||!canAdd(i)?'disabled aria-disabled="true"':"")+'>'+(o.img?'<img src="'+esc(o.img)+'" alt="">':"")+'<span class="ts-choice-name">'+esc(o.label)+'</span>'+(o.group?'<small>'+esc(o.group)+'</small>':"")+(o.known?'<strong class="ts-known-label">KNOWN</strong>':"")+'</button>').join("")+'</div>'+detail()+'</main><footer><button data-act="cancel">Cancel</button>'+(step?'<button data-act="back">Back</button>':"")+'<button data-act="fate">Let the Fates Decide</button><button data-act="next" '+((optional||selected.size===count)&&allowed([...selected])?"":"disabled")+'>Continue</button></footer></div>');
+ const choices=[...selected].map(i=>options[i]),isAllowed=allowed([...selected]);
+ setRequirementButton(el.querySelector('[data-act="next"]'),!(optional||selected.size===count)||!isAllowed,missingSelectionRequirements(choices,count,{optional,allowed:isAllowed,hint:selectionHint,quotas:selectionQuotas}));
  const grid=el.querySelector(".ts-choice-grid");if(grid)grid.scrollTop=scroll;
  }
  const controller=new AbortController();
@@ -206,6 +209,7 @@ function allocateAttributes(a,points){
  const render=()=>{
  const remaining=points-spent();
  workflowPage(el,'<div class="ts-window"><header><small>THE SYSTEM</small><h1>Attribute Improvement</h1><small>'+remaining+' / '+points+' POINTS AVAILABLE</small></header><main><div class="ts-attribute-allocation">'+entries.map(([k,v])=>'<div class="ts-stat"><span>'+esc(label(v.label))+'</span><span class="ts-score-before">'+values[k]+'</span><span class="ts-score-arrow">→</span><button data-attribute="'+k+'" data-delta="-1" '+(!allocations[k]?"disabled":"")+'>−</button><b>'+ (values[k]+allocations[k])+'</b><button data-attribute="'+k+'" data-delta="1" '+(!remaining||allocations[k]>=limits[k]?"disabled":"")+'>+</button><span class="ts-score-delta">'+(allocations[k]?"+"+allocations[k]:"—")+'</span></div>').join("")+'</div></main><footer><button data-alloc="cancel">Cancel</button>'+(step?'<button data-alloc="back">Back</button>':"")+'<button data-alloc="reset">Reset</button><button data-alloc="fate">Let the Fates Decide</button><button data-alloc="next" '+(remaining?"disabled":"")+'>Continue</button></footer></div>');
+ setRequirementButton(el.querySelector('[data-alloc="next"]'),!!remaining,missingAttributeRequirements(remaining));
  };
  el.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
@@ -1134,6 +1138,7 @@ export async function completeCreatorMagic(actor,key,sub=""){
   const total=[...quotas.values()].reduce((a,b)=>a+b,0);
   const selected=await choose("Choose Starting Magic",options,total,{
    selectionHint:[...quotas].map(([g,n])=>n+" "+g).join(" · "),
+   selectionQuotas:quotas,
    selectionAllowed:choices=>[...quotas].every(([g,n])=>choices.filter(o=>o.group===g).length<=n)
   });
   const picked=new Set(selected);

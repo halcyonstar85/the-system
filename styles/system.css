@@ -240,3 +240,12 @@
 #ts-creator.ts-creation-session :is(.ts-ancestry-groups,.ts-ancestry-list .ts-grid,.ts-variant-grid)>button>img{width:100%;height:116px;object-fit:contain;object-position:center;flex-shrink:0}
 #ts-creator.ts-creation-session .ts-ancestry-groups>button>img{height:142px}
 #ts-creator.ts-creation-session .ts-ancestry-groups>button>img[src$="portal.svg"]{width:64px;object-fit:contain}
+
+/* Disabled continuation buttons keep their original layout and appearance.
+   The wrapper, not the disabled control, receives hover and keyboard focus. */
+#ts-creator footer .ts-requirement-hover{position:relative;display:flex;flex:1;min-width:0;cursor:not-allowed;align-items:stretch}
+#ts-creator footer .ts-requirement-hover>button:disabled{pointer-events:none;width:100%;margin:0}
+#ts-creator.ts-creation-session .ts-window>footer .ts-requirement-hover{flex:1 1 100px}
+#ts-creator footer .ts-requirement-hover:focus-visible{outline:1px solid #8fd5ff;outline-offset:2px}
+#ts-creator footer .ts-requirement-hover:is(:hover,:focus-visible)::after{content:attr(data-requirements);position:absolute;z-index:20;bottom:calc(100% + 8px);right:0;width:max-content;max-width:min(320px,calc(100vw - 40px));padding:10px 12px;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none;text-align:left;font:12px/1.55 system-ui,sans-serif;color:#d4efff;border:1px solid #91daffb8;border-radius:5px;background:#102638;box-shadow:0 4px 18px #0009}
+@media(max-width:660px){#ts-creator.ts-creation-session .ts-window>footer .ts-requirement-hover{flex-basis:85px}}

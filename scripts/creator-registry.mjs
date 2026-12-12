@@ -24,13 +24,32 @@ export function originRecord(s){
  if(s.group!=="Extraplanar"||s.bornOnOrenthis!==false)return null;
  const card=s.origins?.[s.originIndex],planet=s.planetName?.trim();return card&&planet&&planet.length<=80?{...card,planet}:null;
 }
-export function stageValid(s){
- const identity=!!s.race&&!!s.name?.trim(),power=!!s.class&&validScores(s.scores);
- if(s.step==="ancestry")return identity;
- if(s.step==="class")return identity&&power;
- if(s.step==="background")return identity&&power&&!!s.background&&(!s.background.training?.kit||!!s.kit)&&(s.group!=="Extraplanar"||s.bornOnOrenthis===true||!!originRecord(s));
- return false;
+export function missingStageRequirements(s){
+ const missing=[];
+ if(!STAGES.includes(s.step))return ["Complete the current registration step."];
+ if(!s.name?.trim())missing.push("Enter your character's first name.");
+ if(!s.race)missing.push(!s.group?"Select an ancestry.":s.group==="Extraplanar"?"Select and confirm your extraplanar ancestry.":"Select an ancestry variant.");
+ if(s.step==="ancestry")return missing;
+ if(!s.class)missing.push("Select a class.");
+ if(!validScores(s.scores)){
+  const usable=Array.isArray(s.scores)&&s.scores.length===6&&s.scores.every(v=>Number.isInteger(v)&&v>=8&&v<=15);
+  const remaining=usable?27-s.scores.reduce((n,v)=>n+costs[v-8],0):null;
+  missing.push(remaining>0?"Spend "+remaining+" remaining attribute point"+(remaining===1?"":"s")+".":remaining<0?"Refund "+(-remaining)+" excess attribute point"+(remaining===-1?"":"s")+".":"Allocate all 27 attribute points within the allowed scores.");
+ }
+ if(s.step==="class")return missing;
+ if(!s.background)missing.push("Select a background.");
+ if(s.background?.training?.kit&&!s.kit)missing.push("Choose an artisan's kit.");
+ if(s.group==="Extraplanar"&&s.bornOnOrenthis!==true&&!originRecord(s)){
+  if(s.bornOnOrenthis!==false)missing.push("Answer whether you were born on Orenthis.");
+  else{
+   if(!s.origins?.[s.originIndex])missing.push("Select your universe.");
+   if(!s.planetName?.trim())missing.push("Enter your homeworld's name.");
+   else if(s.planetName.trim().length>80)missing.push("Shorten your homeworld's name to 80 characters or fewer.");
+  }
+ }
+ return missing;
 }
+export function stageValid(s){return missingStageRequirements(s).length===0;}
 export const MINISTRY_STAMP='<div class="ts-stamp ts-ministry-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<strong>APPROVED</strong>EXTRAPLANAR REGISTRY • LAVSTEAD</div>';
 export const NATIVE_BORN_STAMP='<div class="ts-stamp ts-ministry-stamp ts-lineage-stamp">MINISTRY OF EXTRAPLANAR DEFENSE<span class="ts-lineage-title">LINEAGE VERIFICATION</span><strong>NATIVE BORN</strong><span>ORENTHIS • LAVSTEAD REGISTRY</span></div>';
 export function birthRecord(s){

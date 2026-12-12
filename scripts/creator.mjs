@@ -26,7 +26,7 @@ export function consolidateRacialLanguages(data){
  return data;
 }
 
-import {BACKGROUND_SLOTS,backgroundChoiceOptions,validBackgroundChoices,randomBackgroundChoices,fixedBackgroundConflicts} from "./background-choices.mjs";
+import {BACKGROUND_SLOTS,backgroundChoiceOptions,validBackgroundChoices,missingBackgroundChoices,randomBackgroundChoices,fixedBackgroundConflicts} from "./background-choices.mjs";
 import {grantSideJumpsuit} from "./starter-clothing.mjs";
 import {backgroundTrainingText} from "./background-training.mjs";
 import {KIT_TYPES,STATION_TYPES} from "./crafting-stations.mjs";
@@ -41,7 +41,8 @@ import {creatorArtwork,creatorPrototypeToken,syncCreatorRingSubject,legacyCreato
 import "./creator-spawn.mjs";
 import {bindCreatorSounds} from "./creator-ui-audio.mjs";
 import {setCreatorProgress,clearCreatorProgress,sideBrand,progressMarkup,progressCounts} from "./creator-loading.mjs";
-import {STAGES,PROMPTS,stageValid,generateOrigins,originRecord,starChart,MINISTRY_STAMP,NATIVE_BORN_STAMP,birthRecord,setBirthplace,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader,extraGalleryChoice,confirmExtraChoice,fullCharacterName,rerollOrigins,reviewPortraitSources,reviewPortraitMarkup} from "./creator-registry.mjs";
+import {STAGES,PROMPTS,stageValid,missingStageRequirements,generateOrigins,originRecord,starChart,MINISTRY_STAMP,NATIVE_BORN_STAMP,birthRecord,setBirthplace,originProfile,auditIdentity,auditReferences,auditTraits,registerCreatorIdentity,identityHeader,extraGalleryChoice,confirmExtraChoice,fullCharacterName,rerollOrigins,reviewPortraitSources,reviewPortraitMarkup} from "./creator-registry.mjs";
+import {setRequirementButton,missingGalleryRequirements} from "./creator-requirements.mjs";
 import {state as progressionState} from "./progression.mjs";
 import {auditStartingMagic,hasMissingFeatChoices,legalTraitOption} from "./advancement.mjs";
 const ID="the-system";
@@ -149,6 +150,7 @@ async function openCreator(){
   const {family,race}=choice;
   const detail=family?'<h2>'+esc(family.name)+'</h2><p>'+(race?"Selected: "+esc(race.name)+". Confirm when ready.":"Choose your ancestry variation.")+'</p><div class="ts-grid ts-variant-grid">'+family.variants.map((v,i)=>card(v,'data-variant="'+i+'"',race?.uuid===v.uuid)).join("")+'</div>':'<h2>Extraplanar Registry</h2><p>Select an ancestry to view its variations.</p>';
   overlay.innerHTML='<div class="ts-window ts-extra-gallery"><header><small>S.I.D.E. // EXTRAPLANAR REGISTRY</small><h1>Who are you?</h1><p>Select your extraplanar ancestry.</p>'+identityHeader(s)+'</header><main><div class="ts-ancestry-layout">'+(showDetails&&race?'<section class="ts-ancestry-full-panel"><div class="ts-ancestry-full-toolbar"><button type="button" data-extra-action="browse"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to Ancestries</button><small>COMPLETE RACIAL RECORD</small></div><div class="ts-ancestry-full-content" tabindex="0" aria-label="Complete racial information"></div></section>':'<div class="ts-ancestry-list" tabindex="-1"><div class="ts-grid">'+ancestries.extra.map((g,i)=>card(g,'data-extra="'+i+'"',family?.name===g.name,!g.variants.length)).join("")+'</div></div>')+'<aside class="ts-ancestry-detail">'+detail+'</aside></div></main><footer><button data-extra-action="cancel">Cancel</button><button data-extra-action="fate">⚄ Let the Fates Decide</button><button data-extra-action="confirm" '+(race?"":"disabled")+'>Confirm</button></footer></div>';
+  setRequirementButton(overlay.querySelector('[data-extra-action="confirm"]'),!race,missingGalleryRequirements(choice));
   if(!showDetails||!race)bindAncestryTooltips(overlay,ancestries.extra.flatMap(g=>g.variants));
   const list=overlay.querySelector(".ts-ancestry-list");if(list)list.scrollTop=galleryScroll;
   const full=overlay.querySelector(".ts-ancestry-full-content");if(full&&race)void renderFullAncestry(full,race);
@@ -171,6 +173,11 @@ async function openCreator(){
  paint();overlay.querySelector("button:not(:disabled)")?.focus();
  }
  function valid(){return stageValid(s)&&(s.step!=="background"||validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown));}
+ function refreshContinue(){
+  const missing=missingStageRequirements(s);
+  if(s.step==="background"&&s.background)for(const slot of missingBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown))missing.push("Choose "+slot.label.toLowerCase()+".");
+  setRequirementButton(el.querySelector('[data-action="next"]'),!valid(),missing);
+ }
  async function updateBackgroundKnown(){
   const docs=await Promise.all([s.race,s.class].map(e=>e?.uuid?fromUuid(e.uuid):null));
   s.backgroundKnown=docs.flatMap(d=>fixedBackgroundConflicts(d?.toObject?.()??d));
@@ -209,12 +216,13 @@ async function openCreator(){
  }
  const list=stages();
  workflowPage(el,'<div class="ts-window"><header><small>S.I.D.E. / ATTUNEMENT REGISTRY</small><h1>THE SYSTEM</h1><div data-identity-slot="'+(step==="ancestry"?"edit":"read")+'"></div><div class="ts-creator-progress" aria-label="Character initialization progress">'+list.map((k,i)=>'<span class="'+(i<list.indexOf(step)?"complete":i===list.indexOf(step)?"current":"")+'" '+(i===list.indexOf(step)?'aria-current="step"':"")+'>'+esc(label[k])+'</span>').join("")+'</div><div class="ts-registration-prompt"><h2>'+esc(PROMPTS[step])+'</h2>'+(step==="ancestry"?'<small>Where do you come from?</small>':"")+'</div></header><main>'+body+'</main><footer><button data-action="close">Cancel</button><button data-action="back" '+(step==="ancestry"?"disabled":"")+'>Back</button>'+'<button data-action="fate">⚄ Let the Fates Decide</button>'+'<button data-action="next" '+(!valid()?"disabled":"")+'>Continue</button></footer></div>');
+ refreshContinue();
  if(step==="ancestry")bindAncestryTooltips(el,[...ancestries.native,...ancestries.extra].flatMap(g=>g.variants));
  const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;const main=el.querySelector(".ts-window>main");if(main)main.scrollTop=mainScroll;
- el.querySelector("#ts-planet-name")?.addEventListener("input",e=>{s.planetName=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
+ el.querySelector("#ts-planet-name")?.addEventListener("input",e=>{s.planetName=e.target.value;refreshContinue();});
  for(const select of el.querySelectorAll("[data-background-choice]"))select.addEventListener("change",e=>{s.backgroundChoices[select.dataset.backgroundChoice]=e.target.value;render();});
- el.querySelector("#ts-background-kit")?.addEventListener("change",e=>{s.kit=e.target.value||null;el.querySelector('[data-action="next"]').disabled=!valid();});
- el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;el.querySelector('[data-action="next"]').disabled=!valid();});
+ el.querySelector("#ts-background-kit")?.addEventListener("change",e=>{s.kit=e.target.value||null;refreshContinue();});
+ el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;refreshContinue();});
  el.querySelector("#ts-surname")?.addEventListener("input",e=>{s.surname=e.target.value;});
  }
  function randomAttributes(){do{s.scores=keys.map(()=>8);while(spent()<27){const options=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!options.length)break;s.scores[pick(options)]++;}}while(spent()!==27);}

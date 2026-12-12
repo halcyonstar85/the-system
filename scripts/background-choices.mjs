@@ -5,8 +5,11 @@ export function backgroundChoiceOptions(slot,options,selected={},known=[]){
  const used=new Set([...known,...Object.entries(selected).filter(([k])=>k!==slot.key).map(([,v])=>v)].filter(Boolean).map(traitIdentity));
  return (options[slot.kind]??[]).filter(o=>!used.has(traitIdentity(o.value)));
 }
+export function missingBackgroundChoices(options,selected={},known=[]){
+ return BACKGROUND_SLOTS.filter(slot=>!backgroundChoiceOptions(slot,options,selected,known).some(o=>o.value===selected[slot.key]));
+}
 export function validBackgroundChoices(options,selected={},known=[]){
- return BACKGROUND_SLOTS.every(slot=>backgroundChoiceOptions(slot,options,selected,known).some(o=>o.value===selected[slot.key]));
+ return missingBackgroundChoices(options,selected,known).length===0;
 }
 export function randomBackgroundChoices(options,known=[],rng=Math.random){
  const selected={};for(const slot of BACKGROUND_SLOTS){const pool=backgroundChoiceOptions(slot,options,selected,known);if(pool.length)selected[slot.key]=pool[Math.min(pool.length-1,Math.floor(rng()*pool.length))].value;}
