@@ -198,7 +198,8 @@ function readXP(actor){
 }
 function rememberXP(actor){if(actor?.type==="character")xpSnapshots.set(actor.uuid,readXP(actor));}
 function showXP(actor,changes){
- const anchor=gatheringRewardAnchor(actor);if(!anchor||!changes.length)return;
+ if(!changes.length)return;
+ const anchor=gatheringRewardAnchor(actor);if(!anchor)return;
  const entry=getRewardStack(anchor);
  for(const {key,amount} of changes){
   const el=document.createElement("div");el.className="ts-floating-xp";el.textContent="+"+amount+" "+(key==="character"?"XP":cap(key)+" XP");entry.el.append(el);
