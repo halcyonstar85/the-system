@@ -50,7 +50,26 @@ function clearTip(){clearTimeout(tipTimer);tip?.remove();tip=null;}
 function showTip(el){clearTip();const row=rows.get(el.dataset.row);if(!row?.item)return;const item=row.item,visible=identified(item);tip=renderItemTooltip({item,a:actor,visible,title:itemName(item),desc:visible?item.system.description?.value:item.system.unidentified?.description});document.body.append(tip);placeItemTooltip(tip,el);}
 function schedule(){if(!game.ready||queued)return;queued=true;requestAnimationFrame(()=>{queued=false;try{render();}catch(e){console.error(ID,"Actor HUD",e);}});}
 function remove(){clearTip();root?.remove();root=null;actor=null;category=null;filter="";query="";favoritesOnly=false;}
-function clamp(){if(!root)return;const rail=root.querySelector(".ts-ah-rail");if(!rail)return;const b=rail.getBoundingClientRect();const panel=root.querySelector(".ts-ah-panel"),x=Math.max(6,Math.min(innerWidth-b.width-6,Number.isFinite(layout.left)?layout.left:innerWidth-b.width-32)),y=Math.max(6,Math.min(innerHeight-Math.max(b.height,panel?panel.offsetHeight+70:0)-6,Number.isFinite(layout.top)?layout.top:Math.max(50,(innerHeight-b.height)/2)));root.style.left=x+"px";root.style.top=y+"px";root.classList.toggle("opens-right",x<(panel?.offsetWidth??0)+16&&innerWidth-x-b.width>x);}
+// The rail is the persistent anchor; flyout dimensions never affect its position.
+export function actorHUDAnchor(layout,rail,vw,vh){
+ const bound=(n,max)=>Math.max(6,Math.min(Math.max(6,max),n));
+ return {left:bound(Number.isFinite(layout.left)?layout.left:vw-rail.width-32,vw-rail.width-6),top:bound(Number.isFinite(layout.top)?layout.top:Math.max(50,(vh-rail.height)/2),vh-rail.height-6)};
+}
+export function actorHUDPanel(anchor,rail,vw,vh){
+ const left=Math.max(0,anchor.left-16),right=Math.max(0,vw-anchor.left-rail.width-16);
+ const opensRight=left<Math.min(425,vw*.57)&&right>left;
+ const width=Math.min(425,vw*.57,opensRight?right:left);
+ return {opensRight,width:Math.max(1,width),top:Math.max(6-anchor.top,Math.min(70,vh-6-anchor.top-Math.min(470,vh-12))),maxHeight:Math.min(470,Math.max(1,vh-12))};
+}
+function clamp(){
+ if(!root)return;const rail=root.querySelector(".ts-ah-rail");if(!rail)return;
+ const b=rail.getBoundingClientRect(),anchor=actorHUDAnchor(layout,b,innerWidth,innerHeight);
+ root.style.left=anchor.left+"px";root.style.top=anchor.top+"px";
+ const panel=root.querySelector(".ts-ah-panel");if(!panel)return;
+ const p=actorHUDPanel(anchor,b,innerWidth,innerHeight);
+ root.classList.toggle("opens-right",p.opensRight);
+ panel.style.width=p.width+"px";panel.style.top=p.top+"px";panel.style.maxHeight=p.maxHeight+"px";
+}
 function mount(){root=document.createElement("aside");root.className="ts-actor-hud";root.setAttribute("aria-label","Selected character actions");document.body.append(root);
  root.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;clearTip();const d=b.dataset;try{if(d.category){category=category===d.category?null:d.category;filter="";query="";favoritesOnly=false;paint();return;}if(d.filter){filter=d.filter;query="";paint();return;}if(d.cmd==="close"){category=null;paint();return;}if(d.cmd==="sheet"){openCharacter(actor);return;}if(d.cmd==="favorites"){favoritesOnly=!favoritesOnly;paint();return;}if(d.cmd==="spellbook"){game.modules.get(ID).api.openSpellbook(actor);return;}if(d.cmd==="bag"){game.modules.get(ID).api.openBag(actor);return;}const row=rows.get(d.row);if(!row||busy||!actor?.isOwner)return;busy=true;try{if(d.cmd==="star")await toggleFavorite(row);else if(d.cmd==="equip")await equipHUDItem(actor,row.item.id);else await execute(row,e);}finally{busy=false;schedule();}}catch(err){console.error(ID,"Actor HUD",err);ui.notifications.error(err.message??String(err));}});
  root.addEventListener("input",e=>{if(e.target.matches("[data-search]")){query=e.target.value;paintList();}});
