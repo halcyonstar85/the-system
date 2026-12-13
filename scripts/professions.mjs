@@ -129,7 +129,7 @@ export function materialData(id,definition=null){const m=enrichMaterial(edibleMa
 function grantMaterial(tx,id,q,definition=null){tx.add(materialData(id,definition),positive(q));}
 function materialCounts(items){const counts=new Map();for(const i of items){const id=i.flags?.[ID]?.material;if(id)counts.set(id,(counts.get(id)??0)+Number(i.system.quantity??0));}return counts;}
 function discover(s,k,id,definition=null){const key=k+":"+id;if(s.discoveries[key])return 0;s.discoveries[key]=definition?copy(definition):true;return earned(s,k,backgroundId(s)==="scholar"?12:10);}
-function learnInto(s,k){const d=catalog().professions[k];if(!d)throw Error("Unknown profession.");if(s.learned[k])throw Error("Already learned.");if(d.category==="craft"&&Object.keys(s.learned).filter(x=>catalog().professions[x]?.category==="craft").length>=catalog().craftLimit)throw Error("Crafting profession limit reached.");s.learned[k]=entry();redeemStartingTraining(s,k);if(k==="cooking")migrateCooking(s);grantStarterRecipes(s,catalog().recipes);}
+function learnInto(s,k,{ignoreCraftLimit=false}={}){const d=catalog().professions[k];if(!d)throw Error("Unknown profession.");if(s.learned[k])throw Error("Already learned.");if(!ignoreCraftLimit&&d.category==="craft"&&Object.keys(s.learned).filter(x=>catalog().professions[x]?.category==="craft").length>=catalog().craftLimit)throw Error("Crafting profession limit reached.");s.learned[k]=entry();redeemStartingTraining(s,k);if(k==="cooking")migrateCooking(s);grantStarterRecipes(s,catalog().recipes);}
 
 // Only called for a new draft actor. No retroactive grant or respec re-grant.
 export async function initializeBackgroundTraining(a,id,kit=null){
@@ -150,7 +150,8 @@ export async function initializeBackgroundTraining(a,id,kit=null){
  }finally{locks.delete(a.uuid);}
 }
 
-export async function learnProfession(a,k){gm();return atomic(a,({s})=>learnInto(s,k));}
+// Only explicit GM training bypasses the cap; trainer purchases and books use the default validation.
+export async function learnProfession(a,k){gm();return atomic(a,({s})=>learnInto(s,k,{ignoreCraftLimit:true}));}
 export async function useProfessionBook(item){const a=item?.actor,payload=item?.getFlag(ID,"consumable");ensure(a);if(!["profession","recipe"].includes(payload?.kind))throw Error("Invalid profession book.");const c=catalog(),label=payload.kind==="profession"?c.professions[payload.profession]?.name:c.recipes[payload.recipe]?.name;if(!label)throw Error("This book refers to missing profession content.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Learn "+label},content:"<p>Consume "+esc(item.name)+" to learn "+esc(label)+"?</p>"}))return;return atomic(a,tx=>{const source=tx.items.find(i=>i._id===item.id);if(!source)throw Error("Book is no longer available.");if(payload.kind==="profession")learnInto(tx.s,payload.profession);else{const r=catalog().recipes[payload.recipe];if(!r||!tx.s.learned[r.profession])throw Error("Learn "+(c.professions[r?.profession]?.name??"the profession")+" first.");if(knowsRecipe(tx.s,payload.recipe,r))throw Error("Recipe already learned.");tx.s.recipes[payload.recipe]=true;}tx.take(source,1);});}
 // Isolated flags-only update, with independent integer ranks.
 async function editTalentFlags(a,edit){
