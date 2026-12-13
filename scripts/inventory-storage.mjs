@@ -1,7 +1,9 @@
+import {tileBounds} from "./map-geometry.mjs";
 // Slot storage. Embedded item documents stay authoritative; bank entries are
 // stored separately and transferred in the actor's bulk update.
 const ID="the-system",LOC="inventoryLocation",BAG="inventoryBag",EQUIP="inventoryBagEquipped",INIT="inventoryInitialized",BANK="inventoryVault",BASE="inventoryBaseBackpack",SLOT="inventoryBagSlot",CATCH="inventoryCatchProfession",ENCUMBERED="inventoryOverencumbered";
-export const PACKED_KEY="packed",PACKED_CAPACITY=100;
+export const PACKED_KEY="packed",PACKED_CAPACITY=100,OBELISK_FLAG="guildObelisk";
+const GUILD_BANK="sharedGuildBank",BANK_RECEIPT="guildBankReceipt";
 export const BAG_TIERS=["common","uncommon","rare","veryRare","legendary","artifact"];
 export const BAG_NAMES=["Common","Uncommon","Rare","Epic","Legendary","Mythic"];
 export const SPECIAL_BAGS={harvesting:"Harvester's Satchel",mining:"Miner's Ore Sack",fishing:"Angler's Tackle Bag",cooking:"Chef's Supply Bag",alchemy:"Alchemist's Satchel",blacksmithing:"Smith's Tool Bag",enchanting:"Enchanter's Pouch",tailoring:"Tailor's Sewing Bag",leatherworking:"Leatherworker's Bag",archaeology:"Relic Case"};
@@ -76,7 +78,7 @@ export function inventoryView(a,options={}){
  for(const i of items){if(i===base||equipped.includes(i)){where.set(id(i),"bag");continue;}if(i.system?.equipped&&!isStorageBag(i)){where.set(id(i),"equipped");continue;}const raw=flag(i,LOC),loc=base&&raw===id(base)?PACKED_KEY:raw;if(loc){const z=zones.get(loc);if(z?.bag&&!compatible(z.bag,i,options.api)){pending.push(i);continue;}if(!place(i,loc))spill(i);}else pending.push(i);}
  // Auto-route only to prepared storage: matching profession bags, the base backpack, then general bags.
  for(const i of pending){const keys=acquisitionTargets({extras},i,options.api);if(!keys.some(k=>place(i,k)))spill(i);}
- const bank=Object.entries(flag(a,BANK)??{}).map(([key,item])=>({...item,_id:key}));return {zones,where,overflow,base,extras,slots,bags:active,inactive,maxBags:bagSlots(a),bank,bankCapacity:bankCap,bankUsed:bank.reduce((n,i)=>n+slotCost(i),0)};
+ const bank=Object.entries(sharedBankState().entries).map(([key,item])=>({...item,_id:key}));return {zones,where,overflow,base,extras,slots,bags:active,inactive,maxBags:bagSlots(a),bank,bankCapacity:bankCap,bankUsed:bank.reduce((n,i)=>n+slotCost(i),0)};
 }
 export function isPreparedLocation(v,loc){return v.zones.get(loc)?.prepared===true;}
 export function overflowItem(i){const a=i?.actor??i?.parent;return !!(a?.type==="character"&&inventoryView(a).where.get(id(i))==="overflow");}
@@ -145,7 +147,7 @@ export function splitStackWrites(creates,updates,deletes=new Set()){
  creates.splice(0,creates.length,...result,...extra);
 }
 export function stackNormalizationPlan(a){
- const updates=[],creates=[],vault=clone(flag(a,BANK)??{});let bankChanged=false;
+ const updates=[],creates=[];
  for(const item of Array.from(a.items??[])){
   if(!isInventoryItem(item))continue;
   const parts=stackQuantities(item.system?.quantity,stackSize(item));if(parts.length<2)continue;
@@ -153,12 +155,9 @@ export function stackNormalizationPlan(a){
   updates.push({_id:id(item),"system.quantity":parts[0]});
   for(const n of parts.slice(1))creates.push(splitCopy(source,n,{newLocation:source.system?.equipped||flag(item,EQUIP)?"prepared":location}));
  }
- for(const [key,item] of Object.entries(vault)){
-  const parts=stackQuantities(item.system?.quantity,stackSize(item));if(parts.length<2)continue;
-  bankChanged=true;item.system.quantity=parts[0];for(const n of parts.slice(1))vault[foundry.utils.randomID()]=splitCopy(item,n);
- }
- return {updates,creates,vault,bankChanged};
+ return {updates,creates};
 }
+
 export function hasOverflow(a,v=inventoryView(a)){return [...v.overflow,...v.inactive].some(i=>Number(i.system?.quantity??1)>0);}
 export function overencumberedEffectData(){
  return {name:"Overencumbered",img:"icons/svg/item-bag.svg",type:"base",transfer:false,disabled:false,showIcon:1,description:"<p>Movement speed is halved while the Overflow Pouch contains items.</p>",system:{magical:false,changes:[{key:"system.attributes.movement.multiplier",type:"multiply",value:"0.5",phase:"initial",priority:50}]},flags:{[ID]:{[ENCUMBERED]:true}}};
@@ -205,10 +204,9 @@ export function normalizeInventoryStacks(a){
   const p=stackNormalizationPlan(a);
   const writes=new Map(p.updates.map(patch=>{const row=a.items.get(patch._id).toObject();row.system.quantity=patch["system.quantity"];return [patch._id,row];}));
   routeInventoryWrites(a,p.creates,writes);
-  if(!writes.size&&!p.creates.length&&!p.bankChanged)return false;
+  if(!writes.size&&!p.creates.length)return false;
   if(game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Finish the current profession operation before organizing inventory stacks.");
   const actor=a.toObject();delete actor.items;
-  if(p.bankChanged){actor.flags??={};actor.flags[ID]??={};actor.flags[ID][BANK]=p.vault;}
   // The existing dnd5e bulk update writes reductions and new documents together.
   // Use full item snapshots, matching the profession transaction contract.
   const items=[...writes.values()];
@@ -320,7 +318,28 @@ export async function initializeInventory(a){
 }
 function combatHere(){return !!game.combat?.started&&(!game.combat.scene||game.combat.scene.id===canvas?.scene?.id);}
 function safe(a){const ctx=game.modules.get(ID)?.api?.inventorySafe?.(a);return !!ctx?.safe&&!ctx?.combat;}
-export function atGuildBank(a){return !!canvas?.ready&&!!canvas.scene?.getFlag(ID,"inventoryBankHall")&&!combatHere()&&(canvas.tokens?.placeables??[]).some(t=>t.actor?.uuid===a.uuid&&(!t.document?.hidden||game.user.isGM));}
+function levelId(t){return typeof t?.level==="string"?t.level:t?.level?.id;}
+function onLevel(tile,level){const levels=Array.from(tile.levels??[]);return !levels.length||levels.includes(level);}
+export function obeliskInRange(token,tile,user){
+ if(!token||!tile||!flag(tile,OBELISK_FLAG)||tile.hidden||token.hidden||token.parent?.id!==tile.parent?.id||!onLevel(tile,levelId(token))||!token.actor||!token.actor.testUserPermission?.(user,"OWNER"))return false;
+ const grid=Number(tile.parent.grid?.size)||100,unit=Number(tile.parent.grid?.distance)||5,range=Number(flag(tile,OBELISK_FLAG).range??15);
+ const b=tileBounds(tile);if(!b)return false;
+ const dx=Math.max(0,b.x-Number(token.x)-Number(token.width)*grid,Number(token.x)-b.x-b.width);
+ const dy=Math.max(0,b.y-Number(token.y)-Number(token.height)*grid,Number(token.y)-b.y-b.height);
+ return Math.hypot(dx,dy)*unit/grid<=range;
+}
+export function nearbyObelisk(a,tile=null){
+ if(!globalThis.canvas?.ready||!canvas.scene||!a?.isOwner||combatHere())return null;
+ for(const t of canvas.scene.tiles??[]){if(tile&&tile.id!==t.id||!onLevel(t,canvas.level?.id))continue;
+  for(const token of canvas.scene.tokens??[])if(token.actor?.uuid===a.uuid&&obeliskInRange(token,t,game.user))return {tile:t,token};
+ }return null;
+}
+export function atGuildBank(a){return !!nearbyObelisk(a);}
+function checkObeliskRequest(a,user,sceneId,tileId,tokenId){
+ const scene=game.scenes.get(sceneId),tile=scene?.tiles.get(tileId),token=scene?.tokens.get(tokenId);
+ if(token?.actor?.uuid!==a.uuid||!obeliskInRange(token,tile,user)||Array.from(game.combats??[]).some(c=>c.started&&(!c.scene||c.scene.id===sceneId)))throw Error("Approach the Obelisk outside combat to withdraw from the guild bank.");
+ return true;
+}
 function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(z.bag&&!compatible(z.bag,item))throw Error("This profession bag cannot hold that item.");if(z.used+slotCost(item)>z.capacity)throw Error("Not enough free inventory slots.");return true;}
 export async function moveInventory(a,itemId,destination,refresh=()=>{}){
  ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");if(!checkTarget(a,item,destination))return;
@@ -358,16 +377,110 @@ export async function toggleStorageBag(a,itemId){
  }finally{busy.delete(a.uuid);}
 }
 function cleanData(i){const d=clone(i.toObject());for(const k of ["_id","_stats","sort","folder","ownership"])delete d[k];d.system??={};if("equipped" in d.system)d.system.equipped=false;delete d.system.container;d.flags??={};d.flags[ID]??={};delete d.flags[ID][LOC];delete d.flags[ID][EQUIP];delete d.flags[ID][SLOT];delete d.flags[ID].gearSlot;return d;}
-function bankActor(a,vault){const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][BANK]=vault;return d;}
-export async function bankDeposit(a,itemId){
- ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a),loc=v.where.get(itemId);if(!i||!isInventoryItem(i)||["bag","equipped","overflow"].includes(loc)||i.system.attuned)throw Error("Move items out of overflow and unequip or unattune them before depositing.");if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(itemId))throw Error("Remove this item from the fishing loadout before depositing.");if(inventoryJob(a))throw Error("Wait until the bag timer finishes.");if(i.system.container||Array.from(a.items).some(x=>x.system?.container===itemId))throw Error("Empty containers and remove their contents before banking.");if(v.bankUsed+slotCost(i)>v.bankCapacity)throw Error("Bank is full.");
- busy.add(a.uuid);try{const vault=clone(flag(a,BANK)??{});const key=foundry.utils.randomID();vault[key]=cleanData(i);await a.performBulkUpdate({actor:bankActor(a,vault),create:[],item:[],delete:[itemId]},{updateOptions:{diff:false,recursive:false}});if(a.items.get(itemId)||!flag(a,BANK)?.[key])throw Error("Deposit could not be verified. Inspect the inventory and bank before retrying.");}finally{busy.delete(a.uuid);}
+// One world-wide bank, with one authoritative GM writer. The pending journal
+// bridges the actor update and bank update; recovery never grants both copies.
+function sharedBankState(){
+ const v=setting(GUILD_BANK,{entries:{},pending:null});
+ return {entries:v?.entries??{},pending:v?.pending??null};
 }
+const bankGM=()=>game.users?.activeGM??Array.from(game.users??[]).find(u=>u.active&&u.isGM);
+let bankQueue=Promise.resolve();
+const pendingBankRequests=new Map(),BANK_CHANNEL="module."+ID;
+function serializedBank(fn){const next=bankQueue.then(fn,fn);bankQueue=next.catch(()=>{});return next;}
+async function writeBank(state){await game.settings.set(ID,GUILD_BANK,state);}
+function bankSnapshot(a,receipt,legacy=false){
+ const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][BANK_RECEIPT]=receipt;
+ if(legacy)d.flags[ID][BANK]={};
+ return d;
+}
+export function settleBankState(state,committed){
+ const next=clone(state),p=next.pending;if(!p)return next;
+ if(committed){if(p.kind==="withdraw")delete next.entries[p.key];else Object.assign(next.entries,p.entries);}
+ next.pending=null;return next;
+}
+async function recoverBank(){
+ const state=sharedBankState(),p=state.pending;if(!p)return;
+ const a=await fromUuid(p.actor);
+ if(!a)throw Error("A guild bank transfer needs GM recovery: the original actor is unavailable.");
+ const receipt=flag(a,BANK_RECEIPT)===p.id;
+ // Never discard a reservation if the physical transfer is uncertain.
+ if(p.kind==="deposit"&&(!a.items.get(p.itemId))!==receipt)throw Error("A guild bank deposit needs GM recovery: actor inventory and receipt disagree.");
+ if(p.kind==="withdraw"&&!!a.items.find(i=>flag(i,"guildBankTransfer")===p.id)!==receipt)throw Error("A guild bank withdrawal needs GM recovery: actor inventory and receipt disagree.");
+ if(p.kind==="migration"&&(!Object.keys(flag(a,BANK)??{}).length)!==receipt)throw Error("A legacy bank migration needs GM recovery: actor vault and receipt disagree.");
+ await writeBank(settleBankState(state,receipt));
+}
+function splitBankRows(rows){
+ const result={};for(const item of rows){const parts=stackQuantities(item.system?.quantity??1,stackSize(item));for(const n of parts){const row=clone(item);row.system.quantity=n;delete row._id;delete row.id;result[foundry.utils.randomID()]=row;}}
+ return result;
+}
+async function migrateLegacyBank(a){
+ const legacy=flag(a,BANK)??{};if(!Object.keys(legacy).length)return;
+ const state=sharedBankState(),id=foundry.utils.randomID(24),entries=splitBankRows(Object.values(legacy));
+ const pending={id,kind:"migration",actor:a.uuid,entries};
+ await writeBank({...state,pending});
+ try{await a.update({["flags."+ID+"."+BANK_RECEIPT]:id,["flags."+ID+".-="+BANK]:null},{recursive:true});}
+ finally{await recoverBank();}
+}
+async function executeBankRequest(req){
+ if(bankGM()?.id!==game.user.id)throw Error("An active GM must process guild bank transfers.");
+ await recoverBank();
+ const user=game.users.get(req.user),a=await fromUuid(req.actor);
+ if(!user?.active||!a||a.type!=="character"||!a.testUserPermission(user,"OWNER"))throw Error("Owned character required.");
+ if(normalizing.has(a.uuid)||busy.has(a.uuid)||game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Inventory is busy. Retry after the current operation.");
+ busy.add(a.uuid);
+ try{
+  await migrateLegacyBank(a);
+  if(req.op==="migrate")return true;
+  const state=sharedBankState(),v=inventoryView(a),transfer=foundry.utils.randomID(24);
+  if(inventoryJob(a))throw Error("Wait until the bag timer finishes.");
+  if(req.op==="deposit"){
+   const item=a.items.get(req.itemId),loc=v.where.get(req.itemId);
+   if(!item||!isInventoryItem(item)||["bag","equipped","overflow"].includes(loc)||item.system.attuned)throw Error("Move items out of overflow and unequip or unattune them before depositing.");
+   if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(req.itemId))throw Error("Remove this item from the fishing loadout before depositing.");
+   if(item.system.container||Array.from(a.items).some(x=>x.system?.container===req.itemId))throw Error("Empty containers and remove their contents before banking.");
+   if(v.bankUsed+slotCost(item)>v.bankCapacity)throw Error("Guild bank is full.");
+   const entries=splitBankRows([cleanData(item)]),pending={id:transfer,kind:"deposit",actor:a.uuid,itemId:item.id,entries};
+   await writeBank({...state,pending});
+   try{await a.performBulkUpdate({actor:bankSnapshot(a,transfer),create:[],item:[],delete:[item.id]},{updateOptions:{diff:false,recursive:false}});}
+   finally{await recoverBank();}
+  }else if(req.op==="withdraw"){
+   checkObeliskRequest(a,user,req.scene,req.tile,req.token);
+   const source=state.entries[req.key],zone=v.zones.get(req.destination);if(!source||!zone)throw Error("Bank item or destination unavailable.");
+   if(req.destination===PACKED_KEY&&!bagsOpen(a))throw Error("Unpack the packed bag first.");
+   if(zone.bag&&!compatible(zone.bag,source)||zone.used+slotCost(source)>zone.capacity)throw Error("That inventory cannot accept this item.");
+   const item=clone(source);item.flags??={};item.flags[ID]??={};item.flags[ID][LOC]=req.destination;item.flags[ID].guildBankTransfer=transfer;
+   const pending={id:transfer,kind:"withdraw",actor:a.uuid,key:req.key};
+   await writeBank({...state,pending});
+   try{await a.performBulkUpdate({actor:bankSnapshot(a,transfer),create:[item],item:[],delete:[]},{updateOptions:{diff:false,recursive:false}});}
+   finally{await recoverBank();}
+  }else throw Error("Invalid bank operation.");
+  if(flag(a,BANK_RECEIPT)!==transfer)throw Error("Bank transfer was not committed.");
+  return true;
+ }finally{busy.delete(a.uuid);queueOverflowEffect(a);}
+}
+function requestBank(a,op,args={}){
+ ensure(a);const gm=bankGM();if(!gm)throw Error("Guild bank transfers require an active GM.");
+ const req={type:"guildBankRequest",id:foundry.utils.randomID(24),op,actor:a.uuid,user:game.user.id,...args};
+ if(gm.id===game.user.id)return serializedBank(()=>executeBankRequest(req));
+ return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pendingBankRequests.delete(req.id);reject(Error("No GM response. Inspect the shared bank and inventory before retrying."));},30000);pendingBankRequests.set(req.id,{resolve,reject,timer});game.socket.emit(BANK_CHANNEL,req);});
+}
+async function bankSocket(message){
+ if(message?.type==="guildBankResponse"&&message.user===game.user.id){const pending=pendingBankRequests.get(message.id);if(!pending)return;clearTimeout(pending.timer);pendingBankRequests.delete(message.id);if(message.error)pending.reject(Error(message.error));else pending.resolve(true);return;}
+ if(message?.type!=="guildBankRequest"||bankGM()?.id!==game.user.id)return;
+ const response={type:"guildBankResponse",id:message.id,user:message.user};
+ try{await serializedBank(()=>executeBankRequest(message));}catch(e){response.error=e.message??String(e);}game.socket.emit(BANK_CHANNEL,response);
+}
+globalThis.Hooks?.once("ready",()=>{
+ game.socket?.on(BANK_CHANNEL,bankSocket);
+ if(bankGM()?.id===game.user.id)serializedBank(async()=>{await recoverBank();const actors=new Map(Array.from(game.actors??[]).map(a=>[a.uuid,a]));for(const scene of game.scenes??[])for(const token of scene.tokens??[])if(!token.actorLink&&token.actor)actors.set(token.actor.uuid,token.actor);for(const a of actors.values())if(a.type==="character"&&Object.keys(flag(a,BANK)??{}).length)await migrateLegacyBank(a);}).catch(e=>{console.error(ID,"Guild bank recovery",e);ui.notifications.warn(e.message);});
+});
+export async function bankDeposit(a,itemId){return requestBank(a,"deposit",{itemId});}
 export async function bankWithdraw(a,key,destination){
- ensure(a);if(!atGuildBank(a))throw Error("Withdrawals require the guild hall bank location.");if(busy.has(a.uuid))throw Error("Inventory is busy.");const vault=clone(flag(a,BANK)??{}),item=vault[key],v=inventoryView(a),z=v.zones.get(destination);if(!item||!z)throw Error("Bank item or destination unavailable.");if(destination===PACKED_KEY)requirePackedAccess(a);if(z.bag&&!compatible(z.bag,item)||z.used+slotCost(item)>z.capacity)throw Error("That inventory cannot accept this item.");busy.add(a.uuid);
- try{delete vault[key];item.flags??={};item.flags[ID]??={};item.flags[ID][LOC]=destination;await a.performBulkUpdate({actor:bankActor(a,vault),create:[item],item:[],delete:[]},{updateOptions:{diff:false,recursive:false}});if(flag(a,BANK)?.[key])throw Error("Withdrawal could not be verified. Inspect the inventory and bank before retrying.");}finally{busy.delete(a.uuid);}
+ const near=nearbyObelisk(a);if(!near)throw Error("Approach the Obelisk to withdraw from the guild bank.");
+ if(destination===PACKED_KEY)requirePackedAccess(a);
+ return requestBank(a,"withdraw",{key,destination,scene:near.tile.parent.id,tile:near.tile.id,token:near.token.id});
 }
-export async function configureGuildBank(){if(!game.user.isGM||!canvas.scene)throw Error("GM: open the guild hall scene.");const s=canvas.scene,on=!!s.getFlag(ID,"inventoryBankHall");const ok=await foundry.applications.api.DialogV2.confirm({window:{title:"Guild Bank Withdrawal Location"},content:"<p>"+(on?"Remove":"Designate")+" "+esc(s.name)+" as a guild bank withdrawal location?</p>"});if(!ok)return;if(on)await s.unsetFlag(ID,"inventoryBankHall");else await s.setFlag(ID,"inventoryBankHall",true);ui.notifications.info(on?"Bank withdrawal access removed.":"Guild bank withdrawal access enabled.");}
+export async function migrateOwnedLegacyBank(a){if(Object.keys(flag(a,BANK)??{}).length&&bankGM())return requestBank(a,"migrate");}
 export function inventoryTabs(w,v){const current=w.storage==="bag"?"prepared":w.storage??"prepared",tabs=[["prepared","Prepared"],["bank","Bank"],...(v.overflow.length||v.inactive.length?[["overflow","Overflow ("+(v.overflow.length+v.inactive.length)+")"]]:[])];return '<nav class="ts-inv-tabs">'+tabs.map(([k,n])=>'<button type="button" data-do="storage:'+k+'" class="'+(current===k?"selected":"")+'">'+n+'</button>').join("")+'</nav>';}
 export function inventoryBagBar(w,v){
  const selected=key=>w.storage==="packed"?key===PACKED_KEY:w.storage==="bag"?key===w.bagId:w.storage==="prepared"&&key==="prepared";
@@ -377,11 +490,11 @@ export function inventoryBagBar(w,v){
  return '<div class="ts-inv-bags"><small>PREPARED BAGS · '+v.extras.length+' / '+v.maxBags+' ADDITIONAL SLOTS</small><div><div class="ts-inv-bag-slot ts-inv-base-bag">'+openButton("prepared","Base Backpack",'<img src="'+esc(v.base?.img??"icons/svg/item-bag.svg")+'">',base.used,base.capacity)+'</div>'+v.slots.map(cell).join("")+'<div class="ts-inv-bag-slot ts-inv-packed-bag">'+openButton(PACKED_KEY,"Packed Bag",'<i class="fas fa-box"></i>',packed.used,packed.capacity,'<span class="ts-inv-packed-label">PACKED</span>')+'</div></div>'+(v.inactive.length?'<p>'+v.inactive.length+' bag(s) exceed current Strength capacity. Contents are preserved in overflow.</p>':"")+'</div>';
 }
 export function chooseStorage(w,v){
- if(w.storage==="bank")return {key:"bank",items:v.bank,used:v.bankUsed,capacity:v.bankCapacity,name:"Personal Guild Bank"};
+ if(w.storage==="bank")return {key:"bank",items:v.bank,used:v.bankUsed,capacity:v.bankCapacity,name:"Guild Bank"};
  if(w.storage==="overflow")return {key:"overflow",items:[...v.overflow,...v.inactive],used:[...v.overflow,...v.inactive].reduce((n,i)=>n+slotCost(i),0),capacity:0,name:"Overflow Pouch"};
  if(w.storage==="packed")return {key:PACKED_KEY,...v.zones.get(PACKED_KEY)};
  if(w.storage==="bag"&&v.extras.some(b=>id(b)===w.bagId))return {key:w.bagId,...v.zones.get(w.bagId)};
  w.storage="prepared";w.bagId=null;return {key:"prepared",...v.zones.get("prepared")};
 }
 export function storageTargets(v,item,from){return [...v.zones].filter(([k,z])=>k!==from&&(!z.bag||compatible(z.bag,item))&&z.used+slotCost(item)<=z.capacity);}
-globalThis.Hooks?.once("init",()=>{for(const [k,name,hint,def] of [["preparedInventorySlots","Base backpack slots","Immediately accessible base backpack capacity.",16],["inventoryBankSlots","Personal bank slots","Maximum slots per character vault.",120],["inventoryUnpackSeconds","Unpacking time (seconds)","Real-world seconds for unpacking or repacking the packed bag.",30]])game.settings.register(ID,k,{name,hint,scope:"world",config:true,type:Number,default:def,range:{min:k==="inventoryUnpackSeconds"?0:1,max:k==="inventoryBankSlots"?1000:k==="inventoryUnpackSeconds"?300:100,step:1}});});
+globalThis.Hooks?.once("init",()=>{game.settings.register(ID,GUILD_BANK,{scope:"world",config:false,type:Object,default:{entries:{},pending:null},onChange:()=>Hooks.callAll("tsGuildBankChanged")});for(const [k,name,hint,def] of [["preparedInventorySlots","Base backpack slots","Immediately accessible base backpack capacity.",16],["inventoryBankSlots","Guild bank slots","Maximum shared guild bank slots.",120],["inventoryUnpackSeconds","Unpacking time (seconds)","Real-world seconds for unpacking or repacking the packed bag.",30]])game.settings.register(ID,k,{name,hint,scope:"world",config:true,type:Number,default:def,range:{min:k==="inventoryUnpackSeconds"?0:1,max:k==="inventoryBankSlots"?1000:k==="inventoryUnpackSeconds"?300:100,step:1}});});

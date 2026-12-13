@@ -1,3 +1,4 @@
+import {nearbyObelisk} from "./inventory-storage.mjs";
 import {conflictingHighSorcery,featureKeys} from "./progression-source-model.mjs";
 import {raiseWindow,registerWindow} from "./window-manager.mjs";
 import {professionFlagDelta,sameProfessionState} from "./profession-persistence.mjs";
@@ -250,6 +251,62 @@ function subclassGrantIds(actor,sub){
  if(sub)visit(sub);return ids;
 }
 export async function applyInitialOrigin(a,key,name){if(!name)return;if(!ascensionReady(key,rank(a,key)))throw Error("Subclass features require "+title(key)+" rank "+ASC_RANK[key]+".");const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
+export const ATTUNEMENT_TRIALS={
+ artificer:["arc","Arcana","Analyze an arcane mechanism"],
+ barbarian:["ath","Athletics","Demonstrate raw physical strength"],
+ bard:["prf","Performance","Deliver an inspiring performance"],
+ cleric:["rel","Religion","Demonstrate knowledge of divine rites"],
+ druid:["nat","Nature","Interpret the natural world's signs"],
+ fighter:["ath","Athletics","Demonstrate martial conditioning"],
+ monk:["acr","Acrobatics","Demonstrate disciplined bodily control"],
+ paladin:["per","Persuasion","Defend the principles of an oath"],
+ ranger:["sur","Survival","Demonstrate wilderness tracking"],
+ rogue:["ste","Stealth","Demonstrate covert movement"],
+ sorcerer:["arc","Arcana","Demonstrate control of innate magic"],
+ warlock:["dec","Deception","Navigate a simulated pact negotiation"],
+ wizard:["inv","Investigation","Decipher an arcane research problem"]
+};
+const SYNC_FLAG="sideAttunementSynchronization";
+const synchronizationDeletes=new Set();
+async function removeSynchronization(effect){synchronizationDeletes.add(effect.uuid??effect.id);try{await effect.delete();}finally{synchronizationDeletes.delete(effect.uuid??effect.id);}}
+Hooks.on("preDeleteActiveEffect",(effect)=>{if(effect.getFlag(ID,SYNC_FLAG)&&!game.user.isGM&&!synchronizationDeletes.has(effect.uuid??effect.id)){ui.notifications.warn("Complete the synchronization trial or ask the GM to remove this effect.");return false;}});
+export function synchronizationEffect(a){return Array.from(a?.effects??[]).find(e=>e.getFlag(ID,SYNC_FLAG));}
+export function attunementRequirement(k){const t=ATTUNEMENT_TRIALS[k];return t?"Invest 1 AP in the "+title(k)+" skill line (rank 1), then "+t[2].toLowerCase()+" at the Obelisk with a successful DC 15 "+t[1]+" check.":"";}
+export function sideAttunementOptions(a){const s=state(a);return !s||s.recoveryIncomplete||a.getFlag(ID,"draft")||synchronizationEffect(a)?[]:Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({key:k,name:title(k),requirement:attunementRequirement(k)}));}
+export function synchronizationStatus(a){const effect=synchronizationEffect(a),data=effect?.getFlag(ID,SYNC_FLAG),k=data?.classKey;return effect&&{effect,key:k,name:title(k),requirement:attunementRequirement(k),rank:rank(a,k),ready:rank(a,k)>=1&&!!ATTUNEMENT_TRIALS[k]};}
+export async function grantObeliskAttunement(a,k,tile){
+ return exclusive(a,async()=>{
+  if(!nearbyObelisk(a,tile))throw Error("Approach the Obelisk to apply for attunement.");
+  if(synchronizationEffect(a))throw Error("Complete the current Attunement Synchronization first.");
+  const s=state(a);if(!s||s.recoveryIncomplete||a.getFlag(ID,"draft"))throw Error("A complete System progression record is required.");
+  if(!Object.hasOwn(CLASSES,k)||!ATTUNEMENT_TRIALS[k]||s.lines[k])throw Error("That class is not available for additional attunement.");
+  const [effect]=await a.createEmbeddedDocuments("ActiveEffect",[{name:"Attunement Synchronization",img:"icons/svg/aura.svg",type:"base",transfer:false,disabled:false,showIcon:1,description:"<p><b>"+esc(title(k))+" attunement</b></p><p>"+esc(attunementRequirement(k))+"</p><p>No additional SIDE attunement may be selected until synchronization is complete or the GM removes this effect.</p>",system:{magical:false,changes:[]},flags:{[ID]:{[SYNC_FLAG]:{classKey:k,dc:15,skill:ATTUNEMENT_TRIALS[k][0]}}}}]);
+  if(!effect)throw Error("Could not create the synchronization effect.");
+  s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;
+  try{await saveProgression(a,s);}catch(e){if(!state(a)?.lines?.[k])await removeSynchronization(effect);throw e;}
+  return k;
+ });
+}
+function checkTotal(result){
+ if(result==null)return null;
+ if(Array.isArray(result)){for(const r of result){const n=checkTotal(r);if(n!==null)return n;}return null;}
+ if(typeof result.total==="number"&&Number.isFinite(result.total))return result.total;
+ return checkTotal(result.rolls??result.roll??null);
+}
+export async function completeObeliskSynchronization(a,tile){
+ return exclusive(a,async()=>{
+  if(!nearbyObelisk(a,tile))throw Error("Return to the Obelisk to synchronize your attunement.");
+  const status=synchronizationStatus(a);if(!status)throw Error("No attunement is awaiting synchronization.");
+  if(!state(a)?.lines?.[status.key])throw Error("The attunement line is missing. Ask the GM to review your progression.");
+  if(!status.ready)throw Error("Invest 1 AP in "+status.name+" before attempting the trial.");
+  const total=checkTotal(await a.rollSkill({skill:ATTUNEMENT_TRIALS[status.key][0]}));
+  if(total===null){ui.notifications.info("No completed trial roll was returned. The GM can verify the check and remove the effect.");return false;}
+  if(total<15){ui.notifications.info("Synchronization trial failed ("+total+" / 15). Your attunement remains; you may try again.");return false;}
+  if(!nearbyObelisk(a,tile)||rank(a,status.key)<1||synchronizationEffect(a)?.id!==status.effect.id)throw Error("Synchronization conditions changed during the trial.");
+  await removeSynchronization(status.effect);ui.notifications.info(status.name+" attunement synchronized.");return true;
+ });
+}
+
 async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;await saveProgression(a,s);});}
 
 function prettyKey(key){return String(key).split(/[.:]/).at(-1).replace(/[-_]/g," ").replace(/([a-z])([A-Z])/g,"$1 $2").replace(/^./,s=>s.toUpperCase());}
