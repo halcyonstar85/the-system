@@ -3,7 +3,7 @@ import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingTalentReady} from "./fishing-ta
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,MINING_THRESHOLDS,miningPoints,miningTalentReady,miningTitle} from "./mining-talents.mjs";
 import {materialIcon,craftedIcon} from "./item-icons.mjs";
 import {HARVEST_BRANCHES,HARVEST_CAPSTONE,HARVEST_NEUTRALS,HARVEST_THRESHOLDS,harvestPoints,harvestTalentReady,harvestTitle} from "./harvesting-talents.mjs";
-import {COOKING_BRANCHES,COOKING_CAPSTONE,mealDescription,cookingPoints,cookingTalentReady} from "./cooking-talents.mjs";
+import {COOKING_BRANCHES,COOKING_CAPSTONE,mealDescription,baseMealHP,cookingPoints,cookingTalentReady} from "./cooking-talents.mjs";
 import {JEWELS,JEWEL_RECIPES,runeMaterials,runeRecipes} from "./runes.mjs";
 export const THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
 export const TITLES=["Novice","Beginner","Apprentice","Journeyman","Artisan","Expert","Specialist","Master","Grandmaster","Virtuoso"];
@@ -204,7 +204,9 @@ specialMeal("stormcaller-feast","Stormcaller Feast",8,{"tag:fish":3,"tag:food:ra
 specialMeal("ironblood-banquet","Ironblood Banquet",8,{"tag:meat:rare":3,bone:2,herb:2},"veryRare",4,[effect("maxhp",10,"+10 maximum HP",120),effect("save:con",2,"+2 to Constitution saving throws",60)],["giant","construct","dragon"]);
 specialMeal("celestial-banquet","Celestial Banquet",10,{"tag:food:epic":3,herb:2,sap:1},"legendary",5,[effect("maxhp",15,"+15 maximum HP",120),effect("save:wis",2,"+2 to Wisdom saving throws",60)],["celestial","dragon"]);
 specialMeal("voidwalker-feast","Voidwalker Feast",10,{"tag:food:epic":3,fungus:2,sap:1},"legendary",5,[effect("resist:psychic",1,"Resistance to psychic damage",60),effect("resist:force",1,"Resistance to force damage",30)],["aberration","elemental"]);
-for(const r of Object.values(RECIPES))if(r.profession==="cooking"){delete r.talent;r.primaryIngredient=Object.keys(r.ingredients)[0];}
+food("arcanists-repose-tea","Arcanist's Repose Tea",8,{"tag:botanical:rare":2,herb:2,sap:1},"","veryRare",meal(1,0,{wizardTea:true}),"drop");
+RECIPES["arcanists-repose-tea"].lootThemes=["fey","aberration","elemental"];
+for(const r of Object.values(RECIPES))if(r.profession==="cooking"){delete r.talent;r.primaryIngredient=Object.keys(r.ingredients)[0];if(r.meal){r.meal.hp=baseMealHP(r.meal,r.output?.system?.rarity);r.output.system.description.value="<p>"+mealDescription(r.meal)+"</p>";}}
 
 for(const [tier,name] of Object.entries({common:"Quartz",uncommon:"Amethyst",rare:"Sapphire",epic:"Ruby",legendary:"Diamond",mythic:"Planar Diamond"})){const raw=tier==="uncommon"?"gem":"rawjewel-"+tier,cut="jewel-"+tier;if(MATERIALS[raw])MATERIALS[raw].name="Uncut "+name;if(MATERIALS[cut])MATERIALS[cut].name="Cut "+name;if(RECIPES["cut-"+tier])RECIPES["cut-"+tier].name="Cut "+name;}
 // Keep catalog previews and generated outputs aligned with actual inventory artwork.

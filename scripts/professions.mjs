@@ -49,7 +49,7 @@ import {isMeal,eatMeal,registerMealHooks} from "./meal-effects.mjs";
 import {craftDiscovery,backfillRecipeDiscoveries} from "./crafting-xp.mjs";
 import {bulkRules,bulkSeconds,bulkRoll,waitForBulk} from "./bulk-crafting.mjs";
 import {raiseModuleWindow} from "./character-sheet.mjs";
-import {cookingCosts,cookingQuality,cookingMeal,mealDescription,cookingRank,cookingRankMap,purchaseCookingRank,cookingTalentDescription,tierSpent,migrateCooking,cookingOptions,primaryKey,supportingKeys,guaranteedCooking,cookingRefunds} from "./cooking-talents.mjs";
+import {cookingCosts,cookingQuality,cookingMeal,mealDescription,foodBaselineHP,cookingRank,cookingRankMap,purchaseCookingRank,cookingTalentDescription,tierSpent,migrateCooking,cookingOptions,primaryKey,supportingKeys,guaranteedCooking,cookingRefunds} from "./cooking-talents.mjs";
 import {recipeSource,knowsRecipe,grantStarterRecipes,sourceLabel} from "./recipe-knowledge.mjs";
 import {challengeDifficulty,qualityRoll,runCraftChallenge,runMealInteraction,revealCraftResult,rarityIndex,NATIVE_TIERS} from "./crafting-challenge.mjs";
 import {normalizeProfessionItem as normalizePackData,professionItemPatch,findNativeItem,projectProfessionItem} from "./profession-pack-compat.mjs";
@@ -100,7 +100,7 @@ function announcement(a,title,detail){return ChatMessage.create({speaker:ChatMes
 async function atomic(a,fn){ensure(a);if(inventoryStackBusy(a))throw Error("Inventory stacks are being organized. Retry in a moment.");if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);try{
  const locations=inventoryView(a);
  const original=JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=a.items.filter(i=>locations.where.get(i.id)!=="overflow"&&(locations.where.get(i.id)!==PACKED_KEY||bagsOpen(a))).map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
- let shopReceipt=null;const currencyDelta={};const tx={s,items,creates,shopMoney(n){const before=Object.fromEntries(["cp","sp","ep","gp","pp"].map(k=>[k,Number(a.system.currency?.[k]??0)+(currencyDelta[k]??0)])),after=changeWallet(before,n);for(const k of Object.keys(after))currencyDelta[k]=after[k]-Number(a.system.currency?.[k]??0);},shopReceipt(id){shopReceipt=id;},payGold(n){if(!Number.isSafeInteger(n)||n<1||Number(a.system.currency?.gp??0)+(currencyDelta.gp??0)<n)throw Error("Not enough gold pieces.");currencyDelta.gp=(currencyDelta.gp??0)-n;},credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){
+ let shopReceipt=null,tempHP=null;const currencyDelta={};const tx={s,items,creates,grantTempHP(n){tempHP=Math.max(Number(a.system.attributes.hp.temp)||0,Number(tempHP)||0,Number(n)||0);},shopMoney(n){const before=Object.fromEntries(["cp","sp","ep","gp","pp"].map(k=>[k,Number(a.system.currency?.[k]??0)+(currencyDelta[k]??0)])),after=changeWallet(before,n);for(const k of Object.keys(after))currencyDelta[k]=after[k]-Number(a.system.currency?.[k]??0);},shopReceipt(id){shopReceipt=id;},payGold(n){if(!Number.isSafeInteger(n)||n<1||Number(a.system.currency?.gp??0)+(currencyDelta.gp??0)<n)throw Error("Not enough gold pieces.");currencyDelta.gp=(currencyDelta.gp??0)-n;},credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){
  const data=copy(d);if(tx.catchProfession==="fishing")markFishingCatch(data);else if(tx.catchProfession==="harvesting")markHarvestReward(data);
  const recipes=catalog().recipes,key=professionStackKey(data,recipes);
  // Reserve already-owned items and earlier rewards in this transaction.
@@ -125,9 +125,9 @@ async function atomic(a,fn){ensure(a);if(inventoryStackBusy(a))throw Error("Inve
 },touch(i){if(deletes.has(i._id))throw Error("Item unavailable.");updates.set(i._id,i);},take(i,q){if(deletes.has(i._id)||Number(i.system.quantity??0)<q)throw Error("Materials changed.");i.system.quantity-=q;if(i.system.quantity===0){deletes.add(i._id);updates.delete(i._id);}else updates.set(i._id,i);}};
  const value=await fn(tx);if(creates.length||updates.size){mergeCookedStacks(tx,updates,deletes);splitStackWrites(creates,updates,deletes);routeInventoryWrites(a,creates,updates,deletes);}if(JSON.stringify(a.toObject())!==original)throw Error("Character changed during the operation. Retry.");
  // State-only operations should not rewrite the entire actor or inventory.
- if(!shopReceipt&&!creates.length&&!updates.size&&!deletes.size&&!Object.keys(currencyDelta).length){await persistProfessionFlags(a,ID,KEY,raw,s);return value;}
+ if(!shopReceipt&&tempHP===null&&!creates.length&&!updates.size&&!deletes.size&&!Object.keys(currencyDelta).length){await persistProfessionFlags(a,ID,KEY,raw,s);return value;}
  // Inventory operations send a complete actor snapshot, not a partial flags object.
- const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][KEY]=s;if(shopReceipt){d.flags[ID].shopReceipts??={};d.flags[ID].shopReceipts[shopReceipt]=true;}if(Object.keys(currencyDelta).length){d.system.currency??={};for(const [k,n] of Object.entries(currencyDelta))d.system.currency[k]=Number(d.system.currency[k]??0)+n;}
+ const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][KEY]=s;if(tempHP!==null)d.system.attributes.hp.temp=tempHP;if(shopReceipt){d.flags[ID].shopReceipts??={};d.flags[ID].shopReceipts[shopReceipt]=true;}if(Object.keys(currencyDelta).length){d.system.currency??={};for(const [k,n] of Object.entries(currencyDelta))d.system.currency[k]=Number(d.system.currency[k]??0)+n;}
  const craftChecks=creates.filter(row=>row.flags?.[ID]?.craftRarity).map(row=>{const key=foundry.utils.randomID();row.flags[ID].craftWriteId=key;return {key,name:row.name,tier:row.flags[ID].craftRarity};});
  await a.performBulkUpdate({actor:d,create:creates,item:[...updates.values()],delete:[...deletes]},{updateOptions:{diff:false,recursive:false}});
  for(const check of craftChecks){const item=a.items.find(i=>i.getFlag(ID,"craftWriteId")===check.key);if(!item){console.warn(ID,"Crafted item not found after save",check);ui.notifications.warn("Could not verify "+check.name+" after crafting. Inspect the inventory before retrying.");continue;}if(nativeItemRarity(item.system)!==check.tier){try{await item.update({"system.rarities":[check.tier]});if(nativeItemRarity(item.system)!==check.tier)throw Error("Rarity did not persist");}catch(error){console.error(ID,"Craft rarity verification failed",check,error);ui.notifications.warn("Could not save the correct rarity for "+check.name+". Ask the GM to inspect it.");}}}
@@ -887,13 +887,13 @@ export function isRawFood(item){return !!item?.getFlag(ID,"material")&&isRawEdib
 export async function eatRawMaterial(item){
  const a=item?.actor;ensure(a);
  if(!item.isOwner||!isRawFood(item))throw Error("Only edible raw materials can be eaten.");
- const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Eat "+item.name},content:"<p>Consume one raw material to learn its first property, if it has one. This does not grant cooked meal buffs.</p>"});
+ const yes=await foundry.applications.api.DialogV2.confirm({window:{title:"Eat "+item.name},content:"<p>Consume one raw material to learn its first property, if it has one, and gain "+foodBaselineHP(itemRarity(item,true))+" temporary HP (does not stack). This does not grant cooked meal buffs.</p>"});
  if(!yes)return false;
  const result=await atomic(a,tx=>{
   const source=tx.items.find(i=>i._id===item.id),id=source?.flags?.[ID]?.material,definition=source&&materialDefinition(source);
   if(!id||!isRawEdible(definition))throw Error("Food is no longer available.");
   const discovered=learnFirstMaterialProperty(tx.s,id,definition);
-  tx.take(source,1);return {name:source.name,discovered};
+  tx.grantTempHP(foodBaselineHP(definition.rarity));tx.take(source,1);return {name:source.name,discovered};
  });
  ui.notifications.info(result.discovered?"Discovered: "+result.discovered.label:"Consumed "+result.name+". No new property discovered.");
  return true;
@@ -1103,7 +1103,7 @@ function improveCraftedOutput(out,r,score,use,rng=Math.random,state={},bulkResul
  if(r.fishingGear||r.fixedMaterialTier){return {chance:0,upgraded:false,to:nativeItemRarity(sys)};}
  applyInherentGear(data,outputCategory(r),use.inputs);
  const refined=use.refinedRuneTier??0;if(refined>0&&outputCategory(r)){setNativeRarity(sys,NATIVE_TIERS[Math.max(rarityIndex(nativeItemRarity(sys)),refined)]);f.refinedRuneMasterwork=true;addMasterworkPerk(data);}
- const bonus=cookingQuality(state,r,score,use.inputs,use.quantity??1,use.options)+backgroundQuality(state,r.profession);let result=bulkResult??qualityRoll(score,nativeItemRarity(sys),rng,bonus);if(!bulkResult&&guaranteedCooking(state,r,use.records??[],rankOf(state.learned?.cooking?.xp??0,"cooking"))){const tier=rarityIndex(nativeItemRarity(sys));result={...result,chance:100,upgraded:tier<5,guaranteed:true,to:NATIVE_TIERS[Math.min(5,tier+1)]};}const meal=cookingMeal(state,r,use.inputs,result.upgraded,use.options);if(meal){f.meal=meal;sys.description??={};sys.description.value="<p>"+mealDescription(meal)+"</p>";}if(!result.upgraded)return result;
+ const bonus=cookingQuality(state,r,score,use.inputs,use.quantity??1,use.options)+backgroundQuality(state,r.profession);let result=bulkResult??qualityRoll(score,nativeItemRarity(sys),rng,bonus);if(!bulkResult&&guaranteedCooking(state,r,use.records??[],rankOf(state.learned?.cooking?.xp??0,"cooking"))){const tier=rarityIndex(nativeItemRarity(sys));result={...result,chance:100,upgraded:tier<5,guaranteed:true,to:NATIVE_TIERS[Math.min(5,tier+1)]};}const meal=cookingMeal(state,r,use.inputs,result.upgraded,use.options,result.to??nativeItemRarity(sys));if(meal){f.meal=meal;sys.description??={};sys.description.value="<p>"+mealDescription(meal)+"</p>";}if(!result.upgraded)return result;
  setNativeRarity(sys,result.to);f.craftProfession=r.profession;
  if(f.material){
   const old=f.material,m=f.materialDefinition??catalog().materials[old],tier=MATERIAL_TIERS[rarityIndex(result.to)];

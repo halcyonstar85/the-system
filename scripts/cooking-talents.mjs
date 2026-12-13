@@ -1,5 +1,10 @@
 import {mealIngredientBonuses} from "./edible-materials.mjs";
 import {scaleMealBaseEffects,mealBaseDescription} from "./meal-base-effects.mjs";
+import {tierRank,nativeItemRarity} from "./item-rarity-frame.mjs";
+export const FOOD_HP=[2,4,6,8,10,12];
+export const foodBaselineHP=rarity=>FOOD_HP[tierRank(rarity)]??FOOD_HP[0];
+export function baseMealHP(meal,rarity){return Math.max(Number(meal?.hp)||0,foodBaselineHP(rarity));}
+export const WIZARD_TEA_TEXT="On your next completed short rest before a long rest, regain all expended regular spell slots and you may change your prepared Wizard spells. This does not grant other long-rest benefits.";
 export const COOKING_CAPSTONE="Apply your unlocked Monster Cuisine and Presentation quality bonuses to bulk crafting. Bulk crafts still roll independently.";
 export const COOKING_BRANCHES=[
  {name:"Hearthcraft",icon:"fire",nodes:[
@@ -88,9 +93,10 @@ export function cookingRefunds(state,r,records,q,rng=Math.random){
  }
  return result;
 }
-export function cookingMeal(state,recipe,inputs,upgraded,options={}){
+export function cookingMeal(state,recipe,inputs,upgraded,options={},finalRarity=null){
  if(!recipe.meal)return null;const m={...recipe.meal},hearth=owns(state,"0-0"),presentation=owns(state,"2-1");
- if(m.hp)m.hp+=hearth+(upgraded?2:0);
+ const baseTier=nativeItemRarity(recipe.output?.system)||"common",base=foodBaselineHP(baseTier),final=foodBaselineHP(finalRarity??(upgraded?["common","uncommon","rare","veryRare","legendary","artifact"][Math.min(5,tierRank(baseTier)+1)]:baseTier));
+ m.hp=baseMealHP(m,baseTier)+Math.max(0,final-base)+hearth;m.foodHPVersion=1;
  if(m.minutes)m.minutes*=1+.05*hearth;
  if(m.baseEffects?.length)m.baseEffects=scaleMealBaseEffects(m.baseEffects,1+.05*hearth,!!options.fortify,!!upgraded);
  if(presentation)m.wisMinutes=[0,10,20,30,40,60][presentation];
@@ -102,6 +108,7 @@ export function cookingMeal(state,recipe,inputs,upgraded,options={}){
 export function mealDescription(m){
  const lines=[m.servings===1?"Consume to immediately gain the following benefits.":"Up to "+m.servings+" creatures share this meal and immediately gain the following benefits."];
  if(m.hp)lines.push("Each recipient gains "+m.hp+" temporary hit points until their next long rest.");
+ if(m.wizardTea)lines.push(WIZARD_TEA_TEXT);
  if(m.buff)lines.push(m.buff+(m.minutes?" for "+m.minutes+" minutes.":"."));
  for(const b of m.baseEffects??[])lines.push("Each recipient gains "+mealBaseDescription(b)+".");
  for(const b of m.ingredientBonuses??[])lines.push(b.source+": "+(b.kind==="hp"?"additional temporary HP included in the total":b.label+(b.minutes?" for "+b.minutes+" minutes":""))+".");
