@@ -101,25 +101,26 @@ function savePosition(key,rect){if(!key||!Number.isFinite(rect.left)||!Number.is
 function windowElement(root){return isElement(root)&&(root.matches(".ccs-cs")||root.matches(".application,.window-app")&&!!root.querySelector(":scope > .window-header"));}
 // Northwest resize keeps the original bottom-right corner anchored.
 const northwestOptions=new WeakMap();
-export function northwestBounds(rect,dx,dy,{minWidth=160,minHeight=100,maxWidth=Infinity,maxHeight=Infinity}={}){
+export function northwestBounds(rect,dx,dy,{minWidth=160,minHeight=100,maxWidth=Infinity,maxHeight=Infinity,viewportWidth=Infinity,viewportHeight=Infinity}={}){
  const right=rect.left+rect.width,bottom=rect.top+rect.height;
- const capW=Math.max(1,Math.min(right,maxWidth)),capH=Math.max(1,Math.min(bottom,maxHeight));
+ // Viewport limits, never the original right or bottom coordinate.
+ const capW=Math.max(1,Math.min(viewportWidth,maxWidth)),capH=Math.max(1,Math.min(viewportHeight,maxHeight));
  const width=Math.max(Math.min(minWidth,capW),Math.min(capW,rect.width-dx));
  const height=Math.max(Math.min(minHeight,capH),Math.min(capH,rect.height-dy));
- return {left:right-width,top:bottom-height,width,height};
+ return {left:Math.max(0,Math.min(viewportWidth-width,right-width)),top:Math.max(0,Math.min(viewportHeight-height,bottom-height)),width,height};
 }
-export function northwestScale(rect,dx,dy,scale=1,min=.55,max=2.2){
+export function northwestScale(rect,dx,dy,scale=1,min=.55,max=2.2,viewportWidth=Infinity,viewportHeight=Infinity){
  const right=rect.left+rect.width,bottom=rect.top+rect.height,den=rect.width**2+rect.height**2||1;
- const cap=Math.max(.1,Math.min(max,right/Math.max(1,rect.width)*scale,bottom/Math.max(1,rect.height)*scale));
+ const cap=Math.max(.1,Math.min(max,viewportWidth/Math.max(1,rect.width)*scale,viewportHeight/Math.max(1,rect.height)*scale));
  const z=Math.max(Math.min(min,cap),Math.min(cap,scale*(1-(dx*rect.width+dy*rect.height)/den)));
  const width=rect.width*z/scale,height=rect.height*z/scale;
- return {left:right-width,top:bottom-height,width,height,scale:z};
+ return {left:Math.max(0,Math.min(viewportWidth-width,right-width)),top:Math.max(0,Math.min(viewportHeight-height,bottom-height)),width,height,scale:z};
 }
 function resizeBlocked(root){
  return root.matches(".ccs-locked,.collapsed,.minimized,.ccs-chat-collapsed,.ccs-panel-collapsed,.ts-placement-minimized,.ccs-external-window,.ccs-chat-external,[aria-modal='true'],dialog,.dialog,.dialog-v2,.ccs-action-popup")||
   !!root.querySelector(":scope > header .ccs-lock[aria-pressed='true'],:scope > .window-header .ccs-lock[aria-pressed='true']");
 }
-function numericCSS(value,fallback){const n=parseFloat(value);return Number.isFinite(n)?n:fallback;}
+function numericCSS(value,fallback){const match=String(value??"").trim().match(/^(-?[\d.]+)(?:px)?$/);const n=match?Number(match[1]):NaN;return Number.isFinite(n)?n:fallback;}
 export function installNorthwestResize(root,options){
  if(!root?.isConnected)return;
  if(options)northwestOptions.set(root,options);
@@ -128,13 +129,14 @@ export function installNorthwestResize(root,options){
  const nativeResizable=!!app&&(app.options?.window?.resizable===true||app.options?.resizable===true||root.matches(".ccs-floating-chat,.ccs-sidebar-panel")||!!root.querySelector(".window-resize-handle,.resize-handle"));
  if(root.matches("dialog,.dialog,.dialog-v2,[aria-modal='true'],.ccs-action-popup")||(!opts.apply&&!scaled&&!(custom&&style.resize!=="none")&&!nativeResizable))return;
  const header=root.querySelector(":scope > header,:scope > .window-header");if(!header)return;
+ if(!scaled)root.classList.add("ccs-resize-frame");
  if(header.querySelector(":scope > .ccs-nw-resize"))return;
  const grip=root.ownerDocument.createElement("button");grip.type="button";grip.className="ccs-nw-resize";grip.title="Stretch window from upper left";grip.setAttribute("aria-label",grip.title);header.prepend(grip);
  grip.addEventListener("pointerdown",e=>{
   if(e.button!==0||resizeBlocked(root))return;
   e.preventDefault();e.stopImmediatePropagation();raiseWindow(root);
   const cfg=northwestOptions.get(root)??{},current=windowViewport(root),computed=current.getComputedStyle(root),b=root.getBoundingClientRect(),rect={left:b.left,top:b.top,width:b.width,height:b.height},zoom=Number(root.style.zoom)||1,x=e.clientX,y=e.clientY;
-  const limits={minWidth:cfg.minWidth??numericCSS(computed.minWidth,160)*zoom,minHeight:cfg.minHeight??numericCSS(computed.minHeight,100)*zoom,maxWidth:numericCSS(computed.maxWidth,Infinity)*zoom,maxHeight:numericCSS(computed.maxHeight,Infinity)*zoom};
+  const limits={minWidth:cfg.minWidth??numericCSS(computed.minWidth,160)*zoom,minHeight:cfg.minHeight??numericCSS(computed.minHeight,100)*zoom,maxWidth:numericCSS(computed.maxWidth,Infinity)*zoom,maxHeight:Infinity,viewportWidth:Math.max(1,current.innerWidth-8),viewportHeight:Math.max(1,current.innerHeight-8)};
   // Zero/auto CSS minima must not allow the controls to disappear.
   limits.minWidth=Math.max(160,limits.minWidth);limits.minHeight=Math.max(100,limits.minHeight);
   if(root.matches(".ccs-floating-chat")){limits.minWidth=Math.max(280,limits.minWidth);limits.minHeight=Math.max(350,limits.minHeight);limits.maxWidth=Infinity;limits.maxHeight=Infinity;}
@@ -143,7 +145,7 @@ export function installNorthwestResize(root,options){
   const move=ev=>{
    if(resizeBlocked(root)||!root.isConnected)return;
    const dx=ev.clientX-x,dy=ev.clientY-y;
-   if(scaled){const p=northwestScale(rect,dx,dy,zoom);root.style.zoom=String(p.scale);root.style.left=p.left/p.scale+"px";root.style.top=p.top/p.scale+"px";}
+   if(scaled){const p=northwestScale(rect,dx,dy,zoom,.55,2.2,limits.viewportWidth,limits.viewportHeight);root.style.zoom=String(p.scale);root.style.left=p.left/p.scale+"px";root.style.top=p.top/p.scale+"px";}
    else{
     const p=northwestBounds(rect,dx,dy,limits),a=managed.get(root)?.app;
     if(cfg.apply)cfg.apply(p);

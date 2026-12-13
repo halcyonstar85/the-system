@@ -1023,3 +1023,11 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 }
 :is(.ccs-cs,.application,.window-app)>:is(header,.window-header)>.ccs-nw-resize:hover{opacity:1;filter:brightness(1.35)}
 :is(.ccs-locked,.collapsed,.minimized,.ccs-chat-collapsed,.ccs-panel-collapsed,.ts-placement-minimized,.ccs-external-window,.ccs-chat-external)>:is(header,.window-header)>.ccs-nw-resize{display:none!important}
+
+/* Resizable frames can grow to the available viewport; their initial dimensions are not maximums. */
+.ccs-resize-frame:not(.collapsed,.minimized,.ccs-chat-collapsed,.ccs-panel-collapsed,.ts-placement-minimized,.ccs-external-window,.ccs-chat-external){max-height:calc(100vh - 8px)!important}
+.ccs-cs.ccs-bag:not(.collapsed,.ts-placement-minimized){display:flex;flex-direction:column;overflow:hidden}
+.ccs-cs.ccs-bag:not(.collapsed,.ts-placement-minimized)>header{flex:0 0 auto}
+.ccs-cs.ccs-bag:not(.collapsed,.ts-placement-minimized)>.ccs-cs-main{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto}
+.ccs-cs.ccs-bag>.ccs-cs-main>:not(.ccs-bag-grid){flex:0 0 auto}
+.ccs-cs.ccs-bag>.ccs-cs-main>.ccs-bag-grid{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;align-content:start;overscroll-behavior:contain}
