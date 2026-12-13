@@ -28,9 +28,11 @@ export function shortcutParts(action){
  return null;
 }
 const draggableAction=action=>!!shortcutParts(action);
+export const END_TURN_ICON="modules/the-system/assets/end-turn.svg";
+export function shortcutArtwork(action,img){return shortcutParts(action)?.[0]==="endturn"?END_TURN_ICON:img||"icons/svg/d20.svg";}
 export function shortcutDragData(a,action,name,img,native=null){
  if(!a?.uuid||!shortcutParts(action))return null;
- return {type:"TheSystemAction",actorUuid:a.uuid,action,name:name||"Character Action",img:img||"icons/svg/d20.svg",...(native?{native}:{})};
+ return {type:"TheSystemAction",actorUuid:a.uuid,action,name:name||"Character Action",img:shortcutArtwork(action,img),...(native?{native}:{})};
 }
 export function shortcutCommand(actorUuid,action){
  if(typeof actorUuid!=="string"||!actorUuid||!shortcutParts(action))throw Error("Invalid character shortcut.");
@@ -396,7 +398,10 @@ Hooks.on("hotbarDrop",(bar,data,slot)=>{
  const command=shortcutCommand(a.uuid,data.action);
  const legacy="game.modules.get("+JSON.stringify(ID)+").api.runShortcut("+JSON.stringify(a.uuid)+","+JSON.stringify(data.action)+")";
  const existing=game.macros.find(m=>m.isAuthor&&(m.command===command||m.command===legacy));
- const macro=existing?(existing.command===command?existing:await existing.update({command})):await Macro.create({name:data.name||"Character Action",type:"script",img:data.img||"icons/svg/d20.svg",command,flags:{[ID]:{shortcut:{actorUuid:a.uuid,action:data.action}}}});
+ const img=shortcutArtwork(data.action,data.img),patch={};
+ if(existing&&existing.command!==command)patch.command=command;
+ if(existing&&shortcutParts(data.action)?.[0]==="endturn"&&existing.img!==img)patch.img=img;
+ const macro=existing?(Object.keys(patch).length?await existing.update(patch):existing):await Macro.create({name:data.name||"Character Action",type:"script",img,command,flags:{[ID]:{shortcut:{actorUuid:a.uuid,action:data.action}}}});
  if(macro)await game.user.assignHotbarMacro(macro,slot);
  })().catch(e=>{console.error(ID,e);ui.notifications.error(e.message);});
  return false;
@@ -583,7 +588,7 @@ function compactAbilityLabel(item,activity){
 function passiveFeaturePanel(a){
  const groups=new Map(featureGroups.map(n=>[n,[]]));
  for(const {item} of activities(a,"passive"))groups.get(passiveFeatureGroup(item)).push(item);
- return '<section class="ccs-feature-group"><h3>Combat Controls</h3><div class="ccs-cs-activities">'+btn("endturn:roll","End Turn",icon("arrow-right-to-bracket")+'<span>End Turn</span>')+'</div></section>'+([...groups].filter(([,items])=>items.length).map(([name,items])=>{
+ return '<section class="ccs-feature-group"><h3>Combat Controls</h3><div class="ccs-cs-activities">'+btn("endturn:roll","End Turn",'<img src="'+esc(END_TURN_ICON)+'" alt=""><span>End Turn</span>')+'</div></section>'+([...groups].filter(([,items])=>items.length).map(([name,items])=>{
  const cards=items.sort((a,b)=>a.name.localeCompare(b.name)).map(item=>btn("item:"+item.id,item.name,'<img src="'+esc(abilityArtwork(item))+'"><span>'+esc(compactAbilityLabel(item))+'</span>')).join("");
  return '<section class="ccs-feature-group"><h3>'+esc(name)+'</h3><div class="ccs-cs-activities">'+cards+'</div></section>';
  }).join("")||'<div class="ccs-feature-empty">No learned features or feats.</div>');

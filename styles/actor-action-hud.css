@@ -120,6 +120,11 @@
  .ts-actor-hud .ts-ah-tabs button{font-size:9px;letter-spacing:0;padding:3px 1px}
 }
 
-/* Combat-only control: same rail styling, luminous only on the actor's turn. */
-.ts-actor-hud .ts-ah-rail>nav .ts-ah-endturn{width:100%;min-height:35px;color:#c7f8ff;border-color:#9ce7f2;background:linear-gradient(105deg,rgba(29,94,110,.94),rgba(51,137,151,.84));box-shadow:0 0 8px #6fdbed45;letter-spacing:.10em}
-.ts-actor-hud .ts-ah-rail>nav .ts-ah-endturn:disabled{color:#94aeb9;border-color:#486a79;background:#122938d9;box-shadow:none;opacity:.65;cursor:default}
+
+/* Compact combat control beside the portrait, including in minimized mode. */
+.ts-actor-hud .ts-ah-handle.ts-ah-in-combat{gap:4px}
+.ts-actor-hud .ts-ah-handle .ts-ah-endturn{width:21px;height:25px;flex:0 0 21px;padding:2px;transform:none;display:grid;place-items:center;align-self:center;border:1px solid #a5edf8;background:linear-gradient(145deg,#215c70,#0c2838);box-shadow:0 0 8px #75ddeb55;cursor:pointer}
+.ts-actor-hud .ts-ah-handle .ts-ah-endturn img{width:17px;height:19px;object-fit:contain}
+.ts-actor-hud .ts-ah-handle .ts-ah-endturn:disabled{border-color:#486a79;background:#122938;box-shadow:none;opacity:.4;cursor:default}
+.ts-actor-hud .ts-ah-handle .ts-ah-endturn:disabled img{filter:grayscale(1)}
+@media(max-width:720px){.ts-actor-hud .ts-ah-handle .ts-ah-endturn{width:18px;flex-basis:18px;height:22px}.ts-actor-hud .ts-ah-handle .ts-ah-endturn img{width:14px;height:17px}}
