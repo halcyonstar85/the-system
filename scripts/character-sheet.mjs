@@ -17,7 +17,37 @@ const windows=new Map();
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sign=v=>Number(v??0)>=0?"+"+Number(v??0):String(v);
 const icon=n=>'<i class="fas fa-'+n+'"></i>';
-const draggableAction=action=>/^(activity|item|gearitem|useitem|basicattack|rule|unarmed|check|save|skill|rest|initiative|deathroll|tool):/.test(action);
+export function shortcutParts(action){
+ if(typeof action!=="string")return null;
+ const [op,k,i,...extra]=action.split(":");if(extra.length)return null;
+ if(["activity","basicattack"].includes(op))return k&&i?[op,k,i]:null;
+ if(["item","gearitem","useitem","rule","announce","check","save","skill","tool"].includes(op))return k&&!i?[op,k]:null;
+ if(op==="rest")return ["short","long"].includes(k)&&!i?[op,k]:null;
+ if(op==="unarmed")return ["action","reaction"].includes(k)&&!i?[op,k]:null;
+ if(["initiative","deathroll","endturn"].includes(op))return (!k||k==="roll")&&!i?[op,"roll"]:null;
+ return null;
+}
+const draggableAction=action=>!!shortcutParts(action);
+export function shortcutDragData(a,action,name,img,native=null){
+ if(!a?.uuid||!shortcutParts(action))return null;
+ return {type:"TheSystemAction",actorUuid:a.uuid,action,name:name||"Character Action",img:img||"icons/svg/d20.svg",...(native?{native}:{})};
+}
+export function shortcutCommand(actorUuid,action){
+ if(typeof actorUuid!=="string"||!actorUuid||!shortcutParts(action))throw Error("Invalid character shortcut.");
+ return "await game.modules.get(\"the-system\").api.runShortcut("+JSON.stringify(actorUuid)+","+JSON.stringify(action)+");";
+}
+export function combatTurnState(actor,combat=game.combat,user=game.user,scene=canvas?.scene){
+ const current=combat?.combatant,active=!!(combat&&(combat.started??Number(combat.round)>0)&&(!combat.scene||combat.scene.id===scene?.id));
+ const mine=!!(active&&actor?.uuid&&current?.actor?.uuid===actor.uuid);
+ return {active,mine,allowed:!!(mine&&actor.isOwner&&(user?.isGM||current?.actor?.isOwner))};
+}
+const turnPending=new Set();
+export async function endActorTurn(actor){
+ const combat=game.combat,state=combatTurnState(actor,combat);
+ if(!state.allowed){ui.notifications.warn(state.active?"It is not this character's turn.":"No active combat.");return;}
+ if(turnPending.has(combat.id))return;turnPending.add(combat.id);
+ try{return await combat.nextTurn();}finally{turnPending.delete(combat.id);}
+}
 const btn=(action,label,body,extra="")=>'<button type="button" data-do="'+esc(action)+'" title="'+esc(/^(item|gearitem|useitem|activity|basicattack):/.test(action)?"":label)+'" aria-label="'+esc(label)+'" '+(draggableAction(action)?'draggable="true" ':"")+extra+'>'+body+'</button>';
 const categories=[["skills","book","Proficiencies"],["action","swords","Actions"],["bonus","bolt","Bonus Actions"],["reaction","shield","Reactions"],["passive","sparkles","Passive Abilities"],["conditions","heart-pulse","Conditions"]];
 const legacyExhaustionEffects=["Disadvantage on ability checks","Movement speed halved","Disadvantage on attacks and saving throws","Maximum HP halved","Movement speed reduced to zero","Death"];
@@ -319,7 +349,8 @@ function inventoryRow(i,page){
 }
 async function dropOnCharacter(w,event){
  const a=w.actor;if(!a.isOwner)return;
- const data=foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
+ let data=foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
+ if(data.type==="TheSystemAction"&&data.native?.type==="Item")data=data.native;
  if(data.type!=="Item")return;
  const item=await Item.implementation.fromDropData(data);if(!item)return;const slot=event.target.closest("[data-gear-slot]")?.dataset.gearSlot;if(item.parent?.uuid===a.uuid){if(slot)await equipToSlot(a,item,slot);return;}
  // Delegate to the system's own item-drop implementation for advancement, containers and stacking.
@@ -331,28 +362,41 @@ async function dropOnCharacter(w,event){
  try{const created=await sheet._onDropCreateItems(event,[item],"copy");if(slot&&created?.length===1)await equipToSlot(a,created[0],slot);}
  finally{if(tabs)tabs.primary=previous;}
 }
-async function runShortcut(actorUuid,action){
- const a=await fromUuid(actorUuid);if(!a?.isOwner||a.type!=="character")throw Error("Character unavailable.");
- const [op,k,i]=action.split(":");
- if(op==="check")return a.rollAbilityCheck({ability:k});
- if(op==="save")return a.rollSavingThrow({ability:k});
- if(op==="skill")return a.rollSkill({skill:k});
- if(op==="tool")return a.rollToolCheck({tool:k});
+export async function runActorShortcut(a,action,event){
+ if(!a?.isOwner||a.type!=="character")throw Error("Character unavailable.");
+ const parts=shortcutParts(action);if(!parts)throw Error("Invalid or obsolete shortcut. Drag the action onto the hotbar again.");
+ const [op,k,i]=parts,w=windows.get(a.uuid)??{actor:a};
+ if(op==="check")return a.rollAbilityCheck({ability:k,event});
+ if(op==="save")return a.rollSavingThrow({ability:k,event});
+ if(op==="skill")return a.rollSkill({skill:k,event});
+ if(op==="tool")return a.rollToolCheck({tool:k,event});
  if(op==="initiative")return a.rollInitiative();
  if(op==="deathroll")return a.rollDeathSave();
+ if(op==="endturn")return endActorTurn(a);
  if(op==="rest")return k==="short"?a.shortRest():a.longRest();
- if(op==="unarmed")return unarmed(a);
- if(op==="activity"||op==="basicattack")return a.items.get(k)?.system.activities.get(i)?.use();
- if(op==="useitem"||op==="item")return useItemOptions(a.items.get(k),undefined,windows.get(a.uuid));
- if(op==="rule")return basicAction(windows.get(a.uuid)??{actor:a},k);
+ if(op==="unarmed")return unarmed(a,event);
+ if(op==="rule")return basicAction(w,k,event);
+ if(op==="announce")return announce(a,k,actionText[k]??k);
+ const item=a.items.get(k);if(!item?.isOwner)throw Error("This item or ability is no longer available.");
+ if(op==="activity"||op==="basicattack"){
+  if(op==="activity"&&item.getFlag(ID,"professionAbility")==="harvest")return game.modules.get(ID).api.harvestTarget(a);
+  const activity=item.system.activities?.get(i);if(!activity?.use)throw Error("This activity is no longer available. Drag it onto the hotbar again.");
+  return activity.use({event});
+ }
+ if(op==="useitem")return useItemOptions(item,event,w);
+ if(op==="gearitem")return gearMenu(item,event);
+ if(op==="item")return showItemDescription(a,item);
 }
+async function runShortcut(actorUuid,action){return runActorShortcut(await fromUuid(actorUuid),action);}
 Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.runShortcut=async(...args)=>{try{return await runShortcut(...args);}catch(e){console.error(ID,e);ui.notifications.error(e.message);}};m.api.openCharacter=openCharacter;m.api.openBag=openBag;m.api.openSpellbook=openSpellbook;m.api.raiseWindow=raiseWindow;});
 Hooks.on("hotbarDrop",(bar,data,slot)=>{
  if(data.type!=="TheSystemAction")return;
  (async()=>{
  const a=await fromUuid(data.actorUuid);if(!a?.isOwner||!draggableAction(data.action))throw Error("Invalid character shortcut.");
- const command="game.modules.get("+JSON.stringify(ID)+").api.runShortcut("+JSON.stringify(a.uuid)+","+JSON.stringify(data.action)+")";
- const macro=game.macros.find(m=>m.isAuthor&&m.command===command)||await Macro.create({name:data.name||"Character Action",type:"script",img:data.img||"icons/svg/d20.svg",command});
+ const command=shortcutCommand(a.uuid,data.action);
+ const legacy="game.modules.get("+JSON.stringify(ID)+").api.runShortcut("+JSON.stringify(a.uuid)+","+JSON.stringify(data.action)+")";
+ const existing=game.macros.find(m=>m.isAuthor&&(m.command===command||m.command===legacy));
+ const macro=existing?(existing.command===command?existing:await existing.update({command})):await Macro.create({name:data.name||"Character Action",type:"script",img:data.img||"icons/svg/d20.svg",command,flags:{[ID]:{shortcut:{actorUuid:a.uuid,action:data.action}}}});
  if(macro)await game.user.assignHotbarMacro(macro,slot);
  })().catch(e=>{console.error(ID,e);ui.notifications.error(e.message);});
  return false;
@@ -491,11 +535,10 @@ function installDragDrop(w){
  const {root,actor:a}=w;installItemTips(w);installItemContext(w);
  root.addEventListener("dragstart",e=>{
  const b=e.target.closest("button[data-do]");if(!b||!draggableAction(b.dataset.do))return;
- const [op,k,i]=b.dataset.do.split(":");const item=a.items.get(k),activity=item?.system.activities?.get(i);let data;
- if((op==="activity"||op==="basicattack")&&activity)data=activity.toDragData();
- else if((op==="item"||op==="gearitem"||op==="useitem")&&item)data=item.toDragData();
- else data={type:"TheSystemAction",actorUuid:a.uuid,action:b.dataset.do,name:b.title,img:b.querySelector("img")?.getAttribute("src")||"icons/svg/d20.svg"};
- e.dataTransfer.setData("text/plain",JSON.stringify(data));e.dataTransfer.effectAllowed="copy";
+ const [op,k,i]=b.dataset.do.split(":");const item=a.items.get(k),activity=item?.system.activities?.get(i);
+ const native=(["item","gearitem","useitem"].includes(op)&&item)?item.toDragData():null;
+ const data=shortcutDragData(a,b.dataset.do,b.getAttribute("aria-label")||b.title||b.textContent.trim(),b.querySelector("img")?.getAttribute("src")||(item?abilityArtwork(item,activity):null),native);
+ if(!data||!e.dataTransfer)return;e.stopPropagation();e.dataTransfer.setData("text/plain",JSON.stringify(data));e.dataTransfer.effectAllowed="copy";
  });
  root.addEventListener("dragover",e=>{e.preventDefault();e.dataTransfer.dropEffect="copy";root.classList.add("ccs-cs-drop");});
  root.addEventListener("dragleave",e=>{if(!root.contains(e.relatedTarget))root.classList.remove("ccs-cs-drop");});
@@ -540,10 +583,10 @@ function compactAbilityLabel(item,activity){
 function passiveFeaturePanel(a){
  const groups=new Map(featureGroups.map(n=>[n,[]]));
  for(const {item} of activities(a,"passive"))groups.get(passiveFeatureGroup(item)).push(item);
- return [...groups].filter(([,items])=>items.length).map(([name,items])=>{
+ return '<section class="ccs-feature-group"><h3>Combat Controls</h3><div class="ccs-cs-activities">'+btn("endturn:roll","End Turn",icon("arrow-right-to-bracket")+'<span>End Turn</span>')+'</div></section>'+([...groups].filter(([,items])=>items.length).map(([name,items])=>{
  const cards=items.sort((a,b)=>a.name.localeCompare(b.name)).map(item=>btn("item:"+item.id,item.name,'<img src="'+esc(abilityArtwork(item))+'"><span>'+esc(compactAbilityLabel(item))+'</span>')).join("");
  return '<section class="ccs-feature-group"><h3>'+esc(name)+'</h3><div class="ccs-cs-activities">'+cards+'</div></section>';
- }).join("")||'<div class="ccs-feature-empty">No learned features or feats.</div>';
+ }).join("")||'<div class="ccs-feature-empty">No learned features or feats.</div>');
 }
 
 function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
@@ -763,7 +806,7 @@ export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(
 
 
 
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "sheetoptions":await sheetOptions(a);break;case "inspiration":await a.update({"system.attributes.inspiration":!a.system.attributes.inspiration});break;case "effecttoggle":{const effect=[...a.allApplicableEffects()].find(e=>e.uuid===decodeURIComponent(k));if(effect?.isOwner)await effect.update({disabled:!effect.disabled});break;}case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "learnedskills":toggleLearnedSkills(a);break;case "talents":await game.modules.get(ID).api.toggleTalents(a);break;case "quests":game.modules.get(ID).api.openQuestLog(a);break;case "professions":{const api=game.modules.get(ID).api;if(typeof api?.toggleProfessions!=="function"){const professions=await import("./professions.mjs");professions.toggleProfessions(a);}else api.toggleProfessions(a);break;}case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":await showItemDescription(a,a.items.get(k));break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const source=a.items.get(k);if(source?.getFlag(ID,"professionAbility")==="harvest"){await game.modules.get(ID).api.harvestTarget(a);break;}const activity=source?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{if(draggableAction(b.dataset.do)){await runActorShortcut(a,b.dataset.do,e);return;}switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "sheetoptions":await sheetOptions(a);break;case "inspiration":await a.update({"system.attributes.inspiration":!a.system.attributes.inspiration});break;case "effecttoggle":{const effect=[...a.allApplicableEffects()].find(e=>e.uuid===decodeURIComponent(k));if(effect?.isOwner)await effect.update({disabled:!effect.disabled});break;}case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "learnedskills":toggleLearnedSkills(a);break;case "talents":await game.modules.get(ID).api.toggleTalents(a);break;case "quests":game.modules.get(ID).api.openQuestLog(a);break;case "professions":{const api=game.modules.get(ID).api;if(typeof api?.toggleProfessions!=="function"){const professions=await import("./professions.mjs");professions.toggleProfessions(a);}else api.toggleProfessions(a);break;}case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":await showItemDescription(a,a.items.get(k));break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const source=a.items.get(k);if(source?.getFlag(ID,"professionAbility")==="harvest"){await game.modules.get(ID).api.harvestTarget(a);break;}const activity=source?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  try{installDragDrop(w);installWindowLock(root);installCharacterScaling(root);}catch(err){console.error(ID,"Character controls setup failed",err);root.classList.remove("ccs-locked");}
  paint(w);registerWindow(root,"character",{actor:a});
 }

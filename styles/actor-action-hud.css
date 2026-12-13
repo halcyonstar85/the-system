@@ -119,3 +119,7 @@
  .ts-actor-hud .ts-ah-tabs{width:88px;padding:5px 3px}
  .ts-actor-hud .ts-ah-tabs button{font-size:9px;letter-spacing:0;padding:3px 1px}
 }
+
+/* Combat-only control: same rail styling, luminous only on the actor's turn. */
+.ts-actor-hud .ts-ah-rail>nav .ts-ah-endturn{width:100%;min-height:35px;color:#c7f8ff;border-color:#9ce7f2;background:linear-gradient(105deg,rgba(29,94,110,.94),rgba(51,137,151,.84));box-shadow:0 0 8px #6fdbed45;letter-spacing:.10em}
+.ts-actor-hud .ts-ah-rail>nav .ts-ah-endturn:disabled{color:#94aeb9;border-color:#486a79;background:#122938d9;box-shadow:none;opacity:.65;cursor:default}
