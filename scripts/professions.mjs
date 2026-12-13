@@ -1,4 +1,4 @@
-import {stackSize,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,PACKED_KEY,bagsOpen,acquisitionPlan,isInventoryItem,fishingCatch,markFishingCatch,queueOverflowEffect} from "./inventory-storage.mjs";
+import {stackSize,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,PACKED_KEY,bagsOpen,acquisitionPlan,isInventoryItem,fishingCatch,markFishingCatch,harvestedReward,markHarvestReward,queueOverflowEffect} from "./inventory-storage.mjs";
 import {hitTravelObelisk,interactTravelObelisk} from "./quick-travel.mjs";
 import {hitGuildObelisk,interactGuildObelisk} from "./guild-obelisk.mjs";
 import {evaluateFishingRoll,postFishingRoll} from "./fishing-roll-chat.mjs";
@@ -101,14 +101,14 @@ async function atomic(a,fn){ensure(a);if(inventoryStackBusy(a))throw Error("Inve
  const locations=inventoryView(a);
  const original=JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=a.items.filter(i=>locations.where.get(i.id)!=="overflow"&&(locations.where.get(i.id)!==PACKED_KEY||bagsOpen(a))).map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
  let shopReceipt=null;const currencyDelta={};const tx={s,items,creates,shopMoney(n){const before=Object.fromEntries(["cp","sp","ep","gp","pp"].map(k=>[k,Number(a.system.currency?.[k]??0)+(currencyDelta[k]??0)])),after=changeWallet(before,n);for(const k of Object.keys(after))currencyDelta[k]=after[k]-Number(a.system.currency?.[k]??0);},shopReceipt(id){shopReceipt=id;},payGold(n){if(!Number.isSafeInteger(n)||n<1||Number(a.system.currency?.gp??0)+(currencyDelta.gp??0)<n)throw Error("Not enough gold pieces.");currencyDelta.gp=(currencyDelta.gp??0)-n;},credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){
- const data=copy(d);if(tx.catchProfession==="fishing")markFishingCatch(data);
+ const data=copy(d);if(tx.catchProfession==="fishing")markFishingCatch(data);else if(tx.catchProfession==="harvesting")markHarvestReward(data);
  const recipes=catalog().recipes,key=professionStackKey(data,recipes);
  // Reserve already-owned items and earlier rewards in this transaction.
  const existingRows=Array.from(a.items??[]).filter(i=>!deletes.has(i.id)).map(i=>items.find(row=>row._id===i.id)??i.toObject());
  const pendingRows=creates.map((row,n)=>({...row,_id:"pending-"+n,id:undefined}));
  const live=inventoryView({items:[...existingRows,...pendingRows],system:a.system,flags:a.flags,getFlag:(m,k)=>a.getFlag(m,k)});
  const candidates=[...items.filter(i=>!deletes.has(i._id)),...pendingRows];
- const same=i=>!!key&&professionStackKey(i,recipes)===key&&fishingCatch(i)===fishingCatch(data);
+ const same=i=>!!key&&professionStackKey(i,recipes)===key&&fishingCatch(i)===fishingCatch(data)&&harvestedReward(i)===harvestedReward(data);
  const merge=(existing,n)=>{
   existing.system.quantity=Number(existing.system.quantity??0)+n;
   if(salvageMaterialPrice(data.flags?.[ID]?.material)&&Number(existing.system.price?.value??0)===0&&Number(data.system.price?.value)>0)existing.system.price=copy(data.system.price);
@@ -291,6 +291,7 @@ async function resolveHarvest(a,t,requestId,userId,direct=false){
   if(activeGM()?.id!==game.user.id)throw Error("The active GM changed during harvesting.");
   const result=await atomic(a,tx=>{
    if(harvestReceipt(tx.s.claims,id))throw Error("This corpse has already been harvested by this character.");
+   tx.catchProfession="harvesting";
    const p=tx.s.learned.harvesting,rank=rankOf(p.xp,"harvesting"),counts={},rolls=[],before=p.xp;
    const previousUnique=new Set(access.state.claims.flatMap(c=>c.unique??[])),unique=[];for(const {id:k,material,result:roll} of resolveHarvestRolls(rows.filter(row=>!previousUnique.has(row.id)),rank,p.talents??{})){rolls.push({id:k,...roll});if(!roll.quantity)continue;if(roll.unique)unique.push(k);counts[k]=(counts[k]??0)+roll.quantity;if(!roll.unique&&String(material.rarity).toLowerCase()==="common"&&backgroundId(tx.s)==="street-urchin"&&Math.random()<.05){counts[k]++;grantMaterial(tx,k,1,material);}grantMaterial(tx,k,roll.quantity,material);discover(tx.s,"harvesting",k,material);if(harvestRank(p.talents,"appraisal"))learnMaterialProperties(tx.s,k,material); }
    if(crystal)tx.add(crystal,1);
@@ -636,6 +637,7 @@ export async function harvestNearbyPlant(a){
 }
 async function resolveGatherReward(a,scene,id,k,requester,requestId,period,direct){
  return atomic(a,async tx=>{
+  if(k==="harvesting")tx.catchProfession="harvesting";
   const {spot,centers}=checkSpot(a,id,k,scene,requester),p=tx.s.learned[k],access=gatheringAccess(spot,gatheringContext(a,tx.s,k,spot,centers,scene,true));
   if(!p||!access.allowed)throw Error(access.reason||"Profession not learned.");
   const rank=rankOf(p.xp,k);
@@ -1151,7 +1153,7 @@ function mergeCookedStacks(tx,updates,deletes){
  for(const item of tx.items){
   if(deletes.has(item._id)||item.flags?.[ID]?.material)continue;
   const base=professionStackKey(item,recipes);if(!base)continue;
-  const key=JSON.stringify([base,item.flags?.[ID]?.inventoryLocation??null,!!item.system?.equipped,fishingCatch(item)]);
+  const key=JSON.stringify([base,item.flags?.[ID]?.inventoryLocation??null,!!item.system?.equipped,fishingCatch(item),harvestedReward(item)]);
   let count=Number(item.system.quantity??0);if(count<1)continue;
   const group=groups.get(key)??[];
   for(const first of group){

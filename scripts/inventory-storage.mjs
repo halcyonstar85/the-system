@@ -7,7 +7,7 @@ const GUILD_BANK="sharedGuildBank",BANK_RECEIPT="guildBankReceipt",BANK_BAG="gui
 export const GUILD_BAG_COUNT=10;
 export const BAG_TIERS=["common","uncommon","rare","veryRare","legendary","artifact"];
 export const BAG_NAMES=["Common","Uncommon","Rare","Epic","Legendary","Mythic"];
-export const SPECIAL_BAGS={harvesting:"Harvester's Satchel",mining:"Miner's Ore Sack",fishing:"Angler's Tackle Bag",cooking:"Chef's Supply Bag",alchemy:"Alchemist's Satchel",blacksmithing:"Smith's Tool Bag",enchanting:"Enchanter's Pouch",tailoring:"Tailor's Sewing Bag",leatherworking:"Leatherworker's Bag",archaeology:"Relic Case"};
+export const SPECIAL_BAGS={harvesting:"Harvesting Bag",mining:"Miner's Ore Sack",fishing:"Angler's Tackle Bag",cooking:"Chef's Supply Bag",alchemy:"Alchemist's Satchel",blacksmithing:"Smith's Tool Bag",enchanting:"Enchanter's Pouch",tailoring:"Tailor's Sewing Bag",leatherworking:"Leatherworker's Bag",archaeology:"Relic Case"};
 const flag=(i,k)=>i?.getFlag?.(ID,k)??i?.flags?.[ID]?.[k];
 const id=i=>i?.id??i?._id;
 const clone=x=>foundry.utils.deepClone(x);
@@ -21,7 +21,7 @@ export function isEquippedStorageBag(i){return isStorageBag(i)&&(isBaseBackpack(
 export function isInventoryItem(i){return ["weapon","equipment","consumable","loot","container","tool","backpack"].includes(i?.type)&&i.system?.identifier!=="unarmed-strike";}
 function tier(i){const raw=i.system?.rarities?.first?.()??(i.system?.rarities instanceof Set?[...i.system.rarities][0]:Array.isArray(i.system?.rarities)?i.system.rarities[0]:undefined)??flag(i,"craftRarity")??i.system?.rarity??flag(i,BAG)?.tier??"common";return ({epic:"veryRare",mythic:"artifact",veryrare:"veryRare"})[raw]??raw;}
 export function bagCapacity(i){const b=flag(i,BAG);if(!b)return 0;const rank=Math.max(0,BAG_TIERS.indexOf(tier(i)));return (rank+1)*(b.profession?24:16);}
-export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=(rank+1)*(profession?24:16);return {name,type:"loot",img:"icons/svg/item-bag.svg",system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession}}}};}
+export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=(rank+1)*(profession?24:16);return {name,type:"loot",img:"icons/svg/item-bag.svg",system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for all Harvesting rewards, including creature parts, plants and rare harvest loot. Equip in an additional bag slot.":profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession}}}};}
 export function stackSize(i){if(isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;if(tags.some(t=>["food","fish","bait","edible"].includes(t))||/bait|ration/.test(n)||flag(i,"meal"))return 20;if(i.type==="consumable")return 10;return i.type==="loot"?50:1;}
 export function slotCost(i){return Math.ceil(Math.max(0,Number(i.system?.quantity??1)||0)/stackSize(i));}
 export function preparedFishMeat(i){
@@ -33,17 +33,25 @@ export function fishingCatch(i){
  const m=flag(i,"materialDefinition"),tags=m?.tags??[];
  return flag(i,CATCH)==="fishing"||!!flag(i,"fishingCatch")||tags.includes("fish")||["fish","cavefish","icefish","feyfish","planarfish","inferfish"].includes(flag(i,"material"));
 }
+export function harvestedReward(i){
+ if(preparedFishMeat(i)||fishingCatch(i)||flag(i,"craftedRecipe")||flag(i,"meal"))return false;
+ if(flag(i,CATCH)==="harvesting")return true;
+ // Recognize unmarked materials from older creature and botanical nodes.
+ const m=flag(i,"materialDefinition"),tags=m?.tags??[];
+ return !!flag(i,"material")&&!!(m?.origin||m?.plantType||m?.resourceMaterial&&tags.includes("botanical"));
+}
+export function markHarvestReward(item){item.flags??={};item.flags[ID]??={};item.flags[ID][CATCH]="harvesting";return item;}
 export function compatible(bag,item,api=globalThis.game?.modules?.get(ID)?.api){
  if(isStorageBag(item))return false;
  const p=flag(bag,BAG)?.profession;if(!p)return true;
  const material=flag(item,"material"),m=flag(item,"materialDefinition"),tags=m?.tags??[];
+ if(p==="harvesting")return harvestedReward(item);
  if(p==="fishing"&&preparedFishMeat(item))return false;
  if(p==="fishing"&&fishingCatch(item))return true;
  // A profession bag carries the profession's inputs, not its equipment or
  // unrelated finished goods. Gathering bags also carry their own resources.
  if(!material)return false;
  if(p==="fishing")return material==="bait"||m?.baseId==="bait"||tags.includes("bait");
- if(p==="harvesting"&&(m?.origin||m?.resourceMaterial&&tags.includes("botanical")||tags.some(t=>["organic","herb","botanical","plant","raw-hide","bone","meat","fang"].includes(t))))return true;
  if(p==="mining"&&tags.some(t=>["ore","gem","stone","mineral","uncut-jewel","forge-metal"].includes(t)))return true;
  if(p==="archaeology"&&tags.includes("relic"))return true;
  if(material){try{if(api?.materialUses?.(material,m)?.some(x=>x.profession===p))return true;}catch{}}
@@ -55,6 +63,7 @@ export function acquisitionTargets(v,item,api=globalThis.game?.modules?.get(ID)?
  if(preparedFishMeat(item))return ["prepared"];
  const matches=v.extras.filter(b=>isProfessionBag(b)&&compatible(b,item,api));
  if(fishingCatch(item))return [...matches.filter(b=>flag(b,BAG)?.profession==="fishing").map(id),"prepared"];
+ if(harvestedReward(item))return [...matches.filter(b=>flag(b,BAG)?.profession==="harvesting").map(id),"prepared"];
  return [...matches.map(id),"prepared",...v.extras.filter(b=>!isProfessionBag(b)&&compatible(b,item,api)).map(id)];
 }
 export function markFishingCatch(item){item.flags??={};item.flags[ID]??={};item.flags[ID][CATCH]="fishing";return item;}
