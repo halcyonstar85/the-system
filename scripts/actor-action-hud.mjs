@@ -1,3 +1,4 @@
+import {inventoryAvailable,isStorageBag} from "./inventory-storage.mjs";
 import {openCharacter,equipHUDItem,runActorShortcut,shortcutDragData,combatTurnState,endActorTurn,END_TURN_ICON} from "./character-sheet.mjs";
 import {abilityArtwork,standardArtwork,actionGlyph,skillProficiencyClass,basicActionArtwork} from "./ability-artwork.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
@@ -26,7 +27,7 @@ function rowItem(i,group,meta="",action="use"){return {id:"item:"+i.id,item:i,na
 function uses(i){const u=i.system.uses;if(!u||!(Number(u.max)>0))return "";return Math.max(0,Number(u.max)-Number(u.spent??0))+"/"+u.max;}
 function spellLevel(i){const n=Number(i.system.level)||0;return n===0?"Cantrips":"Level "+n;}
 function getRows(a,cat,sub){
- const items=[...a.items],s=a.system,results=[];
+ const items=[...a.items].filter(i=>inventoryAvailable(i)&&!isStorageBag(i)),s=a.system,results=[];
  if(cat==="attack"){
   for(const i of equippedWeapons(items)){const aTypes=itemActions(i).filter(x=>x.type==="attack");const dmg=i.system.damage?.base?.formula??"";results.push(rowItem(i,"Equipped weapons",[dmg,uses(i)].filter(Boolean).join(" · "),aTypes.length||i.system.activities?.size?"use":"inspect"));}
   if(!results.some(r=>r.item.system.identifier==="unarmed-strike"))results.push({id:"unarmed",name:"Unarmed Strike",img:standardArtwork("Unarmed Strike")||"icons/skills/melee/unarmed-punch-fist.webp",group:"Basic attacks",action:"unarmed"});

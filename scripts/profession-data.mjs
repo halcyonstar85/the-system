@@ -1,3 +1,4 @@
+import {bagData,BAG_TIERS,SPECIAL_BAGS} from "./inventory-storage.mjs";
 import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingTalentReady} from "./fishing-talents.mjs";
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,MINING_THRESHOLDS,miningPoints,miningTalentReady,miningTitle} from "./mining-talents.mjs";
 import {materialIcon,craftedIcon} from "./item-icons.mjs";
@@ -200,3 +201,12 @@ for(const [tier,name] of Object.entries({common:"Quartz",uncommon:"Amethyst",rar
 // Keep catalog previews and generated outputs aligned with actual inventory artwork.
 for(const [id,m] of Object.entries(MATERIALS))m.img=materialIcon(id,m);
 for(const r of Object.values(RECIPES))if(r.output)r.output.img=r.output.material?materialIcon(r.output.material,MATERIALS[r.output.material]):craftedIcon(r,r.output);
+
+// Tailoring storage recipes. Tier controls base capacity; quality upgrades can increase it.
+for(const [i,tier] of BAG_TIERS.entries())for(const profession of [null,...Object.keys(SPECIAL_BAGS)]){
+ const output=bagData(i,profession),rank=[1,2,4,6,8,10][i],ingredients={cloth:3+i*2,thread:2+i};
+ if(i>=1)ingredients.silk=i+1;if(i>=2)ingredients["tag:cured-leather:"+["common","common","uncommon","rare","epic","legendary"][i]]=i+1;
+ if(i>=4)ingredients["tag:essence:"+ (i===4?"rare":"epic")]=i-2;
+ if(profession){ingredients.cloth+=2;ingredients.thread+=1;}
+ RECIPES["inventory-bag-"+tier+"-"+(profession??"general")]=r("tailoring",output.name,rank,ingredients,10+i*15,output,{directOutput:true,inventoryBag:true});
+}

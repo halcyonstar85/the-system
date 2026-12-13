@@ -1,3 +1,4 @@
+import {initializeInventory} from "./inventory-storage.mjs";
 
 // Imported ancestries sometimes store separate language-only Trait records
 // with identical pools. Consolidate compatible records on the copied item
@@ -312,6 +313,7 @@ async function openCreator(){
  
  // The native ring and texture are already in the prototype. The GM-side update hook
  // handles scene placement for players who cannot create tokens themselves.
+ try{await initializeInventory(draft);}catch(error){console.warn(ID,"Inventory initialization deferred until first bag opening",error);}
  await draft.update({"system.currency.gp":s.background.id==="noble"?100:50,"flags.the-system.draft":false,"flags.the-system.nativeAdvancementComplete":true,"flags.the-system.creatorSpawn":{status:"pending",userId:game.user.id,sceneId:game.scenes.active?.id??null}});
  advance();const actor=draft;draft=null;
  el.remove();

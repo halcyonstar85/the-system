@@ -1,3 +1,4 @@
+import {configureGuildBank} from "./inventory-storage.mjs";
 import {openTravelManager,placeTravelObelisk} from "./quick-travel.mjs";
 import {openQuestManager,placeQuestTile} from "./quests.mjs";
 import {configureShop} from "./shops.mjs";
@@ -16,7 +17,7 @@ const subject=()=>resolveGMCharacter(mode,options(),canvas?.tokens?.controlled??
 const groups={
  profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["fishingtrainer","Fishing Trainer"],["resetfishing","Reset Fishing State"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
  encounter:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
- world:[["buildall","Build All Compendiums"],["createstation","Create Crafting Station Tile"],["placecreature","Place Creature"],["professiontrainer","Configure Profession Trainer"],["shop","Create / Manage Shop"],["travel","Travel Network Manager"],["obelisk","Place Travel Obelisk"],["puzzle","Create / Manage Puzzle"],["quests","Quest Manager"],["questtile","Create Quest Tile"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
+ world:[["buildall","Build All Compendiums"],["createstation","Create Crafting Station Tile"],["placecreature","Place Creature"],["professiontrainer","Configure Profession Trainer"],["shop","Create / Manage Shop"],["travel","Travel Network Manager"],["obelisk","Place Travel Obelisk"],["puzzle","Create / Manage Puzzle"],["quests","Quest Manager"],["questtile","Create Quest Tile"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["guildbank","Designate Guild Bank Scene"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
 };
 const button=(domain,action,label,disabled=false,key="")=>'<button type="button" data-domain="'+esc(domain)+'" data-action="'+esc(action)+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
 const block=(title,body)=>'<section class="ts-gm-group"><h3>'+esc(title)+'</h3>'+body+'</section>';
@@ -106,6 +107,7 @@ export function openGMControls(){
    else if(action==="buildall")await buildAllCompendiums();
    else if(action==="publishlayout")await api().publishGMLayout();
    else if(action==="partyframe")await api().configurePartyFrame();
+    else if(action==="guildbank")await configureGuildBank();
    else await api().gmAction(null,action);
   }catch(error){console.error(ID,"GM Controls",action,actor?.uuid,error);ui.notifications.error(error.message);}
   finally{busy=false;for(const control of el.querySelectorAll("button,select"))control.disabled=false;render();}

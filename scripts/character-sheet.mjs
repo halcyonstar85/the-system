@@ -1,3 +1,4 @@
+import {inventoryView,inventoryAvailable,requirePrepared,isStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankWithdraw,atGuildBank} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -58,7 +59,7 @@ const label=(x)=>game.i18n.localize(x?.label??x??"");
 function trait(t,config={}){if(!t)return "—";const values=Array.from(t.value??[]).map(k=>label(config[k]??k));return [...values,t.custom].filter(Boolean).join(", ")||"—";}
 function languages(a){const t=a.system.traits?.languages;return t?.labels?.languages?.join(", ")||trait(t,CONFIG.DND5E.languages);}
 function sense(a){const s=a.system.attributes.senses??{};const types=[["truesight","eye-low-vision","Truesight"],["blindsight","satellite-dish","Blindsight"],["tremorsense","wave-square","Tremorsense"],["darkvision","moon","Darkvision"]];const active=types.filter(([k])=>Number(s[k])>0);return {icon:active[0]?.[1]??"eye",title:active.map(([k,,n])=>n+" "+s[k]+" "+(s.units??"ft")).concat(s.special||[]).join(", ")||"Normal vision"};}
-function activities(a,type){const out=[];for(const item of a.items){if(["class","race","background","subclass"].includes(item.type))continue;if(type==="passive"){if(item.type==="feat")out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
+function activities(a,type){const out=[];for(const item of a.items){if(["class","race","background","subclass"].includes(item.type)||!inventoryAvailable(item))continue;if(type==="passive"){if(item.type==="feat")out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
 const universal={action:["Attack","Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object"],reaction:["Opportunity Attack"],bonus:[]};
 
 const actionText={
@@ -92,6 +93,7 @@ function pickAction(w,name,choices,event){
  }catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 async function useItemOptions(item,event,w){
+ requirePrepared(item);
  if(item?.getFlag(ID,"consumable"))return useProgressionItem(item);
  if(item?.getFlag(ID,"professionAbility")==="harvest")return game.modules.get(ID).api.harvestTarget(item.actor);
 
@@ -108,14 +110,14 @@ async function useItemOptions(item,event,w){
 async function basicAction(w,name,event){const a=w.actor;if(activeShell(a)){ui.notifications.warn("Emerge from Shell Defense before taking another action.");return;}
  if(name==="Attack"||name==="Opportunity Attack"){
  const choices=[];
- for(const item of a.items){if(item.type==="spell"||item.type==="weapon"&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.type!=="attack"||!activity.canUse)continue;if(name==="Opportunity Attack"&&(activity.attack?.type?.value!=="melee"||item.type!=="weapon"&&!/unarmed strike/i.test(item.name)))continue;choices.push(["basicattack:"+item.id+":"+activity.id,item.name+(activity.name&&activity.name!==item.name?" — "+activity.name:""),abilityArtwork(item,activity)]);}}
+ for(const item of a.items){if(!inventoryAvailable(item)||item.type==="spell"||item.type==="weapon"&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.type!=="attack"||!activity.canUse)continue;if(name==="Opportunity Attack"&&(activity.attack?.type?.value!=="melee"||item.type!=="weapon"&&!/unarmed strike/i.test(item.name)))continue;choices.push(["basicattack:"+item.id+":"+activity.id,item.name+(activity.name&&activity.name!==item.name?" — "+activity.name:""),abilityArtwork(item,activity)]);}}
  if(!choices.some(x=>/unarmed strike/i.test(x[1])))choices.push(["unarmed:"+ (name==="Opportunity Attack"?"reaction":"action"),"Unarmed Strike","icons/skills/melee/unarmed-punch-fist.webp"]);
  pickAction(w,name,choices,event);return;
  }
  if(name==="Harvest")return game.modules.get(ID).api.harvestTarget(a);
  if(name==="Search"){pickAction(w,name,[["skill:prc","Perception",standardArtwork("Perception")],["skill:inv","Investigation",standardArtwork("Investigation")]],event);return;}
  if(name==="Hide"){await a.rollSkill({skill:"ste",event});return;}
- if(name==="Use an Object"){const choices=a.items.filter(i=>["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object",standardArtwork("Use an Object")]);pickAction(w,name,choices,event);return;}
+ if(name==="Use an Object"){const choices=a.items.filter(i=>inventoryAvailable(i)&&["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object",standardArtwork("Use an Object")]);pickAction(w,name,choices,event);return;}
  if(name==="Dodge"&&CONFIG.statusEffects.some(e=>e.id==="dodging")&&!a.statuses.has("dodging")){
  await a.toggleStatusEffect("dodging",{active:true});
  }
@@ -132,7 +134,7 @@ async function unarmed(a,event){
 const bags=new Map();
 const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","Back","shirt"],["body","Armor","shield-halved"],["wrists","Wrists","hands"],["hands","Hands","hand"],["waist","Waist","grip-lines"],["feet","Feet","shoe-prints"],["ring1","Ring","ring"],["ring2","Ring","ring"],["main","Main Hand","sword"],["off","Off Hand","shield"],["focus","Focus","wand-sparkles"],["other","Accessory","gem"],["artisan","Artisan’s Kit","toolbox"]];
 const bagTypes=["weapon","equipment","consumable","loot","container","tool","backpack"];
-function isBagItem(i){return bagTypes.includes(i.type)&&i.system.identifier!=="unarmed-strike";}
+function isBagItem(i){return bagTypes.includes(i.type)&&i.system.identifier!=="unarmed-strike"&&!isStorageBag(i);}
 function possibleSlots(i){
  if(i.getFlag(ID,"artisanKit"))return ["artisan"];
  if(i.type==="weapon")return ["main","off"];
@@ -168,20 +170,34 @@ function paperDoll(a){
 function bagCategory(i){if(i.type==="weapon")return "weapons";if(i.type==="equipment")return "gear";if(i.type==="consumable")return "consumables";if(["container","backpack"].includes(i.type))return "containers";if(i.type==="tool")return "tools";return "materials";}
 const bagFilters=[["all","All","border-all"],["weapons","Weapons","swords"],["gear","Gear","shirt"],["consumables","Consumables","flask"],["tools","Tools","hammer"],["materials","Materials & Loot","gem"],["containers","Containers","bag-shopping"]];
 function paintBag(w){
- const a=w.actor,s=a.system,items=a.items.filter(isBagItem),query=w.search.toLowerCase(),shown=items.filter(i=>(w.filter==="all"||bagCategory(i)===w.filter)&&i.name.toLowerCase().includes(query)).sort((x,y)=>x.name.localeCompare(y.name)),enc=s.attributes.encumbrance;
- w.root.querySelector(".ccs-bag-wallet").innerHTML=Object.entries(s.currency??{}).map(([k,v])=>'<label>'+esc(k.toUpperCase())+' <input type="number" min="0" step="1" data-currency="'+esc(k)+'" value="'+esc(v)+'"></label>').join("");
+ const a=w.actor,s=a.system,v=inventoryView(a),query=w.search.toLowerCase();
+ if(w.storage==="overflow"&&!v.overflow.length&&!v.inactive.length)w.storage="prepared";
+ const zone=chooseStorage(w,v),bank=zone.key==="bank",prepared=zone.key==="prepared",guild=atGuildBank(a),job=inventoryJob(a);
+ const shown=zone.items.filter(i=>(w.filter==="all"||bagCategory(i)===w.filter)&&String(i.name).toLowerCase().includes(query)).sort((x,y)=>x.name.localeCompare(y.name));
+ w.root.querySelector(".ccs-bag-wallet").innerHTML=Object.entries(s.currency??{}).map(([k,val])=>'<label>'+esc(k.toUpperCase())+' <input type="number" min="0" step="1" data-currency="'+esc(k)+'" value="'+esc(val)+'"></label>').join("");
+ w.root.querySelector(".ts-inv-navigation").innerHTML=inventoryTabs(w,v)+inventoryBagBar(w,v);
  w.root.querySelector(".ccs-bag-filters").innerHTML=bagFilters.map(([k,n,ico])=>btn("filter:"+k,n,icon(ico),w.filter===k?'class="selected"':"")).join("");
- w.root.querySelector(".ccs-bag-count").textContent=shown.length+" / "+items.length+" items"+(Number.isFinite(enc?.value)?" · "+Math.round(enc.value*10)/10+" / "+(enc.max??"—")+" "+(enc.units??"lb"):"");
- w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{const t=i.system,identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item");return '<div class="ccs-bag-card '+(t.equipped?"equipped":"")+'">'+btn("item:"+i.id,n,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'"><span>'+esc(n)+'</span>')+'<div class="ccs-bag-controls">'+("quantity" in t?'<input data-quantity="'+esc(i.id)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+("equipped" in t?btn("equip:"+i.id,t.equipped?"Unequip":"Equip",icon("shirt"),t.equipped?'class="selected"':""):"")+(t.attunement&&identified?btn("attune:"+i.id,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+((t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+i.id,"Use "+n,icon(i.getFlag(ID,"consumable")?"book-open":"dice-d20")):"")+btn("deleteitem:"+i.id,"Remove "+n,icon("trash"))+'</div></div>';}).join("");
+ w.root.querySelector(".ccs-bag-count").innerHTML='<div class="ts-inv-status"><b>'+esc(zone.name)+'</b><span>'+zone.used+(zone.capacity?" / "+zone.capacity:"")+' slots</span></div>'+(bank?'<div class="ts-inv-notice">'+(guild?"Guild hall access · Withdrawals enabled":"Remote banking · Deposits only. Return to the guild hall to withdraw.")+'</div>':w.storage==="packed"?'<div class="ts-inv-notice">Packed items must be unpacked in a safe crafting area before use.</div>':w.storage==="overflow"?'<div class="ts-inv-notice">Recovery storage · Move items to a bag or prepared inventory, or deposit in the bank.</div>':"")+(job?'<div class="ts-inv-job"><span>Unpacking '+esc(job.name)+' · '+Math.max(0,Math.ceil((job.end-Date.now())/1000))+'s</span><progress max="100" value="'+Math.max(0,Math.min(100,100*(Date.now()-job.start)/Math.max(1,job.end-job.start)))+'"></progress></div>':"");
+ const cards=shown.map(i=>{
+ const k=i.id??i._id,t=i.system??{},identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item"),bag=isStorageBag(i);
+ const targets=storageTargets(v,i,zone.key),inactive=v.inactive.some(x=>x.id===k);
+ const move=targets.length&&!inactive?'<div class="ts-inv-transfer"><select class="ts-inv-target" aria-label="Destination">'+targets.map(([key,z])=>'<option value="'+esc(key)+'">'+esc(z.name)+'</option>').join("")+'</select>'+btn((bank?"withdraw:":"transfer:")+k,bank?"Withdraw":"Move",icon(bank?"arrow-down":"right-left"),(bank&&!guild||job)?"disabled":"")+'</div>':"";
+ const image='<img'+(bank?"":rarityAttribute(itemRarity(i,game.user.isGM)))+' src="'+esc(i.img||"icons/svg/item-bag.svg")+'"><span>'+esc(n)+'</span>';
+ const controls=bank?"":(prepared?("quantity" in t?'<input data-quantity="'+esc(k)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+(!bag&&"equipped" in t?btn("equip:"+k,t.equipped?"Unequip":"Equip",icon("shirt")):"")+(!bag&&t.attunement&&identified?btn("attune:"+k,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+(!bag&&(t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+k,"Use "+n,icon("dice-d20")):""):"")+(bag?btn("togglebag:"+k,inactive?"Remove bag":"Equip bag",icon(inactive?"minus":"bag-shopping"),job?"disabled":""):"")+(!inactive?btn("deposit:"+k,"Deposit in guild bank",icon("landmark"),job?"disabled":""):"")+(!inactive?btn("deleteitem:"+k,"Remove "+n,icon("trash")):"");
+ return '<div class="ccs-bag-card ts-inv-card" data-storage-id="'+esc(k)+'">'+(bank?'<div class="ts-inv-bank-item">'+image+'</div>':btn("item:"+k,n,image))+'<small class="ts-inv-card-count">×'+esc(t.quantity??1)+' · '+slotCost(i)+' slot'+(slotCost(i)===1?"":"s")+(bag?" · "+bagCapacity(i)+" capacity":"")+'</small><div class="ccs-bag-controls">'+controls+'</div>'+move+'</div>';
+ }).join("");
+ const free=!query&&w.filter==="all"&&zone.capacity?Math.max(0,zone.capacity-zone.used):0;
+ w.root.querySelector(".ccs-bag-grid").innerHTML=cards+Array.from({length:Math.min(free,144)},()=>'<div class="ts-inv-empty-slot" aria-label="Empty slot"></div>').join("")+(!cards&&!free?'<p>No items in this storage.</p>':"");
 }
 async function equipToSlot(a,item,key){
+ requirePrepared(item);if(isStorageBag(item))throw Error("Equip bags in the inventory bag slots.");
  if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
  if(!possibleSlots(item).includes(key)&&(key!=="other"||item.getFlag(ID,"artisanKit"))){ui.notifications.warn("This item does not fit that slot.");return;}
  const {placed}=equippedSlots(a),existing=placed.get(key);
  if(existing&&existing.id!==item.id)await existing.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});
  await item.update({"system.equipped":true,"flags.the-system.gearSlot":key});
 }
-async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(item.system.equipped)return item.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true});}
+async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped)return item.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true});}
 function installWindowLock(root){
  if(root.classList.contains("ccs-action-popup")||root.querySelector(".ccs-lock"))return;
  const controls=root.querySelector("header>div");if(!controls)return;
@@ -195,12 +211,13 @@ function moveWindow(root){installWindowLock(root);
  const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||root.classList.contains("ccs-locked")||e.target.closest("button"))return;const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,Math.min(windowViewport(root).innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(windowViewport(root).innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
 }
 function toggleBag(a){const w=bags.get(a.uuid);if(w?.root.isConnected){w.root.remove();bags.delete(a.uuid);return;}return openBag(a);}
-function openBag(a,filter="all"){
+async function openBag(a,filter="all"){
  if(!a?.isOwner)return;
+ try{await initializeInventory(a);}catch(e){console.error(ID,e);ui.notifications.error(e.message);return;}
  let w=bags.get(a.uuid);if(w?.root.isConnected){w.filter=filter;raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
- const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,"inventory",{actor:a});
+ const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ts-inv-navigation"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,storage:"prepared",search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,"inventory",{actor:a});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "newitem":await createInventoryItem(a);break;case "item":await showItemDescription(a,i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "storage":w.storage=k;w.filter="all";w.search="";root.querySelector("input[type=search]").value="";paintBag(w);break;case "storagebag":w.storage="packed";w.bagId=k;w.filter="all";paintBag(w);break;case "togglebag":await toggleStorageBag(a,k);paintBag(w);break;case "transfer":{const dest=b.closest(".ts-inv-card")?.querySelector(".ts-inv-target")?.value;if(dest)await moveInventory(a,k,dest,()=>{if(root.isConnected)paintBag(w);});break;}case "deposit":{if(await foundry.applications.api.DialogV2.confirm({window:{title:"Deposit in Guild Bank"},content:"<p>Deposit "+esc(i?.name??"item")+"? Withdrawals require returning to the guild hall.</p>"}))await bankDeposit(a,k);paintBag(w);break;}case "withdraw":{const dest=b.closest(".ts-inv-card")?.querySelector(".ts-inv-target")?.value;if(dest)await bankWithdraw(a,k,dest);paintBag(w);break;}case "newitem":await createInventoryItem(a);break;case "item":await showItemDescription(a,i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 async function createInventoryItem(a){
  if(!a.isOwner)return;
@@ -209,7 +226,7 @@ async function createInventoryItem(a){
  if(!data?.name||!types.includes(data.type))return;
  const [item]=await a.createEmbeddedDocuments("Item",[data]);item?.sheet.render(true);
 }
-async function toggleAttune(a,item){if(!item?.system.attunement)return;const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");return;}await item.update({"system.attuned":!item.system.attuned});}
+async function toggleAttune(a,item){if(!item?.system.attunement)return;if(!item.system.attuned)requirePrepared(item);const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");return;}await item.update({"system.attuned":!item.system.attuned});}
 
 
 function walletSummary(a){
@@ -381,7 +398,7 @@ export async function runActorShortcut(a,action,event){
  if(op==="announce")return announce(a,k,actionText[k]??k);
  const item=a.items.get(k);if(!item?.isOwner)throw Error("This item or ability is no longer available.");
  if(op==="activity"||op==="basicattack"){
-  if(op==="activity"&&item.getFlag(ID,"professionAbility")==="harvest")return game.modules.get(ID).api.harvestTarget(a);
+  requirePrepared(item);if(op==="activity"&&item.getFlag(ID,"professionAbility")==="harvest")return game.modules.get(ID).api.harvestTarget(a);
   const activity=item.system.activities?.get(i);if(!activity?.use)throw Error("This activity is no longer available. Drag it onto the hotbar again.");
   return activity.use({event});
  }
@@ -413,7 +430,7 @@ function favoriteId(a,i){return foundry.utils.buildRelativeUuid(i,a);}
 function isFavorite(a,i){return !!a.system.hasFavorite?.(favoriteId(a,i));}
 async function toggleFavorite(a,i){const id=favoriteId(a,i);if(a.system.hasFavorite(id))return a.system.removeFavorite(id);return a.system.addFavorite({type:"item",id});}
 function favoriteStrip(a){
- const items=a.items.filter(i=>isFavorite(a,i)).sort((x,y)=>x.name.localeCompare(y.name));
+ const items=a.items.filter(i=>isFavorite(a,i)&&inventoryAvailable(i)).sort((x,y)=>x.name.localeCompare(y.name));
  if(!items.length)return "";
  return '<div class="ccs-favorites-strip"><small>Favorites</small><div>'+items.map(i=>btn(i.type==="spell"||i.system.activities?.size?"useitem:"+i.id:"item:"+i.id,i.name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')).join("")+'</div></div>';
 }
@@ -866,3 +883,8 @@ Hooks.once("ready",()=>{
   wrapTemplatePlacement(placement?.TokenPlacement?.prototype,roots);
  }
 });
+
+Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item&&!inventoryAvailable(item)){ui.notifications.warn("Unpack this item before using it.");return false;}});
+
+for(const hook of ["canvasReady","updateCombat","deleteCombat","updateScene"])Hooks.on(hook,()=>{for(const w of bags.values())if(w.root.isConnected)paintBag(w);});
+Hooks.on("updateToken",t=>{const a=t.actor;if(a?.uuid&&bags.get(a.uuid)?.root.isConnected)refresh(a);});
