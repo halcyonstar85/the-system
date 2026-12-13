@@ -1077,3 +1077,29 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ts-obelisk-field{display:grid;gap:6px;color:var(--ccs-tone-5,#91bcd1)}
 .ccs-cs.ts-obelisk-window .ts-obelisk-field input{width:100%;min-height:32px;padding:6px 8px;border:1px solid var(--ccs-tone-8,#365a73);border-radius:3px;background:var(--ccs-tone-9,#173246c9);color:var(--ccs-tone-0,#cceaff);font:inherit}
 .ts-obelisk-muted{margin:0;color:var(--ccs-tone-5,#91bcd1)}
+
+/* Independent guild bank. Render only actual item stacks, never an infinite grid. */
+.ccs-cs.ts-guild-bank-window{width:680px;height:580px;min-width:300px;min-height:220px;max-width:96vw;display:flex;flex-direction:column;overflow:hidden}
+.ts-guild-bank-window>header{flex:none}
+.ts-guild-bank-window>.ts-guild-bank-body{display:flex;flex-direction:column;gap:8px;padding:10px;flex:1;min-height:0;overflow:hidden}
+.ts-guild-bank-toolbar,.ts-guild-bank-rename,.ts-guild-bank-pages{display:flex;gap:8px;align-items:center;justify-content:space-between;flex:none}
+.ts-guild-bank-rename[hidden]{display:none}
+.ts-guild-bank-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:5px;flex:none}
+.ccs-cs .ts-guild-bank-slots button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:62px;overflow:hidden;font-size:10px;overflow-wrap:anywhere}
+.ts-guild-bank-slots i{font-size:17px;color:var(--ccs-tone-7,#99dcf5)}
+.ts-guild-bank-slots small{color:var(--ccs-tone-5,#91bcd1)}
+.ts-guild-bank-window input,.ts-guild-bank-window select{min-width:0;color:var(--ccs-tone-0,#cceaff);background:var(--ccs-tone-9,#173246c9);border:1px solid var(--ccs-tone-8,#365a73);border-radius:3px;padding:4px;font:inherit}
+.ts-guild-bank-window select option{background:#102638;color:#cceaff}
+.ts-guild-bank-rename input{flex:1}
+.ts-guild-bank-count,.ts-guild-bank-pages{font-size:11px;color:var(--ccs-tone-5,#91bcd1)}
+.ts-guild-bank-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));align-content:start;gap:6px;flex:1;min-height:0;overflow:auto}
+.ts-guild-bank-card{display:grid;gap:5px;min-width:0;padding:7px;border:1px solid var(--ccs-tone-6,#487f9c);background:var(--ccs-tone-4,#298db71c);border-radius:3px}
+.ts-guild-bank-item{display:flex;align-items:center;gap:7px;min-height:42px}
+.ts-guild-bank-item img{width:36px;height:36px;object-fit:contain;border:0}
+.ts-guild-bank-item div{display:grid;gap:3px;min-width:0}
+.ts-guild-bank-item b{overflow-wrap:anywhere}
+.ts-guild-bank-item small{font-size:10px;color:var(--ccs-tone-5,#91bcd1)}
+.ts-guild-bank-transfer{display:flex;gap:4px}
+.ts-guild-bank-transfer select{flex:1}
+.ts-guild-bank-window button:disabled{opacity:.45;cursor:not-allowed}
+.ts-guild-bank-empty{grid-column:1/-1;text-align:center;color:var(--ccs-tone-5,#91bcd1)}

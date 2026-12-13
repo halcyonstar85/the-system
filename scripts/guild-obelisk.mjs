@@ -4,6 +4,7 @@ import {tileContains} from "./map-geometry.mjs";
 import {placeNewTile} from "./map-placement.mjs";
 import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
 import {interactTravelObelisk} from "./quick-travel.mjs";
+import {openGuildBank} from "./guild-bank.mjs";
 const ID="the-system",ART="modules/the-system/assets/guild-obelisk.svg";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const windows=new Map();
@@ -103,7 +104,7 @@ async function handle(w,event){
  if(action!=="bank"&&action!=="travel"&&action!=="confirm")return;
  w.busy=true;paint(w);let openedTravel=false;
  try{
-  if(action==="bank"){await game.modules.get(ID).api.openBag(w.actor,"all","bank");}
+  if(action==="bank"){await openGuildBank(w.actor,w.tile);}
   else if(action==="travel"){openedTravel=await interactTravelObelisk(w.actor,{tileUuid:w.tile.uuid});}
   else{
    const choice=sideAttunementOptions(w.actor).find(x=>x.key===w.selected);
