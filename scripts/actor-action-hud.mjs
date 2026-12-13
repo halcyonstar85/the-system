@@ -55,20 +55,27 @@ export function actorHUDAnchor(layout,rail,vw,vh){
  const bound=(n,max)=>Math.max(6,Math.min(Math.max(6,max),n));
  return {left:bound(Number.isFinite(layout.left)?layout.left:vw-rail.width-32,vw-rail.width-6),top:bound(Number.isFinite(layout.top)?layout.top:Math.max(50,(vh-rail.height)/2),vh-rail.height-6)};
 }
-export function actorHUDPanel(anchor,rail,vw,vh){
+// Anchor the flyout to the category stack, never to a viewport-sized hypothetical panel.
+export function actorHUDPanel(anchor,rail,vw,vh,nav){
  const left=Math.max(0,anchor.left-16),right=Math.max(0,vw-anchor.left-rail.width-16);
  const opensRight=left<Math.min(425,vw*.57)&&right>left;
  const width=Math.min(425,vw*.57,opensRight?right:left);
- return {opensRight,width:Math.max(1,width),top:Math.max(6-anchor.top,Math.min(70,vh-6-anchor.top-Math.min(470,vh-12))),maxHeight:Math.min(470,Math.max(1,vh-12))};
+ const top=Math.max(0,nav.top),bottom=Math.min(rail.height,nav.top+nav.height,vh-anchor.top-6);
+ return {opensRight,width:Math.max(1,width),top,maxHeight:Math.max(1,bottom-top)};
+}
+export function actorHUDPanelTop(panel,selectedTop,actualHeight){
+ return Math.max(panel.top,Math.min(selectedTop,panel.top+panel.maxHeight-Math.min(panel.maxHeight,actualHeight)));
 }
 function clamp(){
  if(!root)return;const rail=root.querySelector(".ts-ah-rail");if(!rail)return;
  const b=rail.getBoundingClientRect(),anchor=actorHUDAnchor(layout,b,innerWidth,innerHeight);
  root.style.left=anchor.left+"px";root.style.top=anchor.top+"px";
- const panel=root.querySelector(".ts-ah-panel");if(!panel)return;
- const p=actorHUDPanel(anchor,b,innerWidth,innerHeight);
+ const panel=root.querySelector(".ts-ah-panel"),nav=rail.querySelector("nav");if(!panel||!nav)return;
+ const navBox=nav.getBoundingClientRect(),selected=nav.querySelector("button.active")?.getBoundingClientRect();
+ const p=actorHUDPanel(anchor,b,innerWidth,innerHeight,{top:navBox.top-anchor.top,height:navBox.height});
  root.classList.toggle("opens-right",p.opensRight);
- panel.style.width=p.width+"px";panel.style.top=p.top+"px";panel.style.maxHeight=p.maxHeight+"px";
+ panel.style.width=p.width+"px";panel.style.maxHeight=p.maxHeight+"px";
+ panel.style.top=actorHUDPanelTop(p,selected?selected.top-anchor.top:p.top,panel.getBoundingClientRect().height)+"px";
 }
 function mount(){root=document.createElement("aside");root.className="ts-actor-hud";root.setAttribute("aria-label","Selected character actions");document.body.append(root);
  root.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;clearTip();const d=b.dataset;try{if(d.category){category=category===d.category?null:d.category;filter="";query="";favoritesOnly=false;paint();return;}if(d.filter){filter=d.filter;query="";paint();return;}if(d.cmd==="close"){category=null;paint();return;}if(d.cmd==="sheet"){openCharacter(actor);return;}if(d.cmd==="favorites"){favoritesOnly=!favoritesOnly;paint();return;}if(d.cmd==="spellbook"){game.modules.get(ID).api.openSpellbook(actor);return;}if(d.cmd==="bag"){game.modules.get(ID).api.openBag(actor);return;}const row=rows.get(d.row);if(!row||busy||!actor?.isOwner)return;busy=true;try{if(d.cmd==="star")await toggleFavorite(row);else if(d.cmd==="equip")await equipHUDItem(actor,row.item.id);else await execute(row,e);}finally{busy=false;schedule();}}catch(err){console.error(ID,"Actor HUD",err);ui.notifications.error(err.message??String(err));}});
