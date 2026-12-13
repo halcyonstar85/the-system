@@ -1,6 +1,6 @@
 // Slot storage. Embedded item documents stay authoritative; bank entries are
 // stored separately and transferred in the actor's bulk update.
-const ID="the-system",LOC="inventoryLocation",BAG="inventoryBag",EQUIP="inventoryBagEquipped",INIT="inventoryInitialized",BANK="inventoryVault";
+const ID="the-system",LOC="inventoryLocation",BAG="inventoryBag",EQUIP="inventoryBagEquipped",INIT="inventoryInitialized",BANK="inventoryVault",BASE="inventoryBaseBackpack";
 export const BAG_TIERS=["common","uncommon","rare","veryRare","legendary","artifact"];
 export const BAG_NAMES=["Common","Uncommon","Rare","Epic","Legendary","Mythic"];
 export const SPECIAL_BAGS={harvesting:"Harvester's Satchel",mining:"Miner's Ore Sack",fishing:"Angler's Tackle Bag",cooking:"Chef's Supply Bag",alchemy:"Alchemist's Satchel",blacksmithing:"Smith's Tool Bag",enchanting:"Enchanter's Pouch",tailoring:"Tailor's Sewing Bag",leatherworking:"Leatherworker's Bag",archaeology:"Relic Case"};
@@ -11,6 +11,8 @@ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const setting=(k,fallback)=>{try{return game.settings.get(ID,k)??fallback;}catch{return fallback;}};
 export function bagSlots(a){const s=a?.system?.abilities?.str??{},n=Number(s.mod??Math.floor((Number(s.value??10)-10)/2));return Math.max(1,Math.min(20,Number.isFinite(n)?Math.floor(n):1));}
 export function isStorageBag(i){return !!flag(i,BAG);}
+export function isBaseBackpack(i){return isStorageBag(i)&&flag(i,BASE)===true;}
+export function isProfessionBag(i){return isStorageBag(i)&&!!flag(i,BAG)?.profession;}
 export function isInventoryItem(i){return ["weapon","equipment","consumable","loot","container","tool","backpack"].includes(i?.type)&&i.system?.identifier!=="unarmed-strike";}
 function tier(i){const raw=i.system?.rarities?.first?.()??(i.system?.rarities instanceof Set?[...i.system.rarities][0]:Array.isArray(i.system?.rarities)?i.system.rarities[0]:undefined)??flag(i,"craftRarity")??i.system?.rarity??flag(i,BAG)?.tier??"common";return ({epic:"veryRare",mythic:"artifact",veryrare:"veryRare"})[raw]??raw;}
 export function bagCapacity(i){const b=flag(i,BAG);if(!b)return 0;const rank=Math.max(0,BAG_TIERS.indexOf(tier(i)));return (rank+1)*(b.profession?24:16);}
@@ -22,6 +24,7 @@ export function compatible(bag,item,api=globalThis.game?.modules?.get(ID)?.api){
  const p=flag(bag,BAG)?.profession;if(!p)return true;
  if(flag(item,"artisanKit")===p)return true;
  const material=flag(item,"material"),m=flag(item,"materialDefinition"),tags=m?.tags??[],n=String(item.name??"").toLowerCase();
+ if(p==="fishing"&&material&&/fish|trout|eel|carp|fin|bait|salmon|bass|perch|herring|pike|cod|sardine|catfish|tuna|angler|salamander/.test(n))return true;
  if(p==="fishing"&&(flag(item,"fishingGear")||flag(item,"artificialFly")||flag(item,"tinkerBait")||/fishing (rod|pole|tackle|bait)|\bfish(?:ing)? bait\b/.test(n)||tags.some(t=>["fish","bait"].includes(t))))return true;
  if(p==="harvesting"&&material&&(m?.origin||tags.some(t=>["organic","herb","botanical","plant","raw-hide","bone","meat","fang","fiber"].includes(t))))return true;
  if(p==="mining"&&material&&tags.some(t=>["ore","metal","gem","stone","mineral","forge-metal","uncut-jewel"].includes(t)))return true;
@@ -32,13 +35,30 @@ export function compatible(bag,item,api=globalThis.game?.modules?.get(ID)?.api){
 }
 export function inventoryView(a,options={}){
  const cap=Math.max(1,Number(options.prepared??setting("preparedInventorySlots",12))||12),bankCap=Math.max(1,Number(options.bank??setting("inventoryBankSlots",120))||120);
- const items=Array.from(a?.items??[]).filter(isInventoryItem),bags=items.filter(isStorageBag),equipped=bags.filter(i=>flag(i,EQUIP)).sort((a,b)=>String(id(a)).localeCompare(String(id(b))));
- const active=equipped.slice(0,bagSlots(a)),inactive=equipped.slice(bagSlots(a)),zones=new Map([["prepared",{name:"Prepared Inventory",capacity:cap,used:0,items:[]}],...active.map(i=>[id(i),{name:i.name,bag:i,capacity:bagCapacity(i),used:0,items:[]}])]),where=new Map(),overflow=[];
+ const items=Array.from(a?.items??[]).filter(isInventoryItem),bags=items.filter(isStorageBag),base=bags.find(isBaseBackpack),equipped=bags.filter(i=>i!==base&&flag(i,EQUIP)).sort((a,b)=>String(id(a)).localeCompare(String(id(b))));
+ const extras=equipped.slice(0,bagSlots(a)),active=[...(base?[base]:[]),...extras],inactive=equipped.slice(bagSlots(a));
+ const zones=new Map([["prepared",{name:"Prepared Inventory",capacity:cap,used:0,items:[]}],...active.map(i=>[id(i),{name:isBaseBackpack(i)?"Base Backpack":i.name,bag:i,capacity:bagCapacity(i),used:0,items:[]}])]),where=new Map(),overflow=[];
  const place=(i,key)=>{const z=zones.get(key),n=slotCost(i);if(!z||z.used+n>z.capacity||z.bag&&!compatible(z.bag,i,options.api))return false;z.items.push(i);z.used+=n;where.set(id(i),key);return true;};
+ const spill=i=>{overflow.push(i);where.set(id(i),"overflow");};
  const pending=[];
- for(const i of items){if(equipped.includes(i)){where.set(id(i),"bag");continue;}if(i.system?.equipped&&!isStorageBag(i)){where.set(id(i),"equipped");continue;}const loc=flag(i,LOC);if(loc){if(!place(i,loc)){overflow.push(i);where.set(id(i),"overflow");}}else pending.push(i);}
- for(const i of pending){const keys=flag(a,INIT)?[...active.map(id),"prepared"]:["prepared",...active.map(id)];if(!keys.some(k=>place(i,k))){overflow.push(i);where.set(id(i),"overflow");}}
- const bank=Object.entries(flag(a,BANK)??{}).map(([key,item])=>({...item,_id:key}));return {zones,where,overflow,bags:active,inactive,maxBags:bagSlots(a),bank,bankCapacity:bankCap,bankUsed:bank.reduce((n,i)=>n+slotCost(i),0)};
+ // Honor existing placements first. Overflow is sticky, not a hidden reserve
+ // that automatically moves into the next free slot.
+ for(const i of items){if(i===base||equipped.includes(i)){where.set(id(i),"bag");continue;}if(i.system?.equipped&&!isStorageBag(i)){where.set(id(i),"equipped");continue;}const loc=flag(i,LOC);if(loc){if(!place(i,loc))spill(i);}else pending.push(i);}
+ // New loot never enters a closed general-purpose packed bag automatically.
+ // A compatible profession bag is the exception for that profession's supplies.
+ for(const i of pending){const keys=[...extras.filter(b=>isProfessionBag(b)&&compatible(b,i,options.api)).map(id),"prepared"];if(!keys.some(k=>place(i,k)))spill(i);}
+ const bank=Object.entries(flag(a,BANK)??{}).map(([key,item])=>({...item,_id:key}));return {zones,where,overflow,base,extras,bags:active,inactive,maxBags:bagSlots(a),bank,bankCapacity:bankCap,bankUsed:bank.reduce((n,i)=>n+slotCost(i),0)};
+}
+export function overflowItem(i){const a=i?.actor??i?.parent;return !!(a?.type==="character"&&inventoryView(a).where.get(id(i))==="overflow");}
+export function inventorySupplyAvailable(i){return !isInventoryItem(i)||!overflowItem(i);}
+export function routeInventoryWrites(a,creates,updates,deletes=new Set()){
+ // Route the post-transaction inventory with existing slots reserved before
+ // newly acquired items. Assign actual location flags as part of the write.
+ const rows=Array.from(a.items??[]).filter(i=>!deletes.has(id(i))).map(i=>updates.get(id(i))??i.toObject());
+ const incoming=creates.map((row,n)=>({...row,id:undefined,_id:"incoming-"+n}));
+ const view=inventoryView({items:[...rows,...incoming],system:a.system,flags:a.flags,getFlag:(m,k)=>a.getFlag(m,k)});
+ for(const row of rows){if(!isInventoryItem(row))continue;const loc=view.where.get(id(row));if(!loc||["equipped","bag"].includes(loc)||flag(row,LOC)===loc)continue;row.flags??={};row.flags[ID]??={};row.flags[ID][LOC]=loc;updates.set(id(row),row);}
+ for(let n=0;n<creates.length;n++){const row=creates[n],loc=view.where.get("incoming-"+n);if(!loc||["equipped","bag"].includes(loc))continue;row.flags??={};row.flags[ID]??={};row.flags[ID][LOC]=loc;}
 }
 export function inventoryAvailable(item){
  if(!isInventoryItem(item)||!item?.actor||item.actor.type!=="character"||!flag(item.actor,INIT))return true;
@@ -58,7 +78,7 @@ function splitCopy(source,quantity,{newLocation}={}){
  row.system??={};row.system.quantity=quantity;
  if("equipped" in row.system)row.system.equipped=false;
  if("attuned" in row.system)row.system.attuned=false;
- row.flags??={};row.flags[ID]??={};for(const key of [EQUIP,"gearSlot","craftWriteId"])delete row.flags[ID][key];
+ row.flags??={};row.flags[ID]??={};for(const key of [BASE,EQUIP,"gearSlot","craftWriteId"])delete row.flags[ID][key];
  if(newLocation!==undefined){if(newLocation===null)delete row.flags[ID][LOC];else row.flags[ID][LOC]=newLocation;}
  return row;
 }
@@ -100,13 +120,16 @@ export function normalizeInventoryStacks(a){
  if(!a?.isOwner||a.type!=="character")return Promise.resolve(false);
  const active=normalizing.get(a.uuid);if(active)return active;
  const operation=(async()=>{
-  const p=stackNormalizationPlan(a);if(!p.updates.length&&!p.bankChanged)return false;
+  const p=stackNormalizationPlan(a);
+  const writes=new Map(p.updates.map(patch=>{const row=a.items.get(patch._id).toObject();row.system.quantity=patch["system.quantity"];return [patch._id,row];}));
+  routeInventoryWrites(a,p.creates,writes);
+  if(!writes.size&&!p.creates.length&&!p.bankChanged)return false;
   if(game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Finish the current profession operation before organizing inventory stacks.");
   const actor=a.toObject();delete actor.items;
   if(p.bankChanged){actor.flags??={};actor.flags[ID]??={};actor.flags[ID][BANK]=p.vault;}
   // The existing dnd5e bulk update writes reductions and new documents together.
   // Use full item snapshots, matching the profession transaction contract.
-  const items=p.updates.map(patch=>{const source=a.items.get(patch._id).toObject();source.system.quantity=patch["system.quantity"];return source;});
+  const items=[...writes.values()];
   await a.performBulkUpdate({actor,create:p.creates,item:items,delete:[]},{updateOptions:{diff:false,recursive:false,tsStackNormalization:true}});
   if(Array.from(a.items??[]).some(i=>isInventoryItem(i)&&Number(i.system?.quantity)>stackSize(i)))throw Error("Some inventory stacks could not be split. Inspect the inventory before retrying.");
   return true;
@@ -115,12 +138,23 @@ export function normalizeInventoryStacks(a){
  return operation.finally(()=>normalizing.delete(a.uuid));
 }
 function queueStackNormalization(item,options,userId){
- const a=item?.actor??item?.parent;if(!a?.isOwner||a.type!=="character"||!isInventoryItem(item)||Number(item.system?.quantity)<=stackSize(item)||options?.tsStackNormalization||userId!==game.user.id||normalizing.has(a.uuid))return;
+ const a=item?.actor??item?.parent;if(!a?.isOwner||a.type!=="character"||flag(a,"draft")||!isInventoryItem(item)||options?.tsStackNormalization||userId!==game.user.id||normalizing.has(a.uuid))return;
  clearTimeout(stackTimers.get(a.uuid));
- stackTimers.set(a.uuid,setTimeout(()=>{stackTimers.delete(a.uuid);if(busy.has(a.uuid)||game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a)){queueStackNormalization(item,{},game.user.id);return;}normalizeInventoryStacks(a).catch(e=>{console.error(ID,"Inventory stack normalization",e);ui.notifications.warn(e.message);});},350));
+ stackTimers.set(a.uuid,setTimeout(()=>{stackTimers.delete(a.uuid);if(busy.has(a.uuid)||game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a)){queueStackNormalization(item,{},game.user.id);return;}initializeInventory(a).catch(e=>{console.error(ID,"Inventory routing",e);ui.notifications.warn(e.message);});},350));
 }
 globalThis.Hooks?.on("createItem",queueStackNormalization);
 globalThis.Hooks?.on("updateItem",(item,changes,options,userId)=>queueStackNormalization(item,options,userId));
+function queueCapacityCheck(a,options,userId){
+ if(!a?.isOwner||a.type!=="character"||!flag(a,INIT)||flag(a,"draft")||options?.tsStackNormalization||userId!==game.user.id)return;
+ const item=Array.from(a.items??[]).find(isBaseBackpack)??Array.from(a.items??[]).find(isInventoryItem);
+ if(item)queueStackNormalization(item,options,userId);
+}
+globalThis.Hooks?.on("updateActor",(a,changes,options,userId)=>{
+ if(changes.system?.abilities?.str||Object.keys(changes).some(k=>k.startsWith("system.abilities.str")))queueCapacityCheck(a,options,userId);
+});
+globalThis.Hooks?.on("deleteItem",(i,options,userId)=>queueCapacityCheck(i.actor??i.parent,options,userId));
+globalThis.Hooks?.on("preDeleteItem",(i)=>{if(isBaseBackpack(i)&&!game.user.isGM){ui.notifications.warn("Your base backpack cannot be removed.");return false;}});
+
 
 const busy=new Set(),packingTimers=new Map(),packingTransitions=new Set();
 const PACK="packingBag";
@@ -132,7 +166,7 @@ export function packedAccess(a){return bagsOpen(a)&&safe(a);}
 export function requirePackedAccess(a){if(!packedAccess(a))throw Error("Unpack your bags in a safe crafting area before accessing packed items.");}
 export function packedItemAccess(i,checkSafe=true){
  const a=i?.actor??i?.parent;if(!isInventoryItem(i)||a?.type!=="character"||!flag(a,INIT))return true;
- const loc=inventoryView(a).where.get(id(i));return loc==="prepared"||loc==="equipped"||loc!=="bag"&&(checkSafe?packedAccess(a):bagsOpen(a));
+ const loc=inventoryView(a).where.get(id(i));return loc==="prepared"||loc==="equipped"||!["bag","overflow"].includes(loc)&&(checkSafe?packedAccess(a):bagsOpen(a));
 }
 export function packingMovementBlocked(a,changes){return !!packingEffect(a)&&["x","y","elevation"].some(k=>Object.hasOwn(changes??{},k));}
 function duration(){return Math.max(0,Number(setting("inventoryUnpackSeconds",30))||0)*1000;}
@@ -196,33 +230,32 @@ export function packingControls(a){
 
 function ensure(a){if(!a?.isOwner||a.type!=="character")throw Error("Owned character required.");}
 export async function initializeInventory(a){
- ensure(a);if(flag(a,INIT)){await normalizeInventoryStacks(a);return;}if(busy.has(a.uuid))return;busy.add(a.uuid);
+ ensure(a);if(game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Finish the current profession operation before organizing inventory.");if(flag(a,INIT)&&Array.from(a.items).some(isBaseBackpack)){await normalizeInventoryStacks(a);return;}if(busy.has(a.uuid))return;busy.add(a.uuid);
  try{
-  let bag=Array.from(a.items).find(isStorageBag);if(!bag){const data=bagData();data.flags[ID][EQUIP]=true;[bag]=await a.createEmbeddedDocuments("Item",[data]);if(!bag)throw Error("Starter bag could not be created.");}else if(!Array.from(a.items).some(i=>isStorageBag(i)&&flag(i,EQUIP)))await bag.setFlag(ID,EQUIP,true);
-  const view=inventoryView(a),updates=[];for(const i of a.items){const loc=view.where.get(id(i));if(["prepared","overflow",...view.bags.map(id)].includes(loc)&&!flag(i,LOC))updates.push({_id:id(i),["flags."+ID+"."+LOC]:loc});}
-  if(updates.length)await a.updateEmbeddedDocuments("Item",updates);await a.setFlag(ID,INIT,true);await normalizeInventoryStacks(a);
+  let bag=Array.from(a.items).find(isBaseBackpack);if(!bag){bag=Array.from(a.items).find(i=>isStorageBag(i)&&!isProfessionBag(i)&&flag(i,EQUIP)&&bagCapacity(i)===16&&i.name==="Common Backpack");if(bag)await bag.update({["flags."+ID+"."+BASE]:true,["flags."+ID+"."+EQUIP]:true});else{const data=bagData();data.name="Base Backpack";data.flags[ID][BASE]=true;data.flags[ID][EQUIP]=true;[bag]=await a.createEmbeddedDocuments("Item",[data]);if(!bag)throw Error("Starter bag could not be created.");}}
+  if(!flag(a,INIT))await a.setFlag(ID,INIT,true);await normalizeInventoryStacks(a);
  }finally{busy.delete(a.uuid);}
 }
 function combatHere(){return !!game.combat?.started&&(!game.combat.scene||game.combat.scene.id===canvas?.scene?.id);}
 function safe(a){const ctx=game.modules.get(ID)?.api?.inventorySafe?.(a);return !!ctx?.safe&&!ctx?.combat;}
 export function atGuildBank(a){return !!canvas?.ready&&!!canvas.scene?.getFlag(ID,"inventoryBankHall")&&!combatHere()&&(canvas.tokens?.placeables??[]).some(t=>t.actor?.uuid===a.uuid&&(!t.document?.hidden||game.user.isGM));}
-function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(z.bag&&!compatible(z.bag,item))throw Error("This profession bag cannot hold that item.");if(z.used+slotCost(item)>z.capacity)throw Error("Not enough free inventory slots.");return true;}
+function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(z.bag&&!compatible(z.bag,item))throw Error("This profession bag cannot hold that item.");if(z.used+slotCost(item)>z.capacity)throw Error("Not enough free inventory slots.");return true;}
 export async function moveInventory(a,itemId,destination,refresh=()=>{}){
  ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");if(!checkTarget(a,item,destination))return;
- requirePackedAccess(a);busy.add(a.uuid);
+ const from=inventoryView(a).where.get(itemId);if(from!=="overflow"||destination!=="prepared")requirePackedAccess(a);busy.add(a.uuid);
  try{await item.setFlag(ID,LOC,destination);}finally{busy.delete(a.uuid);refresh();}
 }
 export async function toggleStorageBag(a,itemId){
- ensure(a);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a);if(!isStorageBag(i))throw Error("Bag unavailable.");requirePackedAccess(a);busy.add(a.uuid);
+ ensure(a);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a);if(!isStorageBag(i)||isBaseBackpack(i))throw Error("The base backpack cannot be removed.");requirePackedAccess(a);busy.add(a.uuid);
  try{
  if(flag(i,EQUIP)){if(Array.from(a.items).some(x=>flag(x,LOC)===itemId)||v.zones.get(itemId)?.items.length)throw Error("Empty the bag before removing it.");const p=v.zones.get("prepared");if(p.used+slotCost(i)>p.capacity)throw Error("Make room in prepared inventory for the bag.");await i.update({["flags."+ID+"."+EQUIP]:false,["flags."+ID+"."+LOC]:"prepared"});}
- else{if(v.bags.length>=v.maxBags)throw Error("All available bag slots are occupied.");if(Number(i.system.quantity??1)!==1)throw Error("Separate stacked bags before equipping.");await i.setFlag(ID,EQUIP,true);}
+ else{if(v.extras.length>=v.maxBags)throw Error("All available bag slots are occupied.");if(Number(i.system.quantity??1)!==1)throw Error("Separate stacked bags before equipping.");await i.setFlag(ID,EQUIP,true);}
  }finally{busy.delete(a.uuid);}
 }
 function cleanData(i){const d=clone(i.toObject());for(const k of ["_id","_stats","sort","folder","ownership"])delete d[k];d.system??={};if("equipped" in d.system)d.system.equipped=false;delete d.system.container;d.flags??={};d.flags[ID]??={};delete d.flags[ID][LOC];delete d.flags[ID][EQUIP];delete d.flags[ID].gearSlot;return d;}
 function bankActor(a,vault){const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][BANK]=vault;return d;}
 export async function bankDeposit(a,itemId){
- ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a),loc=v.where.get(itemId);if(!i||!isInventoryItem(i)||["bag","equipped"].includes(loc)||i.system.attuned)throw Error("Unequip and unattune this item before depositing.");if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(itemId))throw Error("Remove this item from the fishing loadout before depositing.");if(inventoryJob(a))throw Error("Wait until the bag timer finishes.");if(i.system.container||Array.from(a.items).some(x=>x.system?.container===itemId))throw Error("Empty containers and remove their contents before banking.");if(v.bankUsed+slotCost(i)>v.bankCapacity)throw Error("Bank is full.");
+ ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a),loc=v.where.get(itemId);if(!i||!isInventoryItem(i)||["bag","equipped","overflow"].includes(loc)||i.system.attuned)throw Error("Move items out of overflow and unequip or unattune them before depositing.");if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(itemId))throw Error("Remove this item from the fishing loadout before depositing.");if(inventoryJob(a))throw Error("Wait until the bag timer finishes.");if(i.system.container||Array.from(a.items).some(x=>x.system?.container===itemId))throw Error("Empty containers and remove their contents before banking.");if(v.bankUsed+slotCost(i)>v.bankCapacity)throw Error("Bank is full.");
  busy.add(a.uuid);try{const vault=clone(flag(a,BANK)??{});const key=foundry.utils.randomID();vault[key]=cleanData(i);await a.performBulkUpdate({actor:bankActor(a,vault),create:[],item:[],delete:[itemId]},{updateOptions:{diff:false,recursive:false}});if(a.items.get(itemId)||!flag(a,BANK)?.[key])throw Error("Deposit could not be verified. Inspect the inventory and bank before retrying.");}finally{busy.delete(a.uuid);}
 }
 export async function bankWithdraw(a,key,destination){
@@ -230,8 +263,11 @@ export async function bankWithdraw(a,key,destination){
  try{delete vault[key];item.flags??={};item.flags[ID]??={};item.flags[ID][LOC]=destination;await a.performBulkUpdate({actor:bankActor(a,vault),create:[item],item:[],delete:[]},{updateOptions:{diff:false,recursive:false}});if(flag(a,BANK)?.[key])throw Error("Withdrawal could not be verified. Inspect the inventory and bank before retrying.");}finally{busy.delete(a.uuid);}
 }
 export async function configureGuildBank(){if(!game.user.isGM||!canvas.scene)throw Error("GM: open the guild hall scene.");const s=canvas.scene,on=!!s.getFlag(ID,"inventoryBankHall");const ok=await foundry.applications.api.DialogV2.confirm({window:{title:"Guild Bank Withdrawal Location"},content:"<p>"+(on?"Remove":"Designate")+" "+esc(s.name)+" as a guild bank withdrawal location?</p>"});if(!ok)return;if(on)await s.unsetFlag(ID,"inventoryBankHall");else await s.setFlag(ID,"inventoryBankHall",true);ui.notifications.info(on?"Bank withdrawal access removed.":"Guild bank withdrawal access enabled.");}
-export function inventoryTabs(w,v){const current=w.storage??"prepared",tabs=[["prepared","Prepared"],["packed","Packed"],["bank","Bank"],...(v.overflow.length||v.inactive.length?[["overflow","Overflow"]]:[])];return '<nav class="ts-inv-tabs">'+tabs.map(([k,n])=>'<button type="button" data-do="storage:'+k+'" class="'+(current===k?"selected":"")+'">'+n+'</button>').join("")+'</nav>';}
-export function inventoryBagBar(w,v){return '<div class="ts-inv-bags"><small>BAG SLOTS · '+v.bags.length+' / '+v.maxBags+'</small><div>'+Array.from({length:v.maxBags},(_,n)=>{const b=v.bags[n];return b?'<div class="ts-inv-bag-slot"><button type="button" data-do="storagebag:'+esc(id(b))+'" class="'+(w.bagId===id(b)?"selected":"")+'" title="'+esc(b.name)+'"><img src="'+esc(b.img)+'"><small>'+v.zones.get(id(b)).used+'/'+bagCapacity(b)+'</small></button><button type="button" data-do="togglebag:'+esc(id(b))+'" title="Remove bag">×</button></div>':'<div class="ts-inv-bag-slot empty" title="Available bag slot"><i class="fas fa-bag-shopping"></i></div>';}).join("")+'</div>'+(v.inactive.length?'<p>'+v.inactive.length+' bag(s) exceed current Strength capacity. Contents are preserved in overflow.</p>':"")+'</div>';}
-export function chooseStorage(w,v){if(w.storage==="bank")return {key:"bank",items:v.bank,used:v.bankUsed,capacity:v.bankCapacity,name:"Personal Guild Bank"};if(w.storage==="overflow")return {key:"overflow",items:[...v.overflow,...v.inactive],used:v.overflow.reduce((n,i)=>n+slotCost(i),0),capacity:0,name:"Recovery Overflow"};if(w.storage==="packed"){if(!v.bags.some(b=>id(b)===w.bagId))w.bagId=id(v.bags[0]);return {key:w.bagId,...(v.zones.get(w.bagId)??{items:[],used:0,capacity:0,name:"No bag equipped"})};}return {key:"prepared",...v.zones.get("prepared")};}
+export function inventoryTabs(w,v){const current=w.storage??"prepared",tabs=[["prepared","Prepared"],["packed","Packed"],["bank","Bank"],...(v.overflow.length||v.inactive.length?[["overflow","Overflow ("+v.overflow.length+")"]]:[])];return '<nav class="ts-inv-tabs">'+tabs.map(([k,n])=>'<button type="button" data-do="storage:'+k+'" class="'+(current===k?"selected":"")+'">'+n+'</button>').join("")+'</nav>';}
+export function inventoryBagBar(w,v){
+ const cell=(bag,base=false)=>bag?'<div class="ts-inv-bag-slot'+(base?" ts-inv-base-bag":"")+'"><button type="button" data-do="storagebag:'+esc(id(bag))+'" class="'+(w.bagId===id(bag)?"selected":"")+'" title="'+esc(base?"Base Backpack":bag.name)+'"><img src="'+esc(bag.img)+'"><small>'+v.zones.get(id(bag)).used+'/'+bagCapacity(bag)+'</small></button>'+(!base?'<button type="button" data-do="togglebag:'+esc(id(bag))+'" title="Remove bag">×</button>':"")+'</div>':'<div class="ts-inv-bag-slot empty" title="Available bag slot"><i class="fas fa-bag-shopping"></i></div>';
+ return '<div class="ts-inv-bags"><small>BASE BACKPACK · ADDITIONAL BAG SLOTS '+v.extras.length+' / '+v.maxBags+'</small><div>'+cell(v.base,true)+Array.from({length:v.maxBags},(_,n)=>cell(v.extras[n])).join("")+'</div>'+(v.inactive.length?'<p>'+v.inactive.length+' bag(s) exceed current Strength capacity. Contents are preserved in overflow.</p>':"")+'</div>';
+}
+export function chooseStorage(w,v){if(w.storage==="bank")return {key:"bank",items:v.bank,used:v.bankUsed,capacity:v.bankCapacity,name:"Personal Guild Bank"};if(w.storage==="overflow")return {key:"overflow",items:[...v.overflow,...v.inactive],used:v.overflow.reduce((n,i)=>n+slotCost(i),0),capacity:0,name:"Overflow Pouch"};if(w.storage==="packed"){if(!v.bags.some(b=>id(b)===w.bagId))w.bagId=id(v.bags[0]);return {key:w.bagId,...(v.zones.get(w.bagId)??{items:[],used:0,capacity:0,name:"No bag equipped"})};}return {key:"prepared",...v.zones.get("prepared")};}
 export function storageTargets(v,item,from){return [...v.zones].filter(([k,z])=>k!==from&&(!z.bag||compatible(z.bag,item))&&z.used+slotCost(item)<=z.capacity);}
 globalThis.Hooks?.once("init",()=>{for(const [k,name,hint,def] of [["preparedInventorySlots","Prepared inventory slots","Immediately accessible item slots.",12],["inventoryBankSlots","Personal bank slots","Maximum slots per character vault.",120],["inventoryUnpackSeconds","Unpacking time (seconds)","Real-world seconds for unpacking or repacking all bags.",30]])game.settings.register(ID,k,{name,hint,scope:"world",config:true,type:Number,default:def,range:{min:k==="inventoryUnpackSeconds"?0:1,max:k==="inventoryBankSlots"?1000:k==="inventoryUnpackSeconds"?300:100,step:1}});});

@@ -1031,3 +1031,8 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-cs.ccs-bag:not(.collapsed,.ts-placement-minimized)>.ccs-cs-main{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto}
 .ccs-cs.ccs-bag>.ccs-cs-main>:not(.ccs-bag-grid){flex:0 0 auto}
 .ccs-cs.ccs-bag>.ccs-cs-main>.ccs-bag-grid{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;align-content:start;overscroll-behavior:contain}
+
+/* The permanent base backpack is visually separate from bonus bag slots. */
+.ccs-bag .ts-inv-base-bag{border-color:#a5e6f7;margin-right:8px;box-shadow:0 0 6px #79c8de50}
+.ccs-bag .ts-inv-base-bag::after{content:"";position:absolute;right:-8px;top:0;bottom:0;border-right:1px solid #4a8298}
+.ccs-bag .ts-inv-tabs button{white-space:nowrap;font-size:10px;letter-spacing:.025em}
