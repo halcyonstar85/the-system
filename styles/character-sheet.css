@@ -1009,7 +1009,6 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-bag .ts-inv-card .ccs-bag-controls{min-height:20px;max-height:40px;overflow:auto;flex:0 1 auto}
 .ccs-bag .ts-inv-transfer{flex:0 0 22px}
 .ccs-bag .ts-inv-empty-slot{display:grid;place-items:center}
-.ccs-bag .ts-inv-stack-slot{border-style:solid;background:#122d3b;color:#7ca8ba}
 .ccs-bag .ts-inv-pack-control{display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid #588da7;padding:6px;color:#b9ebf7;font-size:11px}
 .ccs-bag .ts-inv-pack-control button{padding:6px 8px;white-space:nowrap;color:#d0f7ff}
 .ccs-bag .ts-inv-pack-control button:disabled{opacity:.4;cursor:not-allowed}
