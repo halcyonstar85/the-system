@@ -1,4 +1,4 @@
-import {stackSize,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,isProfessionBag,compatible,isPreparedLocation,PACKED_KEY,bagsOpen} from "./inventory-storage.mjs";
+import {stackSize,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,PACKED_KEY,bagsOpen,acquisitionPlan,isInventoryItem,fishingCatch,markFishingCatch,queueOverflowEffect} from "./inventory-storage.mjs";
 import {hitTravelObelisk,interactTravelObelisk} from "./quick-travel.mjs";
 import {evaluateFishingRoll,postFishingRoll} from "./fishing-roll-chat.mjs";
 import {hitQuestGiver,interactQuestGiver} from "./quests.mjs";
@@ -99,7 +99,29 @@ function announcement(a,title,detail){return ChatMessage.create({speaker:ChatMes
 async function atomic(a,fn){ensure(a);if(inventoryStackBusy(a))throw Error("Inventory stacks are being organized. Retry in a moment.");if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);try{
  const locations=inventoryView(a);
  const original=JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=a.items.filter(i=>locations.where.get(i.id)!=="overflow"&&(locations.where.get(i.id)!==PACKED_KEY||bagsOpen(a))).map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
- let shopReceipt=null;const currencyDelta={};const tx={s,items,creates,shopMoney(n){const before=Object.fromEntries(["cp","sp","ep","gp","pp"].map(k=>[k,Number(a.system.currency?.[k]??0)+(currencyDelta[k]??0)])),after=changeWallet(before,n);for(const k of Object.keys(after))currencyDelta[k]=after[k]-Number(a.system.currency?.[k]??0);},shopReceipt(id){shopReceipt=id;},payGold(n){if(!Number.isSafeInteger(n)||n<1||Number(a.system.currency?.gp??0)+(currencyDelta.gp??0)<n)throw Error("Not enough gold pieces.");currencyDelta.gp=(currencyDelta.gp??0)-n;},credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){const recipes=catalog().recipes,key=professionStackKey(d,recipes);const existing=key&&items.find(i=>{const loc=locations.where.get(i._id),bag=locations.zones.get(loc)?.bag;return !deletes.has(i._id)&&Number(i.system.quantity??0)<stackSize(i)&&professionStackKey(i,recipes)===key&&isPreparedLocation(locations,loc)&&(!bag||compatible(bag,d));});if(existing){existing.system.quantity=Number(existing.system.quantity??0)+q;if(salvageMaterialPrice(d.flags?.[ID]?.material)&&Number(existing.system.price?.value??0)===0&&Number(d.system.price?.value)>0)existing.system.price=copy(d.system.price);if(d.flags?.[ID]?.materialDefinition?.origin){existing.name=d.name;setNativeRarity(existing.system,nativeItemRarity(d.system));existing.system.description=d.system.description;existing.flags[ID].materialDefinition=copy(d.flags[ID].materialDefinition);}updates.set(existing._id,existing);return;}const pending=key&&creates.find(i=>professionStackKey(i,recipes)===key);if(pending){pending.system.quantity+=q;return;}const row=copy(d);row.system??={};row.system.quantity=q;delete row._id;creates.push(row);},touch(i){if(deletes.has(i._id))throw Error("Item unavailable.");updates.set(i._id,i);},take(i,q){if(deletes.has(i._id)||Number(i.system.quantity??0)<q)throw Error("Materials changed.");i.system.quantity-=q;if(i.system.quantity===0){deletes.add(i._id);updates.delete(i._id);}else updates.set(i._id,i);}};
+ let shopReceipt=null;const currencyDelta={};const tx={s,items,creates,shopMoney(n){const before=Object.fromEntries(["cp","sp","ep","gp","pp"].map(k=>[k,Number(a.system.currency?.[k]??0)+(currencyDelta[k]??0)])),after=changeWallet(before,n);for(const k of Object.keys(after))currencyDelta[k]=after[k]-Number(a.system.currency?.[k]??0);},shopReceipt(id){shopReceipt=id;},payGold(n){if(!Number.isSafeInteger(n)||n<1||Number(a.system.currency?.gp??0)+(currencyDelta.gp??0)<n)throw Error("Not enough gold pieces.");currencyDelta.gp=(currencyDelta.gp??0)-n;},credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){
+ const data=copy(d);if(tx.catchProfession==="fishing")markFishingCatch(data);
+ const recipes=catalog().recipes,key=professionStackKey(data,recipes);
+ // Reserve already-owned items and earlier rewards in this transaction.
+ const existingRows=Array.from(a.items??[]).filter(i=>!deletes.has(i.id)).map(i=>items.find(row=>row._id===i.id)??i.toObject());
+ const pendingRows=creates.map((row,n)=>({...row,_id:"pending-"+n,id:undefined}));
+ const live=inventoryView({items:[...existingRows,...pendingRows],system:a.system,flags:a.flags,getFlag:(m,k)=>a.getFlag(m,k)});
+ const candidates=[...items.filter(i=>!deletes.has(i._id)),...pendingRows];
+ const same=i=>!!key&&professionStackKey(i,recipes)===key&&fishingCatch(i)===fishingCatch(data);
+ const merge=(existing,n)=>{
+  existing.system.quantity=Number(existing.system.quantity??0)+n;
+  if(salvageMaterialPrice(data.flags?.[ID]?.material)&&Number(existing.system.price?.value??0)===0&&Number(data.system.price?.value)>0)existing.system.price=copy(data.system.price);
+  if(data.flags?.[ID]?.materialDefinition?.origin){existing.name=data.name;setNativeRarity(existing.system,nativeItemRarity(data.system));existing.system.description=data.system.description;existing.flags[ID].materialDefinition=copy(data.flags[ID].materialDefinition);}
+ };
+ if(!isInventoryItem(data)){const row=copy(data);row.system??={};row.system.quantity=q;delete row._id;creates.push(row);return;}
+ const plan=acquisitionPlan(live,data,q,candidates,same);
+ for(const {row,quantity} of plan.merges){
+  const pendingIndex=pendingRows.indexOf(row);
+  if(pendingIndex>=0)merge(creates[pendingIndex],quantity);
+  else{merge(row,quantity);updates.set(row._id,row);}
+ }
+ for(const {location,quantity} of plan.creates){const row=copy(data);row.system??={};row.system.quantity=quantity;delete row._id;delete row.id;row.flags??={};row.flags[ID]??={};delete row.flags[ID].inventoryBagEquipped;delete row.flags[ID].inventoryBagSlot;delete row.flags[ID].inventoryBaseBackpack;row.flags[ID].inventoryLocation=location;creates.push(row);}
+},touch(i){if(deletes.has(i._id))throw Error("Item unavailable.");updates.set(i._id,i);},take(i,q){if(deletes.has(i._id)||Number(i.system.quantity??0)<q)throw Error("Materials changed.");i.system.quantity-=q;if(i.system.quantity===0){deletes.add(i._id);updates.delete(i._id);}else updates.set(i._id,i);}};
  const value=await fn(tx);if(creates.length||updates.size){mergeCookedStacks(tx,updates,deletes);splitStackWrites(creates,updates,deletes);routeInventoryWrites(a,creates,updates,deletes);}if(JSON.stringify(a.toObject())!==original)throw Error("Character changed during the operation. Retry.");
  // State-only operations should not rewrite the entire actor or inventory.
  if(!shopReceipt&&!creates.length&&!updates.size&&!deletes.size&&!Object.keys(currencyDelta).length){await persistProfessionFlags(a,ID,KEY,raw,s);return value;}
@@ -112,7 +134,7 @@ async function atomic(a,fn){ensure(a);if(inventoryStackBusy(a))throw Error("Inve
  const actual=a.getFlag(ID,KEY)??{};
  if(!sameSavedProfessionState(actual,s)){console.error(ID,"Profession state verification mismatch",{actor:a.uuid,fields:[...new Set([...Object.keys(actual),...Object.keys(s)])].filter(k=>!sameSavedProfessionState({[k]:actual[k]},{[k]:s[k]}))});throw Error("Craft or profession data did not save as expected. Inspect the actor before retrying.");}
  return value;
- }finally{locks.delete(a.uuid);}}
+ }finally{locks.delete(a.uuid);queueOverflowEffect(a);}}
 function materialDefinition(item,mats=catalog().materials){const flags=item?.flags?.[ID]??{},id=flags.material;if(!id)return null;const custom=flags.materialDefinition,base=mats[id]??mats[custom?.baseId];return enrichMaterial(edibleMaterial(custom&&base?{...custom,tags:[...new Set([...(custom.tags??[]),...(base.tags??[])])]}:custom??base));}
 function knownMaterials(a=null){
  const mats={...catalog().materials},owned={},missing=new Set();
@@ -650,7 +672,7 @@ export async function gather(a,id,k,{direct=false}={}){
  return result.quantity;
 }
 function pick(xs){return xs[Math.floor(Math.random()*xs.length)];}
-async function resolveFishingReward(a,scene,id,requester,requestId,period,options={}){const {spot}=checkSpot(a,id,"fishing",scene,requester);const table=await ioTable(spot);if(table)return resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options);let roll;const result=await atomic(a,async tx=>{const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const selected=fishingLoadout(tx.items,s.fishingEquipment),ability=options.ability??"wis",baitId=options.baitId??selected.bait,bait=tx.items.find(i=>i._id===baitId&&fishingBait(i,spot.environment,ability));if((spot.bait!==false||baitId)&&!bait)throw Error("Equip compatible bait in the Fishing profession.");if(ability!=="wis"&&!availableStyles(a,s).some(([k])=>k===ability))throw Error("Fishing style not learned.");if(ability!=="wis")resolveFishingLoadout(tx.items,{tackle:options.tackleId??selected.tackle,rod:options.rodId??selected.rod},ability,spot.tackle);s.fishingEquipment={...selected,bait:bait?._id??"",style:ability,enchantedStyle:enchantedStyle(options.enchantedStyle??s.fishingEquipment?.enchantedStyle)};
+async function resolveFishingReward(a,scene,id,requester,requestId,period,options={}){const {spot}=checkSpot(a,id,"fishing",scene,requester);const table=await ioTable(spot);if(table)return resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options);let roll;const result=await atomic(a,async tx=>{tx.catchProfession="fishing";const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const selected=fishingLoadout(tx.items,s.fishingEquipment),ability=options.ability??"wis",baitId=options.baitId??selected.bait,bait=tx.items.find(i=>i._id===baitId&&fishingBait(i,spot.environment,ability));if((spot.bait!==false||baitId)&&!bait)throw Error("Equip compatible bait in the Fishing profession.");if(ability!=="wis"&&!availableStyles(a,s).some(([k])=>k===ability))throw Error("Fishing style not learned.");if(ability!=="wis")resolveFishingLoadout(tx.items,{tackle:options.tackleId??selected.tackle,rod:options.rodId??selected.rod},ability,spot.tackle);s.fishingEquipment={...selected,bait:bait?._id??"",style:ability,enchantedStyle:enchantedStyle(options.enchantedStyle??s.fishingEquipment?.enchantedStyle)};
  const mod=Number(a.system.abilities[ability]?.mod??0)+fishingTalentBonus(p.talents,{attempt:0,lunker:false,known:false})+(fishingBait(bait,spot.environment,ability)?.check??0);roll=await evaluateFishingRoll("1d20 + @mod",{mod});let success=roll.total>=Number(spot.dc??10);
  const reroll="fish-reroll:"+day();if(!success&&has(s,"fishing","capstone")&&!s.claims[reroll]){s.claims[reroll]=true;roll=await evaluateFishingRoll("1d20 + @mod",{mod});success=roll.total>=Number(spot.dc??10);}
  verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
@@ -695,7 +717,7 @@ export async function fish(a,id){
   return result;
  }finally{session.cancel?.();fishingFX(fxId,"end");fishingActors.delete(a.uuid);}
 }
-export async function rewardLunker(a){gm();return atomic(a,tx=>{if(!tx.s.learned.fishing)throw Error("Learn Fishing first.");if(tx.s.claims["harpooner-crystal"])throw Error("Legendary lunker reward already claimed.");tx.add(crystalData("fighter"),1);earned(tx.s,"fishing",25);tx.s.claims["harpooner-crystal"]=true;});}
+export async function rewardLunker(a){gm();return atomic(a,tx=>{if(!tx.s.learned.fishing)throw Error("Learn Fishing first.");if(tx.s.claims["harpooner-crystal"])throw Error("Legendary lunker reward already claimed.");tx.catchProfession="fishing";tx.add(crystalData("fighter"),1);earned(tx.s,"fishing",25);tx.s.claims["harpooner-crystal"]=true;});}
 export async function finishContract(a,id){gm();return atomic(a,tx=>{const c=catalog().contracts[id];if(!c||!tx.s.learned[c.profession])throw Error("Profession not learned.");if(tx.s.contracts[id])throw Error("Contract already completed.");let need=positive(c.quantity);const items=tx.items.filter(i=>c.material?ingredientMatches(c.material,i.flags?.[ID]?.material,materialDefinition(i)):i.flags?.[ID]?.craftedRecipe===c.recipe);for(const i of items){const n=Math.min(need,Number(i.system.quantity??0));if(n>0){tx.take(i,n);need-=n;}if(!need)break;}if(need)throw Error("Contract supplies missing.");tx.s.contracts[id]=true;earned(tx.s,c.profession,c.xp??20);});}
 const opt=(v,n)=>'<option value="'+esc(v)+'">'+esc(n)+'</option>';
 const select=(name,rows)=>'<select name="'+name+'">'+rows.map(([v,n])=>opt(v,n)).join("")+'</select>';
@@ -830,7 +852,7 @@ const corpseLoot=createCorpseLoot({
  },
  clean:data=>validateProfessionItem(normalizePackData(data,copy)),
  receipt:(a,id)=>!!a.getFlag(ID,KEY)?.claims?.[lootReceipt(id)],
- grant:(a,row,q,id,exact=false)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This loot transfer was already received.");if(row.kind==="currency")tx.credit(row.currency,q);else if(exact){const data=copy(row.item);delete data._id;data.system.quantity=q;tx.creates.push(data);}else tx.add(copy(row.item),q);tx.s.claims[lootReceipt(id)]=true;}),
+ grant:(a,row,q,id,exact=false)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This loot transfer was already received.");if(row.kind==="currency")tx.credit(row.currency,q);else if(exact){const data=copy(row.item);delete data._id;delete data.id;data.system.quantity=q;if(data.flags?.[ID]){delete data.flags[ID].inventoryLocation;delete data.flags[ID].inventoryBagEquipped;delete data.flags[ID].inventoryBagSlot;delete data.flags[ID].inventoryBaseBackpack;}tx.creates.push(data);}else tx.add(copy(row.item),q);tx.s.claims[lootReceipt(id)]=true;}),
  debit:(a,itemId,q,snapshot,id)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This drop was already completed.");const source=tx.items.find(i=>i._id===itemId);if(!canDropItem(source,tx.items)||JSON.stringify(source)!==JSON.stringify(snapshot))throw Error("Inventory changed. Retry the drop.");tx.take(source,q);tx.s.claims[lootReceipt(id)]=true;}),
  harvestAccess:(corpse,a)=>harvestAccess(corpse.getFlag(ID,"harvested"),creatureInfo(corpse).size,a?.baseActor?.uuid??a?.uuid),
  harvest:(a,doc)=>harvestCorpse(a,doc,true),
@@ -1128,7 +1150,7 @@ function mergeCookedStacks(tx,updates,deletes){
  for(const item of tx.items){
   if(deletes.has(item._id)||item.flags?.[ID]?.material)continue;
   const base=professionStackKey(item,recipes);if(!base)continue;
-  const key=JSON.stringify([base,item.flags?.[ID]?.inventoryLocation??null,!!item.system?.equipped]);
+  const key=JSON.stringify([base,item.flags?.[ID]?.inventoryLocation??null,!!item.system?.equipped,fishingCatch(item)]);
   let count=Number(item.system.quantity??0);if(count<1)continue;
   const group=groups.get(key)??[];
   for(const first of group){
@@ -1205,7 +1227,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
  let keepCombatPause=false;
  try{
  const result=await atomic(a,async tx=>{
-  const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);
+  tx.catchProfession="fishing";const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);
   const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");
   const bait=options.baitId?tx.items.find(i=>i._id===options.baitId&&fishingBait(i,spot.environment,options.ability??"wis")):options.baitId===""?null:tx.items.find(i=>fishingBait(i,spot.environment,options.ability??"wis"));
   if((spot.bait!==false||options.baitId)&&!bait)throw Error("Selected fishing bait is unavailable.");
