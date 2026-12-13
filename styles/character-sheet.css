@@ -1103,3 +1103,49 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ts-guild-bank-transfer select{flex:1}
 .ts-guild-bank-window button:disabled{opacity:.45;cursor:not-allowed}
 .ts-guild-bank-empty{grid-column:1/-1;text-align:center;color:var(--ccs-tone-5,#91bcd1)}
+
+/* Compact inventory only; spellbook and learned skill cards retain their own layouts. */
+.ccs-cs.ts-inventory-window{width:520px;min-width:265px}
+.ts-inventory-window [hidden]{display:none!important}
+.ccs-bag.ts-inventory-window .ts-inv-navigation{gap:5px}
+.ccs-bag.ts-inventory-window .ts-inv-bags{padding:0 0 8px;border:0;border-bottom:1px solid var(--ccs-tone-6,#487f9c);background:none}
+.ccs-bag.ts-inventory-window .ts-inv-bags>div{gap:6px;align-items:center}
+.ccs-bag.ts-inventory-window .ts-inv-bag-slot{width:58px;height:58px;border-color:var(--ccs-tone-6,#487f9c);background:var(--ccs-tone-9,#173246c9)}
+.ccs-bag.ts-inventory-window .ts-inv-bag-slot img{width:35px;height:35px}
+.ccs-bag.ts-inventory-window .ts-inv-bag-slot small{font-size:10px;line-height:1}
+.ccs-bag.ts-inventory-window .ts-inv-bag-slot.ts-inv-coin-purse{margin-left:auto}
+.ccs-bag.ts-inventory-window .ts-inv-overflow-bag{border-color:#cf9056;color:#ffd18c}
+.ccs-bag.ts-inventory-window .ts-inv-overflow-bag i{font-size:24px;color:#ffd18c}
+.ccs-bag.ts-inventory-window .ccs-bag-grid{--ts-inv-cell-width:84px;--ts-inv-cell-height:84px;gap:6px;padding:2px;grid-template-columns:repeat(auto-fill,84px);grid-auto-rows:84px;align-content:start}
+.ccs-bag.ts-inventory-window .ccs-bag-grid>:is(.ts-inv-card,.ts-inv-empty-slot){width:84px;height:84px;min-width:84px;max-width:84px;min-height:84px;max-height:84px;aspect-ratio:1}
+.ccs-bag.ts-inventory-window .ts-inv-card{position:relative;padding:0;gap:0;border:0;background:none}
+.ccs-bag.ts-inventory-window .ts-inv-card>button{position:relative;display:block;width:100%;height:100%;min-height:0;max-height:none;padding:0;flex:none;border:1px solid var(--ccs-tone-6,#487f9c);overflow:hidden;background:var(--ccs-tone-9,#173246c9)}
+.ccs-bag.ts-inventory-window .ts-inv-card>button>img{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);max-width:none;max-height:none;object-fit:contain;flex:none}
+.ccs-bag.ts-inventory-window .ts-inv-card>button>.ts-inv-item-name{position:absolute;bottom:0;left:0;right:0;padding:3px 3px 2px;background:linear-gradient(transparent,rgba(3,12,22,.95) 35%);color:#e5f6ff;font-size:10px;line-height:11px;text-shadow:0 1px 2px #000;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ccs-bag.ts-inventory-window .ts-inv-stack-count{position:absolute;top:3px;right:3px;padding:2px 4px;background:#081825e6;border:1px solid #578caa;border-radius:3px;color:#e5f6ff;font-size:12px;font-weight:700;line-height:1}
+.ccs-bag.ts-inventory-window .ts-inv-card.selected>button{border-color:var(--ccs-tone-11,#7cdbff);box-shadow:inset 0 0 0 2px var(--ccs-tone-11,#7cdbff),0 0 6px var(--ccs-tone-12,#54c5ff55)}
+.ccs-bag.ts-inventory-window .ts-inv-empty-slot{border:1px solid var(--ccs-tone-42,#385e79);background:var(--ccs-tone-43,#10283b88)}
+.ts-inventory-window .ts-inv-selection{display:grid;gap:6px;padding:8px;border:1px solid var(--ccs-tone-6,#487f9c);background:var(--ccs-tone-4,#298db71c);border-radius:4px}
+.ts-inventory-window .ts-inv-selected-title{display:flex;align-items:center;gap:8px}
+.ts-inventory-window .ts-inv-selected-title b{flex:1;min-width:0;overflow-wrap:anywhere}
+.ts-inventory-window .ts-inv-selected-title small{color:var(--ccs-tone-5,#91bcd1)}
+.ts-inventory-window .ts-inv-selected-actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.ts-inventory-window .ts-inv-selected-actions button{min-width:30px;min-height:27px;padding:5px}
+.ts-inventory-window .ts-inv-selected-actions input{width:58px;height:27px}
+.ts-inventory-window .ts-inv-selection .ts-inv-transfer{margin:0;flex:none}
+.ts-inventory-window .ts-inv-selection .ts-inv-transfer select{flex:1;min-width:0}
+.ts-inventory-window .ts-inv-purse{display:grid;gap:12px;padding:10px 2px}
+.ts-coin-purse-head{display:flex;gap:14px;align-items:center;padding:6px 8px 12px;border-bottom:1px solid var(--ccs-tone-6,#487f9c)}
+.ts-coin-purse-head img{width:72px;height:72px;object-fit:contain;border:0}
+.ts-coin-purse-head>div{display:grid;gap:5px}
+.ts-coin-purse-head b{font-size:20px;color:var(--ccs-tone-7,#99dcf5)}
+.ts-coin-purse-head small{color:var(--ccs-tone-5,#91bcd1)}
+.ts-coin-purse-grid{display:grid;gap:6px}
+.ts-coin-purse-row{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(80px,110px);align-items:center;gap:8px;border:1px solid var(--ccs-tone-6,#487f9c);border-radius:4px;padding:8px;background:var(--ccs-tone-4,#298db71c)}
+.ts-coin-purse-row i{font-size:20px;color:#e6c76a;text-align:center}
+.ts-coin-purse-row[data-coin="pp"] i{color:#d4e6f5}
+.ts-coin-purse-row[data-coin="ep"] i{color:#93bfae}
+.ts-coin-purse-row[data-coin="sp"] i{color:#c0c8d3}
+.ts-coin-purse-row[data-coin="cp"] i{color:#ca8c64}
+.ts-coin-purse-row span small{color:var(--ccs-tone-5,#91bcd1);margin-left:4px}
+.ccs-cs .ts-coin-purse-row input{min-width:0;width:100%;text-align:right;font-variant-numeric:tabular-nums;color:var(--ccs-tone-0,#cceaff);background:var(--ccs-tone-9,#173246c9);border:1px solid var(--ccs-tone-8,#365a73);border-radius:3px}
