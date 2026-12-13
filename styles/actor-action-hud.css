@@ -28,7 +28,7 @@
 .ts-ah-search{flex:none}
 .ts-ah-list{flex:1;min-height:0;max-height:none;overflow-y:auto}
 
-/* Keep flyouts next to the category stack; the JS measures the actual rail and panel. */
+/* Keep flyouts next to the full HUD; the JS measures the expanded rail. */
 .ts-ah-panel{top:0}
 .ts-ah-body{min-height:0;flex:1 1 auto}
 .ts-ah-content{min-height:0;overflow:hidden}
@@ -42,3 +42,8 @@
 .ts-ah-portrait-menu{position:fixed;z-index:9999;min-width:205px;max-width:calc(100vw - 12px);padding:5px;display:flex;flex-direction:column;gap:3px;background:linear-gradient(150deg,var(--ccs-tone-28,#102638),#071722f7);border:1px solid var(--ccs-tone-55,#6abed3);border-radius:4px;box-shadow:0 0 14px #259dc333,0 4px 16px #0007;color:#d7f3ff;font:12px/1.35 system-ui,sans-serif}
 .ts-ah-portrait-menu button{display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px;margin:0;text-align:left;font:inherit;color:inherit;border:1px solid transparent;border-radius:3px;background:transparent;box-shadow:none;cursor:pointer}
 .ts-ah-portrait-menu button span{flex:1}.ts-ah-portrait-menu button i{width:14px;text-align:center;color:#9ad8e8}.ts-ah-portrait-menu button:hover,.ts-ah-portrait-menu button:focus-visible{background:#235469;border-color:#6abed3;color:#effcff}
+
+/* Fixed full-rail flyout height, independent of list contents. */
+.ts-ah-panel{top:0;box-sizing:border-box}
+.ts-ah-panel .ts-ah-body{flex:1 1 0;min-height:0}
+.ts-ah-panel .ts-ah-list{flex:1 1 0;min-height:0;overflow-y:auto}
