@@ -38,12 +38,13 @@ function copyStyles(doc){
 }
 function headerButton(root){
  const header=root.querySelector(":scope > header,:scope > .window-header");
- if(!header||!root.matches(".ccs-cs"))return;
+ if(!header||!root.matches(".ccs-cs,.ccs-floating-chat"))return;
+ if(root.ownerDocument!==document&&!detached.has(root))return;
  if(isCharacterChild(root)){header.querySelectorAll(".ccs-window-detach").forEach(b=>b.remove());return;}
  if(header.querySelector(".ccs-window-detach"))return;
  // Keep transient modal workflows and action menus in the main workspace.
  if(root.matches("dialog,[aria-modal='true'],.ccs-action-popup"))return;
- const b=root.ownerDocument.createElement("button");b.type="button";b.className="ccs-window-detach";b.title="Pop out to another monitor";b.setAttribute("aria-label",b.title);b.innerHTML='<i class="fas fa-up-right-from-square"></i>';
+ const b=root.ownerDocument.createElement("button");b.type="button";b.className="ccs-window-detach"+(root.matches(".ccs-floating-chat")?" header-control":"");b.title="Pop out to another monitor";b.setAttribute("aria-label",b.title);b.innerHTML='<i class="fas fa-up-right-from-square"></i>';
  b.addEventListener("pointerdown",e=>e.stopPropagation());
  b.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();if(detached.has(root))redock(root);else popout(root);});
  const close=header.querySelector('button[data-do="close"],button[data-op="close"],button[data-close],button[data-action="close"],button[data-q-action="close"],button[data-shop="close"]')??header.querySelector(".fa-xmark,.fa-times")?.closest("button");
@@ -58,7 +59,7 @@ function redock(root,{close=true,restoreRoot=true}={}){
  try{clearTransient(state.popup.document);}catch{}
  if(restoreRoot&&root.parentNode){
   root.classList.remove("ccs-external-window");for(const [k,v] of Object.entries(state.position))root.style[k]=v;
-  document.body.append(root);paintDetach(root,false);raiseWindow(root);
+  document.body.append(root);paintDetach(root,false);Hooks.callAll("ccsWindowDocumentChanged",root);raiseWindow(root);
  }
  if(close&&!state.popup.closed)state.popup.close();
  applyStack();
@@ -77,7 +78,7 @@ function popout(root){
   const onResize=()=>{for(const child of familyChildren(actorOf(root)))if(child.ownerDocument===doc)clampChild(child);};
   const skinObserver=new MutationObserver(()=>{if(popup.closed)return;for(const [src,dst] of [[document.documentElement,doc.documentElement],[document.body,doc.body]]){dst.className=src.className;for(const a of src.attributes)if(a.name.startsWith("data-"))dst.setAttribute(a.name,a.value);const c=getComputedStyle(src);for(const k of c)if(k.startsWith("--"))dst.style.setProperty(k,c.getPropertyValue(k));}});
   state={popup,position,observer,skinObserver,onClose,onResize,poll:null,stopEvents:null};detached.set(root,state);
-  root.classList.add("ccs-external-window");clearTransient(document);doc.body.append(root);paintDetach(root,true);
+  root.classList.add("ccs-external-window");clearTransient(document);doc.body.append(root);paintDetach(root,true);Hooks.callAll("ccsWindowDocumentChanged",root);
   if(root.matches(".ccs-character-window"))for(const child of familyChildren(actorOf(root)))moveChild(child,doc);
   state.stopEvents=installStackEvents(doc);popup.addEventListener("resize",onResize);applyStack();
   observer.observe(doc.body,{childList:true});skinObserver.observe(document.body,{attributes:true});skinObserver.observe(document.documentElement,{attributes:true});
@@ -108,6 +109,7 @@ function applyStack(){
 export function raiseWindow(root){
  if(!root?.isConnected||!windowElement(root))return;
  if(detached.has(root)){detached.get(root).popup.focus();return;}
+ if(root.ownerDocument!==document&&!isCharacterChild(root)){windowViewport(root).focus?.();return;}
  routeChild(root);
  if(!managed.has(root))managed.set(root,{key:null,app:null});
  order=raiseOrder(order,root);applyStack();
@@ -134,7 +136,7 @@ function nativeKey(app,root){
 function nativeRendered(app){
  if(!game.ready)return;
  const root=appRoot(app);if(!windowElement(root)||root.matches(".ccs-cs"))return;
- const old=managed.get(root);if(old?.app===app)return;
+ const old=managed.get(root);if(old?.app===app){headerButton(root);return;}
  registerWindow(root,nativeKey(app,root),{app,raise:!old});
 }
 function endDrag(e){

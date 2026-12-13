@@ -835,7 +835,7 @@ Hooks.once("init",()=>{
  game.settings.register(ID,"windowLocks",{scope:"client",config:false,type:Object,default:{}});
  game.settings.register(ID,"characterScale",{scope:"client",config:false,type:Number,default:1});
  game.settings.register(ID,"tokenizerIntegration",{name:"Tokenizer 2 integration",hint:"Use Tokenizer 2 when editing character artwork, if installed.",scope:"client",config:true,type:Boolean,default:true});
- game.settings.register(ID,"hudFade",{name:"Fade inactive HUD windows",hint:"Fade floating toolbars, hotbar, chat and sidebar windows when not in use.",scope:"client",config:true,type:Boolean,default:true,onChange:enabled=>document.body.classList.toggle("ccs-no-hud-fade",!enabled)});
+ game.settings.register(ID,"hudFade",{name:"Fade inactive HUD windows",hint:"Fade floating toolbars, hotbar, chat and sidebar windows when not in use.",scope:"client",config:true,type:Boolean,default:false,onChange:enabled=>document.body.classList.toggle("ccs-no-hud-fade",!enabled)});
 });
 Hooks.once("ready",()=>document.body.classList.toggle("ccs-no-hud-fade",!game.settings.get(ID,"hudFade")));
 

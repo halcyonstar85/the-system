@@ -906,7 +906,7 @@ body :is(.application.ts-holographic-dialog,.application:has(.ts-fishing-panel))
 @container (max-width:450px){.ccs-character-window .ccs-paper-doll>.ccs-gear-center{grid-row:1;grid-column:1/-1}.ccs-character-window .ccs-paper-doll>.ccs-gear-center>button.ccs-gear-portrait{min-height:220px}.ccs-character-window .ccs-paper-doll>.ccs-gear-attunement{grid-row:3}}
 
 .ccs-cs-dots .ccs-death-roll{padding:3px 5px;cursor:pointer;color:#c4e6fa}
-.ccs-floating-chat.ccs-locked:not(.ccs-chat-collapsed){width:var(--ts-chat-width)!important;min-width:var(--ts-chat-width)!important;max-width:var(--ts-chat-width)!important;height:var(--ts-chat-height)!important;min-height:var(--ts-chat-height)!important;max-height:var(--ts-chat-height)!important;overflow:hidden}
+.ccs-floating-chat.ccs-locked:not(.ccs-chat-collapsed):not(.ccs-chat-external):not(.ccs-external-window){width:var(--ts-chat-width)!important;min-width:var(--ts-chat-width)!important;max-width:var(--ts-chat-width)!important;height:var(--ts-chat-height)!important;min-height:var(--ts-chat-height)!important;max-height:var(--ts-chat-height)!important;overflow:hidden}
 .ccs-floating-chat>.window-content{flex:1 1 0;min-height:0!important;min-width:0!important;overflow:hidden}
 .ccs-floating-chat :is(.chat-log,#chat-log,.chat-scroll){min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere}
 .ccs-floating-chat :is(.chat-message,.message-content){min-width:0;max-width:100%;overflow-wrap:anywhere}
@@ -939,15 +939,35 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-cs.ts-placement-minimized>:not(header){display:none!important}
 
 /* Locked chat geometry is captured synchronously, independently of message content. */
-.ccs-floating-chat.ccs-locked:not(.ccs-chat-collapsed){left:var(--ts-chat-left)!important;top:var(--ts-chat-top)!important;right:auto!important;bottom:auto!important;box-sizing:border-box!important;flex:none!important}
+.ccs-floating-chat.ccs-locked:not(.ccs-chat-collapsed):not(.ccs-chat-external):not(.ccs-external-window){left:var(--ts-chat-left)!important;top:var(--ts-chat-top)!important;right:auto!important;bottom:auto!important;box-sizing:border-box!important;flex:none!important}
 .ccs-floating-chat.ccs-locked>.window-content{flex:1 1 0!important;min-height:0!important;min-width:0!important;overflow:hidden!important}
 .ccs-floating-chat.ccs-locked :is(.chat-log,#chat-log,.chat-scroll){min-height:0!important;min-width:0!important;overflow-y:auto!important;overflow-x:hidden!important}
 .ccs-cs .ccs-cs-initiative{display:flex;align-items:center;justify-content:center;gap:4px;min-height:20px;padding:2px 3px;font-size:11px;white-space:nowrap}
 .ccs-cs>header .ccs-window-detach{flex:none;width:24px;cursor:pointer}
 
-.ccs-floating-chat:not(.ccs-chat-collapsed){height:var(--ts-chat-height,560px)!important;min-height:var(--ts-chat-height,560px)!important;max-height:var(--ts-chat-height,560px)!important;}
+.ccs-floating-chat:not(.ccs-chat-collapsed):not(.ccs-chat-external):not(.ccs-external-window){height:var(--ts-chat-height,560px)!important;min-height:var(--ts-chat-height,560px)!important;max-height:var(--ts-chat-height,560px)!important;}
 
 /* Skill proficiency: hollow, filled, or filled with an outer expertise ring. */
 .ccs-cs-skills .ccs-skill-proficiency{display:inline-block;box-sizing:border-box;width:8px;height:8px;border:1px solid currentColor;border-radius:50%;margin:0 5px 0 3px;vertical-align:1px;flex-shrink:0;font-style:normal}
 .ccs-cs-skills .ccs-skill-proficiency.proficient,.ccs-cs-skills .ccs-skill-proficiency.expertise{background:currentColor}
 .ccs-cs-skills .ccs-skill-proficiency.expertise{outline:1px solid currentColor;outline-offset:2px}
+
+/* Dedicated browser chat is viewport-sized; the browser owns its geometry. */
+.ccs-floating-chat:is(.ccs-chat-external,.ccs-external-window){
+ position:fixed!important;inset:0!important;margin:0!important;
+ width:100vw!important;height:100vh!important;
+ min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
+ transform:none!important;zoom:1!important;box-sizing:border-box!important;
+ display:flex!important;flex-direction:column!important;resize:none!important;overflow:hidden!important;
+ opacity:1!important;transition:none!important;
+}
+.ccs-floating-chat:is(.ccs-chat-external,.ccs-external-window)>.window-header{flex:0 0 auto!important;cursor:default!important}
+.ccs-floating-chat:is(.ccs-chat-external,.ccs-external-window)>.window-content{
+ display:flex!important;flex-direction:column!important;flex:1 1 0!important;
+ width:100%!important;height:auto!important;min-width:0!important;min-height:0!important;max-height:none!important;overflow:hidden!important;
+}
+.ccs-floating-chat:is(.ccs-chat-external,.ccs-external-window) :is(.chat-log,#chat-log,.chat-scroll){
+ flex:1 1 0!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;
+}
+.ccs-floating-chat:is(.ccs-chat-external,.ccs-external-window) :is(.ccs-chat-resize,.ccs-chat-minimize){display:none!important}
+.ccs-floating-chat .ccs-window-detach{flex:0 0 24px;cursor:pointer}
