@@ -3,6 +3,7 @@ import {sideAttunementOptions,synchronizationStatus,grantObeliskAttunement} from
 import {tileContains} from "./map-geometry.mjs";
 import {placeNewTile} from "./map-placement.mjs";
 import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
+import {interactTravelObelisk} from "./quick-travel.mjs";
 const ID="the-system",ART="modules/the-system/assets/guild-obelisk.svg";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const windows=new Map();
@@ -41,7 +42,7 @@ export async function placeGuildObelisk(){
   const root=createWindow("SYSTEM // PLACE OBELISK","guild-obelisk-placement",{modal:true,close:()=>done(null)});
   placement={root,done};
   const body=root.querySelector(".ts-obelisk-body");
-  body.innerHTML='<div class="ts-obelisk-identity"><img src="'+ART+'" alt=""><div><b>Obelisk</b><small>Guild access terminal</small></div></div><label class="ts-obelisk-field">Artwork path<input name="art" value="'+ART+'"></label><label class="ts-obelisk-field">Interaction range (ft)<input name="range" type="number" min="5" max="100" value="15"></label><div class="ts-obelisk-actions">'+button("place","Place Obelisk","location-dot")+button("cancel","Cancel")+'</div>';
+  body.innerHTML='<div class="ts-obelisk-identity"><img src="'+ART+'" alt=""><div><b>Obelisk</b><small>Guild access &amp; travel terminal</small></div></div><label class="ts-obelisk-field">Artwork path<input name="art" value="'+ART+'"></label><label class="ts-obelisk-field">Interaction range (ft)<input name="range" type="number" min="5" max="100" value="15"></label><div class="ts-obelisk-actions">'+button("place","Place Obelisk","location-dot")+button("cancel","Cancel")+'</div>';
   body.addEventListener("click",e=>{
    const op=e.target.closest("button[data-ob-action]")?.dataset.obAction;
    if(op==="cancel")done(null);
@@ -69,7 +70,7 @@ export function obeliskPanelHTML({name,sync,options=[],page="home",selected="",b
  const subject='<div class="ts-obelisk-subject"><span>'+esc(name)+'</span><span class="ts-obelisk-status">'+(near?"CONNECTED":"OUT OF RANGE")+'</span></div>';
  const locked=busy||!near;
  if(sync){
-  return identity+subject+'<section class="ts-obelisk-objective"><h3><i class="fas fa-lock" aria-hidden="true"></i> Attunement Synchronization</h3><b>'+esc(sync.name)+'</b><p>'+esc(sync.requirement)+'</p></section><div class="ts-obelisk-menu">'+button("bank","Guild Bank","landmark",locked)+button("apply","Apply for Additional Attunement","lock",true,'title="Attunement Synchronization active"')+'</div>';
+  return identity+subject+'<section class="ts-obelisk-objective"><h3><i class="fas fa-lock" aria-hidden="true"></i> Attunement Synchronization</h3><b>'+esc(sync.name)+'</b><p>'+esc(sync.requirement)+'</p></section><div class="ts-obelisk-menu">'+button("bank","Guild Bank","landmark",locked)+button("travel","Travel Network","gem",locked)+button("apply","Apply for Additional Attunement","lock",true,'title="Attunement Synchronization active"')+'</div>';
  }
  const chosen=options.find(x=>x.key===selected);
  if(page==="confirm"&&chosen){
@@ -78,7 +79,7 @@ export function obeliskPanelHTML({name,sync,options=[],page="home",selected="",b
  if(page==="choose"&&options.length){
   return identity+subject+'<h3 class="ts-obelisk-heading">Additional Attunement</h3><div class="ts-obelisk-classes" role="group" aria-label="Class">'+options.map(x=>button("select",x.name,"",busy,'data-class="'+esc(x.key)+'" aria-pressed="'+(x.key===selected)+'" class="'+(x.key===selected?"selected":"")+'"')).join("")+'</div>'+(chosen?'<section class="ts-obelisk-objective"><h3>'+esc(chosen.name)+'</h3><p>'+esc(chosen.requirement)+'</p></section>':'')+'<div class="ts-obelisk-actions">'+button("review","Continue","arrow-right",locked||!chosen)+button("home","Back","arrow-left",busy)+'</div>';
  }
- return identity+subject+'<div class="ts-obelisk-menu">'+button("bank","Guild Bank","landmark",locked)+button("apply","Apply for Additional Attunement","sparkles",locked||!options.length)+'</div>'+(!options.length?'<p class="ts-obelisk-muted">No additional attunements available.</p>':"");
+ return identity+subject+'<div class="ts-obelisk-menu">'+button("bank","Guild Bank","landmark",locked)+button("travel","Travel Network","gem",locked)+button("apply","Apply for Additional Attunement","sparkles",locked||!options.length)+'</div>'+(!options.length?'<p class="ts-obelisk-muted">No additional attunements available.</p>':"");
 }
 function paint(w){
  if(!w.root.isConnected)return;
@@ -99,10 +100,11 @@ async function handle(w,event){
  if(!nearbyObelisk(w.actor,w.tile)){ui.notifications.warn("The Obelisk is out of range.");paint(w);return;}
  if(action==="apply"&&!synchronizationStatus(w.actor)&&sideAttunementOptions(w.actor).length){w.page="choose";w.selected="";paint(w);return;}
  if(action==="review"&&sideAttunementOptions(w.actor).some(x=>x.key===w.selected)){w.page="confirm";paint(w);return;}
- if(action!=="bank"&&action!=="confirm")return;
- w.busy=true;paint(w);
+ if(action!=="bank"&&action!=="travel"&&action!=="confirm")return;
+ w.busy=true;paint(w);let openedTravel=false;
  try{
   if(action==="bank"){await game.modules.get(ID).api.openBag(w.actor,"all","bank");}
+  else if(action==="travel"){openedTravel=await interactTravelObelisk(w.actor,{tileUuid:w.tile.uuid});}
   else{
    const choice=sideAttunementOptions(w.actor).find(x=>x.key===w.selected);
    if(!choice)throw Error("That attunement is no longer available.");
@@ -111,7 +113,7 @@ async function handle(w,event){
    w.page="home";w.selected="";
   }
  }catch(e){console.error(ID,"Obelisk",e);ui.notifications.error(e.message??String(e));}
- finally{w.busy=false;if(action==="bank")closeWindow(w);else paint(w);}
+ finally{w.busy=false;if(action==="bank"||openedTravel)closeWindow(w);else paint(w);}
 }
 export async function interactGuildObelisk(a,node){
  const tile=await fromUuid(node.tileUuid);if(!tile||!nearbyObelisk(a,tile))throw Error("Approach the Obelisk outside combat.");

@@ -1,4 +1,4 @@
-import {packingEffect} from "./inventory-storage.mjs";
+import {packingEffect,OBELISK_FLAG} from "./inventory-storage.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {chooseMapPlacement,placeNewTile} from "./map-placement.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
@@ -20,15 +20,16 @@ function destination(p){
  const scene=game.scenes.get(p?.scene),region=scene?.regions.get(p?.region),level=scene?.levels.get(p?.level);
  return scene&&region&&level&&Array.from(region.levels??[]).includes(level.id)?{scene,region,level}:null;
 }
+export function travelNodeConfig(tile){return tile?.getFlag(ID,OBELISK_FLAG)??tile?.getFlag(ID,FLAG)??null;}
 function range(t,tile){
  const b=tileBounds(tile),g=Number(tile.parent.grid.size)||100,d=Number(tile.parent.grid.distance)||5;
  if(!b)return false;
  const x=t.x,y=t.y,w=t.width*g,h=t.height*g;
  const dx=Math.max(0,x-b.x-b.width,b.x-x-w),dy=Math.max(0,y-b.y-b.height,b.y-y-h);
- return Math.hypot(dx,dy)*d/g<=Number(tile.getFlag(ID,FLAG)?.range??15);
+ return Math.hypot(dx,dy)*d/g<=Number(travelNodeConfig(tile)?.range??15);
 }
 function eligible(t,tile,user){
- return !!(t&&tile&&tile.getFlag(ID,FLAG)&&!tile.hidden&&!t.hidden&&t.actor?.type==="character"&&!packingEffect(t.actor)&&t.parent?.id===tile.parent?.id&&assigned(tile,levelId(t))&&t.testUserPermission(user,"OWNER")&&range(t,tile));
+ return !!(t&&tile&&travelNodeConfig(tile)&&!tile.hidden&&!t.hidden&&t.actor?.type==="character"&&!packingEffect(t.actor)&&t.parent?.id===tile.parent?.id&&assigned(tile,levelId(t))&&t.testUserPermission(user,"OWNER")&&range(t,tile));
 }
 function sourceToken(a,tile){
  if(!a||!tile?.parent?.tokens)return null;
@@ -40,7 +41,7 @@ function sourceToken(a,tile){
 export function hitTravelObelisk(a,point){
  if(!canvas.ready||!a?.isOwner)return null;
  for(const tile of canvas.scene.tiles){
-  if(!tile.getFlag(ID,FLAG)||!assigned(tile,canvas.level?.id)||!tileContains(tile,point)||!sourceToken(a,tile))continue;
+  if(!tile.getFlag(ID,FLAG)||tile.getFlag(ID,OBELISK_FLAG)||!assigned(tile,canvas.level?.id)||!tileContains(tile,point)||!sourceToken(a,tile))continue;
   if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility(point,{tolerance:2}))continue;
   return {id:"travel:"+tile.id,profession:"quickTravel",tileUuid:tile.uuid};
  }return null;
@@ -98,15 +99,15 @@ async function placeArrival(){
 }
 export async function placeTravelObelisk(){
  gm();const s=canvas.scene,l=canvas.level;if(!s||!l)throw Error("Open a scene and floor first.");
- const result=await foundry.applications.api.DialogV2.wait({window:{title:"Place Travel Obelisk"},content:'<div class="form-group"><label>Artwork path</label><input name="art" value="'+ART+'"></div><div class="form-group"><label>Interaction range (ft)</label><input name="range" type="number" min="0" max="100" value="15"></div>',buttons:[{action:"place",label:"Place Obelisk",callback:(_e,b)=>({art:b.form.elements.art.value.trim()||ART,range:Math.max(0,Math.min(100,Number(b.form.elements.range.value)||0))})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ const result=await foundry.applications.api.DialogV2.wait({window:{title:"Place Travel Crystal"},content:'<div class="form-group"><label>Artwork path</label><input name="art" value="'+ART+'"></div><div class="form-group"><label>Interaction range (ft)</label><input name="range" type="number" min="0" max="100" value="15"></div>',buttons:[{action:"place",label:"Place Crystal",callback:(_e,b)=>({art:b.form.elements.art.value.trim()||ART,range:Math.max(0,Math.min(100,Number(b.form.elements.range.value)||0))})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
  if(!result)return;
  const size=Number(s.grid.size)||100;
- const tile=await placeNewTile(s,{name:"Travel Obelisk",width:size,height:size,elevation:l.elevation.bottom,levels:[l.id],hidden:false,texture:{src:result.art},flags:{[ID]:{[FLAG]:{range:result.range}}}},"Travel Obelisk");
- if(tile)ui.notifications.info("Travel Obelisk placed. Switch to Token Controls, select a character within range, then click the obelisk.");
+ const tile=await placeNewTile(s,{name:"Travel Crystal",width:size,height:size,elevation:l.elevation.bottom,levels:[l.id],hidden:false,texture:{src:result.art},flags:{[ID]:{[FLAG]:{range:result.range}}}},"Travel Crystal");
+ if(tile)ui.notifications.info("Travel Crystal placed. Switch to Token Controls, select a character within range, then click the crystal.");
 }
 function paintManager(){
  if(!manager?.root.isConnected)return;const w=manager,d=cfg(),p=points().find(x=>x.id===w.selected),dest=destination(p);
- w.root.querySelector(".ts-travel-body").innerHTML='<div class="ts-travel-toolbar"><button data-act="map">Set Map Image</button><button data-act="add" title="'+(!d.image?"Set the city map image first":"Click a location on the map to place a crystal")+'" '+(!d.image?"disabled":"")+'>Add Location</button><button data-act="obelisk">Place Obelisk</button></div><div class="ts-travel-layout">'+mapHTML(d,w.selected,true)+'<aside><small>DESTINATION MANAGEMENT</small><select data-locations>'+options([["","Select a location"],...points().map(x=>[x.id,x.name])],w.selected)+'</select>'+(p?'<h2>'+esc(p.name)+'</h2><p class="ts-travel-description">'+esc(p.description)+'</p><p>'+esc(dest?dest.scene.name+" · "+dest.level.name:"No arrival configured")+'</p><button data-act="edit">Edit Details</button><button data-act="move">Move Crystal</button><button data-act="arrival">Place Arrival on Current Scene</button><button data-act="delete">Delete Location</button>':'<p>Choose a crystal or add a location.</p>')+'<div class="ts-travel-hint">'+esc(w.mode==="add"?"Click the city map to add a crystal.":w.mode==="move"?"Click the new crystal position.":"Map points are shared with all players.")+'</div></aside></div>';
+ w.root.querySelector(".ts-travel-body").innerHTML='<div class="ts-travel-toolbar"><button data-act="map">Set Map Image</button><button data-act="add" title="'+(!d.image?"Set the city map image first":"Click a location on the map to place a crystal")+'" '+(!d.image?"disabled":"")+'>Add Location</button><button data-act="obelisk">Place Travel Crystal</button></div><div class="ts-travel-layout">'+mapHTML(d,w.selected,true)+'<aside><small>DESTINATION MANAGEMENT</small><select data-locations>'+options([["","Select a location"],...points().map(x=>[x.id,x.name])],w.selected)+'</select>'+(p?'<h2>'+esc(p.name)+'</h2><p class="ts-travel-description">'+esc(p.description)+'</p><p>'+esc(dest?dest.scene.name+" · "+dest.level.name:"No arrival configured")+'</p><button data-act="edit">Edit Details</button><button data-act="move">Move Crystal</button><button data-act="arrival">Place Arrival on Current Scene</button><button data-act="delete">Delete Location</button>':'<p>Choose a crystal or add a location.</p>')+'<div class="ts-travel-hint">'+esc(w.mode==="add"?"Click the city map to add a crystal.":w.mode==="move"?"Click the new crystal position.":"Map points are shared with all players.")+'</div></aside></div>';
 }
 export function openTravelManager(){
  gm();if(manager?.root.isConnected){raiseWindow(manager.root);paintManager();return;}
@@ -124,7 +125,7 @@ export function openTravelManager(){
     case "add":if(!cfg().image)throw Error("Set the city map image first.");w.mode=w.mode==="add"?"":"add";ui.notifications.info(w.mode?"Click a location on the city map to place a crystal.":"Crystal placement cancelled.");break;
     case "move":if(p)w.mode="move";break;
     case "edit":if(p){const v=await editPoint(p);if(v)await save({...cfg(),points:points().map(x=>x.id===v.id?v:x)});}break;
-    case "delete":if(p&&await foundry.applications.api.DialogV2.confirm({window:{title:"Delete Travel Location"},content:"Remove "+esc(p.name)+" from the network? Its arrival region and obelisks are retained."})){await save({...cfg(),points:points().filter(x=>x.id!==p.id)});w.selected="";}break;
+    case "delete":if(p&&await foundry.applications.api.DialogV2.confirm({window:{title:"Delete Travel Location"},content:"Remove "+esc(p.name)+" from the network? Its arrival region and travel nodes are retained."})){await save({...cfg(),points:points().filter(x=>x.id!==p.id)});w.selected="";}break;
     case "obelisk":{root.style.visibility="hidden";try{await placeTravelObelisk();}finally{root.style.visibility="";}break;}
     case "arrival":if(p){root.style.visibility="hidden";let v;try{v=await placeArrival();}finally{root.style.visibility="";}if(v)await save({...cfg(),points:points().map(x=>x.id===p.id?{...x,...v}:x)});}break;
    }else if(w.mode==="add"){
@@ -136,7 +137,7 @@ export function openTravelManager(){
 }
 function paintTravel(){
  if(!travel?.root.isConnected)return;const w=travel,d=cfg(),p=points().find(x=>x.id===w.selected&&x.enabled!==false),dest=destination(p);
- w.root.querySelector(".ts-travel-body").innerHTML='<div class="ts-travel-kicker">LAVSTEAD // OBELISK NETWORK <span>'+esc(w.actor.name)+'</span></div><div class="ts-travel-layout">'+mapHTML(d,w.selected,false)+'<aside><small>DESTINATION</small>'+(p?(p.art?'<img class="ts-travel-art" src="'+esc(p.art)+'" alt="">':'')+'<h2>'+esc(p.name)+'</h2><p class="ts-travel-description">'+esc(p.description||"No area information available.")+'</p>':'<h2>Select a crystal</h2><p>Choose a location on the map to view information about the area.</p>')+'<footer><button data-confirm '+(!dest||w.busy?"disabled":"")+'><i class="fas fa-gem"></i> '+(w.busy?"Traveling…":p&&!dest?"Location Unavailable":"Confirm Travel")+'</button>'+(p&&!dest?'<small>Destination unavailable</small>':'')+'</footer></aside></div>';
+ w.root.querySelector(".ts-travel-body").innerHTML='<div class="ts-travel-kicker">LAVSTEAD // TRAVEL NETWORK <span>'+esc(w.actor.name)+'</span></div><div class="ts-travel-layout">'+mapHTML(d,w.selected,false)+'<aside><small>DESTINATION</small>'+(p?(p.art?'<img class="ts-travel-art" src="'+esc(p.art)+'" alt="">':'')+'<h2>'+esc(p.name)+'</h2><p class="ts-travel-description">'+esc(p.description||"No area information available.")+'</p>':'<h2>Select a destination</h2><p>Choose a location on the map to view information about the area.</p>')+'<footer><button data-confirm '+(!dest||w.busy?"disabled":"")+'><i class="fas fa-gem"></i> '+(w.busy?"Traveling…":p&&!dest?"Location Unavailable":"Confirm Travel")+'</button>'+(p&&!dest?'<small>Destination unavailable</small>':'')+'</footer></aside></div>';
 }
 async function nativeTravel(t,d,pan){
  const result=await d.region.teleportTokens([t],{level:d.level.id,placement:"random",avoidOccupied:true,snap:true,pan,updateData:new Map([[t,{elevation:d.level.elevation.bottom}]])});
@@ -157,22 +158,22 @@ async function requestGM(t,tile,p){
 }
 async function confirmTravel(w){
  const p=points().find(x=>x.id===w.selected&&x.enabled!==false),d=destination(p),tile=await fromUuid(w.tile),t=sourceToken(w.actor,tile);
- if(!d||!t||!eligible(t,tile,game.user))throw Error("The destination is unavailable or your character is no longer near the obelisk.");
+ if(!d||!t||!eligible(t,tile,game.user))throw Error("The destination is unavailable or your character is no longer near the travel node.");
  if(t.parent.id===d.scene.id||game.user.isGM||(game.user.can("TOKEN_CREATE")&&game.user.can("TOKEN_DELETE"))){
   await nativeTravel(t,d,true);
   if(canvas.scene?.id!==d.scene.id||canvas.level?.id!==d.level.id)await d.scene.view({level:d.level.id});
  }else await requestGM(t,tile,p);
 }
 export async function interactTravelObelisk(a,node){
- const tile=await fromUuid(node.tileUuid);if(!tile||!sourceToken(a,tile))throw Error("Select one character within reach of the obelisk.");
- if(!cfg().image){ui.notifications.warn("The Lavstead travel network has no map yet. A GM must configure it first.");return;}
+ const tile=await fromUuid(node.tileUuid);if(!tile||!sourceToken(a,tile))throw Error("Select one character within reach of the travel node.");
+ if(!cfg().image){ui.notifications.warn("The Lavstead travel network has no map yet. A GM must configure it first.");return false;}
  if(travel?.root.isConnected){travel.root.remove();travel=null;}
  const root=shell("THE SYSTEM // QUICK TRAVEL",()=>travel=null),w=travel={root,actor:a,tile:tile.uuid,selected:"",busy:false};
  root.addEventListener("click",async e=>{
   if(w.busy)return;const pin=e.target.closest("[data-pin]");if(pin){w.selected=pin.dataset.pin;paintTravel();return;}
   if(!e.target.closest("[data-confirm]"))return;w.busy=true;paintTravel();
   try{await confirmTravel(w);root.remove();if(travel===w)travel=null;}catch(err){error(err);}finally{w.busy=false;paintTravel();}
- });paintTravel();
+ });paintTravel();return true;
 }
 Hooks.once("init",()=>game.settings.register(ID,KEY,{scope:"world",config:false,type:Object,default:{image:"",points:[]},onChange:()=>{paintManager();paintTravel();}}));
 Hooks.once("ready",()=>{Object.assign(game.modules.get(ID).api??={},{openTravelManager,placeTravelObelisk});
