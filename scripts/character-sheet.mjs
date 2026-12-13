@@ -768,6 +768,11 @@ export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(
  try{installDragDrop(w);installWindowLock(root);installCharacterScaling(root);}catch(err){console.error(ID,"Character controls setup failed",err);root.classList.remove("ccs-locked");}
  paint(w);registerWindow(root,"character");
 }
+// Shared HUD entry points: keep item rules, multi-activity choices and equipment slots identical to the character sheet.
+export async function useHUDItem(a,id,event){if(!a?.isOwner)return;return useItemOptions(a.items.get(id),event,windows.get(a.uuid));}
+export async function equipHUDItem(a,id){if(!a?.isOwner)return;return toggleEquip(a,a.items.get(id));}
+export async function useHUDRule(a,name,event){if(!a?.isOwner)return;return basicAction(windows.get(a.uuid)??{actor:a},name,event);}
+export async function useHUDUnarmed(a,event){if(!a?.isOwner)return;return unarmed(a,event);}
 export const raiseModuleWindow=raiseWindow;
 
 const pendingRefresh=new Map();let refreshFrame=false;
@@ -807,7 +812,7 @@ Hooks.once("ready",()=>{
  installShellRules();
  // BasePlacement is shared by native spell areas (regions), summoned tokens,
  // and future dnd5e placement implementations. Only character-owned UI is included.
- const roots=()=>document.querySelectorAll(".ccs-character-window,.ccs-bag,.ccs-action-popup,.ts-progression,.ts-prof-window,.ts-q-log");
+ const roots=()=>document.querySelectorAll(".ccs-character-window,.ccs-bag,.ccs-action-popup,.ts-progression,.ts-prof-window,.ts-q-log,.ts-actor-hud");
  const placement=globalThis.dnd5e?.canvas;
  if(!wrapTemplatePlacement(placement?.BasePlacement?.prototype,roots)){
   wrapTemplatePlacement(placement?.TemplatePlacement?.prototype,roots);
