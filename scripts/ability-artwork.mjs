@@ -244,3 +244,9 @@ export function abilityArtwork(item,activity){
  return fallbacks[item?.type]??fallbacks.utility;
 }
 export function standardArtwork(name){return curated[keyOf(name)]??fallbacks.utility;}
+
+// Shared UI symbols for actions that do not have an item image.
+const actionGlyphs={rest:{short:"hourglass-half",long:"bed"},check:"dice-d20",save:"shield-halved",initiative:"dice-d20",death:"skull",deathroll:"skull",tool:"screwdriver-wrench"};
+export function actionGlyph(action,key){const glyph=actionGlyphs[action];return typeof glyph==="string"?glyph:glyph?.[key]??null;}
+export function skillProficiencyClass(value){return Number(value)>=2?"expertise":Number(value)>=1?"proficient":"";}
+export function basicActionArtwork(name){return name==="Harvest"?"icons/svg/item-bag.svg":standardArtwork(name);}

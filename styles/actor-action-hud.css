@@ -47,3 +47,10 @@
 .ts-ah-panel{top:0;box-sizing:border-box}
 .ts-ah-panel .ts-ah-body{flex:1 1 0;min-height:0}
 .ts-ah-panel .ts-ah-list{flex:1 1 0;min-height:0;overflow-y:auto}
+
+/* Match the character-sheet glyphs and proficiency rings in the compact action list. */
+.ts-ah-use>.ts-ah-symbol{display:grid;place-items:center;flex:0 0 23px;width:23px;height:23px;color:#b5deec;font-size:15px;overflow:visible}
+.ts-ah-use>.ts-ah-symbol.trained{color:#82dfe9}
+.ts-ah-proficiency{display:inline-block;box-sizing:border-box;width:8px;height:8px;border:1px solid currentColor;border-radius:50%;font-style:normal}
+.ts-ah-proficiency.proficient,.ts-ah-proficiency.expertise{background:currentColor}
+.ts-ah-proficiency.expertise{outline:1px solid currentColor;outline-offset:2px}
