@@ -273,7 +273,7 @@ async function removeSynchronization(effect){synchronizationDeletes.add(effect.u
 Hooks.on("preDeleteActiveEffect",(effect)=>{if(effect.getFlag(ID,SYNC_FLAG)&&!game.user.isGM&&!synchronizationDeletes.has(effect.uuid??effect.id)){ui.notifications.warn("Complete the field objective or consume a matching Ascension Crystal. Ask the GM to confirm field completion.");return false;}});
 export function synchronizationEffect(a){return Array.from(a?.effects??[]).find(e=>e.getFlag(ID,SYNC_FLAG));}
 export function attunementRequirement(k){return ATTUNEMENT_TRIALS[k]??"";}
-function synchronizationDescription(k){return "<p><b>"+esc(title(k))+" attunement — Field Objective</b></p><p>"+esc(attunementRequirement(k))+"</p><p>Obtain the required abilities by investing AP in this skill line. Use the abilities granted by this class in actual adventuring situations. The GM verifies completion and removes this effect.</p><p>Alternatively, successfully consume an Ascension Crystal for "+esc(title(k))+" to remove this effect automatically. Crystals for other classes do not count. No further Obelisk attunements may be requested while this effect exists.</p>";}
+function synchronizationDescription(k){return "<p>"+esc(attunementRequirement(k))+"</p>";}
 export function sideAttunementOptions(a){const s=state(a);return !s||s.recoveryIncomplete||a.getFlag(ID,"draft")||synchronizationEffect(a)?[]:Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({key:k,name:title(k),requirement:attunementRequirement(k)}));}
 export function synchronizationStatus(a){const effect=synchronizationEffect(a),data=effect?.getFlag(ID,SYNC_FLAG),k=data?.classKey;return effect&&{effect,key:k,name:title(k),requirement:attunementRequirement(k),rank:rank(a,k)};}
 export async function grantObeliskAttunement(a,k,tile){
@@ -282,7 +282,7 @@ export async function grantObeliskAttunement(a,k,tile){
   if(synchronizationEffect(a))throw Error("Complete the current Attunement Synchronization first.");
   const s=state(a);if(!s||s.recoveryIncomplete||a.getFlag(ID,"draft"))throw Error("A complete System progression record is required.");
   if(!Object.hasOwn(CLASSES,k)||!ATTUNEMENT_TRIALS[k]||s.lines[k])throw Error("That class is not available for additional attunement.");
-  const [effect]=await a.createEmbeddedDocuments("ActiveEffect",[{name:"Attunement Synchronization",img:"icons/svg/aura.svg",type:"base",transfer:false,disabled:false,showIcon:1,description:synchronizationDescription(k),system:{magical:false,changes:[]},flags:{[ID]:{[SYNC_FLAG]:{classKey:k,objectiveVersion:2}}}}]);
+  const [effect]=await a.createEmbeddedDocuments("ActiveEffect",[{name:"Attunement Synchronization",img:"icons/svg/aura.svg",type:"base",transfer:false,disabled:false,showIcon:1,description:synchronizationDescription(k),system:{magical:false,changes:[]},flags:{[ID]:{[SYNC_FLAG]:{classKey:k,objectiveVersion:3}}}}]);
   if(!effect)throw Error("Could not create the synchronization effect.");
   s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;
   try{await saveProgression(a,s);}catch(e){if(!state(a)?.lines?.[k])await removeSynchronization(effect);throw e;}
@@ -310,8 +310,8 @@ async function migrateSynchronizationObjectives(){
  const actors=new Map(Array.from(game.actors??[]).map(a=>[a.uuid,a]));
  for(const scene of game.scenes??[])for(const token of scene.tokens??[])if(!token.actorLink&&token.actor)actors.set(token.actor.uuid,token.actor);
  for(const a of actors.values())for(const e of a.effects??[]){
-  const data=e.getFlag(ID,SYNC_FLAG),k=data?.classKey;if(!ATTUNEMENT_TRIALS[k]||data.objectiveVersion===2)continue;
-  try{await e.update({description:synchronizationDescription(k),["flags."+ID+"."+SYNC_FLAG+".objectiveVersion"]:2,["flags."+ID+"."+SYNC_FLAG+".-=dc"]:null,["flags."+ID+"."+SYNC_FLAG+".-=skill"]:null});}catch(err){console.error(ID,"Synchronization objective migration",a.name,err);}
+  const data=e.getFlag(ID,SYNC_FLAG),k=data?.classKey;if(!ATTUNEMENT_TRIALS[k]||data.objectiveVersion===3)continue;
+  try{await e.update({description:synchronizationDescription(k),["flags."+ID+"."+SYNC_FLAG+".objectiveVersion"]:3,["flags."+ID+"."+SYNC_FLAG+".-=dc"]:null,["flags."+ID+"."+SYNC_FLAG+".-=skill"]:null});}catch(err){console.error(ID,"Synchronization objective migration",a.name,err);}
  }
 }
 Hooks.once("ready",migrateSynchronizationObjectives);

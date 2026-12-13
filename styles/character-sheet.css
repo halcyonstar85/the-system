@@ -1048,3 +1048,32 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-bag .ts-inv-packed-bag>button{font-size:16px;gap:0}
 .ccs-bag .ts-inv-packed-bag>button small{font-size:10px;line-height:1}
 .ccs-bag .ts-inv-packed-label{font-size:8px;line-height:1;letter-spacing:.04em}
+
+/* Obelisk uses the same skin tokens, header and resize behavior as System windows. */
+.ccs-cs.ts-obelisk-window{width:460px;max-width:96vw;min-width:280px;display:flex;flex-direction:column;overflow:hidden}
+.ts-obelisk-window>header{flex:none}
+.ts-obelisk-window>.ts-obelisk-body{display:flex;flex-direction:column;gap:12px;padding:14px;min-height:0;overflow:auto}
+.ts-obelisk-identity{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--ccs-tone-6,#487f9c);padding:3px 4px 12px}
+.ts-obelisk-identity img{width:62px;height:62px;object-fit:contain;border:0;box-shadow:none;background:none}
+.ts-obelisk-identity>div{display:grid;gap:4px}
+.ts-obelisk-identity b{font-size:23px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ccs-tone-7,#99dcf5)}
+.ts-obelisk-identity small,.ts-obelisk-heading,.ts-obelisk-objective h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ccs-tone-5,#91bcd1)}
+.ts-obelisk-subject{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px}
+.ts-obelisk-status{font-size:10px;letter-spacing:.07em;color:var(--ccs-tone-7,#99dcf5)}
+.ts-obelisk-menu{display:grid;gap:8px}
+.ccs-cs.ts-obelisk-window .ts-obelisk-menu button{min-height:48px;padding:12px;display:flex;align-items:center;gap:12px;text-align:left;font-size:13px}
+.ts-obelisk-menu button i{width:22px;text-align:center;font-size:18px;color:var(--ccs-tone-7,#99dcf5)}
+.ts-obelisk-window button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.ts-obelisk-window button:disabled:hover{background:var(--ccs-tone-9,#173246c9);border-color:var(--ccs-tone-8,#365a73);box-shadow:none}
+.ts-obelisk-heading{margin:0;border:0}
+.ts-obelisk-classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px}
+.ccs-cs.ts-obelisk-window .ts-obelisk-classes button{padding:9px 6px;min-height:34px}
+.ts-obelisk-objective{display:grid;gap:7px;border:1px solid var(--ccs-tone-6,#487f9c);border-radius:4px;padding:12px;background:var(--ccs-tone-4,#298db71c)}
+.ts-obelisk-objective h3{margin:0;border:0;font-weight:600}
+.ts-obelisk-objective b{font-size:15px;color:var(--ccs-tone-7,#99dcf5)}
+.ts-obelisk-objective p{margin:0;line-height:1.5;font-size:12px}
+.ts-obelisk-actions{display:flex;gap:8px}
+.ccs-cs.ts-obelisk-window .ts-obelisk-actions button{flex:1;padding:9px 6px;min-height:34px}
+.ts-obelisk-field{display:grid;gap:6px;color:var(--ccs-tone-5,#91bcd1)}
+.ccs-cs.ts-obelisk-window .ts-obelisk-field input{width:100%;min-height:32px;padding:6px 8px;border:1px solid var(--ccs-tone-8,#365a73);border-radius:3px;background:var(--ccs-tone-9,#173246c9);color:var(--ccs-tone-0,#cceaff);font:inherit}
+.ts-obelisk-muted{margin:0;color:var(--ccs-tone-5,#91bcd1)}
