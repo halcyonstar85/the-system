@@ -1,4 +1,4 @@
-import {raiseWindow,registerWindow} from "./window-manager.mjs";
+import {raiseWindow,registerWindow,installNorthwestResize} from "./window-manager.mjs";
 import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 const ID="the-system";
 let current=null,opening=null,geometry=null,timer=null,reconcileQueued=false;
@@ -119,6 +119,7 @@ function decorate(app){
  observeChat(app,s);
  constrainChat(app,s);
  registerWindow(el,null,{app,restore:false,raise:false});
+ installNorthwestResize(el,{minWidth:280,minHeight:350,apply:p=>{if(s.collapsed||isExternalChat(el)||el.classList.contains("ccs-locked"))return;geometry=fit(p);s.changing=true;try{app.setPosition(geometry);}finally{s.changing=false;}constrainChat(app,s);},finish:()=>{remember(app,s);persist();}});
  return s;
 }
 async function openChat(){
@@ -136,7 +137,7 @@ Hooks.once("init",()=>{
  if(app){const s=states.get(app);if(s){remember(app,s);stopObserving(s);s.headerAbort?.abort();s.header=null;}
   // Remove custom restrictions before closing even if the native render flag is stale.
   const el=app.element;el.classList.remove("ccs-floating-chat","ccs-chat-collapsed","ccs-locked","ccs-chat-external");
-  for(const control of el.querySelectorAll(".ccs-chat-minimize,.ccs-chat-resize,.window-header .ccs-lock"))control.remove();
+  for(const control of el.querySelectorAll(".ccs-chat-minimize,.ccs-chat-resize,.window-header .ccs-lock,.window-header .ccs-nw-resize"))control.remove();
   const title=el.querySelector(".window-title");if(title&&title.textContent==="◆ CHAT")title.textContent=app.title;
   for(const key of ["--ts-chat-width","--ts-chat-height","--ts-chat-left","--ts-chat-top","--ts-chat-text-scale"])el.style.removeProperty(key);
   try{await app.close({animate:false});}catch(error){console.warn(ID,"Native chat close failed",error);}

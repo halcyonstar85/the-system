@@ -1,5 +1,5 @@
 import {syncMuncher} from "./ddb-compat.mjs";
-import {raiseWindow} from "./window-manager.mjs";
+import {raiseWindow,installNorthwestResize} from "./window-manager.mjs";
 import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
 const ID="the-system";
@@ -48,6 +48,7 @@ function track(k,app){
  const grip=document.createElement("div");grip.className="ccs-panel-resize";el.append(grip);
  grip.addEventListener("pointerdown",e=>{if(e.button!==0||s.collapsed)return;e.preventDefault();e.stopPropagation();const p=rect(el),x=e.clientX,y=e.clientY;grip.setPointerCapture(e.pointerId);const move=e=>{app.setPosition(fit({...p,width:Math.min(innerWidth-p.left,p.width+e.clientX-x),height:Math.min(innerHeight-p.top,p.height+e.clientY-y)}));remember();};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);remember();},{once:true});});
  app.setPosition(fit(layout[k]??{width:340,height:480,left:Math.max(8,innerWidth-370),top:120}));s.ready=true;app.addEventListener("position",remember);
+ installNorthwestResize(el,{minWidth:240,minHeight:180,apply:p=>{if(!s.collapsed&&!el.classList.contains("ccs-locked"))app.setPosition(fit(p));},finish:remember});
  app.addEventListener("close",()=>{panels.delete(k);paintButtons();},{once:true});paintButtons();
 }
 async function toggle(k){

@@ -1014,3 +1014,13 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-bag .ts-inv-pack-control button{padding:6px 8px;white-space:nowrap;color:#d0f7ff}
 .ccs-bag .ts-inv-pack-control button:disabled{opacity:.4;cursor:not-allowed}
 .ccs-bag .ts-inv-job>small{display:block;color:#9ac9d8;margin-top:3px}
+
+/* Upper-left corner grip: independent of the existing lower-right resize handle. */
+:is(.ccs-cs,.application,.window-app)>:is(header,.window-header):has(>.ccs-nw-resize){position:relative;padding-left:20px}
+:is(.ccs-cs,.application,.window-app)>:is(header,.window-header)>.ccs-nw-resize{
+ position:absolute;top:0;left:0;z-index:12;width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;
+ padding:0!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;cursor:nwse-resize;touch-action:none;flex:none;
+ background:linear-gradient(135deg,transparent 20%,var(--ccs-tone-72,#70b5d5) 21%,var(--ccs-tone-72,#70b5d5) 27%,transparent 28%,transparent 40%,var(--ccs-tone-72,#70b5d5) 41%,var(--ccs-tone-72,#70b5d5) 47%,transparent 48%)!important;opacity:.8;
+}
+:is(.ccs-cs,.application,.window-app)>:is(header,.window-header)>.ccs-nw-resize:hover{opacity:1;filter:brightness(1.35)}
+:is(.ccs-locked,.collapsed,.minimized,.ccs-chat-collapsed,.ccs-panel-collapsed,.ts-placement-minimized,.ccs-external-window,.ccs-chat-external)>:is(header,.window-header)>.ccs-nw-resize{display:none!important}

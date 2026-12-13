@@ -99,6 +99,64 @@ function storageKey(key){return ID+":window-position:"+game.world.id+":"+game.us
 function readPosition(key){if(!key)return null;try{return JSON.parse(localStorage.getItem(storageKey(key))??"null");}catch{return null;}}
 function savePosition(key,rect){if(!key||!Number.isFinite(rect.left)||!Number.isFinite(rect.top))return;try{localStorage.setItem(storageKey(key),JSON.stringify({left:rect.left,top:rect.top}));}catch(error){console.warn(ID,"Window position could not be saved",error);}}
 function windowElement(root){return isElement(root)&&(root.matches(".ccs-cs")||root.matches(".application,.window-app")&&!!root.querySelector(":scope > .window-header"));}
+// Northwest resize keeps the original bottom-right corner anchored.
+const northwestOptions=new WeakMap();
+export function northwestBounds(rect,dx,dy,{minWidth=160,minHeight=100,maxWidth=Infinity,maxHeight=Infinity}={}){
+ const right=rect.left+rect.width,bottom=rect.top+rect.height;
+ const capW=Math.max(1,Math.min(right,maxWidth)),capH=Math.max(1,Math.min(bottom,maxHeight));
+ const width=Math.max(Math.min(minWidth,capW),Math.min(capW,rect.width-dx));
+ const height=Math.max(Math.min(minHeight,capH),Math.min(capH,rect.height-dy));
+ return {left:right-width,top:bottom-height,width,height};
+}
+export function northwestScale(rect,dx,dy,scale=1,min=.55,max=2.2){
+ const right=rect.left+rect.width,bottom=rect.top+rect.height,den=rect.width**2+rect.height**2||1;
+ const cap=Math.max(.1,Math.min(max,right/Math.max(1,rect.width)*scale,bottom/Math.max(1,rect.height)*scale));
+ const z=Math.max(Math.min(min,cap),Math.min(cap,scale*(1-(dx*rect.width+dy*rect.height)/den)));
+ const width=rect.width*z/scale,height=rect.height*z/scale;
+ return {left:right-width,top:bottom-height,width,height,scale:z};
+}
+function resizeBlocked(root){
+ return root.matches(".ccs-locked,.collapsed,.minimized,.ccs-chat-collapsed,.ccs-panel-collapsed,.ts-placement-minimized,.ccs-external-window,.ccs-chat-external,[aria-modal='true'],dialog,.dialog,.dialog-v2,.ccs-action-popup")||
+  !!root.querySelector(":scope > header .ccs-lock[aria-pressed='true'],:scope > .window-header .ccs-lock[aria-pressed='true']");
+}
+function numericCSS(value,fallback){const n=parseFloat(value);return Number.isFinite(n)?n:fallback;}
+export function installNorthwestResize(root,options){
+ if(!root?.isConnected)return;
+ if(options)northwestOptions.set(root,options);
+ const opts=northwestOptions.get(root)??{},meta=managed.get(root),app=meta?.app,view=windowViewport(root),style=view.getComputedStyle(root);
+ const custom=root.matches(".ccs-cs"),scaled=root.matches(".ccs-character-window");
+ const nativeResizable=!!app&&(app.options?.window?.resizable===true||app.options?.resizable===true||root.matches(".ccs-floating-chat,.ccs-sidebar-panel")||!!root.querySelector(".window-resize-handle,.resize-handle"));
+ if(root.matches("dialog,.dialog,.dialog-v2,[aria-modal='true'],.ccs-action-popup")||(!opts.apply&&!scaled&&!(custom&&style.resize!=="none")&&!nativeResizable))return;
+ const header=root.querySelector(":scope > header,:scope > .window-header");if(!header)return;
+ if(header.querySelector(":scope > .ccs-nw-resize"))return;
+ const grip=root.ownerDocument.createElement("button");grip.type="button";grip.className="ccs-nw-resize";grip.title="Stretch window from upper left";grip.setAttribute("aria-label",grip.title);header.prepend(grip);
+ grip.addEventListener("pointerdown",e=>{
+  if(e.button!==0||resizeBlocked(root))return;
+  e.preventDefault();e.stopImmediatePropagation();raiseWindow(root);
+  const cfg=northwestOptions.get(root)??{},current=windowViewport(root),computed=current.getComputedStyle(root),b=root.getBoundingClientRect(),rect={left:b.left,top:b.top,width:b.width,height:b.height},zoom=Number(root.style.zoom)||1,x=e.clientX,y=e.clientY;
+  const limits={minWidth:cfg.minWidth??numericCSS(computed.minWidth,160)*zoom,minHeight:cfg.minHeight??numericCSS(computed.minHeight,100)*zoom,maxWidth:numericCSS(computed.maxWidth,Infinity)*zoom,maxHeight:numericCSS(computed.maxHeight,Infinity)*zoom};
+  // Zero/auto CSS minima must not allow the controls to disappear.
+  limits.minWidth=Math.max(160,limits.minWidth);limits.minHeight=Math.max(100,limits.minHeight);
+  if(root.matches(".ccs-floating-chat")){limits.minWidth=Math.max(280,limits.minWidth);limits.minHeight=Math.max(350,limits.minHeight);limits.maxWidth=Infinity;limits.maxHeight=Infinity;}
+  if(root.matches(".ccs-sidebar-panel")){limits.minWidth=Math.max(240,limits.minWidth);limits.minHeight=Math.max(180,limits.minHeight);}
+  let changed=false;
+  const move=ev=>{
+   if(resizeBlocked(root)||!root.isConnected)return;
+   const dx=ev.clientX-x,dy=ev.clientY-y;
+   if(scaled){const p=northwestScale(rect,dx,dy,zoom);root.style.zoom=String(p.scale);root.style.left=p.left/p.scale+"px";root.style.top=p.top/p.scale+"px";}
+   else{
+    const p=northwestBounds(rect,dx,dy,limits),a=managed.get(root)?.app;
+    if(cfg.apply)cfg.apply(p);
+    else if(a?.setPosition)a.setPosition(p);
+    else{root.style.boxSizing="border-box";root.style.right="auto";root.style.bottom="auto";root.style.left=p.left/zoom+"px";root.style.top=p.top/zoom+"px";root.style.width=p.width/zoom+"px";root.style.height=p.height/zoom+"px";}
+   }
+   changed=true;
+  };
+  const end=()=>{grip.removeEventListener("pointermove",move);if(!changed)return;if(scaled)game.settings.set(ID,"characterScale",Number(root.style.zoom)||1).catch(console.error);cfg.finish?.();const key=managed.get(root)?.key;if(key&&root.ownerDocument===document)savePosition(key,root.getBoundingClientRect());};
+  grip.setPointerCapture(e.pointerId);grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",end,{once:true});
+ });
+}
+
 function applyStack(){
  order=order.filter(el=>el.isConnected);
  order.forEach((el,i)=>{
@@ -123,7 +181,7 @@ export function registerWindow(root,key=null,{app=null,restore=true,raise=true,a
   const rect=root.getBoundingClientRect(),view=windowViewport(root),pos=clampWindowPosition(readPosition(key),rect.width,rect.height,view.innerWidth,view.innerHeight);
   if(pos){if(app?.setPosition)app.setPosition(pos);else{const zoom=Number(root.style.zoom)||1;root.style.left=pos.left/zoom+"px";root.style.top=pos.top/zoom+"px";}}
  }
- headerButton(root);routeChild(root);
+ headerButton(root);routeChild(root);installNorthwestResize(root);
  if(raise||!order.includes(root))raiseWindow(root);
 }
 function appRoot(app){const e=app?.element;return isElement(e)?e:e?.[0];}
@@ -136,7 +194,7 @@ function nativeKey(app,root){
 function nativeRendered(app){
  if(!game.ready)return;
  const root=appRoot(app);if(!windowElement(root)||root.matches(".ccs-cs"))return;
- const old=managed.get(root);if(old?.app===app){headerButton(root);return;}
+ const old=managed.get(root);if(old?.app===app){headerButton(root);installNorthwestResize(root);return;}
  registerWindow(root,nativeKey(app,root),{app,raise:!old});
 }
 function endDrag(e){
