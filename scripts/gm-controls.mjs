@@ -18,7 +18,7 @@ const subject=()=>resolveGMCharacter(mode,options(),canvas?.tokens?.controlled??
 const groups={
  profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["fishingtrainer","Fishing Trainer"],["resetfishing","Reset Fishing State"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
  encounter:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
- world:[["buildall","Build All Compendiums"],["createstation","Create Crafting Station Tile"],["placecreature","Place Creature"],["professiontrainer","Configure Profession Trainer"],["shop","Create / Manage Shop"],["travel","Travel Network Manager"],["obelisk","Place Travel Crystal"],["puzzle","Create / Manage Puzzle"],["quests","Quest Manager"],["questtile","Create Quest Tile"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["guildbank","Place Obelisk"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
+ world:[["buildall","Build All Compendiums"],["buildprofessions","Rebuild Profession Compendiums"],["createstation","Create Crafting Station Tile"],["placecreature","Place Creature"],["professiontrainer","Configure Profession Trainer"],["shop","Create / Manage Shop"],["travel","Travel Network Manager"],["obelisk","Place Travel Crystal"],["puzzle","Create / Manage Puzzle"],["quests","Quest Manager"],["questtile","Create Quest Tile"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["guildbank","Place Obelisk"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
 };
 const button=(domain,action,label,disabled=false,key="")=>'<button type="button" data-domain="'+esc(domain)+'" data-action="'+esc(action)+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
 const block=(title,body)=>'<section class="ts-gm-group"><h3>'+esc(title)+'</h3>'+body+'</section>';
@@ -46,10 +46,15 @@ function render(){
   html+=block("Recovery",grid(button("progression","recover","Restore Progression",!a||s?.exists&&!s.incomplete)+button("progression","restorefeats","Restore Feat Choices",!s?.missingFeats)+(s?.lines??[]).filter(l=>l.missingSpells||l.missingChoices).map(l=>(l.missingSpells?button("progression","restore","Restore "+l.name+" Spells",false,l.key):"")+(l.missingChoices?button("progression","restorechoices","Restore "+l.name+" Choices",false,l.key):"")).join("")));
  }else if(tab==="professions"){
   html=block("Character professions",grid(groups.profession.map(([k,n])=>button("profession",k,n,!a)).join("")));
+  html+=block("Profession compendiums",grid(button("world","buildprofessions","Rebuild Profession Compendiums")));
   html+=block("GM testing",grid(button("testing","maxcharacter","Max Character & Professions",!a||!progressionState(a)||!!progressionState(a)?.recoveryIncomplete||!!a?.getFlag(ID,"draft"))+button("testing","universalkit","Grant Universal Artisan Kit",!a||!!a?.getFlag(ID,"draft"))));
   html+=block("Encounter tools",'<p class="ts-gm-meta">Use Foundry’s target marker on the creature. The character above receives the rewards.</p>'+grid(groups.encounter.map(([k,n])=>button("world",k,n)).join("")))+encounterRoleControls();
  }else html=encounterRoleControls()+block("World & scene administration",'<p class="ts-gm-meta">These actions use the world or current scene, not the character selection.</p>'+grid(groups.world.map(([k,n])=>button("world",k,n)).join("")));
  root.querySelector("[data-body]").innerHTML=html;
+}
+export async function rebuildProfessionCompendiums(){
+ gm();if(buildingAll)throw Error("A combined compendium build is already running.");
+ return api().buildProfessionPacks();
 }
 export async function buildAllCompendiums(){
  gm();if(buildingAll)throw Error("A combined compendium build is already running.");buildingAll=true;
@@ -117,6 +122,7 @@ export function openGMControls(){
    else if(action==="quests")openQuestManager(actor);
    else if(action==="questtile")await placeQuestTile();
    else if(action==="buildall")await buildAllCompendiums();
+   else if(action==="buildprofessions")await rebuildProfessionCompendiums();
    else if(action==="publishlayout")await api().publishGMLayout();
    else if(action==="partyframe")await api().configurePartyFrame();
     else if(action==="guildbank")await placeGuildObelisk();
@@ -128,6 +134,6 @@ export function openGMControls(){
  return el;
 }
 Hooks.once("init",()=>game.keybindings.register(ID,"gmControls",{name:"Open GM Controls",restricted:true,editable:[{key:"KeyG",modifiers:["Alt"]}],onDown:()=>{if(!game.user.isGM)return false;openGMControls();return true;}}));
-Hooks.once("ready",()=>{if(game.user.isGM)Object.assign(game.modules.get(ID).api??={},{openGMControls,buildAllCompendiums});});
+Hooks.once("ready",()=>{if(game.user.isGM)Object.assign(game.modules.get(ID).api??={},{openGMControls,buildAllCompendiums,rebuildProfessionCompendiums});});
 Hooks.on("renderActorDirectory",(app,html)=>{const el=html instanceof HTMLElement?html:html?.[0];if(!game.user.isGM||!el||el.querySelector(".ts-gm-launch"))return;const b=document.createElement("button");b.type="button";b.className="ts-gm-launch";b.innerHTML='<i class="fas fa-shield-halved"></i> GM Controls';b.title="The System — GM Controls (Alt+G)";b.onclick=()=>openGMControls();const creator=el.querySelector(".ts-launch"),header=el.querySelector(".directory-header,header.directory-header,.directory-controls,.header-actions"),list=el.querySelector(".directory-list");if(creator)creator.after(b);else if(header)header.after(b);else if(list)list.before(b);else el.append(b);});
 for(const name of ["controlToken","canvasReady","createActor","updateActor","deleteActor","createToken","updateToken","deleteToken","createItem","updateItem","deleteItem","targetToken"])Hooks.on(name,schedule);
