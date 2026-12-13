@@ -21,7 +21,12 @@ export function bagCapacity(i){const b=flag(i,BAG);if(!b)return 0;const rank=Mat
 export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=(rank+1)*(profession?24:16);return {name,type:"loot",img:"icons/svg/item-bag.svg",system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession}}}};}
 export function stackSize(i){if(isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;if(tags.some(t=>["food","fish","bait","edible"].includes(t))||/bait|ration/.test(n)||flag(i,"meal"))return 20;if(i.type==="consumable")return 10;return i.type==="loot"?50:1;}
 export function slotCost(i){return Math.ceil(Math.max(0,Number(i.system?.quantity??1)||0)/stackSize(i));}
+export function preparedFishMeat(i){
+ const m=flag(i,"materialDefinition"),material=flag(i,"material"),tags=m?.tags??[];
+ return !!material&&(m?.preparedFish===true||tags.includes("meat")&&[material,m?.baseId].some(k=>String(k??"").startsWith("io-fish-")));
+}
 export function fishingCatch(i){
+ if(preparedFishMeat(i))return false;
  const m=flag(i,"materialDefinition"),tags=m?.tags??[];
  return flag(i,CATCH)==="fishing"||!!flag(i,"fishingCatch")||tags.includes("fish")||["fish","cavefish","icefish","feyfish","planarfish","inferfish"].includes(flag(i,"material"));
 }
@@ -29,6 +34,7 @@ export function compatible(bag,item,api=globalThis.game?.modules?.get(ID)?.api){
  if(isStorageBag(item))return false;
  const p=flag(bag,BAG)?.profession;if(!p)return true;
  const material=flag(item,"material"),m=flag(item,"materialDefinition"),tags=m?.tags??[];
+ if(p==="fishing"&&preparedFishMeat(item))return false;
  if(p==="fishing"&&fishingCatch(item))return true;
  // A profession bag carries the profession's inputs, not its equipment or
  // unrelated finished goods. Gathering bags also carry their own resources.
@@ -41,6 +47,9 @@ export function compatible(bag,item,api=globalThis.game?.modules?.get(ID)?.api){
  return false;
 }
 export function acquisitionTargets(v,item,api=globalThis.game?.modules?.get(ID)?.api){
+ // Preparation creates cooking components in the main backpack, regardless of
+ // where the whole fish was stored. The fish tag remains usable by recipes.
+ if(preparedFishMeat(item))return ["prepared"];
  const matches=v.extras.filter(b=>isProfessionBag(b)&&compatible(b,item,api));
  if(fishingCatch(item))return [...matches.filter(b=>flag(b,BAG)?.profession==="fishing").map(id),"prepared"];
  return [...matches.map(id),"prepared",...v.extras.filter(b=>!isProfessionBag(b)&&compatible(b,item,api)).map(id)];

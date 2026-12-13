@@ -20,5 +20,5 @@ export function fishPreparation(item){
  return {weight,level,dc,id:"io-fish-"+(sourceId||species)};
 }
 export function fishMaterialReward(item,details,success){
- return {id:details.id,definition:{name:item.name+" Meat",rarity:itemRarity(item)||"common",tags:["fish","food","meat"],img:item.img,description:"Meat prepared from a whole fish."},quantity:Math.max(1,Math.min(12,Math.ceil(details.weight/5*(success?1:.5))))};
+ return {id:details.id,definition:{name:item.name+" Meat",rarity:itemRarity(item)||"common",tags:["fish","food","meat"],preparedFish:true,img:item.img,description:"Meat prepared from a whole fish."},quantity:Math.max(1,Math.min(12,Math.ceil(details.weight/5*(success?1:.5))))};
 }

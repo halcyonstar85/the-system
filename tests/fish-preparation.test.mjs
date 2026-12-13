@@ -9,3 +9,10 @@ test("ordinary junk and already processed materials are excluded",()=>{
  assert.equal(fishPreparation({name:"Fish-shaped toy",type:"loot",system:{weight:{value:2}}}),null);
  const i=structuredClone(fish);i.flags["the-system"].material="meat";assert.equal(fishPreparation(i),null);
 });
+
+test("fish preparation identifies the output as a processed cooking ingredient",()=>{
+ const result=fishMaterialReward(fish,fishPreparation(fish),true);
+ assert.equal(result.definition.preparedFish,true);
+ assert.ok(result.definition.tags.includes("meat"));
+ assert.ok(result.definition.tags.includes("fish"));
+});
