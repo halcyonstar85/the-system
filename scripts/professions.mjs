@@ -54,7 +54,7 @@ import {recipeSource,knowsRecipe,grantStarterRecipes,sourceLabel} from "./recipe
 import {challengeDifficulty,qualityRoll,runCraftChallenge,runMealInteraction,revealCraftResult,rarityIndex,NATIVE_TIERS} from "./crafting-challenge.mjs";
 import {normalizeProfessionItem as normalizePackData,professionItemPatch,findNativeItem,projectProfessionItem} from "./profession-pack-compat.mjs";
 import {RETIRED,OLD_RECIPES,RUNES,runeMaterialId,outputCategory,runeEligible,imbueCraftedOutput,migrateProfessionState,runeCapacity,validateRuneSet} from "./runes.mjs";
-import {STATION_TYPES,KIT_TYPES,distanceBetween,matchingStation,sameStation,craftingAccess,sameCraftingAccess} from "./crafting-stations.mjs";
+import {STATION_TYPES,KIT_TYPES,UNIVERSAL_KIT,distanceBetween,matchingStation,sameStation,craftingAccess,sameCraftingAccess} from "./crafting-stations.mjs";
 import {sourceMaterial,readCreature,tierIndex,ingredientMatches,ingredientLabel,MATERIAL_TIERS} from "./material-origins.mjs";
 import {resolveHarvestRolls,harvestStats} from "./harvesting-rules.mjs";
 import {BESTIARY_SETTING,creatureKey,resolveBestiary,bestiaryRows,scanBestiary,validateBestiaryProfile} from "./harvest-bestiary.mjs";
@@ -177,6 +177,28 @@ export async function initializeBackgroundTraining(a,id,kit=null){
 
 // Only explicit GM training bypasses the cap; trainer purchases and books use the default validation.
 export async function learnProfession(a,k){gm();return atomic(a,({s})=>learnInto(s,k,{ignoreCraftLimit:true}));}
+export function maxProfessionState(s,c){
+ s.learned??={};s.recipes??={};
+ for(const k of Object.keys(c.professions)){
+  const record=s.learned[k]??=entry();record.xp=thresholdsFor(k).at(-1);
+ }
+ for(const [id,r] of Object.entries(c.recipes))if(c.professions[r.profession])s.recipes[id]=true;
+ // A testing actor may craft learned talent-gated recipes without allocating
+ // talent points or breaking mutually exclusive talent branches.
+ s.gmAllRecipes=true;
+ return s;
+}
+export async function maxProfessions(a){
+ gm();ensure(a);if(a.getFlag(ID,"draft"))throw Error("Select a completed character.");
+ if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);
+ try{
+  const raw=copy(a.getFlag(ID,KEY)??{}),c=catalog(),s=maxProfessionState(professionState(a),c);
+  await persistProfessionFlags(a,ID,KEY,raw,s);
+  const saved=professionState(a);
+  if(Object.keys(c.professions).some(k=>saved.learned[k]?.xp!==thresholdsFor(k).at(-1))||Object.keys(c.recipes).some(id=>c.professions[c.recipes[id].profession]&&!saved.recipes[id])||!saved.gmAllRecipes)throw Error("Profession boost verification failed. Inspect the character before retrying.");
+  return {professions:Object.keys(c.professions).length,recipes:Object.values(c.recipes).filter(r=>c.professions[r.profession]).length};
+ }finally{locks.delete(a.uuid);}
+}
 export async function useProfessionBook(item){const a=item?.actor,payload=item?.getFlag(ID,"consumable");ensure(a);if(!["profession","recipe"].includes(payload?.kind))throw Error("Invalid profession book.");const c=catalog(),label=payload.kind==="profession"?c.professions[payload.profession]?.name:c.recipes[payload.recipe]?.name;if(!label)throw Error("This book refers to missing profession content.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Learn "+label},content:"<p>Consume "+esc(item.name)+" to learn "+esc(label)+"?</p>"}))return;return atomic(a,tx=>{const source=tx.items.find(i=>i._id===item.id);if(!source)throw Error("Book is no longer available.");if(payload.kind==="profession")learnInto(tx.s,payload.profession);else{const r=catalog().recipes[payload.recipe];if(!r||!tx.s.learned[r.profession])throw Error("Learn "+(c.professions[r?.profession]?.name??"the profession")+" first.");if(knowsRecipe(tx.s,payload.recipe,r))throw Error("Recipe already learned.");tx.s.recipes[payload.recipe]=true;}tx.take(source,1);});}
 // Isolated flags-only update, with independent integer ranks.
 async function editTalentFlags(a,edit){
@@ -218,7 +240,7 @@ export async function setProfessionXP(a,k,xp){
 }
 export async function teachRecipe(a,id){gm();return atomic(a,({s})=>{const r=catalog().recipes[id];if(!r)throw Error("Unknown recipe.");if(!s.learned[r.profession])throw Error("Learn the profession first.");if(!knowsRecipe(s,id,r)){s.recipes[id]=true;}});}
 export async function giveMaterial(a,id,q,definition=null){gm();const m=definition??catalog().materials[id]??(await fullMaterialCatalog())[id];if(!m)throw Error("Unknown material: "+id);return atomic(a,tx=>grantMaterial(tx,id,q,m));}
-function recipeReason(s,id,r){const p=s.learned[r.profession];if(!p)return "Learn "+catalog().professions[r.profession]?.name+" first";if(rankOf(p.xp,r.profession)<r.rank)return "Requires rank "+r.rank;if(r.talent&&!p.talents[r.talent])return "Required talent not unlocked";if(!knowsRecipe(s,id,r))return "Recipe not learned";return "";}
+function recipeReason(s,id,r){const p=s.learned[r.profession];if(!p)return "Learn "+catalog().professions[r.profession]?.name+" first";if(rankOf(p.xp,r.profession)<r.rank)return "Requires rank "+r.rank;if(r.talent&&!p.talents[r.talent]&&!s.gmAllRecipes)return "Required talent not unlocked";if(!knowsRecipe(s,id,r))return "Recipe not learned";return "";}
 function recipeCost(s,r,id,q){if(r.profession==="cooking")return Number(cookingCosts(s,r,catalog().materials)[id])*q;let cost=Number(r.ingredients[id]);const tags=catalog().materials[id]?.tags??[];if(r.profession==="blacksmithing"&&has(s,r.profession,"2-0")&&tags.includes("metal")&&catalog().materials[id]?.rarity==="common")cost=Math.ceil(cost*.8);if(r.profession==="alchemy"&&has(s,r.profession,"2-2")&&tags.includes("reagent")&&catalog().materials[id]?.rarity==="common")cost=Math.ceil(cost*.8);return cost*q;}
 function ingredientCosts(s,r,options={}){const mats=catalog().materials;return r.profession==="cooking"?cookingCosts(s,r,mats,options):Object.fromEntries(Object.keys(r.ingredients).map(k=>[k,recipeCost(s,r,k,1)]));}
 function eligibleIngredient(r,key,item,m,minQuality=""){return ingredientMatches(key,item.flags?.[ID]?.material,m)&&qualityEligible(r,key,m)&&(!(r.runeStructure??[]).includes(key)||!minQuality||tierIndex(m?.rarity)>=tierIndex(minQuality));}
@@ -887,7 +909,7 @@ async function interactCraftingStation(a,node){
  if(options.length===1)return open(options[0].key);
  return chooseStationProfession(doc,station,options,open);
 }
-function registerProfessionAPI(){const module=game.modules.get(ID);Object.assign(module.api??={},{inventorySafe:sceneContext,inventoryProfessionBusy:a=>locks.has(a.uuid),dropItem:corpseLoot.dropItem,canDropItem:corpseLoot.canDropItem,isRawFood,eatRawMaterial,isPreparableFish:item=>!!fishPreparation(item),prepareFish,useMeal:item=>{const meal=isMeal(item,catalog().recipes);return meal?eatMeal(item,meal):false;},isMeal:item=>!!isMeal(item,catalog().recipes),openProfessions,toggleProfessions,gmAction,fullMaterialCatalog,showCentralCatalog,professionState,initializeProfessions,initializeBackgroundTraining,installHarvestAbility,learnProfession,useProfessionBook,buyProfessionTalent,resetCookingTalents,awardProfessionXP,setProfessionXP,teachRecipe,giveMaterial,craftRecipe,claimProject,harvestEncounter,harvestTarget,harvestNearbyPlant,reviewHarvestClaim,placeCookingFire,gather,fish,rewardLunker,finishContract,buildFishingAscensions,buildProfessionPacks,exportCreatureMaterials,inspectHarvestTarget,showHarvestBestiary,materialUses,materialTooltip,configureCraftingStation,configureSafeArea,createStationTile,editMiningNodes:()=>editMiningNodes(catalog().materials),shatterRune});}
+function registerProfessionAPI(){const module=game.modules.get(ID);Object.assign(module.api??={},{inventorySafe:sceneContext,inventoryProfessionBusy:a=>locks.has(a.uuid),dropItem:corpseLoot.dropItem,canDropItem:corpseLoot.canDropItem,isRawFood,eatRawMaterial,isPreparableFish:item=>!!fishPreparation(item),prepareFish,useMeal:item=>{const meal=isMeal(item,catalog().recipes);return meal?eatMeal(item,meal):false;},isMeal:item=>!!isMeal(item,catalog().recipes),openProfessions,toggleProfessions,gmAction,fullMaterialCatalog,showCentralCatalog,professionState,initializeProfessions,initializeBackgroundTraining,installHarvestAbility,learnProfession,maxProfessions,grantUniversalKit,useProfessionBook,buyProfessionTalent,resetCookingTalents,awardProfessionXP,setProfessionXP,teachRecipe,giveMaterial,craftRecipe,claimProject,harvestEncounter,harvestTarget,harvestNearbyPlant,reviewHarvestClaim,placeCookingFire,gather,fish,rewardLunker,finishContract,buildFishingAscensions,buildProfessionPacks,exportCreatureMaterials,inspectHarvestTarget,showHarvestBestiary,materialUses,materialTooltip,configureCraftingStation,configureSafeArea,createStationTile,editMiningNodes:()=>editMiningNodes(catalog().materials),shatterRune});}
 registerMealHooks(()=>catalog().recipes);
 Hooks.once("init",()=>{game.settings.register(ID,BESTIARY_SETTING,{scope:"world",config:false,type:Object,default:{records:{},overrides:{},lootOverrides:{}}});game.settings.register(ID,CFG,{scope:"world",config:false,type:Object,default:{},onChange:()=>{catalogCache=undefined;for(const w of windows.values())queueProfRender(w);}});registerProfessionAPI();});
 Hooks.once("ready",()=>{registerProfessionAPI();if(game.user.id===activeGM()?.id)syncPurchasedFishingCrystals().catch(e=>{console.error(ID,"Fishing crystal sync",e);ui.notifications.warn("Fishing crystals: "+e.message);});repairCraftedRarities().catch(e=>console.warn(ID,"Crafted rarity recovery",e));repairFishArtwork().catch(e=>console.warn(ID,"Fish artwork repair",e));corpseLoot.install();installResourceMarkers({nodes:spots,state:professionState,used:usedNode,corpseAvailable:corpseLoot.markerAvailable});installDiscoveryGMClicks({nodes:spots,used:usedNode,state:professionState});installRuneFX();installFishingFX();prepareSharedResources().catch(e=>console.warn(ID,"Shared resource migration",e));migrateDefaultNodeArt(catalog().materials).catch(e=>console.warn(ID,"Resource marker migration",e));repairExistingShatterEffects().catch(e=>console.warn(ID,"Shatter Rune effect repair",e));installGatherClicks({cancelFishing:canCancelFishing,specialAt:(a,point)=>hitGuildObelisk(a,point)??hitTravelObelisk(a,point)??hitQuestGiver(a,point)??corpseLoot.hit(a,point)??hitShop(a,point)??hitPuzzle(a,point)??hitProfessionTrainer(a,point)??hitCraftingStation(a,point,sceneContext),special:(a,node)=>node.profession==="guildObelisk"?interactGuildObelisk(a,node):node.profession==="quickTravel"?interactTravelObelisk(a,node):node.profession==="questGiver"?interactQuestGiver(a,node):node.profession==="shop"?interactShop(a,node):node.profession==="puzzle"?interactPuzzle(a,node):node.profession==="trainer"?interactProfessionTrainer(a,node):node.profession==="craftingStation"?interactCraftingStation(a,node):corpseLoot.interact(a,node),nodes:a=>spots().filter(n=>canDiscoverResource(a,n)),access:(a,n)=>gatheringAccess(n,gatheringContext(a,professionState(a),n.profession,n)),gather:(a,n)=>n.profession==="fishing"?fish(a,n.id):gather(a,n.id,n.profession,{direct:true})});try{game.socket?.on(CHANNEL,professionSocket);}catch(e){console.error(ID,"Profession socket setup failed",e);}if(game.user.id===activeGM()?.id&&PROF_PACKS.some(([name])=>!game.packs.get("world."+name)))ui.notifications.info("The System: use Build All Compendiums in GM Controls to create any missing profession packs.");});
@@ -996,9 +1018,9 @@ function sceneContext(a){
    if(positions.some(t=>distanceBetween(t,b,scale)<=range+1e-6))stations.push({id:doc.uuid,scene:sceneId,type:flag.type,name:flag.name||STATION_TYPES[flag.type]});
   }
  }
- const equipped=a.items.filter(i=>i.getFlag(ID,KIT_FLAG)&&i.system.equipped&&Number(i.system.quantity??1)>0);
+ const equipped=a.items.filter(i=>i.getFlag(ID,KIT_FLAG)&&i.system.equipped&&Number(i.system.quantity??1)>0&&(i.getFlag(ID,KIT_FLAG)!==UNIVERSAL_KIT||game.user.isGM));
  const kit=equipped.find(i=>i.getFlag(ID,"gearSlot")==="artisan")??(equipped.length===1?equipped[0]:null);
- return {sceneId,stations,safe:!!canvas.ready&&!!sceneId&&safe,combat,kit:kit?.getFlag(ID,KIT_FLAG)==="jewelcrafting"?"enchanting":kit?.getFlag(ID,KIT_FLAG),kitId:kit?.id};
+ return {sceneId,stations,gm:game.user.isGM,safe:!!canvas.ready&&!!sceneId&&safe,combat,kit:kit?.getFlag(ID,KIT_FLAG)==="jewelcrafting"?"enchanting":kit?.getFlag(ID,KIT_FLAG),kitId:kit?.id};
 }
 function selectedStationDoc(){gm();const selected=[...(canvas.tiles?.controlled??[]),...(canvas.tokens?.controlled??[])];if(selected.length!==1)throw Error("Select exactly one tile or NPC token on the map.");const doc=selected[0].document;if(doc.documentName==="Token"&&doc.actor?.type==="character")throw Error("Select a tile or NPC token, not a player character.");return doc;}
 export async function configureCraftingStation(){
@@ -1010,6 +1032,12 @@ export async function configureCraftingStation(){
 }
 export async function configureSafeArea(){gm();if(!canvas.scene)throw Error("Open a scene first.");const v=await prompt("Safe Crafting Area",'<p>Mark an entire scene or a selected map tile as safe for crafting. Active combat still prevents crafting.</p>'+select("scope",[["scene","Entire current scene"],["tile","Selected tile"]])+select("safe",[["yes","Mark safe"],["no","Remove safe status"]]),["scope","safe"],"Apply");if(!v)return;let doc=canvas.scene;if(v.scope==="tile"){doc=selectedStationDoc();if(doc.documentName!=="Tile")throw Error("Select a tile for a safe area.");}if(v.safe==="yes")await doc.setFlag(ID,SAFE_FLAG,true);else await doc.unsetFlag(ID,SAFE_FLAG);ui.notifications.info("Safe-area status updated.");}
 function projectStation(a,p){const ctx=sceneContext(a);if(ctx.combat)return null;if(RETIRED.has(p.profession))return game.user.isGM?{name:"Legacy project"}:null;return p.station?ctx.stations.find(s=>sameStation(s,p.station))??null:matchingStation(catalog().recipes[p.recipe]??{profession:p.profession},ctx.stations);}
+export function universalKitData(){return {name:"Universal Artisan Kit",type:"equipment",img:kitIcon("universal"),system:{type:{value:"trinket"},equipped:false,quantity:1,rarity:"artifact",rarities:["artifact"],source:{rules:"2014"},description:{value:"<p>GM only. Equips in the Artisan’s Kit slot and functions as every portable crafting station in a safe area outside combat.</p>"}},flags:{[ID]:{artisanKit:UNIVERSAL_KIT,gmOnly:true}}};}
+export async function grantUniversalKit(a){
+ gm();ensure(a);if(a.getFlag(ID,"draft"))throw Error("Select a completed character.");
+ const existing=a.items.find(i=>i.getFlag(ID,KIT_FLAG)===UNIVERSAL_KIT);if(existing)return existing;
+ const [item]=await a.createEmbeddedDocuments("Item",[validateProfessionItem(universalKitData())]);if(!item)throw Error("Universal Artisan Kit could not be created.");return item;
+}
 function kitData(k){return {name:"Artisan's Kit — "+STATION_TYPES[k],type:"equipment",img:kitIcon(k),system:{type:{value:"trinket"},equipped:false,quantity:1,rarity:"rare",source:{rules:"2014"},description:{value:"<p>A compact portable "+esc(STATION_TYPES[k])+". Equip in the Artisan's Kit slot. Craft directly in a GM-designated safe area outside combat. No rest is required. Does not grant recipes or profession training.</p>"}},flags:{[ID]:{[KIT_FLAG]:k}}};}
 function rareParts(tx,use,r){return [...use].map(([i,n])=>({item:tx.items.find(x=>x._id===i),n})).filter(({item})=>tierIndex(materialDefinition(item)?.rarity)>=3&&r.rank<8);}
 function runeChoices(a,r){const items=a.items.map(i=>i.toObject());return [["","No rune"],...Object.entries(RUNES).filter(([id])=>runeEligible(r,id)&&runeInventoryCount(items,id)>0).map(([id,v])=>[id,v.name+" ("+runeInventoryCount(items,id)+" owned)"])];}

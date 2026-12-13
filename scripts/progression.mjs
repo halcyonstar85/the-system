@@ -76,6 +76,10 @@ export async function authorizeRespec(a,authorized=true){
  s.respecAuthorization=authorized?foundry.utils.randomID():null;await saveProgression(a,s);
  refresh(a);
 }
+export async function maxSystemLevel(a){
+ if(!game.user.isGM)throw Error("GM only.");if(!a?.isOwner||a.type!=="character"||a.getFlag(ID,"draft"))throw Error("Select a completed character.");
+ return exclusive(a,async()=>{const s=state(a);if(!s||s.recoveryIncomplete)throw Error("Restore complete System progression first.");if(ranks(a)>20)throw Error("Class ranks exceed level 20. Restore progression first.");s.level=20;s.approved=false;await saveProgression(a,s);return {level:characterLevel(a),ap:availableAP(a)};});
+}
 export async function approveLevel(a){if(!game.user.isGM)throw Error("GM only");const s=state(a);if(!s||s.level>=20)throw Error("No level available");s.approved=true;await saveProgression(a,s);}
 export async function levelUpFighter(a){if(!levelReady(a))throw Error("No level available");return exclusive(a,async()=>{const s=state(a);if(!levelReady(a))return;s.level++;s.approved=false;await saveProgression(a,s);openProgression(a);});}
 function exclusive(a,fn){if(!a?.isOwner)throw Error("Character ownership required");if(locks.has(a.uuid)||document.getElementById("ts-creator"))throw Error("A progression operation is already running");locks.add(a.uuid);return Promise.resolve().then(fn).finally(()=>{locks.delete(a.uuid);document.getElementById("ts-creator")?.remove();refresh(a);});}

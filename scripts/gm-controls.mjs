@@ -1,4 +1,5 @@
 import {placeGuildObelisk} from "./guild-obelisk.mjs";
+import {maxSystemLevel,state as progressionState} from "./progression.mjs";
 import {openTravelManager,placeTravelObelisk} from "./quick-travel.mjs";
 import {openQuestManager,placeQuestTile} from "./quests.mjs";
 import {configureShop} from "./shops.mjs";
@@ -39,11 +40,13 @@ function render(){
  if(tab==="progression"){
   const s=a?api().gmProgressionStatus(a):null,disabled=!s?.exists;
   html=block("Character progression",'<p class="ts-gm-meta">'+(s?.exists?"Level "+s.level+" · "+s.ap+" available AP"+(s.approved?" · Level up authorized":"")+(s.respec?" · SIDE respec authorized":""):a?"No saved progression.":esc(resolved.reason))+'</p>'+grid(button("progression","authorize","Authorize Level Up",disabled||s.level>=20||s.approved)+button("progression","grant","Grant Level / AP",disabled||s.level>=20)+button("progression","unlock","Grant SIDE Attunement",disabled)+button("progression",s?.respec?"revokerespec":"authorizerespec",s?.respec?"Revoke SIDE Respec":"Authorize SIDE Respec",disabled||s.incomplete)));
+  html+=block("GM testing",grid(button("testing","maxcharacter","Max Character & Professions",disabled||s?.incomplete)+button("testing","universalkit","Grant Universal Artisan Kit",!a||!!a?.getFlag(ID,"draft"))));
   html+=block("Skill lines",(s?.lines??[]).map(l=>'<div class="ts-gm-row"><span><b>'+esc(l.name)+'</b><small>Rank '+l.rank+'</small></span>'+button("progression","removeline","Remove",!l.removable,l.key)+'</div>').join("")||'<p class="ts-gm-meta">No skill lines.</p>');
   html+=block("Learned Skill Books",(s?.books??[]).map(b=>'<div class="ts-gm-row"><span>'+esc(b.name)+'</span>'+button("progression","forgetbook","Forget",false,b.id)+'</div>').join("")||'<p class="ts-gm-meta">No learned Skill Books.</p>');
   html+=block("Recovery",grid(button("progression","recover","Restore Progression",!a||s?.exists&&!s.incomplete)+button("progression","restorefeats","Restore Feat Choices",!s?.missingFeats)+(s?.lines??[]).filter(l=>l.missingSpells||l.missingChoices).map(l=>(l.missingSpells?button("progression","restore","Restore "+l.name+" Spells",false,l.key):"")+(l.missingChoices?button("progression","restorechoices","Restore "+l.name+" Choices",false,l.key):"")).join("")));
  }else if(tab==="professions"){
   html=block("Character professions",grid(groups.profession.map(([k,n])=>button("profession",k,n,!a)).join("")));
+  html+=block("GM testing",grid(button("testing","maxcharacter","Max Character & Professions",!a||!progressionState(a)||!!progressionState(a)?.recoveryIncomplete||!!a?.getFlag(ID,"draft"))+button("testing","universalkit","Grant Universal Artisan Kit",!a||!!a?.getFlag(ID,"draft"))));
   html+=block("Encounter tools",'<p class="ts-gm-meta">Use Foundry’s target marker on the creature. The character above receives the rewards.</p>'+grid(groups.encounter.map(([k,n])=>button("world",k,n)).join("")))+encounterRoleControls();
  }else html=encounterRoleControls()+block("World & scene administration",'<p class="ts-gm-meta">These actions use the world or current scene, not the character selection.</p>'+grid(groups.world.map(([k,n])=>button("world",k,n)).join("")));
  root.querySelector("[data-body]").innerHTML=html;
@@ -94,7 +97,16 @@ export function openGMControls(){
   busy=true;for(const control of el.querySelectorAll("button,select"))control.disabled=true;
   try{
    gm();
-   if(domain==="progression")await api().runGMProgression(actor,action,key);
+   if(domain==="testing"){
+    if(action==="universalkit"){const item=await api().grantUniversalKit(actor);ui.notifications.info(actor.name+" — "+item.name+" available in inventory.");}
+    else if(action==="maxcharacter"){
+     const s=progressionState(actor);if(!s||s.recoveryIncomplete||actor.getFlag(ID,"draft"))throw Error("Select a completed character with valid progression.");
+     if(await foundry.applications.api.DialogV2.confirm({window:{title:"Max Character & Professions"},content:"<p>Set "+esc(actor.name)+" to System level 20, maximum rank in every profession, and unlock every recipe, including talent-gated recipes? Existing class ranks, AP allocations and talents are preserved.</p>",rejectClose:false})){
+      const level=await maxSystemLevel(actor);const result=await api().maxProfessions(actor);
+      ui.notifications.info(actor.name+" — Level "+level.level+" · "+level.ap+" available AP · "+result.professions+" max professions · "+result.recipes+" recipes unlocked.");
+     }
+    }else throw Error("Unknown GM testing action.");
+   }else if(domain==="progression")await api().runGMProgression(actor,action,key);
    else if(domain==="profession")await api().gmAction(actor,action);
    else if(["roleauto","rolenormal","roleboss","roleminion"].includes(action))await setEncounterRole(action.slice(4));
    else if(action==="placecreature")await placeCreature();
