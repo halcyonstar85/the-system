@@ -5,7 +5,7 @@ export function installRecipeOutputTips(root,resolveOutput){
  const cache=new Map();
  function hide(){clearTimeout(timer);serial++;hover=null;tip?.remove();tip=null;}
  function place(node,el){
-  const r=node.getBoundingClientRect(),t=el.getBoundingClientRect(),pad=6;
+  const r=node.getBoundingClientRect(),t=el.getBoundingClientRect(),pad=6,{innerWidth,innerHeight}=node.ownerDocument.defaultView;
   const left=r.right+t.width+8<=innerWidth?r.right+8:r.left>=t.width+8?r.left-t.width-8:Math.max(pad,Math.min(innerWidth-t.width-pad,r.left));
   const top=r.right+t.width+8>innerWidth&&r.left<t.width+8&&r.bottom+t.height+8<=innerHeight?r.bottom+8:r.top;
   el.style.left=Math.max(pad,Math.min(innerWidth-t.width-pad,left))+"px";el.style.top=Math.max(pad,Math.min(innerHeight-t.height-pad,top))+"px";

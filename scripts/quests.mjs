@@ -1,6 +1,6 @@
 import {tileBounds} from "./map-geometry.mjs";
 import {chooseMapPlacement} from "./map-placement.mjs";
-import {registerWindow,raiseWindow} from "./window-manager.mjs";
+import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
 const ID="the-system",FLAG="quests",CAT="questCatalog",CHANNEL="module."+ID;
 const TYPES={dynamic:"Dynamic Quest",system:"System Quest",profession:"Profession Quest",class:"Class Quest",npc:"NPC Quest"};
 const ART="modules/the-system/assets/quest-marker.svg";
@@ -81,13 +81,13 @@ function closeOffer(){const o=currentOffer;currentOffer=null;if(o){o.root.close(
 function scheduleOffers(){if(offerQueued)return;offerQueued=true;queueMicrotask(()=>{offerQueued=false;if(currentOffer&&(entries(currentOffer.actor)[currentOffer.id]?.status!=="offered"))closeOffer();presentOffers();});}
 function drag(root,handle,save){
  handle.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,input,select,textarea"))return;e.preventDefault();const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;handle.setPointerCapture(e.pointerId);
- const move=e=>{root.style.left=Math.max(0,Math.min(innerWidth-root.offsetWidth,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(innerHeight-root.offsetHeight,e.clientY-dy))+"px";};
+ const move=e=>{root.style.left=Math.max(0,Math.min(windowViewport(root).innerWidth-root.offsetWidth,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(windowViewport(root).innerHeight-root.offsetHeight,e.clientY-dy))+"px";};
  handle.addEventListener("pointermove",move);handle.addEventListener("lostpointercapture",()=>{handle.removeEventListener("pointermove",move);save?.();},{once:true});});
 }
-function windowShell(title,kind,onClose){
+function windowShell(title,kind,onClose,actor=null){
  const el=document.createElement("section");el.className="ccs-cs ts-q-window "+kind;el.style.left=Math.max(0,(innerWidth-520)/2)+"px";el.style.top=Math.max(0,(innerHeight-550)/2)+"px";
  el.innerHTML='<header><span>'+esc(title)+'</span><div>'+button("close","×",'aria-label="Close"')+'</div></header><div class="ccs-cs-main ts-q-body"></div>';
- document.body.append(el);drag(el,el.querySelector("header"));registerWindow(el,kind);el.querySelector("[data-q-action=close]").onclick=()=>{el.remove();onClose?.();};return el;
+ document.body.append(el);drag(el,el.querySelector("header"));registerWindow(el,kind,{actor});el.querySelector("[data-q-action=close]").onclick=()=>{el.remove();onClose?.();};return el;
 }
 export function questRemovalPatch(a,id){return {["flags."+ID+"."+FLAG+".-="+id]:null,...(tracked(a)===id?{["flags."+ID+".trackedQuest"]:""}:{})};}
 async function removeCharacterQuest(a,id){
@@ -105,7 +105,7 @@ function paintLog(a){
 export function openQuestLog(a){
  if(!a?.isOwner||a.type!=="character")return;
  const existing=logs.get(a.uuid);if(existing?.root.isConnected){raiseWindow(existing.root);return;}
- const root=windowShell("◆ QUEST LOG","ts-q-log",()=>logs.delete(a.uuid)),w={root,selected:tracked(a)};logs.set(a.uuid,w);
+ const root=windowShell("◆ QUEST LOG","ts-q-log",()=>logs.delete(a.uuid),a),w={root,selected:tracked(a)};logs.set(a.uuid,w);
  root.addEventListener("click",async e=>{const b=e.target.closest("[data-q-action]");if(!b||b.disabled)return;try{if(b.dataset.qAction==="deletequest"){gmOnly();b.disabled=true;try{await removeCharacterQuest(a,w.selected);}finally{if(b.isConnected)b.disabled=false;}paintLog(a);}else if(b.dataset.qAction==="select"){w.selected=b.dataset.id;paintLog(a);}else if(b.dataset.qAction==="track"){const id=tracked(a)===w.selected?"":w.selected;await setTracked(a,id);hudActor=a;try{localStorage.setItem(hudActorKey(),a.uuid);}catch{}paintHUD();}}catch(err){catchUI(err);}});
  paintLog(a);
 }

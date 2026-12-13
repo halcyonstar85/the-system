@@ -30,7 +30,7 @@ export function renderItemTooltip({item=null,a=null,visible=item&&(game.user.isG
  el.setAttribute("role","tooltip");return el;
 }
 export function placeItemTooltip(el,node){
- const r=node.getBoundingClientRect(),t=el.getBoundingClientRect();el.style.left=Math.max(6,Math.min(innerWidth-t.width-6,r.right+8))+"px";el.style.top=Math.max(6,Math.min(innerHeight-t.height-6,r.top))+"px";
+ const r=node.getBoundingClientRect(),t=el.getBoundingClientRect(),{innerWidth,innerHeight}=node.ownerDocument.defaultView;el.style.left=Math.max(6,Math.min(innerWidth-t.width-6,r.right+8))+"px";el.style.top=Math.max(6,Math.min(innerHeight-t.height-6,r.top))+"px";
  if(r.right+t.width+8>innerWidth&&r.left>t.width+8)el.style.left=(r.left-t.width-8)+"px";
 }
 

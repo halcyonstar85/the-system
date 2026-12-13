@@ -987,7 +987,7 @@ export function openProgression(a,{focus=true}={}){
  const pending=root.dataset.pendingKey?'<div class="ts-rank-confirm"><span>'+esc(title(pendingKey))+' · Rank '+rank(a,pendingKey)+' → '+pendingRank+' · '+cost+' AP</span>'+btn("cancelrank","Cancel")+btn("confirmrank","Continue")+'</div>':"";
  const controls='<div class="ts-progress-controls">'+(levelReady(a)?btn("level","Level Up"):"")+(respecReady(a)?btn("respec","SIDE Respecialization"):"")+'</div>';
  root.innerHTML='<header><span>◆ SYSTEM / PROGRESSION</span>'+btn("close","×")+'</header><div class="ccs-cs-main">'+top+(s.recoveryIncomplete?'<p>Incomplete recovered progression. Ask the GM to restore the full record before SIDE respec.</p>':'')+'<div class="ts-skill-lines">'+lines+'</div>'+pending+controls+'</div>';
- if(opening)registerWindow(root,"progression");
+ if(opening)registerWindow(root,"progression",{actor:a});
  for(const [k,v] of Object.entries(s.lines))previewFor(k,v.ascension).then(names=>{
  if(!root.isConnected||root.dataset.revision!==revision)return;
  const el=[...root.querySelectorAll("[data-skill-line]")].find(x=>x.dataset.skillLine===k)?.querySelector(".ts-line-track");if(el){

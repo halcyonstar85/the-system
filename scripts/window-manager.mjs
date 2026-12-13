@@ -1,9 +1,28 @@
 // Shared window stack and per-client position memory. Modal System workflows remain separate.
 const ID="the-system",managed=new WeakMap();
 let order=[];const dragging=new Map();
+const childSelector=".ccs-bag,.ccs-spellbook,.ccs-learned-skills,.ccs-action-popup,.ts-progression,.ts-prof-window,.ts-q-log";
+export function isCharacterChild(root){return !!root?.matches?.(childSelector);}
+export function windowViewport(root){return root?.ownerDocument?.defaultView??window;}
+const isElement=node=>node?.nodeType===1&&typeof node.matches==="function";
+const actorOf=root=>root?.dataset?.actor||null;
 
 // Move the live element, not a cloned sheet. Its listeners, state and Actor references stay intact.
-const detached=new Map();
+const detached=new Map(),childPositions=new WeakMap();
+const parentFor=actor=>[...detached.keys()].find(root=>root.matches(".ccs-character-window")&&actorOf(root)===actor);
+const familyChildren=actor=>order.filter(root=>root.isConnected&&isCharacterChild(root)&&actorOf(root)===actor);
+const geometryKeys=["left","top","right","bottom","width","height","zoom"];
+function clearTransient(doc){for(const el of doc.querySelectorAll(".ccs-item-context,body>.ccs-item-tooltip"))el.remove();}
+function clampChild(root){const view=windowViewport(root),b=root.getBoundingClientRect(),z=Number(root.style.zoom)||1;const p=clampWindowPosition({left:b.left,top:b.top},b.width,b.height,view.innerWidth,view.innerHeight);if(p){root.style.left=p.left/z+"px";root.style.top=p.top/z+"px";}}
+function moveChild(root,doc){
+ if(root.ownerDocument===doc)return;
+ clearTransient(root.ownerDocument);
+ if(doc!==document){childPositions.set(root,Object.fromEntries(geometryKeys.map(k=>[k,root.style[k]])));root.classList.add("ccs-external-child");}
+ else {root.classList.remove("ccs-external-child");for(const [k,v] of Object.entries(childPositions.get(root)??{}))root.style[k]=v;childPositions.delete(root);}
+ doc.body.append(root);clampChild(root);
+}
+function routeChild(root){if(!isCharacterChild(root)||!actorOf(root))return;const parent=parentFor(actorOf(root)),state=parent&&detached.get(parent);if(state&&!state.popup.closed)moveChild(root,state.popup.document);else if(root.ownerDocument!==document)moveChild(root,document);}
+export function characterWindowRoots(){return [...new Set([...document.querySelectorAll(".ccs-character-window,"+childSelector),...order.filter(root=>root.isConnected&&(root.matches(".ccs-character-window")||isCharacterChild(root)))])];}
 let serial=0;
 function copyStyles(doc){
  const base=doc.createElement("base");base.href=document.baseURI;doc.head.append(base);
@@ -15,31 +34,37 @@ function copyStyles(doc){
   dst.className=src.className;for(const attr of src.attributes)if(attr.name.startsWith("data-"))dst.setAttribute(attr.name,attr.value);
   const computed=getComputedStyle(src);for(const name of computed)if(name.startsWith("--"))dst.style.setProperty(name,computed.getPropertyValue(name));
  }
- const style=doc.createElement("style");style.textContent="html,body{margin:0!important;width:100%!important;height:100%!important;overflow:auto!important;background:var(--ccs-tone-28,#102638)!important}body>.ccs-cs.ccs-external-window{position:relative!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;margin:0!important;zoom:1!important;transform:none!important;width:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;height:100vh!important;opacity:1!important;resize:none!important;box-sizing:border-box!important}body>.ccs-cs.ccs-external-window>header{cursor:default!important}body>.ccs-cs.ccs-external-window .ccs-sheet-scale-grip{display:none!important}body>.ccs-cs.ccs-external-window.collapsed{height:auto!important}";doc.head.append(style);
+ const style=doc.createElement("style");style.textContent="html,body{margin:0!important;width:100%!important;height:100%!important;overflow:auto!important;background:var(--ccs-tone-28,#102638)!important}body>.ccs-cs.ccs-external-window{position:relative!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;margin:0!important;zoom:1!important;transform:none!important;width:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;height:100vh!important;opacity:1!important;resize:none!important;box-sizing:border-box!important}body>.ccs-cs.ccs-external-window>header{cursor:default!important}body>.ccs-cs.ccs-external-window .ccs-sheet-scale-grip{display:none!important}body>.ccs-cs.ccs-external-window.collapsed{height:auto!important}body>.ccs-external-child{max-width:calc(100vw - 12px)!important;max-height:calc(100vh - 12px)!important;min-width:0!important;min-height:0!important}";doc.head.append(style);
 }
 function headerButton(root){
  const header=root.querySelector(":scope > header,:scope > .window-header");
- if(!header||!root.matches(".ccs-cs")||header.querySelector(".ccs-window-detach"))return;
+ if(!header||!root.matches(".ccs-cs"))return;
+ if(isCharacterChild(root)){header.querySelectorAll(".ccs-window-detach").forEach(b=>b.remove());return;}
+ if(header.querySelector(".ccs-window-detach"))return;
  // Keep transient modal workflows and action menus in the main workspace.
  if(root.matches("dialog,[aria-modal='true'],.ccs-action-popup"))return;
  const b=root.ownerDocument.createElement("button");b.type="button";b.className="ccs-window-detach";b.title="Pop out to another monitor";b.setAttribute("aria-label",b.title);b.innerHTML='<i class="fas fa-up-right-from-square"></i>';
  b.addEventListener("pointerdown",e=>e.stopPropagation());
  b.addEventListener("click",e=>{e.preventDefault();e.stopImmediatePropagation();if(detached.has(root))redock(root);else popout(root);});
- const close=header.querySelector('button[data-do="close"],button[data-close],button[data-action="close"],button[data-q-action="close"],button[data-shop="close"]')??header.querySelector(".fa-xmark,.fa-times")?.closest("button");
- if(close)close.before(b);else (header.querySelector(":scope > div:last-child")??header).append(b);
+ const close=header.querySelector('button[data-do="close"],button[data-op="close"],button[data-close],button[data-action="close"],button[data-q-action="close"],button[data-shop="close"]')??header.querySelector(".fa-xmark,.fa-times")?.closest("button");
+ if(close)close.before(b);else header.append(b);
 }
 function paintDetach(root,external){const b=root.querySelector(".ccs-window-detach");if(!b)return;b.title=external?"Return to Foundry":"Pop out to another monitor";b.setAttribute("aria-label",b.title);b.innerHTML='<i class="fas fa-'+(external?"down-left-and-up-right-to-center":"up-right-from-square")+'"></i>';}
-function redock(root,{close=true}={}){
+function redock(root,{close=true,restoreRoot=true}={}){
  const state=detached.get(root);if(!state)return;detached.delete(root);state.observer.disconnect();state.skinObserver.disconnect();clearInterval(state.poll);
  state.popup.removeEventListener("pagehide",state.onClose);state.popup.removeEventListener("beforeunload",state.onClose);
- if(root.isConnected||root.parentNode===state.popup.document.body){
+ state.popup.removeEventListener("resize",state.onResize);state.stopEvents?.();
+ if(root.matches(".ccs-character-window"))for(const child of familyChildren(actorOf(root)))if(child.ownerDocument!==document)moveChild(child,document);
+ try{clearTransient(state.popup.document);}catch{}
+ if(restoreRoot&&root.parentNode){
   root.classList.remove("ccs-external-window");for(const [k,v] of Object.entries(state.position))root.style[k]=v;
   document.body.append(root);paintDetach(root,false);raiseWindow(root);
  }
  if(close&&!state.popup.closed)state.popup.close();
+ applyStack();
 }
 function popout(root){
- if(root.ownerDocument!==document)return;
+ if(root.ownerDocument!==document||isCharacterChild(root))return;
  const rect=root.getBoundingClientRect(),title=root.querySelector(":scope > header > span")?.textContent?.trim()||"The System";
  const popup=window.open("","ts-window-"+(++serial),"popup,width="+Math.max(340,Math.round(rect.width))+",height="+Math.max(300,Math.round(rect.height)));
  if(!popup){ui.notifications.warn("Allow pop-ups for Foundry to use a second monitor.");return;}
@@ -48,10 +73,13 @@ function popout(root){
  try{
   const doc=popup.document;doc.title=title;copyStyles(doc);
   const onClose=()=>redock(root,{close:false});
-  const observer=new MutationObserver(()=>{if(!root.isConnected&&detached.has(root)){detached.delete(root);observer.disconnect();state.skinObserver.disconnect();clearInterval(state.poll);if(!popup.closed)popup.close();}});
+  const observer=new MutationObserver(()=>{if(!root.isConnected&&detached.has(root))redock(root,{restoreRoot:false});});
+  const onResize=()=>{for(const child of familyChildren(actorOf(root)))if(child.ownerDocument===doc)clampChild(child);};
   const skinObserver=new MutationObserver(()=>{if(popup.closed)return;for(const [src,dst] of [[document.documentElement,doc.documentElement],[document.body,doc.body]]){dst.className=src.className;for(const a of src.attributes)if(a.name.startsWith("data-"))dst.setAttribute(a.name,a.value);const c=getComputedStyle(src);for(const k of c)if(k.startsWith("--"))dst.style.setProperty(k,c.getPropertyValue(k));}});
-  state={popup,position,observer,skinObserver,onClose,poll:null};detached.set(root,state);
-  root.classList.add("ccs-external-window");doc.body.append(root);paintDetach(root,true);
+  state={popup,position,observer,skinObserver,onClose,onResize,poll:null,stopEvents:null};detached.set(root,state);
+  root.classList.add("ccs-external-window");clearTransient(document);doc.body.append(root);paintDetach(root,true);
+  if(root.matches(".ccs-character-window"))for(const child of familyChildren(actorOf(root)))moveChild(child,doc);
+  state.stopEvents=installStackEvents(doc);popup.addEventListener("resize",onResize);applyStack();
   observer.observe(doc.body,{childList:true});skinObserver.observe(document.body,{attributes:true});skinObserver.observe(document.documentElement,{attributes:true});
   popup.addEventListener("beforeunload",onClose);popup.addEventListener("pagehide",onClose);
   state.poll=setInterval(()=>{if(popup.closed)redock(root,{close:false});},500);
@@ -69,32 +97,34 @@ export function clampWindowPosition(pos,width,height,vw,vh){
 function storageKey(key){return ID+":window-position:"+game.world.id+":"+game.user.id+":"+key;}
 function readPosition(key){if(!key)return null;try{return JSON.parse(localStorage.getItem(storageKey(key))??"null");}catch{return null;}}
 function savePosition(key,rect){if(!key||!Number.isFinite(rect.left)||!Number.isFinite(rect.top))return;try{localStorage.setItem(storageKey(key),JSON.stringify({left:rect.left,top:rect.top}));}catch(error){console.warn(ID,"Window position could not be saved",error);}}
-function windowElement(root){return root instanceof HTMLElement&&(root.matches(".ccs-cs")||root.matches(".application,.window-app")&&!!root.querySelector(":scope > .window-header"));}
+function windowElement(root){return isElement(root)&&(root.matches(".ccs-cs")||root.matches(".application,.window-app")&&!!root.querySelector(":scope > .window-header"));}
 function applyStack(){
  order=order.filter(el=>el.isConnected);
  order.forEach((el,i)=>{
   if(!el.classList.contains("ccs-stack-managed"))el.classList.add("ccs-stack-managed");
-  const z=String(200+i);if(el.style.getPropertyValue("--ccs-window-z")!==z)el.style.setProperty("--ccs-window-z",z);
+  const z=String(el.classList.contains("ccs-external-window")?100:200+i);if(el.style.getPropertyValue("--ccs-window-z")!==z)el.style.setProperty("--ccs-window-z",z);
  });
 }
 export function raiseWindow(root){
  if(!root?.isConnected||!windowElement(root))return;
  if(detached.has(root)){detached.get(root).popup.focus();return;}
+ routeChild(root);
  if(!managed.has(root))managed.set(root,{key:null,app:null});
  order=raiseOrder(order,root);applyStack();
 }
-export function registerWindow(root,key=null,{app=null,restore=true,raise=true}={}){
+export function registerWindow(root,key=null,{app=null,restore=true,raise=true,actor=null}={}){
  if(!root?.isConnected||!windowElement(root))return;
+ if(actor)root.dataset.actor=typeof actor==="string"?actor:actor.uuid;
  const previous=managed.get(root),first=!previous||key&&previous.key!==key;
  managed.set(root,{key:key??previous?.key??null,app:app??previous?.app??null});
  if(first&&restore&&key){
-  const rect=root.getBoundingClientRect(),pos=clampWindowPosition(readPosition(key),rect.width,rect.height,innerWidth,innerHeight);
+  const rect=root.getBoundingClientRect(),view=windowViewport(root),pos=clampWindowPosition(readPosition(key),rect.width,rect.height,view.innerWidth,view.innerHeight);
   if(pos){if(app?.setPosition)app.setPosition(pos);else{const zoom=Number(root.style.zoom)||1;root.style.left=pos.left/zoom+"px";root.style.top=pos.top/zoom+"px";}}
  }
- headerButton(root);
+ headerButton(root);routeChild(root);
  if(raise||!order.includes(root))raiseWindow(root);
 }
-function appRoot(app){const e=app?.element;return e instanceof HTMLElement?e:e?.[0];}
+function appRoot(app){const e=app?.element;return isElement(e)?e:e?.[0];}
 function nativeKey(app,root){
  if(root.matches("dialog,.dialog,.dialog-v2,[aria-modal='true'],.ccs-floating-chat,.ccs-sidebar-panel")||Object.values(ui.sidebar?.popouts??{}).includes(app))return null;
  const name=app?.constructor?.name,doc=app?.document;
@@ -110,25 +140,30 @@ function nativeRendered(app){
 function endDrag(e){
  const drag=dragging.get(e.pointerId);if(!drag)return;dragging.delete(e.pointerId);
  const {root,before}=drag,meta=managed.get(root);
- if(!root.isConnected||!meta?.key)return;
+ if(!root.isConnected||!meta?.key||root.ownerDocument!==document)return;
  const rect=root.getBoundingClientRect();
  if(Math.abs(rect.left-before.left)>.5||Math.abs(rect.top-before.top)>.5)savePosition(meta.key,rect);
 }
 Hooks.on("renderApplicationV2",nativeRendered);
 Hooks.on("renderApplication",nativeRendered);
-Hooks.once("ready",()=>{
- for(const root of document.querySelectorAll(selector))if(windowElement(root)&&!managed.has(root))registerWindow(root,null,{restore:false});
- document.addEventListener("pointerdown",e=>{
-  const root=e.target instanceof Element?e.target.closest(selector):null;if(!windowElement(root))return;
+function installStackEvents(doc){
+ const down=e=>{
+  const root=isElement(e.target)?e.target.closest(selector):null;if(!windowElement(root))return;
   raiseWindow(root);
   const header=e.target.closest("header,.window-header"),meta=managed.get(root);
   if(e.button===0&&meta?.key&&header?.parentElement===root&&!e.target.closest("button,a,input,select,textarea")){
    const rect=root.getBoundingClientRect();dragging.set(e.pointerId,{root,before:{left:rect.left,top:rect.top}});
   }
- },true);
- for(const event of ["pointerup","pointercancel","lostpointercapture"])document.addEventListener(event,endDrag,true);
+ };
+ doc.addEventListener("pointerdown",down,true);
+ for(const event of ["pointerup","pointercancel","lostpointercapture"])doc.addEventListener(event,endDrag,true);
+ return ()=>{doc.removeEventListener("pointerdown",down,true);for(const event of ["pointerup","pointercancel","lostpointercapture"])doc.removeEventListener(event,endDrag,true);};
+}
+Hooks.once("ready",()=>{
+ for(const root of document.querySelectorAll(selector))if(windowElement(root)&&!managed.has(root))registerWindow(root,null,{restore:false});
+ installStackEvents(document);
  const observer=new MutationObserver(records=>{
-  for(const record of records)for(const node of record.addedNodes)if(node instanceof HTMLElement&&windowElement(node)&&!managed.has(node))registerWindow(node,null,{restore:false});
+  for(const record of records)for(const node of record.addedNodes)if(isElement(node)&&windowElement(node)&&!managed.has(node))registerWindow(node,null,{restore:false});
   if(records.some(r=>r.removedNodes.length))order=order.filter(el=>el.isConnected);
  });
  observer.observe(document.body,{childList:true});

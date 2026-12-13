@@ -3,7 +3,7 @@ import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
 import {materialView,renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
 import {itemRarity,rarityAttribute} from "./item-rarity-frame.mjs";
-import {raiseWindow,registerWindow} from "./window-manager.mjs";
+import {raiseWindow,registerWindow,windowViewport,characterWindowRoots} from "./window-manager.mjs";
 import {hpShield,heartShield} from "./hp-shield.mjs";
 import {prepareCraftedConsumable} from "./crafted-consumables.mjs";
 import { abilityArtwork, standardArtwork, actionGlyph, skillProficiencyClass, basicActionArtwork } from "./ability-artwork.mjs";
@@ -46,10 +46,9 @@ function pickAction(w,name,choices,event){
  const a=w.actor;closeActionPopup(a);
  const root=document.createElement("section");root.className="ccs-cs ccs-action-popup";
  root.innerHTML='<header><span>'+esc(name)+'</span><div>'+btn("popupclose","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-cs-items">'+choices.map(([action,title,img])=>'<div>'+btn(action,title,(img?'<img src="'+esc(img)+'">':icon("dice-d20"))+'<span>'+esc(title)+'</span>')+'</div>').join("")+'</div></div>';
- document.body.append(root);actionPopups.set(a.uuid,root);moveWindow(root);
+ document.body.append(root);actionPopups.set(a.uuid,root);moveWindow(root);registerWindow(root,"action-popup",{actor:a,restore:false});
  const anchor=event?.target?.closest?.("button")?.getBoundingClientRect()??w.root?.getBoundingClientRect();
- const r=root.getBoundingClientRect();root.style.left=Math.max(4,Math.min(innerWidth-r.width-4,anchor?anchor.right+6:(innerWidth-r.width)/2))+"px";root.style.top=Math.max(4,Math.min(innerHeight-r.height-4,anchor?.top??(innerHeight-r.height)/2))+"px";
- registerWindow(root,"action-popup");
+ const r=root.getBoundingClientRect(),view=windowViewport(root);root.style.left=Math.max(4,Math.min(view.innerWidth-r.width-4,anchor?anchor.right+6:(view.innerWidth-r.width)/2))+"px";root.style.top=Math.max(4,Math.min(view.innerHeight-r.height-4,anchor?.top??(view.innerHeight-r.height)/2))+"px";
  const popup={actor:a,root,paint:()=>{}};installDragDrop(popup);
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");closeActionPopup(a);try{
  if(op==="popupclose")return;
@@ -161,13 +160,13 @@ function installWindowLock(root){
  b.onclick=async()=>{root.classList.toggle("ccs-locked");paint();await game.settings.set(ID,"windowLocks",{...game.settings.get(ID,"windowLocks"),[key]:root.classList.contains("ccs-locked")});};
 }
 function moveWindow(root){installWindowLock(root);
- const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||root.classList.contains("ccs-locked")||e.target.closest("button"))return;const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,Math.min(innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
+ const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||root.classList.contains("ccs-locked")||e.target.closest("button"))return;const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,Math.min(windowViewport(root).innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(windowViewport(root).innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
 }
 function toggleBag(a){const w=bags.get(a.uuid);if(w?.root.isConnected){w.root.remove();bags.delete(a.uuid);return;}return openBag(a);}
 function openBag(a,filter="all"){
  if(!a?.isOwner)return;
- let w=bags.get(a.uuid);if(w){w.filter=filter;raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
- const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,"inventory");
+ let w=bags.get(a.uuid);if(w?.root.isConnected){w.filter=filter;raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
+ const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,"inventory",{actor:a});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "newitem":await createInventoryItem(a);break;case "item":await showItemDescription(a,i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
@@ -226,7 +225,7 @@ function installItemTips(w){
  const activity=visible&&i?item.system.activities?.get(i):null;
  const desc=item?(visible?(item.getFlag(ID,"lootSpell")?.description||item.system.description?.value):item.system.unidentified?.description):conditionDescription??effectDescription??exhaustionDescription??rule;
  const el=renderItemTooltip({item,a,visible,title,activity,desc,effect,condition,exhaustion});
- if(activeTooltip)activeTooltip.el.remove();document.body.append(el);activeTooltip={el,owner:root};
+ if(activeTooltip)activeTooltip.el.remove();root.ownerDocument.body.append(el);activeTooltip={el,owner:root};
  placeItemTooltip(el,b);
  }
  const tipSelector="[data-condition],[data-condition-effect],[data-exhaustion-level],button[data-do]";
@@ -258,7 +257,7 @@ function openSpellbook(a){
  let w=spellbooks.get(a.uuid);if(w?.root.isConnected){w.root.classList.remove("collapsed");raiseWindow(w.root);return;}
  const root=document.createElement("section");root.className="ccs-cs ccs-bag ccs-spellbook";
  root.innerHTML='<header><span>◆ SPELLBOOK · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-spell-slots"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search spells" aria-label="Search spells"><nav class="ccs-spell-filters"></nav><label class="ccs-spell-prepared"><input type="checkbox"> Prepared / available</label></div><small class="ccs-spell-count"></small><div class="ccs-bag-grid"></div></div>';
- document.body.append(root);w={actor:a,root,level:"all",search:"",prepared:false,paint:()=>paintSpellbook(w)};spellbooks.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintSpellbook(w);registerWindow(root,"spellbook");
+ document.body.append(root);w={actor:a,root,level:"all",search:"",prepared:false,paint:()=>paintSpellbook(w)};spellbooks.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintSpellbook(w);registerWindow(root,"spellbook",{actor:a});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintSpellbook(w);});
  root.querySelector('input[type=checkbox]').addEventListener("change",e=>{w.prepared=e.target.checked;paintSpellbook(w);});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){
@@ -301,7 +300,7 @@ function toggleLearnedSkills(a){
  if(learnedSkillWindows.get(a.uuid)?.root.isConnected)return closeLearnedSkills(a);
  const root=document.createElement("section");root.className="ccs-cs ccs-bag ccs-learned-skills";
  root.innerHTML='<header><span>◆ SKILLS · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-tools"><input type="search" placeholder="Search skills" aria-label="Search skills"></div><small class="ccs-spell-count"></small><div class="ccs-bag-grid"></div></div>';
- document.body.append(root);const w={actor:a,root,search:"",paint:()=>paintLearnedSkills(w)};learnedSkillWindows.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintLearnedSkills(w);registerWindow(root,"skills");
+ document.body.append(root);const w={actor:a,root,search:"",paint:()=>paintLearnedSkills(w)};learnedSkillWindows.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintLearnedSkills(w);registerWindow(root,"skills",{actor:a});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintLearnedSkills(w);});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const item=a.items.get(k);try{
  if(op==="close")closeLearnedSkills(a);else if(op==="minimize")root.classList.toggle("collapsed");else if(op==="item")item?.sheet.render(true);else if(op==="useitem"&&learnedSkills(a).some(b=>b.item?.id===k&&!b.inactive))await useItemOptions(item,e,w);
@@ -423,10 +422,10 @@ function openConditionContext(w,event){
   const symbol=document.createElement("i");symbol.className="fa-solid fa-"+option.icon;b.append(symbol,document.createTextNode(option.label));
   b.addEventListener("click",async e=>{e.stopPropagation();closeItemContext();try{await option.run();refresh(a);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});menu.append(b);
  }
- document.body.append(menu);const rect=menu.getBoundingClientRect();menu.style.left=Math.max(4,Math.min(innerWidth-rect.width-4,event.clientX))+"px";menu.style.top=Math.max(4,Math.min(innerHeight-rect.height-4,event.clientY))+"px";
- document.addEventListener("pointerdown",e=>{if(!menu.contains(e.target))closeItemContext();},{signal:controller.signal,capture:true});
- document.addEventListener("keydown",e=>{if(e.key==="Escape")closeItemContext();},{signal:controller.signal});
- window.addEventListener("resize",closeItemContext,{signal:controller.signal});
+ const doc=w.root.ownerDocument,view=windowViewport(w.root);doc.body.append(menu);const rect=menu.getBoundingClientRect();menu.style.left=Math.max(4,Math.min(view.innerWidth-rect.width-4,event.clientX))+"px";menu.style.top=Math.max(4,Math.min(view.innerHeight-rect.height-4,event.clientY))+"px";
+ doc.addEventListener("pointerdown",e=>{if(!menu.contains(e.target))closeItemContext();},{signal:controller.signal,capture:true});
+ doc.addEventListener("keydown",e=>{if(e.key==="Escape")closeItemContext();},{signal:controller.signal});
+ view.addEventListener("resize",closeItemContext,{signal:controller.signal});
  return true;
 }
 function installItemContext(w){
@@ -481,10 +480,10 @@ function installItemContext(w){
  const symbol=document.createElement("i");symbol.className=/^[\w -]+$/.test(String(o.icon??""))?String(o.icon):"fa-solid fa-circle";b.append(symbol,document.createTextNode(game.i18n.localize(o.label??o.name??"Action")));
  b.addEventListener("click",async e=>{e.stopPropagation();closeItemContext();try{if(o.onClick)await o.onClick(e,button);else await o.callback(button);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});menu.append(b);
  }
- document.body.append(menu);const rect=menu.getBoundingClientRect();menu.style.left=Math.max(4,Math.min(innerWidth-rect.width-4,event.clientX))+"px";menu.style.top=Math.max(4,Math.min(innerHeight-rect.height-4,event.clientY))+"px";
- document.addEventListener("pointerdown",e=>{if(!menu.contains(e.target))closeItemContext();},{signal:controller.signal,capture:true});
- document.addEventListener("keydown",e=>{if(e.key==="Escape")closeItemContext();},{signal:controller.signal});
- window.addEventListener("resize",closeItemContext,{signal:controller.signal});
+ const doc=w.root.ownerDocument,view=windowViewport(w.root);doc.body.append(menu);const rect=menu.getBoundingClientRect();menu.style.left=Math.max(4,Math.min(view.innerWidth-rect.width-4,event.clientX))+"px";menu.style.top=Math.max(4,Math.min(view.innerHeight-rect.height-4,event.clientY))+"px";
+ doc.addEventListener("pointerdown",e=>{if(!menu.contains(e.target))closeItemContext();},{signal:controller.signal,capture:true});
+ doc.addEventListener("keydown",e=>{if(e.key==="Escape")closeItemContext();},{signal:controller.signal});
+ view.addEventListener("resize",closeItemContext,{signal:controller.signal});
  });
 }
 
@@ -748,7 +747,7 @@ function installCharacterScaling(root){
  grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",end,{once:true});
  });
 }
-export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(windows.has(a.uuid)){const w=windows.get(a.uuid);w.root.classList.remove("collapsed");raiseWindow(w.root);return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.innerHTML='<header><span>◆ CHARACTER</span><div>'+'<span class="ccs-system-level">'+systemLevelButton(a)+'</span>'+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);
+export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(windows.get(a.uuid)?.root.isConnected){const w=windows.get(a.uuid);w.root.classList.remove("collapsed");raiseWindow(w.root);return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.innerHTML='<header><span>◆ CHARACTER</span><div>'+'<span class="ccs-system-level">'+systemLevelButton(a)+'</span>'+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);
  root.addEventListener("contextmenu",async e=>{if(!e.target.closest(".ccs-gear-portrait"))return;e.preventDefault();e.stopPropagation();try{await editEquipmentArt(a);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  const header=root.querySelector("header");
 
@@ -766,7 +765,7 @@ export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(
 
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "sheetoptions":await sheetOptions(a);break;case "inspiration":await a.update({"system.attributes.inspiration":!a.system.attributes.inspiration});break;case "effecttoggle":{const effect=[...a.allApplicableEffects()].find(e=>e.uuid===decodeURIComponent(k));if(effect?.isOwner)await effect.update({disabled:!effect.disabled});break;}case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "learnedskills":toggleLearnedSkills(a);break;case "talents":await game.modules.get(ID).api.toggleTalents(a);break;case "quests":game.modules.get(ID).api.openQuestLog(a);break;case "professions":{const api=game.modules.get(ID).api;if(typeof api?.toggleProfessions!=="function"){const professions=await import("./professions.mjs");professions.toggleProfessions(a);}else api.toggleProfessions(a);break;}case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":await showItemDescription(a,a.items.get(k));break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const source=a.items.get(k);if(source?.getFlag(ID,"professionAbility")==="harvest"){await game.modules.get(ID).api.harvestTarget(a);break;}const activity=source?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  try{installDragDrop(w);installWindowLock(root);installCharacterScaling(root);}catch(err){console.error(ID,"Character controls setup failed",err);root.classList.remove("ccs-locked");}
- paint(w);registerWindow(root,"character");
+ paint(w);registerWindow(root,"character",{actor:a});
 }
 // Shared HUD entry points: keep item rules, multi-activity choices and equipment slots identical to the character sheet.
 export async function useHUDItem(a,id,event){if(!a?.isOwner)return;return useItemOptions(a.items.get(id),event,windows.get(a.uuid));}
@@ -812,7 +811,7 @@ Hooks.once("ready",()=>{
  installShellRules();
  // BasePlacement is shared by native spell areas (regions), summoned tokens,
  // and future dnd5e placement implementations. Only character-owned UI is included.
- const roots=()=>document.querySelectorAll(".ccs-character-window,.ccs-bag,.ccs-action-popup,.ts-progression,.ts-prof-window,.ts-q-log,.ts-actor-hud");
+ const roots=()=>[...characterWindowRoots(),...document.querySelectorAll(".ts-actor-hud")];
  const placement=globalThis.dnd5e?.canvas;
  if(!wrapTemplatePlacement(placement?.BasePlacement?.prototype,roots)){
   wrapTemplatePlacement(placement?.TemplatePlacement?.prototype,roots);
