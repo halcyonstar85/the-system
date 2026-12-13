@@ -45,8 +45,78 @@ export function inventoryAvailable(item){
  const loc=inventoryView(item.actor).where.get(id(item));return loc==="prepared"||loc==="equipped";
 }
 export function requirePrepared(item){if(item&&!inventoryAvailable(item))throw Error("Unpack this item into prepared inventory before using or equipping it.");}
-const busy=new Set(),jobs=new Map();
-export function inventoryJob(a){return jobs.get(a.uuid);}
+const busy=new Set(),packingTimers=new Map(),packingTransitions=new Set();
+const PACK="packingBag";
+export function packingEffect(a){return Array.from(a?.effects??[]).find(e=>!e.disabled&&["unpacking","open","packing"].includes(flag(e,PACK)?.phase));}
+export function packingState(a){const e=packingEffect(a);return e?flag(e,PACK):{phase:"closed"};}
+export function inventoryJob(a){const s=packingState(a);return ["unpacking","packing"].includes(s.phase)?s:null;}
+export function bagsOpen(a){return packingState(a).phase==="open";}
+export function packedAccess(a){return bagsOpen(a)&&safe(a);}
+export function requirePackedAccess(a){if(!packedAccess(a))throw Error("Unpack your bags in a safe crafting area before accessing packed items.");}
+export function packedItemAccess(i,checkSafe=true){
+ const a=i?.actor??i?.parent;if(!isInventoryItem(i)||a?.type!=="character"||!flag(a,INIT))return true;
+ const loc=inventoryView(a).where.get(id(i));return loc==="prepared"||loc==="equipped"||loc!=="bag"&&(checkSafe?packedAccess(a):bagsOpen(a));
+}
+export function packingMovementBlocked(a,changes){return !!packingEffect(a)&&["x","y","elevation"].some(k=>Object.hasOwn(changes??{},k));}
+function duration(){return Math.max(0,Number(setting("inventoryUnpackSeconds",30))||0)*1000;}
+function phaseData(phase){const start=Date.now();return {phase,start,end:start+duration(),userId:game.user.id};}
+export function packingEffectData(phase=phaseData("unpacking")){
+ return {name:"Packing bag",img:"icons/svg/item-bag.svg",type:"base",transfer:false,disabled:false,showIcon:1,description:"<p>Movement is disabled while your bags are unpacked. Pack your bags to resume movement.</p>",system:{magical:false,changes:[{key:"system.attributes.movement.multiplier",type:"multiply",value:"0",phase:"initial",priority:50}]},flags:{[ID]:{[PACK]:phase}}};
+}
+function authority(a){
+ const initiator=game.users?.get?.(packingState(a).userId);if(initiator?.active&&(initiator.isGM||a.testUserPermission?.(initiator,"OWNER")))return initiator.id===game.user.id;
+ if(game.users?.activeGM)return game.users.activeGM.id===game.user.id;
+ const owners=Array.from(game.users??[]).filter(u=>u.active&&(u.isGM||a.testUserPermission?.(u,"OWNER"))).sort((x,y)=>x.id.localeCompare(y.id));
+ return owners.length?owners[0].id===game.user.id:!!a.isOwner;
+}
+export async function finishPackingPhase(a,now=Date.now()){
+ const e=packingEffect(a),s=e&&flag(e,PACK);
+ if(!e||!["unpacking","packing"].includes(s.phase)||now<s.end||packingTransitions.has(a.uuid))return false;
+ packingTransitions.add(a.uuid);
+ try{if(s.phase==="packing")await e.delete();else await e.setFlag(ID,PACK,{phase:"open"});return true;}
+ finally{packingTransitions.delete(a.uuid);}
+}
+function schedulePacking(a){
+ if(!a?.uuid)return;clearTimeout(packingTimers.get(a.uuid));packingTimers.delete(a.uuid);
+ const s=inventoryJob(a);if(!s||!authority(a)||!a.isOwner)return;
+ const timer=setTimeout(async()=>{packingTimers.delete(a.uuid);try{await finishPackingPhase(a);}catch(e){console.error(ID,"Packing timer",e);ui.notifications.warn("Bag timer could not finish. Reopen inventory or ask the GM to remove the Packing bag effect.");}},Math.max(0,Math.min(2147483647,Number(s.end)-Date.now())));
+ packingTimers.set(a.uuid,timer);
+}
+export async function startBagPhase(a){
+ ensure(a);if(busy.has(a.uuid))throw Error("Another inventory operation is in progress.");
+ const state=packingState(a);if(state.phase!=="closed"&&state.phase!=="open")return;
+ if(state.phase==="closed"&&!safe(a))throw Error("Unpack your bags in a designated safe crafting area outside combat.");
+ if(state.phase==="closed"&&!inventoryView(a).bags.length)throw Error("Equip a storage bag first.");
+ busy.add(a.uuid);
+ try{
+  if(state.phase==="closed"){const [e]=await a.createEmbeddedDocuments("ActiveEffect",[packingEffectData()]);if(!e)throw Error("Packing bag effect could not be created.");}
+  else await packingEffect(a).setFlag(ID,PACK,phaseData("packing"));
+  if(duration()===0)await finishPackingPhase(a);
+  schedulePacking(a);
+ }finally{busy.delete(a.uuid);}
+}
+function resumePacking(){const actors=new Map();for(const a of [...(game.actors??[]),...(canvas?.tokens?.placeables??[]).map(t=>t.actor).filter(Boolean)])if(a?.uuid)actors.set(a.uuid,a);if(game.user.isGM)for(const scene of game.scenes??[])for(const token of scene.tokens??[])if(!token.actorLink&&token.actor?.uuid&&packingEffect(token.actor))actors.set(token.actor.uuid,token.actor);for(const a of actors.values())schedulePacking(a);}
+globalThis.Hooks?.once("ready",resumePacking);
+globalThis.Hooks?.on("canvasReady",resumePacking);
+globalThis.Hooks?.on("updateUser",resumePacking);
+globalThis.Hooks?.on("userConnected",resumePacking);
+for(const hook of ["createActiveEffect","updateActiveEffect","deleteActiveEffect"])globalThis.Hooks?.on(hook,e=>{if(flag(e,PACK))schedulePacking(e.parent);});
+globalThis.Hooks?.on("preUpdateToken",(token,changes)=>{if(packingMovementBlocked(token.actor,changes)){ui.notifications.warn("Pack your bags before moving.");return false;}});
+globalThis.Hooks?.on("preMoveToken",token=>{if(packingEffect(token?.actor??token?.document?.actor)){ui.notifications.warn("Pack your bags before moving.");return false;}});
+export function preparedRoom(a,item,replacing=null){
+ const p=inventoryView(a).zones.get("prepared"),used=p.used-(replacing&&p.items.some(i=>id(i)===id(replacing))?slotCost(replacing):0);
+ return used+slotCost(item)<=p.capacity;
+}
+export function unequipPatch(a,item,replacing=null){
+ if(flag(a,INIT)&&!preparedRoom(a,item,replacing))throw Error("Make room in prepared inventory before unequipping this item.");
+ return {_id:id(item),"system.equipped":false,["flags."+ID+".-="+"gearSlot"]:null,["flags."+ID+"."+LOC]:"prepared"};
+}
+export function packingControls(a){
+ const state=packingState(a),phase=state.phase,job=inventoryJob(a);
+ if(job){const left=Math.max(0,Math.ceil((job.end-Date.now())/1000)),pct=Math.max(0,Math.min(100,100*(Date.now()-job.start)/Math.max(1,job.end-job.start)));return '<div class="ts-inv-job"><span>'+(phase==="packing"?"Packing":"Unpacking")+' bags · '+left+'s</span><progress max="100" value="'+pct+'"></progress><small>Movement locked</small></div>';}
+ return '<div class="ts-inv-pack-control"><span>'+(phase==="open"?"Bags unpacked · Movement locked":"Bags packed")+'</span><button type="button" data-do="packmode" '+(phase==="closed"&&!safe(a)?"disabled":"")+' title="'+(phase==="open"?"Pack bags to resume movement":"Unpack bags in a safe crafting area")+'"><i class="fas fa-'+(phase==="open"?"box":"box-open")+'"></i> '+(phase==="open"?"Pack Bags":"Unpack Bags")+'</button></div>';
+}
+
 function ensure(a){if(!a?.isOwner||a.type!=="character")throw Error("Owned character required.");}
 export async function initializeInventory(a){
  ensure(a);if(flag(a,INIT)||busy.has(a.uuid))return;busy.add(a.uuid);
@@ -61,20 +131,12 @@ function safe(a){const ctx=game.modules.get(ID)?.api?.inventorySafe?.(a);return 
 export function atGuildBank(a){return !!canvas?.ready&&!!canvas.scene?.getFlag(ID,"inventoryBankHall")&&!combatHere()&&(canvas.tokens?.placeables??[]).some(t=>t.actor?.uuid===a.uuid&&(!t.document?.hidden||game.user.isGM));}
 function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(z.bag&&!compatible(z.bag,item))throw Error("This profession bag cannot hold that item.");if(z.used+slotCost(item)>z.capacity)throw Error("Not enough free inventory slots.");return true;}
 export async function moveInventory(a,itemId,destination,refresh=()=>{}){
- ensure(a);if(busy.has(a.uuid))throw Error("Another inventory operation is in progress.");let item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");if(!checkTarget(a,item,destination))return;
- const from=inventoryView(a).where.get(itemId),unpack=destination==="prepared"&&from!=="prepared";
- if(unpack&&!safe(a))throw Error("Unpacking requires a designated safe crafting area outside combat.");if(combatHere())throw Error("Cannot rearrange packed inventory during combat.");
- busy.add(a.uuid);
- try{
-  if(unpack){const ms=Math.max(0,Number(setting("inventoryUnpackSeconds",30))||0)*1000,start=Date.now(),original=JSON.stringify(item.toObject());jobs.set(a.uuid,{name:item.name,start,end:start+ms});refresh();
-   while(Date.now()<start+ms){await new Promise(resolve=>setTimeout(resolve,Math.min(500,Math.max(0,start+ms-Date.now()))));if(!safe(a))throw Error("Unpacking interrupted. Item retained.");refresh();}
-   item=a.items.get(itemId);if(!item||JSON.stringify(item.toObject())!==original||!safe(a))throw Error("Unpacking interrupted. Item retained.");if(!checkTarget(a,item,destination))return;
-  }
-  await item.setFlag(ID,LOC,destination);
- }finally{jobs.delete(a.uuid);busy.delete(a.uuid);refresh();}
+ ensure(a);if(busy.has(a.uuid))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");if(!checkTarget(a,item,destination))return;
+ requirePackedAccess(a);busy.add(a.uuid);
+ try{await item.setFlag(ID,LOC,destination);}finally{busy.delete(a.uuid);refresh();}
 }
 export async function toggleStorageBag(a,itemId){
- ensure(a);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a);if(!isStorageBag(i))throw Error("Bag unavailable.");if(!safe(a)&&!game.user.isGM)throw Error("Change bags inside a safe crafting area.");busy.add(a.uuid);
+ ensure(a);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a);if(!isStorageBag(i))throw Error("Bag unavailable.");requirePackedAccess(a);busy.add(a.uuid);
  try{
  if(flag(i,EQUIP)){if(Array.from(a.items).some(x=>flag(x,LOC)===itemId)||v.zones.get(itemId)?.items.length)throw Error("Empty the bag before removing it.");const p=v.zones.get("prepared");if(p.used+slotCost(i)>p.capacity)throw Error("Make room in prepared inventory for the bag.");await i.update({["flags."+ID+"."+EQUIP]:false,["flags."+ID+"."+LOC]:"prepared"});}
  else{if(v.bags.length>=v.maxBags)throw Error("All available bag slots are occupied.");if(Number(i.system.quantity??1)!==1)throw Error("Separate stacked bags before equipping.");await i.setFlag(ID,EQUIP,true);}
@@ -83,11 +145,11 @@ export async function toggleStorageBag(a,itemId){
 function cleanData(i){const d=clone(i.toObject());for(const k of ["_id","_stats","sort","folder","ownership"])delete d[k];d.system??={};if("equipped" in d.system)d.system.equipped=false;delete d.system.container;d.flags??={};d.flags[ID]??={};delete d.flags[ID][LOC];delete d.flags[ID][EQUIP];delete d.flags[ID].gearSlot;return d;}
 function bankActor(a,vault){const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][BANK]=vault;return d;}
 export async function bankDeposit(a,itemId){
- ensure(a);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a),loc=v.where.get(itemId);if(!i||!isInventoryItem(i)||["bag","equipped"].includes(loc)||i.system.attuned)throw Error("Unequip and unattune this item before depositing.");if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(itemId))throw Error("Remove this item from the fishing loadout before depositing.");if(i.system.container||Array.from(a.items).some(x=>x.system?.container===itemId))throw Error("Empty containers and remove their contents before banking.");if(v.bankUsed+slotCost(i)>v.bankCapacity)throw Error("Bank is full.");
+ ensure(a);if(busy.has(a.uuid))throw Error("Inventory is busy.");const i=a.items.get(itemId),v=inventoryView(a),loc=v.where.get(itemId);if(!i||!isInventoryItem(i)||["bag","equipped"].includes(loc)||i.system.attuned)throw Error("Unequip and unattune this item before depositing.");if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(itemId))throw Error("Remove this item from the fishing loadout before depositing.");if(inventoryJob(a))throw Error("Wait until the bag timer finishes.");if(i.system.container||Array.from(a.items).some(x=>x.system?.container===itemId))throw Error("Empty containers and remove their contents before banking.");if(v.bankUsed+slotCost(i)>v.bankCapacity)throw Error("Bank is full.");
  busy.add(a.uuid);try{const vault=clone(flag(a,BANK)??{});const key=foundry.utils.randomID();vault[key]=cleanData(i);await a.performBulkUpdate({actor:bankActor(a,vault),create:[],item:[],delete:[itemId]},{updateOptions:{diff:false,recursive:false}});if(a.items.get(itemId)||!flag(a,BANK)?.[key])throw Error("Deposit could not be verified. Inspect the inventory and bank before retrying.");}finally{busy.delete(a.uuid);}
 }
 export async function bankWithdraw(a,key,destination){
- ensure(a);if(!atGuildBank(a))throw Error("Withdrawals require the guild hall bank location.");if(busy.has(a.uuid))throw Error("Inventory is busy.");const vault=clone(flag(a,BANK)??{}),item=vault[key],v=inventoryView(a),z=v.zones.get(destination);if(!item||!z)throw Error("Bank item or destination unavailable.");if(z.bag&&!compatible(z.bag,item)||z.used+slotCost(item)>z.capacity)throw Error("That inventory cannot accept this item.");busy.add(a.uuid);
+ ensure(a);if(!atGuildBank(a))throw Error("Withdrawals require the guild hall bank location.");if(busy.has(a.uuid))throw Error("Inventory is busy.");const vault=clone(flag(a,BANK)??{}),item=vault[key],v=inventoryView(a),z=v.zones.get(destination);if(!item||!z)throw Error("Bank item or destination unavailable.");if(destination!=="prepared")requirePackedAccess(a);if(z.bag&&!compatible(z.bag,item)||z.used+slotCost(item)>z.capacity)throw Error("That inventory cannot accept this item.");busy.add(a.uuid);
  try{delete vault[key];item.flags??={};item.flags[ID]??={};item.flags[ID][LOC]=destination;await a.performBulkUpdate({actor:bankActor(a,vault),create:[item],item:[],delete:[]},{updateOptions:{diff:false,recursive:false}});if(flag(a,BANK)?.[key])throw Error("Withdrawal could not be verified. Inspect the inventory and bank before retrying.");}finally{busy.delete(a.uuid);}
 }
 export async function configureGuildBank(){if(!game.user.isGM||!canvas.scene)throw Error("GM: open the guild hall scene.");const s=canvas.scene,on=!!s.getFlag(ID,"inventoryBankHall");const ok=await foundry.applications.api.DialogV2.confirm({window:{title:"Guild Bank Withdrawal Location"},content:"<p>"+(on?"Remove":"Designate")+" "+esc(s.name)+" as a guild bank withdrawal location?</p>"});if(!ok)return;if(on)await s.unsetFlag(ID,"inventoryBankHall");else await s.setFlag(ID,"inventoryBankHall",true);ui.notifications.info(on?"Bank withdrawal access removed.":"Guild bank withdrawal access enabled.");}
@@ -95,4 +157,4 @@ export function inventoryTabs(w,v){const current=w.storage??"prepared",tabs=[["p
 export function inventoryBagBar(w,v){return '<div class="ts-inv-bags"><small>BAG SLOTS · '+v.bags.length+' / '+v.maxBags+'</small><div>'+Array.from({length:v.maxBags},(_,n)=>{const b=v.bags[n];return b?'<div class="ts-inv-bag-slot"><button type="button" data-do="storagebag:'+esc(id(b))+'" class="'+(w.bagId===id(b)?"selected":"")+'" title="'+esc(b.name)+'"><img src="'+esc(b.img)+'"><small>'+v.zones.get(id(b)).used+'/'+bagCapacity(b)+'</small></button><button type="button" data-do="togglebag:'+esc(id(b))+'" title="Remove bag">×</button></div>':'<div class="ts-inv-bag-slot empty" title="Available bag slot"><i class="fas fa-bag-shopping"></i></div>';}).join("")+'</div>'+(v.inactive.length?'<p>'+v.inactive.length+' bag(s) exceed current Strength capacity. Contents are preserved in overflow.</p>':"")+'</div>';}
 export function chooseStorage(w,v){if(w.storage==="bank")return {key:"bank",items:v.bank,used:v.bankUsed,capacity:v.bankCapacity,name:"Personal Guild Bank"};if(w.storage==="overflow")return {key:"overflow",items:[...v.overflow,...v.inactive],used:v.overflow.reduce((n,i)=>n+slotCost(i),0),capacity:0,name:"Recovery Overflow"};if(w.storage==="packed"){if(!v.bags.some(b=>id(b)===w.bagId))w.bagId=id(v.bags[0]);return {key:w.bagId,...(v.zones.get(w.bagId)??{items:[],used:0,capacity:0,name:"No bag equipped"})};}return {key:"prepared",...v.zones.get("prepared")};}
 export function storageTargets(v,item,from){return [...v.zones].filter(([k,z])=>k!==from&&(!z.bag||compatible(z.bag,item))&&z.used+slotCost(item)<=z.capacity);}
-globalThis.Hooks?.once("init",()=>{for(const [k,name,hint,def] of [["preparedInventorySlots","Prepared inventory slots","Immediately accessible item slots.",12],["inventoryBankSlots","Personal bank slots","Maximum slots per character vault.",120],["inventoryUnpackSeconds","Unpacking time (seconds)","Real-world seconds required to unpack a stack in a safe area.",30]])game.settings.register(ID,k,{name,hint,scope:"world",config:true,type:Number,default:def,range:{min:k==="inventoryUnpackSeconds"?0:1,max:k==="inventoryBankSlots"?1000:k==="inventoryUnpackSeconds"?300:100,step:1}});});
+globalThis.Hooks?.once("init",()=>{for(const [k,name,hint,def] of [["preparedInventorySlots","Prepared inventory slots","Immediately accessible item slots.",12],["inventoryBankSlots","Personal bank slots","Maximum slots per character vault.",120],["inventoryUnpackSeconds","Unpacking time (seconds)","Real-world seconds for unpacking or repacking all bags.",30]])game.settings.register(ID,k,{name,hint,scope:"world",config:true,type:Number,default:def,range:{min:k==="inventoryUnpackSeconds"?0:1,max:k==="inventoryBankSlots"?1000:k==="inventoryUnpackSeconds"?300:100,step:1}});});

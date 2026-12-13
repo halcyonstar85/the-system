@@ -1,3 +1,4 @@
+import {packedItemAccess} from "./inventory-storage.mjs";
 import {tileContains,tileCenter} from "./map-geometry.mjs";
 import {anchorPartySearch} from "./party-search-position.mjs";
 import {searchIdentity,searchMember,searchMemberKey,joinSearch,leaveSearch,partyInvestigation} from "./party-investigation.mjs";
@@ -244,6 +245,8 @@ export function createCorpseLoot(api){
   else{if(target.documentName!=="Tile"||!flag(target,CHEST)?.ground)throw Error("This is not a dropped-items chest.");accessibleCharacter(a,scene,target,userId,true);}
   const source=a.items.get(itemId),q=Number(quantity);
   if(!canDropItem(source,a.items)||!Number.isSafeInteger(q)||q<1||q>Number(source.system.quantity))throw Error("That item or quantity is no longer available. Empty containers before dropping them.");
+  if(!packedItemAccess(source,false))throw Error("Unpack your bags before dropping packed items.");
+  if(game.combat?.started&&game.combat.scene?.id===scene.id&&!packedItemAccess(source,true))throw Error("Packed inventory is unavailable during combat.");
   const snapshot=source.toObject(),entry={id:uid(),kind:"item",quantity:q,item:droppedItemData(snapshot,q)};
   const claim={id:uid(),direction:"deposit",actor:a.uuid,source:itemId,quantity:q,entry};
   let tile=target,key=create?"drop:"+a.uuid:"chest:"+target.uuid;
@@ -283,6 +286,7 @@ export function createCorpseLoot(api){
  }
  async function dropItem(item){
   const a=item?.actor;if(!a?.isOwner||!item.isOwner||!canDropItem(item,a.items))throw Error("This item cannot be dropped. Empty containers first.");
+  if(!packedItemAccess(item))throw Error("Unpack your bags before dropping packed items.");
   const scene=canvas.scene;if(!scene)throw Error("Open a scene and select your character token.");
   const candidates=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden&&isFriendly(t));
   const selected=canvas.tokens.controlled.find(t=>candidates.some(c=>c.id===t.id))?.document??(candidates.length===1?candidates[0]:null);
@@ -452,5 +456,5 @@ export function createCorpseLoot(api){
   dialog("LOOT PROFILE · "+info.name,'<p>CR '+esc(info.cr??"?")+' · '+esc(p.key)+' · Investigation DC '+o.dc+' · Maximum rarity '+esc(cap(["common","uncommon","rare","epic","legendary"][o.band]))+'</p><p>Base chances on a successful check (separate from harvesting):</p><dl>'+Object.entries(o.odds).map(([k,n])=>'<dt>'+esc(cap(k))+'</dt><dd>'+n+'%</dd>').join("")+'</dl><h4>Standard treasure pool</h4><p>'+p.items.map(x=>esc(x.name)).join(", ")+'</p><h4>Preferred crafted items</h4><p>'+p.recipes.map(k=>esc(api.catalog().recipes[k]?.name??k)).join(", ")+'</p><h4>Occasional materials</h4><p>'+p.mats.map(k=>esc(api.catalog().materials[k]?.name??k)).join(", ")+'</p><h4>Rare recipe drops</h4><p>'+(themedRecipeDrops(info,api.catalog().recipes).map(k=>esc(api.catalog().recipes[k]?.name??k)).join(", ")||"None eligible")+'</p>');
  }
  function install(){if(installed)return;installed=true;game.socket.on(CHANNEL,socket);Hooks.on("canvasReady",()=>{cleanEmptyChests();invited.clear();inviteCurrentScene();});Hooks.on("updateUser",cleanEmptyChests);Hooks.on("updateToken",(doc,changes)=>{if(doc.parent?.id!==canvas.scene?.id)return;if(flag(doc,CORPSE)?.status==="recruiting")inviteNearby(doc);else if(doc.actor?.type==="character"&&(Object.hasOwn(changes,"x")||Object.hasOwn(changes,"y")))inviteCurrentScene();});cleanEmptyChests();}
- return {install,hit,interact,preview,openChest,markerAvailable,dropItem,canDropItem:item=>canDropItem(item,item?.actor?.items??[])};
+ return {install,hit,interact,preview,openChest,markerAvailable,dropItem,canDropItem:item=>canDropItem(item,item?.actor?.items??[])&&packedItemAccess(item)};
 }

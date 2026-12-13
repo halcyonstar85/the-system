@@ -1,4 +1,4 @@
-import {inventoryView,inventoryAvailable,requirePrepared,isStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankWithdraw,atGuildBank} from "./inventory-storage.mjs";
+import {inventoryView,inventoryAvailable,requirePrepared,isStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankWithdraw,atGuildBank,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -172,19 +172,20 @@ const bagFilters=[["all","All","border-all"],["weapons","Weapons","swords"],["ge
 function paintBag(w){
  const a=w.actor,s=a.system,v=inventoryView(a),query=w.search.toLowerCase();
  if(w.storage==="overflow"&&!v.overflow.length&&!v.inactive.length)w.storage="prepared";
- const zone=chooseStorage(w,v),bank=zone.key==="bank",prepared=zone.key==="prepared",guild=atGuildBank(a),job=inventoryJob(a);
+ const zone=chooseStorage(w,v),bank=zone.key==="bank",prepared=zone.key==="prepared",guild=atGuildBank(a),job=inventoryJob(a),open=packedAccess(a);
  const shown=zone.items.filter(i=>(w.filter==="all"||bagCategory(i)===w.filter)&&String(i.name).toLowerCase().includes(query)).sort((x,y)=>x.name.localeCompare(y.name));
  w.root.querySelector(".ccs-bag-wallet").innerHTML=Object.entries(s.currency??{}).map(([k,val])=>'<label>'+esc(k.toUpperCase())+' <input type="number" min="0" step="1" data-currency="'+esc(k)+'" value="'+esc(val)+'"></label>').join("");
- w.root.querySelector(".ts-inv-navigation").innerHTML=inventoryTabs(w,v)+inventoryBagBar(w,v);
+ w.root.querySelector(".ts-inv-navigation").innerHTML=inventoryTabs(w,v)+inventoryBagBar(w,v)+packingControls(a);
  w.root.querySelector(".ccs-bag-filters").innerHTML=bagFilters.map(([k,n,ico])=>btn("filter:"+k,n,icon(ico),w.filter===k?'class="selected"':"")).join("");
- w.root.querySelector(".ccs-bag-count").innerHTML='<div class="ts-inv-status"><b>'+esc(zone.name)+'</b><span>'+zone.used+(zone.capacity?" / "+zone.capacity:"")+' slots</span></div>'+(bank?'<div class="ts-inv-notice">'+(guild?"Guild hall access · Withdrawals enabled":"Remote banking · Deposits only. Return to the guild hall to withdraw.")+'</div>':w.storage==="packed"?'<div class="ts-inv-notice">Packed items must be unpacked in a safe crafting area before use.</div>':w.storage==="overflow"?'<div class="ts-inv-notice">Recovery storage · Move items to a bag or prepared inventory, or deposit in the bank.</div>':"")+(job?'<div class="ts-inv-job"><span>Unpacking '+esc(job.name)+' · '+Math.max(0,Math.ceil((job.end-Date.now())/1000))+'s</span><progress max="100" value="'+Math.max(0,Math.min(100,100*(Date.now()-job.start)/Math.max(1,job.end-job.start)))+'"></progress></div>':"");
+ w.root.querySelector(".ccs-bag-count").innerHTML='<div class="ts-inv-status"><b>'+esc(zone.name)+'</b><span>'+zone.used+(zone.capacity?" / "+zone.capacity:"")+' slots</span></div>'+(bank?'<div class="ts-inv-notice">'+(guild?"Guild hall access · Withdrawals enabled":"Remote banking · Deposits only. Return to the guild hall to withdraw.")+'</div>':w.storage==="packed"?'<div class="ts-inv-notice">'+(open?"Bags open · Move items freely between inventory and bags.":"Unpack bags in a safe crafting area to move or drop packed items.")+'</div>':w.storage==="overflow"?'<div class="ts-inv-notice">Recovery storage · Move items to a bag or prepared inventory, or deposit in the bank.</div>':"");
  const cards=shown.map(i=>{
  const k=i.id??i._id,t=i.system??{},identified=game.user.isGM||t.identified!==false,n=identified?i.name:(t.unidentified?.name||"Unidentified item"),bag=isStorageBag(i);
- const targets=storageTargets(v,i,zone.key),inactive=v.inactive.some(x=>x.id===k);
- const move=targets.length&&!inactive?'<div class="ts-inv-transfer"><select class="ts-inv-target" aria-label="Destination">'+targets.map(([key,z])=>'<option value="'+esc(key)+'">'+esc(z.name)+'</option>').join("")+'</select>'+btn((bank?"withdraw:":"transfer:")+k,bank?"Withdraw":"Move",icon(bank?"arrow-down":"right-left"),(bank&&!guild||job)?"disabled":"")+'</div>':"";
+ const targets=storageTargets(v,i,zone.key).filter(([key])=>!bank||open||key==="prepared"),inactive=v.inactive.some(x=>x.id===k);
+ const move=targets.length&&!inactive?'<div class="ts-inv-transfer"><select class="ts-inv-target" aria-label="Destination">'+targets.map(([key,z])=>'<option value="'+esc(key)+'">'+esc(z.name)+'</option>').join("")+'</select>'+btn((bank?"withdraw:":"transfer:")+k,bank?"Withdraw":"Move",icon(bank?"arrow-down":"right-left"),(bank?(!guild||job||!open&&targets[0]?.[0]!=="prepared"):!open)?"disabled":"")+'</div>':"";
+ const access=prepared||open;
  const image='<img'+(bank?"":rarityAttribute(itemRarity(i,game.user.isGM)))+' src="'+esc(i.img||"icons/svg/item-bag.svg")+'"><span>'+esc(n)+'</span>';
- const controls=bank?"":(prepared?("quantity" in t?'<input data-quantity="'+esc(k)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+(!bag&&"equipped" in t?btn("equip:"+k,t.equipped?"Unequip":"Equip",icon("shirt")):"")+(!bag&&t.attunement&&identified?btn("attune:"+k,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+(!bag&&(t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+k,"Use "+n,icon("dice-d20")):""):"")+(bag?btn("togglebag:"+k,inactive?"Remove bag":"Equip bag",icon(inactive?"minus":"bag-shopping"),job?"disabled":""):"")+(!inactive?btn("deposit:"+k,"Deposit in guild bank",icon("landmark"),job?"disabled":""):"")+(!inactive?btn("deleteitem:"+k,"Remove "+n,icon("trash")):"");
- return '<div class="ccs-bag-card ts-inv-card" data-storage-id="'+esc(k)+'">'+(bank?'<div class="ts-inv-bank-item">'+image+'</div>':btn("item:"+k,n,image))+'<small class="ts-inv-card-count">×'+esc(t.quantity??1)+' · '+slotCost(i)+' slot'+(slotCost(i)===1?"":"s")+(bag?" · "+bagCapacity(i)+" capacity":"")+'</small><div class="ccs-bag-controls">'+controls+'</div>'+move+'</div>';
+ const controls=bank?"":(prepared?("quantity" in t?'<input data-quantity="'+esc(k)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+(!bag&&"equipped" in t?btn("equip:"+k,t.equipped?"Unequip":"Equip",icon("shirt")):"")+(!bag&&t.attunement&&identified?btn("attune:"+k,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+(!bag&&(t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+k,"Use "+n,icon("dice-d20")):""):"")+(bag?btn("togglebag:"+k,inactive?"Remove bag":"Equip bag",icon(inactive?"minus":"bag-shopping"),!open?"disabled":""):"")+(!inactive?btn("deposit:"+k,"Deposit in guild bank",icon("landmark"),job?"disabled":""):"")+(!inactive?btn("dropinventory:"+k,"Drop "+n,icon("box-open"),!access||job?"disabled":""):"");
+ return '<div class="ccs-bag-card ts-inv-card" data-storage-id="'+esc(k)+'">'+(bank?'<div class="ts-inv-bank-item">'+image+'</div>':btn("item:"+k,n,image))+'<small class="ts-inv-card-count">×'+esc(t.quantity??1)+' · '+slotCost(i)+' slot'+(slotCost(i)===1?"":"s")+(bag?" · "+bagCapacity(i)+" capacity":"")+'</small><div class="ccs-bag-controls">'+controls+'</div>'+move+'</div>'+Array.from({length:Math.max(0,Math.min(143,slotCost(i)-1))},()=>'<div class="ts-inv-empty-slot ts-inv-stack-slot" title="Reserved by '+esc(n)+'"><i class="fas fa-layer-group"></i></div>').join("");
  }).join("");
  const free=!query&&w.filter==="all"&&zone.capacity?Math.max(0,zone.capacity-zone.used):0;
  w.root.querySelector(".ccs-bag-grid").innerHTML=cards+Array.from({length:Math.min(free,144)},()=>'<div class="ts-inv-empty-slot" aria-label="Empty slot"></div>').join("")+(!cards&&!free?'<p>No items in this storage.</p>':"");
@@ -194,10 +195,10 @@ async function equipToSlot(a,item,key){
  if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
  if(!possibleSlots(item).includes(key)&&(key!=="other"||item.getFlag(ID,"artisanKit"))){ui.notifications.warn("This item does not fit that slot.");return;}
  const {placed}=equippedSlots(a),existing=placed.get(key);
- if(existing&&existing.id!==item.id)await existing.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});
- await item.update({"system.equipped":true,"flags.the-system.gearSlot":key});
+ if(existing&&existing.id!==item.id){await a.updateEmbeddedDocuments("Item",[unequipPatch(a,existing,item),{_id:item.id,"system.equipped":true,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"}],{tsInventorySwap:true});return;}
+ await item.update({"system.equipped":true,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"});
 }
-async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped)return item.update({"system.equipped":false,"flags.the-system.-=gearSlot":null});if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true});}
+async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped){const {_id,...patch}=unequipPatch(a,item);return item.update(patch);}if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true,"flags.the-system.inventoryLocation":"prepared"});}
 function installWindowLock(root){
  if(root.classList.contains("ccs-action-popup")||root.querySelector(".ccs-lock"))return;
  const controls=root.querySelector("header>div");if(!controls)return;
@@ -217,7 +218,7 @@ async function openBag(a,filter="all"){
  let w=bags.get(a.uuid);if(w?.root.isConnected){w.filter=filter;raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
  const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ts-inv-navigation"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,storage:"prepared",search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,"inventory",{actor:a});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "storage":w.storage=k;w.filter="all";w.search="";root.querySelector("input[type=search]").value="";paintBag(w);break;case "storagebag":w.storage="packed";w.bagId=k;w.filter="all";paintBag(w);break;case "togglebag":await toggleStorageBag(a,k);paintBag(w);break;case "transfer":{const dest=b.closest(".ts-inv-card")?.querySelector(".ts-inv-target")?.value;if(dest)await moveInventory(a,k,dest,()=>{if(root.isConnected)paintBag(w);});break;}case "deposit":{if(await foundry.applications.api.DialogV2.confirm({window:{title:"Deposit in Guild Bank"},content:"<p>Deposit "+esc(i?.name??"item")+"? Withdrawals require returning to the guild hall.</p>"}))await bankDeposit(a,k);paintBag(w);break;}case "withdraw":{const dest=b.closest(".ts-inv-card")?.querySelector(".ts-inv-target")?.value;if(dest)await bankWithdraw(a,k,dest);paintBag(w);break;}case "newitem":await createInventoryItem(a);break;case "item":await showItemDescription(a,i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "packmode":await startBagPhase(a);paintBag(w);break;case "dropinventory":if(i&&packedItemAccess(i))await game.modules.get(ID).api.dropItem(i);break;case "storage":w.storage=k;w.filter="all";w.search="";root.querySelector("input[type=search]").value="";paintBag(w);break;case "storagebag":w.storage="packed";w.bagId=k;w.filter="all";paintBag(w);break;case "togglebag":await toggleStorageBag(a,k);paintBag(w);break;case "transfer":{const dest=b.closest(".ts-inv-card")?.querySelector(".ts-inv-target")?.value;if(dest)await moveInventory(a,k,dest,()=>{if(root.isConnected)paintBag(w);});break;}case "deposit":{if(await foundry.applications.api.DialogV2.confirm({window:{title:"Deposit in Guild Bank"},content:"<p>Deposit "+esc(i?.name??"item")+"? Withdrawals require returning to the guild hall.</p>"}))await bankDeposit(a,k);paintBag(w);break;}case "withdraw":{const dest=b.closest(".ts-inv-card")?.querySelector(".ts-inv-target")?.value;if(dest)await bankWithdraw(a,k,dest);paintBag(w);break;}case "newitem":await createInventoryItem(a);break;case "item":await showItemDescription(a,i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 async function createInventoryItem(a){
  if(!a.isOwner)return;
@@ -371,7 +372,7 @@ async function dropOnCharacter(w,event){
  let data=foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
  if(data.type==="TheSystemAction"&&data.native?.type==="Item")data=data.native;
  if(data.type!=="Item")return;
- const item=await Item.implementation.fromDropData(data);if(!item)return;const slot=event.target.closest("[data-gear-slot]")?.dataset.gearSlot;if(item.parent?.uuid===a.uuid){if(slot)await equipToSlot(a,item,slot);return;}
+ const item=await Item.implementation.fromDropData(data);if(!item)return;const slot=event.target.closest("[data-gear-slot]")?.dataset.gearSlot;if(item.parent?.uuid===a.uuid){if(slot)await equipToSlot(a,item,slot);else if(w.root.classList.contains("ccs-bag")){const dest=event.target.closest("[data-do]")?.dataset.do,view=inventoryView(a);let target=dest?.startsWith("storagebag:")?dest.split(":")[1]:dest==="storage:prepared"?"prepared":dest==="storage:packed"?(w.bagId??view.bags[0]?.id):chooseStorage(w,view).key;if(target&&view.zones.has(target)&&view.where.get(item.id)!==target)await moveInventory(a,item.id,target,()=>paintBag(w));}return;}
  // Delegate to the system's own item-drop implementation for advancement, containers and stacking.
  const sheet=getNativeSheet(a);
  if(typeof sheet._onDropCreateItems!=="function")throw Error("Native item import is unavailable.");
@@ -502,31 +503,31 @@ function installItemContext(w){
  const target=itemContextTarget(a,event.target);if(!target)return;
  const {item,button}=target;
  event.preventDefault();event.stopPropagation();closeItemContext();
- const t=item.system,owned=a.isOwner&&item.isOwner,identified=game.user.isGM||t.identified!==false;
+ const t=item.system,owned=a.isOwner&&item.isOwner,accessible=packedItemAccess(item),usable=inventoryAvailable(item),identified=game.user.isGM||t.identified!==false;
  const options=[];
  const add=(label,iconName,onClick,visible=true,group="standard")=>options.push({label,icon:"fa-solid fa-"+iconName,onClick,visible:()=>visible,group});
  add("View Item","eye",()=>openItemSheet(a,item));
- add("Edit","edit",()=>openItemSheet(a,item,true),owned&&(game.user.isGM||!item.getFlag(ID,"material")));
- add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&item.canDuplicate!==false);
- add("Drop Item","box-open",()=>game.modules.get(ID).api.dropItem(item),owned&&!!game.modules.get(ID)?.api?.canDropItem?.(item),"action");
- add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&item.canDelete!==false);
+ add("Edit","edit",()=>openItemSheet(a,item,true),owned&&accessible&&(game.user.isGM||!item.getFlag(ID,"material")));
+ add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&accessible&&item.canDuplicate!==false);
+ add("Drop Item","box-open",()=>game.modules.get(ID).api.dropItem(item),owned&&accessible&&!!game.modules.get(ID)?.api?.canDropItem?.(item),"action");
+ add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&accessible&&item.canDelete!==false);
  add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info),...(game.user.isGM?{whisper:[game.user.id]}:{})}):item.displayCard();});
  if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
   else if(isSpellScroll(item)&&identified){
- add("Cast Spell Scroll","scroll",(e)=>castSpellScroll(item,e),owned,"action");
- add("Copy to Spellbook","book-open",()=>copyScrollToSpellbook(item),owned&&canOfferCopy(item),"action");
+ add("Cast Spell Scroll","scroll",(e)=>castSpellScroll(item,e),owned&&usable,"action");
+ add("Copy to Spellbook","book-open",()=>copyScrollToSpellbook(item),owned&&usable&&canOfferCopy(item),"action");
  }
- else if(item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))add(rawFoodItem(item)?"Eat Raw":"Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
- if(owned&&identified&&preparableFish(item))add("Prepare Fish","fish",()=>game.modules.get(ID).api.prepareFish(item),true,"action");
+ else if(item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))add(rawFoodItem(item)?"Eat Raw":"Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned&&usable,"action");
+ if(owned&&usable&&identified&&preparableFish(item))add("Prepare Fish","fish",()=>game.modules.get(ID).api.prepareFish(item),true,"action");
  if(item.type==="spell"&&!item.getFlag("dnd5e","cachedFor"))add("Create Scroll","scroll",async()=>{const data=await Item.implementation.createScrollFromSpell(item);if(data)await Item.implementation.create(data,{parent:a});},owned,"action");
- if(t.quantity>1&&typeof t.split==="function")add("Split Stack","arrows-split-up-and-left",async()=>{
+ if(accessible&&t.quantity>1&&typeof t.split==="function")add("Split Stack","arrows-split-up-and-left",async()=>{
  if(t.quantity===2)return t.split();
  const n=await foundry.applications.api.DialogV2.prompt({window:{title:"Split Stack"},content:'<label>Quantity <input name="quantity" type="number" min="1" max="'+(t.quantity-1)+'" value="1"></label>',ok:{callback:(e,b)=>Number(b.form.elements.quantity.value)}});
  if(Number.isInteger(n)&&n>0&&n<t.quantity)await t.split(n);
  },owned,"action");
  if(a.concentration?.items?.has(item))add("Break Concentration","bolt",()=>a.endConcentration(item),owned,"state");
- if("equipped" in t)add(t.equipped?"Unequip":"Equip","shield-halved",()=>toggleEquip(a,item),owned,"state");
- if(identified&&t.attunement)add(t.attuned?"Unattune":"Attune","sun",()=>toggleAttune(a,item),owned,"state");
+ if("equipped" in t)add(t.equipped?"Unequip":"Equip","shield-halved",()=>toggleEquip(a,item),owned&&usable,"state");
+ if(identified&&t.attunement)add(t.attuned?"Unattune":"Attune","sun",()=>toggleAttune(a,item),owned&&usable,"state");
  if(item.hasRecharge)add(item.isOnCooldown?"Charge":"Expend Charge","bolt",()=>item.update({"system.uses.spent":1-t.uses.spent}),owned,"state");
  if(item.type==="spell"&&t.level>0&&t.canPrepare&&t.prepared!==2&&!item.getFlag("dnd5e","cachedFor"))add(t.prepared?"Unprepare":"Prepare","sun",()=>item.update({"system.prepared":Number(!t.prepared)}),owned,"state");
  if("identified" in t&&!t.identified)add("Identify","magnifying-glass",()=>item.update({"system.identified":true}),owned,"state");
@@ -888,3 +889,6 @@ Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item&&!i
 
 for(const hook of ["canvasReady","updateCombat","deleteCombat","updateScene"])Hooks.on(hook,()=>{for(const w of bags.values())if(w.root.isConnected)paintBag(w);});
 Hooks.on("updateToken",t=>{const a=t.actor;if(a?.uuid&&bags.get(a.uuid)?.root.isConnected)refresh(a);});
+
+Hooks.once("ready",()=>setInterval(()=>{for(const w of bags.values()){if(!w.root.isConnected)continue;const job=inventoryJob(w.actor),node=w.root.querySelector(".ts-inv-job");if(job&&node){const scratch=w.root.ownerDocument.createElement("div");scratch.innerHTML=packingControls(w.actor);node.replaceWith(scratch.firstElementChild);}}},250));
+Hooks.on("preUpdateItem",(item,changes,options)=>{const a=item.actor;if(a?.type!=="character"||!item.system.equipped||options?.tsInventorySwap)return;const equipped=changes["system.equipped"]??changes.system?.equipped;if(equipped!==false)return;try{const {_id,...patch}=unequipPatch(a,item);for(const [key,value] of Object.entries(patch))if(key.startsWith("flags."))foundry.utils.setProperty(changes,key,value);}catch(e){ui.notifications.warn(e.message);return false;}});

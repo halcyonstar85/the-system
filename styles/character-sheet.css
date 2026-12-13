@@ -998,3 +998,19 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-bag .ts-inv-transfer>button{flex:none;width:23px;height:22px}
 .ccs-bag .ts-inv-empty-slot{min-height:55px;border:1px dashed #355a70;border-radius:3px;background:#071b2b77}
 .ccs-bag .ts-inv-card button:disabled{opacity:.4;cursor:not-allowed}
+
+/* Every inventory cell has identical geometry, whether empty, filled or reserved by a stack. */
+.ccs-bag .ccs-bag-grid{--ts-inv-cell-width:112px;--ts-inv-cell-height:152px;grid-template-columns:repeat(auto-fill,var(--ts-inv-cell-width));grid-auto-rows:var(--ts-inv-cell-height);justify-content:start;align-content:start;align-items:start;gap:5px}
+.ccs-bag .ccs-bag-grid>:is(.ts-inv-card,.ts-inv-empty-slot){width:var(--ts-inv-cell-width);min-width:var(--ts-inv-cell-width);max-width:var(--ts-inv-cell-width);height:var(--ts-inv-cell-height);min-height:var(--ts-inv-cell-height);max-height:var(--ts-inv-cell-height);box-sizing:border-box;overflow:hidden;flex:none}
+.ccs-bag .ts-inv-card>button,.ccs-bag .ts-inv-bank-item{height:65px;min-height:65px;max-height:65px;flex:0 0 65px;overflow:hidden}
+.ccs-bag .ts-inv-card>button img,.ccs-bag .ts-inv-bank-item img{width:34px;height:34px;flex:0 0 34px;object-fit:contain}
+.ccs-bag .ts-inv-card>button span,.ccs-bag .ts-inv-bank-item span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:10px;line-height:11px}
+.ccs-bag .ts-inv-card-count{font-size:9px;line-height:11px;min-height:11px;max-height:11px;overflow:hidden;white-space:nowrap}
+.ccs-bag .ts-inv-card .ccs-bag-controls{min-height:20px;max-height:40px;overflow:auto;flex:0 1 auto}
+.ccs-bag .ts-inv-transfer{flex:0 0 22px}
+.ccs-bag .ts-inv-empty-slot{display:grid;place-items:center}
+.ccs-bag .ts-inv-stack-slot{border-style:solid;background:#122d3b;color:#7ca8ba}
+.ccs-bag .ts-inv-pack-control{display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid #588da7;padding:6px;color:#b9ebf7;font-size:11px}
+.ccs-bag .ts-inv-pack-control button{padding:6px 8px;white-space:nowrap;color:#d0f7ff}
+.ccs-bag .ts-inv-pack-control button:disabled{opacity:.4;cursor:not-allowed}
+.ccs-bag .ts-inv-job>small{display:block;color:#9ac9d8;margin-top:3px}

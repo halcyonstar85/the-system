@@ -3,7 +3,7 @@ const physical=new Set(["weapon","equipment","consumable","tool","loot","contain
 export function canDropItem(item,items=[]){
  if(!item||!physical.has(item.type)||!Number.isSafeInteger(Number(item.system?.quantity))||Number(item.system.quantity)<1)return false;
  const f=item.flags?.[ID]??{};
- if(f.professionAbility||f.progressionSource||f.progressionRank||f.backgroundId)return false;
+ if(f.professionAbility||f.progressionSource||f.progressionRank||f.backgroundId||f.inventoryBagEquipped)return false;
  const id=item.id??item._id;
  // Containers with contents require a linked multi-document transfer; do not
  // orphan their contents by moving only the container itself.
@@ -16,7 +16,7 @@ export function droppedItemData(source,quantity){
  if("equipped" in data.system)data.system.equipped=false;
  if("attuned" in data.system)data.system.attuned=false;
  if("container" in data.system)data.system.container=null;
- if(data.flags?.[ID])delete data.flags[ID].craftWriteId;
+ if(data.flags?.[ID])for(const key of ["craftWriteId","inventoryLocation","inventoryBagEquipped","gearSlot"])delete data.flags[ID][key];
  return data;
 }
 export function settleLootClaim(data,claim){

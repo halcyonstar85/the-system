@@ -1,3 +1,4 @@
+import {packingEffect} from "./inventory-storage.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {chooseMapPlacement,placeNewTile} from "./map-placement.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
@@ -27,7 +28,7 @@ function range(t,tile){
  return Math.hypot(dx,dy)*d/g<=Number(tile.getFlag(ID,FLAG)?.range??15);
 }
 function eligible(t,tile,user){
- return !!(t&&tile&&tile.getFlag(ID,FLAG)&&!tile.hidden&&!t.hidden&&t.actor?.type==="character"&&t.parent?.id===tile.parent?.id&&assigned(tile,levelId(t))&&t.testUserPermission(user,"OWNER")&&range(t,tile));
+ return !!(t&&tile&&tile.getFlag(ID,FLAG)&&!tile.hidden&&!t.hidden&&t.actor?.type==="character"&&!packingEffect(t.actor)&&t.parent?.id===tile.parent?.id&&assigned(tile,levelId(t))&&t.testUserPermission(user,"OWNER")&&range(t,tile));
 }
 function sourceToken(a,tile){
  if(!a||!tile?.parent?.tokens)return null;
