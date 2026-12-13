@@ -148,7 +148,14 @@ body.ccs-sidebar-replaced #sidebar{display:none!important}
 .ccs-hud-frame>.ccs-hud-native{opacity:1!important}
 .ccs-toolbar-scale-grip{position:absolute;right:0;bottom:0;width:12px;height:12px;cursor:nwse-resize;touch-action:none;pointer-events:auto;z-index:20;background:linear-gradient(135deg,transparent 48%,var(--ccs-tone-72,#70b5d5) 49%,var(--ccs-tone-72,#70b5d5) 56%,transparent 57%,transparent 68%,var(--ccs-tone-72,#70b5d5) 69%,var(--ccs-tone-72,#70b5d5) 76%,transparent 77%)}
 .ccs-hud-frame.collapsed>.ccs-toolbar-scale-grip{display:none}
-.ccs-launcher{padding-right:12px;padding-bottom:12px}
+/* The corner grip overlays the frame rather than reserving extra space. */
+.ccs-launcher{padding:4px;box-sizing:border-box;width:max-content;height:auto}
+.ccs-launcher>.ccs-toolbar-scale-grip{right:-5px;bottom:-5px;width:10px;height:10px}
+.ccs-launcher button{box-sizing:border-box;flex:0 0 30px;margin:0}
+.ccs-launcher-grip{flex:none}
+.ccs-launcher-buttons{align-items:center;min-width:0}
+.ccs-launcher.vertical{width:max-content}
+.ccs-launcher.vertical .ccs-launcher-buttons{flex-wrap:nowrap}
 .ccs-hud-frame>.ccs-hud-native:is(#scene-controls,#controls,#hotbar){padding-bottom:12px}
 @media(prefers-reduced-motion:reduce){.ccs-hud-frame{transition:none}}
 
