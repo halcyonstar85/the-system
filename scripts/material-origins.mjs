@@ -60,7 +60,12 @@ export function ingredientMatches(key,id,material){
  if(!material||!id)return false;
  if(key==="meat"||key==="tag:meat")return id==="meat"||material.baseId==="meat"||(material.tags??[]).includes("meat");
  if(!key.startsWith("tag:"))return id===key||material.baseId===key||(material.substituteFor??[]).includes(key)||material.resourceMaterial&&(key==="herb"&&material.tags?.includes("herb")||key==="fungus"&&material.tags?.includes("fungus"));
- const [,tag,min]=key.split(":");
- return ((material.tags??[]).includes(tag)||tag==="botanical"&&materialFamilies(material).includes("botanical"))&&(!min||MATERIAL_TIERS.includes(min)&&tierIndex(material.rarity)>=tierIndex(min));
+ const [,tag,min,mode]=key.split(":");
+ const tags=material.tags??[];
+ // Existing botanical nodes and harvested items already carry plantType; do not require regeneration.
+ const plantFiber=tag==="plant-fiber"&&(["fiber","reed","vine","grass"].includes(material.plantType)||tags.includes("plant-fiber"));
+ const cloth=tag==="cloth"&&(id==="cloth"||material.baseId==="cloth"||tags.includes("cloth"));
+ const matches=plantFiber||cloth||tags.includes(tag)||tag==="botanical"&&materialFamilies(material).includes("botanical");
+ return matches&&(!min||MATERIAL_TIERS.includes(min)&&(mode==="exact"?material.rarity===min:tierIndex(material.rarity)>=tierIndex(min)));
 }
-export function ingredientLabel(key,materials){if(key==="meat"||key==="tag:meat")return "Meat";if(!key.startsWith("tag:"))return materials[key]?.name??key;const [,tag,min]=key.split(":");return (tag==="dragon-tooth"?"Dragon Fang":tag.replaceAll("-"," ").replace(/^./,x=>x.toUpperCase()))+(min?" ("+min[0].toUpperCase()+min.slice(1)+" or higher)":"");}
+export function ingredientLabel(key,materials){if(key==="meat"||key==="tag:meat")return "Meat";if(!key.startsWith("tag:"))return materials[key]?.name??key;const [,tag,min,mode]=key.split(":");return (tag==="dragon-tooth"?"Dragon Fang":tag.replaceAll("-"," ").replace(/^./,x=>x.toUpperCase()))+(min?" ("+min[0].toUpperCase()+min.slice(1)+(mode==="exact"?" only)":" or higher)"):"");}

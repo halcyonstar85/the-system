@@ -23,7 +23,7 @@ export function makeNode(v){
   if(families.includes("essence")){if(power)add("enchanting","potency",power,"Enchanting potency +"+power);if(damage)add("enchanting","affinity",damage,"Affinity: "+damage);}
   if(!foodBonuses.length&&!craftProperties.length)add("crafting","potency",tier,"Material potency +"+tier);
  }
- const tags=[...new Set(families.flatMap(f=>tagsByFamily[f]))];if(v.type.toLowerCase().includes("fungus")&&families.includes("edible"))tags.push("fungus");if(v.type==="culinaryHerb"||v.type==="spice")tags.push("herb");
+ const tags=[...new Set(families.flatMap(f=>tagsByFamily[f]))];if(["fiber","reed","vine","grass"].includes(v.type))tags.push("plant-fiber","fiber");if(v.type.toLowerCase().includes("fungus")&&families.includes("edible"))tags.push("fungus");if(v.type==="culinaryHerb"||v.type==="spice")tags.push("herb");
  const definition={name,rarity,materialLevel,families,tags,plantType:v.type,resourceMaterial:true,img:IMAGE,foodBonuses,craftProperties};
  const payload=JSON.stringify(definition);let h=2166136261,j=5381;for(let i=0;i<payload.length;i++){h=Math.imul(h^payload.charCodeAt(i),16777619);j=Math.imul(j,33)^payload.charCodeAt(i);}
  const material="plant~"+(name.toLowerCase().replace(/[^a-z0-9]+/g,"-").slice(0,50)||"plant")+"~"+(h>>>0).toString(36)+"-"+(j>>>0).toString(36);

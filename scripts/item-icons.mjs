@@ -34,6 +34,7 @@ export function materialTheme(id,m={}){
  if(m.rune||t.has("rune"))return "rune";
  if(Object.hasOwn(plants,m.plantType))return plants[m.plantType];
  if(Object.hasOwn(keys,key))return keys[key];
+ if(key.startsWith("cloth-")||t.has("woven-textile"))return "cloth";
  if(key.startsWith("ore-"))return "ore";
  if(key.startsWith("rawjewel-")||key.startsWith("jewel-"))return "gem";
  const checks=[["venom",["venom"]],["gland",["gland"]],["blood",["blood","bile"]],["organ",["organ"]],["fish",["fish"]],["meat",["meat"]],["bait",["bait"]],["fang",["fang","tooth"]],["horn",["horn","tusk"]],["claw",["claw"]],["bone",["bone"]],["scale",["scale"]],["chitin",["chitin"]],["feather",["feather"]],["fur",["fur"]],["silk",["silk"]],["leather",["cured-leather"]],["hide",["hide","raw-hide"]],["fungus",["fungus"]],["spore",["spore"]],["sap",["sap","resin"]],["flower",["flower"]],["fruit",["fruit","berry"]],["root",["root","tuber"]],["seed",["seed"]],["wood",["wood","bark"]],["herb",["herb","plant","botanical"]],["fiber",["fiber"]],["ore",["ore"]],["ingot",["metal","forge-metal"]],["crystal",["crystal"]],["gem",["gem"]],["stone",["mineral","stone","fuel","salt"]],["essence",["essence"]],["gel",["gel"]],["vial",["container"]],["paper",["paper"]],["scrap",["salvage"]],["relic",["relic"]],["reagent",["reagent"]],["meat",["food","edible"]]];

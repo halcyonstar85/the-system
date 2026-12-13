@@ -146,7 +146,16 @@ MATERIALS.flour=m("Flour","common","food flour");
 MATERIALS.egg=m("Fresh Egg","common","food egg");
 RECIPES["bone-ramen"]=r("cooking","Bone Broth Ramen",4,{bone:1,flour:1,egg:1,herb:1},30,result("Bone Broth Ramen","Consume during a rest to gain 6 temporary hit points until your next long rest.","consumable",{rarity:"uncommon"}),{talent:"1-0"});
 
-RECIPES["weave-cloth"]=r("tailoring","Weave Linen Cloth",1,{thread:2},10,mat("cloth"));
+// Textile refining: harvested plant fiber rarity determines cloth rarity.
+export const CLOTH_TIERS=["common","uncommon","rare","epic","legendary","mythic"];
+export const clothId=tier=>tier==="common"?"cloth":"cloth-"+tier;
+export const textileRank=tier=>[1,2,4,6,8,10][CLOTH_TIERS.indexOf(tier)]??1;
+for(const [i,tier] of CLOTH_TIERS.entries()){
+ const id=clothId(tier),label=tier==="common"?"Linen Cloth":tier[0].toUpperCase()+tier.slice(1)+" Cloth";
+ MATERIALS[id]=m(label,tier,"fiber cloth woven-textile");
+ RECIPES[i===0?"weave-cloth":"weave-cloth-"+tier]=r("tailoring","Weave "+label,textileRank(tier),{["tag:plant-fiber:"+tier+":exact"]:2},10+i*5,mat(id),{fixedMaterialTier:true,source:"trainer"});
+}
+RECIPES["spin-thread"]=r("tailoring","Spin Thread",1,{"tag:plant-fiber:common:exact":1},5,mat("thread",2),{fixedMaterialTier:true});
 
  // Cooking v2: known recipes remain independent of talent/rank gates.
 const meal=(servings,hp,extra={})=>({servings,hp,...extra});
@@ -202,11 +211,11 @@ for(const [tier,name] of Object.entries({common:"Quartz",uncommon:"Amethyst",rar
 for(const [id,m] of Object.entries(MATERIALS))m.img=materialIcon(id,m);
 for(const r of Object.values(RECIPES))if(r.output)r.output.img=r.output.material?materialIcon(r.output.material,MATERIALS[r.output.material]):craftedIcon(r,r.output);
 
-// Tailoring storage recipes. Tier controls base capacity; quality upgrades can increase it.
+// Tailoring storage recipes require matching cloth rarity.
 for(const [i,tier] of BAG_TIERS.entries())for(const profession of [null,...Object.keys(SPECIAL_BAGS)]){
- const output=bagData(i,profession),rank=[1,2,4,6,8,10][i],ingredients={cloth:3+i*2,thread:2+i};
+ const output=bagData(i,profession),materialTier=CLOTH_TIERS[i],rank=textileRank(materialTier),clothKey="tag:cloth:"+materialTier+":exact",ingredients={[clothKey]:3+i*2,thread:2+i};
  if(i>=1)ingredients.silk=i+1;if(i>=2)ingredients["tag:cured-leather:"+["common","common","uncommon","rare","epic","legendary"][i]]=i+1;
  if(i>=4)ingredients["tag:essence:"+ (i===4?"rare":"epic")]=i-2;
- if(profession){ingredients.cloth+=2;ingredients.thread+=1;}
- RECIPES["inventory-bag-"+tier+"-"+(profession??"general")]=r("tailoring",output.name,rank,ingredients,10+i*15,output,{directOutput:true,inventoryBag:true});
+ if(profession){ingredients[clothKey]+=2;ingredients.thread+=1;}
+ RECIPES["inventory-bag-"+tier+"-"+(profession??"general")]=r("tailoring",output.name,rank,ingredients,10+i*15,output,{directOutput:true,inventoryBag:true,fixedMaterialTier:true});
 }
