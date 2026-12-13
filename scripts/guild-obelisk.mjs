@@ -1,5 +1,5 @@
 import {OBELISK_FLAG,nearbyObelisk} from "./inventory-storage.mjs";
-import {sideAttunementOptions,synchronizationStatus,grantObeliskAttunement,completeObeliskSynchronization} from "./progression.mjs";
+import {sideAttunementOptions,synchronizationStatus,grantObeliskAttunement} from "./progression.mjs";
 import {tileContains} from "./map-geometry.mjs";
 import {placeNewTile} from "./map-placement.mjs";
 const ID="the-system",ART="modules/the-system/assets/guild-obelisk.svg";
@@ -34,14 +34,12 @@ async function apply(a,tile){
 export async function interactGuildObelisk(a,node){
  const tile=await fromUuid(node.tileUuid);if(!tile||!nearbyObelisk(a,tile))throw Error("Approach the Obelisk outside combat.");
  const sync=synchronizationStatus(a),options=sideAttunementOptions(a);
- const content='<p><b>OBELISK // S.I.D.E. ACCESS TERMINAL</b></p><p>Access the communal guild bank or request an additional class attunement.</p>'+(sync?'<p><b>Attunement Synchronization: '+esc(sync.name)+'</b></p><p>'+esc(sync.requirement)+'</p><p>Current rank: '+sync.rank+'</p>':!options.length?'<p>No additional attunements available.</p>':'');
+ const content='<p><b>OBELISK // S.I.D.E. ACCESS TERMINAL</b></p><p>Access the communal guild bank or request an additional class attunement.</p>'+(sync?'<p><b>Attunement Synchronization: '+esc(sync.name)+'</b></p><p>'+esc(sync.requirement)+'</p><p>Current rank: '+sync.rank+'</p><p>Complete this objective in the field and have the GM remove the effect, or consume a matching Ascension Crystal.</p>':!options.length?'<p>No additional attunements available.</p>':'');
  const buttons=[{action:"bank",label:"Guild Bank",callback:()=>"bank"}];
- if(sync?.ready)buttons.push({action:"sync",label:"Synchronize Attunement",callback:()=>"sync"});
- else if(!sync&&options.length)buttons.push({action:"apply",label:"Apply for Additional Attunement",callback:()=>"apply"});
+ if(!sync&&options.length)buttons.push({action:"apply",label:"Apply for Additional Attunement",callback:()=>"apply"});
  buttons.push({action:"close",label:"Close",callback:()=>null});
  const result=await dialog().wait({window:{title:"Obelisk"},content,buttons,close:()=>null});
  if(!result)return;if(!nearbyObelisk(a,tile))throw Error("The Obelisk is out of range.");
  if(result==="bank")return game.modules.get(ID).api.openBag(a,"all","bank");
  if(result==="apply")return apply(a,tile);
- if(result==="sync")return completeObeliskSynchronization(a,tile);
 }

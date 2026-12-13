@@ -251,61 +251,71 @@ function subclassGrantIds(actor,sub){
  if(sub)visit(sub);return ids;
 }
 export async function applyInitialOrigin(a,key,name){if(!name)return;if(!ascensionReady(key,rank(a,key)))throw Error("Subclass features require "+title(key)+" rank "+ASC_RANK[key]+".");const d=await subclassDoc(key,name);if(!d)throw Error("Missing specialization: "+name);const before=new Set(a.items.map(i=>i.id));await applySystemAdvancement(M(),a,cloneData(d));const added=a.items.filter(i=>!before.has(i.id));if(added.length)await a.updateEmbeddedDocuments("Item",added.map(i=>({_id:i.id,["flags."+ID+".progressionSource"]:"ascension:"+key})));}
+// Field objectives are GM-adjudicated, not simulated skill checks.
 export const ATTUNEMENT_TRIALS={
- artificer:["arc","Arcana","Analyze an arcane mechanism"],
- barbarian:["ath","Athletics","Demonstrate raw physical strength"],
- bard:["prf","Performance","Deliver an inspiring performance"],
- cleric:["rel","Religion","Demonstrate knowledge of divine rites"],
- druid:["nat","Nature","Interpret the natural world's signs"],
- fighter:["ath","Athletics","Demonstrate martial conditioning"],
- monk:["acr","Acrobatics","Demonstrate disciplined bodily control"],
- paladin:["per","Persuasion","Defend the principles of an oath"],
- ranger:["sur","Survival","Demonstrate wilderness tracking"],
- rogue:["ste","Stealth","Demonstrate covert movement"],
- sorcerer:["arc","Arcana","Demonstrate control of innate magic"],
- warlock:["dec","Deception","Navigate a simulated pact negotiation"],
- wizard:["inv","Investigation","Decipher an arcane research problem"]
+ artificer:"Create an infused item using Infuse Item and have it provide a meaningful benefit during an expedition.",
+ barbarian:"While Raging, hit a hostile creature with a Strength-based melee weapon attack during combat.",
+ bard:"Successfully cast Charm Person on a hostile or non-allied humanoid during an expedition; the target must fail its saving throw.",
+ cleric:"Restore hit points to an injured ally with a Cleric healing spell during an expedition.",
+ druid:"Use Wild Shape to meaningfully overcome an obstacle, scout a dangerous area, or fight a hostile creature during an expedition.",
+ fighter:"Use Action Surge during combat and hit a hostile creature with a weapon attack made using the additional action.",
+ monk:"Spend at least 1 ki on Flurry of Blows and hit a hostile creature with one of its unarmed strikes.",
+ paladin:"Hit a hostile creature with a melee weapon attack and expend a spell slot to deal Divine Smite damage.",
+ ranger:"Mark a hostile creature with Hunter's Mark and hit that creature with a weapon attack while the spell is active.",
+ rogue:"Deal Sneak Attack damage to a hostile creature during combat.",
+ sorcerer:"Spend sorcery points to modify a spell with Metamagic, then successfully affect a target with that spell during an expedition.",
+ warlock:"Hit a hostile creature with Eldritch Blast using a cantrip learned from the Warlock skill line.",
+ wizard:"Cast a leveled Wizard spell prepared from your spellbook that meaningfully helps overcome an encounter or obstacle during an expedition."
 };
 const SYNC_FLAG="sideAttunementSynchronization";
 const synchronizationDeletes=new Set();
 async function removeSynchronization(effect){synchronizationDeletes.add(effect.uuid??effect.id);try{await effect.delete();}finally{synchronizationDeletes.delete(effect.uuid??effect.id);}}
-Hooks.on("preDeleteActiveEffect",(effect)=>{if(effect.getFlag(ID,SYNC_FLAG)&&!game.user.isGM&&!synchronizationDeletes.has(effect.uuid??effect.id)){ui.notifications.warn("Complete the synchronization trial or ask the GM to remove this effect.");return false;}});
+Hooks.on("preDeleteActiveEffect",(effect)=>{if(effect.getFlag(ID,SYNC_FLAG)&&!game.user.isGM&&!synchronizationDeletes.has(effect.uuid??effect.id)){ui.notifications.warn("Complete the field objective or consume a matching Ascension Crystal. Ask the GM to confirm field completion.");return false;}});
 export function synchronizationEffect(a){return Array.from(a?.effects??[]).find(e=>e.getFlag(ID,SYNC_FLAG));}
-export function attunementRequirement(k){const t=ATTUNEMENT_TRIALS[k];return t?"Invest 1 AP in the "+title(k)+" skill line (rank 1), then "+t[2].toLowerCase()+" at the Obelisk with a successful DC 15 "+t[1]+" check.":"";}
+export function attunementRequirement(k){return ATTUNEMENT_TRIALS[k]??"";}
+function synchronizationDescription(k){return "<p><b>"+esc(title(k))+" attunement — Field Objective</b></p><p>"+esc(attunementRequirement(k))+"</p><p>Obtain the required abilities by investing AP in this skill line. Use the abilities granted by this class in actual adventuring situations. The GM verifies completion and removes this effect.</p><p>Alternatively, successfully consume an Ascension Crystal for "+esc(title(k))+" to remove this effect automatically. Crystals for other classes do not count. No further Obelisk attunements may be requested while this effect exists.</p>";}
 export function sideAttunementOptions(a){const s=state(a);return !s||s.recoveryIncomplete||a.getFlag(ID,"draft")||synchronizationEffect(a)?[]:Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({key:k,name:title(k),requirement:attunementRequirement(k)}));}
-export function synchronizationStatus(a){const effect=synchronizationEffect(a),data=effect?.getFlag(ID,SYNC_FLAG),k=data?.classKey;return effect&&{effect,key:k,name:title(k),requirement:attunementRequirement(k),rank:rank(a,k),ready:rank(a,k)>=1&&!!ATTUNEMENT_TRIALS[k]};}
+export function synchronizationStatus(a){const effect=synchronizationEffect(a),data=effect?.getFlag(ID,SYNC_FLAG),k=data?.classKey;return effect&&{effect,key:k,name:title(k),requirement:attunementRequirement(k),rank:rank(a,k)};}
 export async function grantObeliskAttunement(a,k,tile){
  return exclusive(a,async()=>{
   if(!nearbyObelisk(a,tile))throw Error("Approach the Obelisk to apply for attunement.");
   if(synchronizationEffect(a))throw Error("Complete the current Attunement Synchronization first.");
   const s=state(a);if(!s||s.recoveryIncomplete||a.getFlag(ID,"draft"))throw Error("A complete System progression record is required.");
   if(!Object.hasOwn(CLASSES,k)||!ATTUNEMENT_TRIALS[k]||s.lines[k])throw Error("That class is not available for additional attunement.");
-  const [effect]=await a.createEmbeddedDocuments("ActiveEffect",[{name:"Attunement Synchronization",img:"icons/svg/aura.svg",type:"base",transfer:false,disabled:false,showIcon:1,description:"<p><b>"+esc(title(k))+" attunement</b></p><p>"+esc(attunementRequirement(k))+"</p><p>No additional SIDE attunement may be selected until synchronization is complete or the GM removes this effect.</p>",system:{magical:false,changes:[]},flags:{[ID]:{[SYNC_FLAG]:{classKey:k,dc:15,skill:ATTUNEMENT_TRIALS[k][0]}}}}]);
+  const [effect]=await a.createEmbeddedDocuments("ActiveEffect",[{name:"Attunement Synchronization",img:"icons/svg/aura.svg",type:"base",transfer:false,disabled:false,showIcon:1,description:synchronizationDescription(k),system:{magical:false,changes:[]},flags:{[ID]:{[SYNC_FLAG]:{classKey:k,objectiveVersion:2}}}}]);
   if(!effect)throw Error("Could not create the synchronization effect.");
   s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;
   try{await saveProgression(a,s);}catch(e){if(!state(a)?.lines?.[k])await removeSynchronization(effect);throw e;}
   return k;
  });
 }
-function checkTotal(result){
- if(result==null)return null;
- if(Array.isArray(result)){for(const r of result){const n=checkTotal(r);if(n!==null)return n;}return null;}
- if(typeof result.total==="number"&&Number.isFinite(result.total))return result.total;
- return checkTotal(result.rolls??result.roll??null);
+// A matching crystal is a paid alternative to the GM-adjudicated objective.
+export function matchingSynchronizationEffects(a,k){
+ return Array.from(a?.effects??[]).filter(e=>e.getFlag(ID,SYNC_FLAG)?.classKey===k);
 }
-export async function completeObeliskSynchronization(a,tile){
- return exclusive(a,async()=>{
-  if(!nearbyObelisk(a,tile))throw Error("Return to the Obelisk to synchronize your attunement.");
-  const status=synchronizationStatus(a);if(!status)throw Error("No attunement is awaiting synchronization.");
-  if(!state(a)?.lines?.[status.key])throw Error("The attunement line is missing. Ask the GM to review your progression.");
-  if(!status.ready)throw Error("Invest 1 AP in "+status.name+" before attempting the trial.");
-  const total=checkTotal(await a.rollSkill({skill:ATTUNEMENT_TRIALS[status.key][0]}));
-  if(total===null){ui.notifications.info("No completed trial roll was returned. The GM can verify the check and remove the effect.");return false;}
-  if(total<15){ui.notifications.info("Synchronization trial failed ("+total+" / 15). Your attunement remains; you may try again.");return false;}
-  if(!nearbyObelisk(a,tile)||rank(a,status.key)<1||synchronizationEffect(a)?.id!==status.effect.id)throw Error("Synchronization conditions changed during the trial.");
-  await removeSynchronization(status.effect);ui.notifications.info(status.name+" attunement synchronized.");return true;
- });
+export function crystalPaid(a,itemId,beforeQuantity,k,subclass){
+ const after=Number(a.items.get(itemId)?.system.quantity??0);
+ const saved=state(a)?.lines?.[k]?.ascension;
+ return Number.isFinite(beforeQuantity)&&beforeQuantity>=1&&after===beforeQuantity-1&&!!saved&&norm(specialization(saved))===norm(specialization(subclass));
 }
+async function clearPaidSynchronization(a,itemId,beforeQuantity,k,subclass){
+ const effects=matchingSynchronizationEffects(a,k);
+ if(!effects.length||!crystalPaid(a,itemId,beforeQuantity,k,subclass))return false;
+ for(const effect of effects)await removeSynchronization(effect);
+ ui.notifications.info(title(k)+" attunement synchronized — Ascension Crystal consumed.");
+ return true;
+}
+async function migrateSynchronizationObjectives(){
+ if(!game.user.isGM||(game.users.activeGM&&game.users.activeGM.id!==game.user.id))return;
+ const actors=new Map(Array.from(game.actors??[]).map(a=>[a.uuid,a]));
+ for(const scene of game.scenes??[])for(const token of scene.tokens??[])if(!token.actorLink&&token.actor)actors.set(token.actor.uuid,token.actor);
+ for(const a of actors.values())for(const e of a.effects??[]){
+  const data=e.getFlag(ID,SYNC_FLAG),k=data?.classKey;if(!ATTUNEMENT_TRIALS[k]||data.objectiveVersion===2)continue;
+  try{await e.update({description:synchronizationDescription(k),["flags."+ID+"."+SYNC_FLAG+".objectiveVersion"]:2,["flags."+ID+"."+SYNC_FLAG+".-=dc"]:null,["flags."+ID+"."+SYNC_FLAG+".-=skill"]:null});}catch(err){console.error(ID,"Synchronization objective migration",a.name,err);}
+ }
+}
+Hooks.once("ready",migrateSynchronizationObjectives);
+Hooks.on("userConnected",migrateSynchronizationObjectives);
 
 async function unlock(a){if(!game.user.isGM)throw Error("GM only");return exclusive(a,async()=>{const s=state(a);const k=await choose("SIDE — Grant Attunement Skill Line",Object.keys(CLASSES).filter(k=>!s.lines[k]).map(k=>({label:title(k),value:k})));if(!k)return;if(!await confirm("Confirm SIDE Attunement","<p>Confirm that SIDE authorized this attunement and the group completed the adventure to obtain "+esc(title(k))+". Grant the skill line now?</p>"))return;s.lines[k]={ascension:null,acquiredVia:"side"};s.initial??=k;await saveProgression(a,s);});}
 
@@ -474,8 +484,9 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  const n=rank(a,k),ready=ascensionReady(k,n),name=skillLineName(k,sub.name);
  const detail=ready?"<p>Ascend to <strong>"+esc(name)+"</strong> at rank "+n+".</p>"+(old?"<p>Your current specialization, "+esc(skillLineName(k,old))+", and its exclusive abilities will be replaced.</p>":""):
  "<p>"+esc(name)+(wasLocked?" will be unlocked at rank 0.":" will be reserved at rank "+n+".")+"</p><p>Subclass abilities unlock at rank "+ASC_RANK[k]+".</p>";
- if(!await confirmConsumable(a,item,detail))return;
+ if(!await confirmConsumable(a,item,detail+(matchingSynchronizationEffects(a,k).length?"<p>Consuming this crystal will also complete the pending "+esc(title(k))+" attunement synchronization.</p>":"")))return;
  assertConsumableAvailable(a,item);
+ const beforeQuantity=Number(a.items.get(item.id).system.quantity??0);
  s.lines[k]=ascendedLine(s,k,sub.name);
  const work=stage(a);
  const oldSub=work.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
@@ -485,13 +496,14 @@ async function ascend(a,item,p){return exclusive(a,async()=>{
  const ok=await runSystemAdvancement(M(),manager,{},{
  prepare:async clone=>{tagNew(clone,before,"ascension:"+k,ASC_RANK[k]);await completeClassChoices(clone,k,n,sub.name,{managerClass:M()});preserveBooks(clone,a,s);removeSuppressed(clone,s);writeState(clone,s);consume(clone,item.id);},
  confirm:clone=>confirm("Confirm Ascension","<p>"+esc(old??title(k))+" → "+esc(sub.name)+"</p><p>Rank "+n+" retained. Existing subclass features are replaced; independently learned books are retained.</p>")});
- if(ok){if(k===initialKey(state(a))&&rank(a,k)===1)await rememberInitialFeatures(a);document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,beforeReward,{evolved:true,ascension:sub.name});}
+ if(ok){await clearPaidSynchronization(a,item.id,beforeQuantity,k,sub.name);if(k===initialKey(state(a))&&rank(a,k)===1)await rememberInitialFeatures(a);document.getElementById("ts-creator")?.remove();refresh(a);await showRankReward(a,k,n,beforeReward,{evolved:true,ascension:sub.name});}
  }else{
  // A crystal acquired through the adventure records the specialization only.
  // It must not embed a class/subclass document or grant features at rank zero.
  if(n===0&&classItem(work,k))throw Error("Unexpected class item at rank 0.");
  writeState(work,s);consume(work,item.id);await commit(a,work);
  if(rank(a,k)!==n||a.items.some(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k))throw Error("Pending ascension was not saved correctly.");
+ await clearPaidSynchronization(a,item.id,beforeQuantity,k,sub.name);
  if(wasLocked){refresh(a);await showRankReward(a,k,n,beforeReward,{obtained:true,ascension:sub.name});}
  else ui.notifications.info(skillLineName(k,sub.name)+" reserved until rank "+ASC_RANK[k]+".");
  }
