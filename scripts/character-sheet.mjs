@@ -870,7 +870,7 @@ Hooks.once("ready",()=>window.addEventListener("resize",()=>{for(const w of wind
 
 Hooks.once("ready",()=>{document.body.dataset.ccsSkin="holographic";});
 
-Hooks.once("init",()=>game.settings.register(ID,"hpDisplayStyle",{name:"HP display style",hint:"Choose hearts representing 10 HP each or the standard liquid health bar.",scope:"client",config:true,type:String,choices:{hearts:"Hearts",tube:"Standard"},default:"hearts",onChange:()=>{for(const w of windows.values())paint(w);}}));
+Hooks.once("init",()=>game.settings.register(ID,"hpDisplayStyle",{name:"HP display style",hint:"Choose hearts representing 10 HP each or the standard liquid health bar.",scope:"client",config:true,type:String,choices:{tube:"Standard",hearts:"Hearts"},default:"tube",onChange:()=>{for(const w of windows.values())paint(w);}}));
 
 Hooks.once("ready",()=>{
  installShellRules();
