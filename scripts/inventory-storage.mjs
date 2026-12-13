@@ -336,6 +336,27 @@ export function nearbyObelisk(a,tile=null){
  }return null;
 }
 export function atGuildBank(a){return !!nearbyObelisk(a);}
+// Obelisk transfers do not require unpacking; normal field access is unchanged.
+export function packedTransferAccess(a){return !inventoryJob(a)&&(packedAccess(a)||atGuildBank(a));}
+export function requirePackedTransferAccess(a){if(!packedTransferAccess(a))throw Error("Approach the Obelisk or unpack the packed bag in a safe crafting area first.");}
+export const INVENTORY_DRAG_MIME="application/x-the-system-inventory",BANK_DRAG_MIME="application/x-the-system-bank";
+export function readStorageDrag(event,mime){
+ try{const raw=event.dataTransfer?.getData(mime);if(raw)return JSON.parse(raw);
+ const data=JSON.parse(event.dataTransfer?.getData("text/plain")||"null");
+ return mime===BANK_DRAG_MIME&&data?.type==="TheSystemBankItem"?data:null;}catch{return null;}
+}
+export function inventoryDropDestination(w,v,target){
+ if(target.closest("[data-bag-equip-slot]"))return null;
+ const bag=target.closest('[data-do^="storagebag:"]');if(bag){const key=bag.dataset.do.slice("storagebag:".length);return v.zones.has(key)?key:null;}
+ return target.closest(".ccs-bag-grid")&&v.zones.has(chooseStorage(w,v).key)?chooseStorage(w,v).key:null;
+}
+export function bankDepositAllowed(a,item,v=inventoryView(a),near=atGuildBank(a)){
+ if(!item||!isInventoryItem(item)||item.system?.attuned||inventoryJob(a))return false;
+ const loc=v.where.get(id(item));
+ if(!isPreparedLocation(v,loc)&&!(loc===PACKED_KEY&&near))return false;
+ if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(id(item)))return false;
+ return !item.system?.container&&!Array.from(a.items).some(x=>x.system?.container===id(item));
+}
 function checkObeliskRequest(a,user,sceneId,tileId,tokenId){
  const scene=game.scenes.get(sceneId),tile=scene?.tiles.get(tileId),token=scene?.tokens.get(tokenId);
  if(token?.actor?.uuid!==a.uuid||!obeliskInRange(token,tile,user)||Array.from(game.combats??[]).some(c=>c.started&&(!c.scene||c.scene.id===sceneId)))throw Error("Approach the Obelisk outside combat to withdraw from the guild bank.");
@@ -344,7 +365,7 @@ function checkObeliskRequest(a,user,sceneId,tileId,tokenId){
 function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(z.bag&&!compatible(z.bag,item))throw Error("This profession bag cannot hold that item.");if(z.used+slotCost(item)>z.capacity)throw Error("Not enough free inventory slots.");return true;}
 export async function moveInventory(a,itemId,destination,refresh=()=>{}){
  ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");if(!checkTarget(a,item,destination))return;
- const from=inventoryView(a).where.get(itemId);if(from===PACKED_KEY||destination===PACKED_KEY)requirePackedAccess(a);busy.add(a.uuid);
+ const from=inventoryView(a).where.get(itemId);if(from===PACKED_KEY||destination===PACKED_KEY)requirePackedTransferAccess(a);busy.add(a.uuid);
  try{await item.setFlag(ID,LOC,destination);}finally{busy.delete(a.uuid);queueOverflowEffect(a);refresh();}
 }
 export function availableStorageBags(a,v=inventoryView(a)){
@@ -440,17 +461,18 @@ async function executeBankRequest(req){
   if(inventoryJob(a))throw Error("Wait until the bag timer finishes.");
   if(req.op==="deposit"){
    const item=a.items.get(req.itemId),loc=v.where.get(req.itemId);
-   if(!item||!isInventoryItem(item)||["bag","equipped","overflow"].includes(loc)||item.system.attuned)throw Error("Move items out of overflow and unequip or unattune them before depositing.");
-   if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(req.itemId))throw Error("Remove this item from the fishing loadout before depositing.");
-   if(item.system.container||Array.from(a.items).some(x=>x.system?.container===req.itemId))throw Error("Empty containers and remove their contents before banking.");
-   const entries=splitBankRows([cleanData(item)]),pending={id:transfer,kind:"deposit",actor:a.uuid,itemId:item.id,entries};
+   const local=req.scene!=null||req.tile!=null||req.token!=null;
+   if(local)checkObeliskRequest(a,user,req.scene,req.tile,req.token);
+   const bag=req.bag??0;if(!validBankBag(bag)||!local&&bag!==0)throw Error("Choose a valid bank bag at the Obelisk.");
+   if(!bankDepositAllowed(a,item,v,local))throw Error("Deposit an unequipped, unattuned item from prepared storage, or approach the Obelisk to deposit packed items. Remove any fishing loadout or container restrictions first.");
+   const data=cleanData(item);data.flags[ID][BANK_BAG]=bag;
+   const entries=splitBankRows([data]),pending={id:transfer,kind:"deposit",actor:a.uuid,itemId:item.id,entries};
    await writeBank({...state,pending});
    try{await a.performBulkUpdate({actor:bankSnapshot(a,transfer),create:[],item:[],delete:[item.id]},{updateOptions:{diff:false,recursive:false}});}
    finally{await recoverBank();}
   }else if(req.op==="withdraw"){
    checkObeliskRequest(a,user,req.scene,req.tile,req.token);
    const source=state.entries[req.key],zone=v.zones.get(req.destination);if(!source||!zone)throw Error("Bank item or destination unavailable.");
-   if(req.destination===PACKED_KEY&&!bagsOpen(a))throw Error("Unpack the packed bag first.");
    if(zone.bag&&!compatible(zone.bag,source)||zone.used+slotCost(source)>zone.capacity)throw Error("That inventory cannot accept this item.");
    const item=clone(source);item.flags??={};item.flags[ID]??={};delete item.flags[ID][BANK_BAG];item.flags[ID][LOC]=req.destination;item.flags[ID].guildBankTransfer=transfer;
    const pending={id:transfer,kind:"withdraw",actor:a.uuid,key:req.key};
@@ -489,10 +511,13 @@ globalThis.Hooks?.once("ready",()=>{
  game.socket?.on(BANK_CHANNEL,bankSocket);
  if(bankGM()?.id===game.user.id)serializedBank(async()=>{await recoverBank();const actors=new Map(Array.from(game.actors??[]).map(a=>[a.uuid,a]));for(const scene of game.scenes??[])for(const token of scene.tokens??[])if(!token.actorLink&&token.actor)actors.set(token.actor.uuid,token.actor);for(const a of actors.values())if(a.type==="character"&&Object.keys(flag(a,BANK)??{}).length)await migrateLegacyBank(a);}).catch(e=>{console.error(ID,"Guild bank recovery",e);ui.notifications.warn(e.message);});
 });
-export async function bankDeposit(a,itemId){return requestBank(a,"deposit",{itemId});}
+export async function bankDeposit(a,itemId,bag=null){
+ if(bag!==null)return bankNearRequest(a,"deposit",{itemId,bag});
+ const item=a.items.get(itemId),v=inventoryView(a);if(v.where.get(itemId)===PACKED_KEY)return bankNearRequest(a,"deposit",{itemId,bag:0});
+ return requestBank(a,"deposit",{itemId});
+}
 export async function bankWithdraw(a,key,destination){
  const near=nearbyObelisk(a);if(!near)throw Error("Approach the Obelisk to withdraw from the guild bank.");
- if(destination===PACKED_KEY)requirePackedAccess(a);
  return requestBank(a,"withdraw",{key,destination,scene:near.tile.parent.id,tile:near.tile.id,token:near.token.id});
 }
 function bankNearRequest(a,op,args){

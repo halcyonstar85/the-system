@@ -1149,3 +1149,8 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ts-coin-purse-row[data-coin="cp"] i{color:#ca8c64}
 .ts-coin-purse-row span small{color:var(--ccs-tone-5,#91bcd1);margin-left:4px}
 .ccs-cs .ts-coin-purse-row input{min-width:0;width:100%;text-align:right;font-variant-numeric:tabular-nums;color:var(--ccs-tone-0,#cceaff);background:var(--ccs-tone-9,#173246c9);border:1px solid var(--ccs-tone-8,#365a73);border-radius:3px}
+
+.ts-guild-bank-item[draggable="true"],.ts-inventory-window .ts-inv-card>button[draggable="true"]{cursor:grab}
+.ts-guild-bank-item[draggable="true"]:active,.ts-inventory-window .ts-inv-card>button[draggable="true"]:active{cursor:grabbing}
+.ts-guild-bank-drag-hint{font-size:10px;color:var(--ccs-tone-5,#91bcd1)}
+.ts-guild-bank-window.ccs-cs-drop .ts-guild-bank-slots button:hover,.ts-inventory-window.ccs-cs-drop .ts-inv-bag-slot button:hover{border-color:var(--ccs-tone-11,#7cdbff);box-shadow:0 0 8px var(--ccs-tone-12,#54c5ff55)}
