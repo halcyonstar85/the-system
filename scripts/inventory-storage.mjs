@@ -146,7 +146,7 @@ export function routeInventoryWrites(a,creates,updates,deletes=new Set()){
  for(let n=0;n<creates.length;n++){const row=creates[n],loc=view.where.get("incoming-"+n);if(!loc||["equipped","bag"].includes(loc))continue;row.flags??={};row.flags[ID]??={};row.flags[ID][LOC]=loc;}
 }
 export function inventoryAvailable(item){
- if(!isInventoryItem(item)||!item?.actor||item.actor.type!=="character"||!flag(item.actor,INIT))return true;
+ if(!isInventoryItem(item)||!item?.actor||item.actor.type!=="character"||!flag(item.actor,INIT)&&!isPotion(item))return true;
  const v=inventoryView(item.actor),loc=v.where.get(id(item));return isPotion(item)?loc===POTION_BELT_KEY:isPreparedLocation(v,loc)||loc==="equipped";
 }
 export function requirePrepared(item){if(item&&!inventoryAvailable(item))throw Error(isPotion(item)?"Transfer this potion to an equipped potion belt before using it.":"Unpack this item into prepared inventory before using or equipping it.");}
