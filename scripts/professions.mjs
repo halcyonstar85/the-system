@@ -1,4 +1,4 @@
-import {isPotion,stackSize,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,PACKED_KEY,bagsOpen,acquisitionPlan,isInventoryItem,fishingCatch,markFishingCatch,harvestedReward,markHarvestReward,queueOverflowEffect} from "./inventory-storage.mjs";
+import {isPotion,stackSize,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,PACKED_KEY,bagsOpen,acquisitionPlan,isInventoryItem,fishingCatch,markFishingCatch,harvestedReward,markHarvestReward,queueOverflowEffect,sameInventoryStack,fishingInventory,requireResourceInventory,hasOverflow} from "./inventory-storage.mjs";
 import {hitTravelObelisk,interactTravelObelisk} from "./quick-travel.mjs";
 import {hitGuildObelisk,interactGuildObelisk} from "./guild-obelisk.mjs";
 import {evaluateFishingRoll,postFishingRoll} from "./fishing-roll-chat.mjs";
@@ -99,18 +99,17 @@ function ensure(a){if(!a?.isOwner||a.type!=="character")throw Error("An owned ch
 function gm(){if(!game.user.isGM)throw Error("GM only.");}
 function earned(s,k,n,level){const p=s.learned[k];if(!p)return 0;p.xp=normalizeProfessionXP(p.xp);if(level!=null&&rankOf(p.xp,k)-level>=3)return 0;const xp=Math.max(0,Math.min(thresholdsFor(k).at(-1)-p.xp,normalizeProfessionXP(backgroundXP(s,k,n))));p.xp+=xp;return xp;}
 function announcement(a,title,detail){return ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<h3>"+esc(title)+"</h3><p>"+esc(detail)+"</p>"});}
-async function atomic(a,fn){ensure(a);if(inventoryStackBusy(a))throw Error("Inventory stacks are being organized. Retry in a moment.");if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);try{
+async function atomic(a,fn,{fishing=false}={}){ensure(a);if(inventoryStackBusy(a))throw Error("Inventory stacks are being organized. Retry in a moment.");if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);try{
  const locations=inventoryView(a);
- const original=JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=a.items.filter(i=>locations.where.get(i.id)!=="overflow"&&(locations.where.get(i.id)!==PACKED_KEY||bagsOpen(a))).map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
+ const original=JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=(fishing?fishingInventory(a):a.items.filter(i=>locations.where.get(i.id)!=="overflow"&&(locations.where.get(i.id)!==PACKED_KEY||bagsOpen(a)))).map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
  let shopReceipt=null,tempHP=null;const currencyDelta={};const tx={s,items,creates,grantTempHP(n){tempHP=Math.max(Number(a.system.attributes.hp.temp)||0,Number(tempHP)||0,Number(n)||0);},shopMoney(n){const before=Object.fromEntries(["cp","sp","ep","gp","pp"].map(k=>[k,Number(a.system.currency?.[k]??0)+(currencyDelta[k]??0)])),after=changeWallet(before,n);for(const k of Object.keys(after))currencyDelta[k]=after[k]-Number(a.system.currency?.[k]??0);},shopReceipt(id){shopReceipt=id;},payGold(n){if(!Number.isSafeInteger(n)||n<1||Number(a.system.currency?.gp??0)+(currencyDelta.gp??0)<n)throw Error("Not enough gold pieces.");currencyDelta.gp=(currencyDelta.gp??0)-n;},credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){
  const data=copy(d);if(tx.catchProfession==="fishing")markFishingCatch(data);else if(tx.catchProfession==="harvesting")markHarvestReward(data);
- const recipes=catalog().recipes,key=professionStackKey(data,recipes);
- // Reserve already-owned items and earlier rewards in this transaction.
+  // Reserve already-owned items and earlier rewards in this transaction.
  const existingRows=Array.from(a.items??[]).filter(i=>!deletes.has(i.id)).map(i=>items.find(row=>row._id===i.id)??i.toObject());
  const pendingRows=creates.map((row,n)=>({...row,_id:"pending-"+n,id:undefined}));
  const live=inventoryView({items:[...existingRows,...pendingRows],system:a.system,flags:a.flags,getFlag:(m,k)=>a.getFlag(m,k)});
  const candidates=[...items.filter(i=>!deletes.has(i._id)),...pendingRows];
- const same=i=>!!key&&professionStackKey(i,recipes)===key&&fishingCatch(i)===fishingCatch(data)&&harvestedReward(i)===harvestedReward(data);
+ const same=i=>sameInventoryStack(i,data);
  const merge=(existing,n)=>{
   existing.system.quantity=Number(existing.system.quantity??0)+n;
   if(salvageMaterialPrice(data.flags?.[ID]?.material)&&Number(existing.system.price?.value??0)===0&&Number(data.system.price?.value)>0)existing.system.price=copy(data.system.price);
@@ -288,6 +287,7 @@ export async function initializeProfessions(a){if(!a?.isOwner||a.type!=="charact
 // Explicit GM action only: optional native feat for users of the standard sheet.
 export async function installHarvestAbility(a){gm();ensure(a);if(a.items.some(i=>i.getFlag(ID,"professionAbility")==="harvest"))return;const data=harvestingAbility();validateProfessionItem(data);const [item]=await a.createEmbeddedDocuments("Item",[data]);if(!item)throw Error("Harvest ability could not be created. The System action remains available.");return item;}
 async function resolveHarvest(a,t,requestId,userId,direct=false){
+ requireResourceInventory(a);
  gm();const doc=tokenDoc(t),id=doc?.uuid;if(!id||doc.documentName!=="Token")throw Error("Select one defeated enemy.");
  const requester=game.users.get(userId);if(!requester?.active||!a?.testUserPermission(requester,"OWNER")||a.type!=="character")throw Error("You do not own that character.");
  if(!doc.parent?.tokens.some(x=>x.actor?.uuid===a.uuid))throw Error("Your character must be present on the enemy's scene.");
@@ -333,6 +333,7 @@ export async function harvestTarget(a){
  return harvestCorpse(a,targets[0].document);
 }
 export async function harvestCorpse(a,doc,direct=false){
+ requireResourceInventory(a);
  ensure(a);const grid=doc.parent?.grid?.size??100,anchor=gatheringRewardAnchor(a,{x:doc.x+doc.width*grid/2,y:doc.y+doc.height*grid/2});if(!defeated(doc))throw Error("This enemy is not defeated.");const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.baseActor?.uuid??a.uuid);if(!access.allowed)throw Error(access.reason);
  const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required to resolve shared corpse loot.");
  const id=foundry.utils.randomID(24),msg={type:"harvestRequest",id,actor:a.uuid,target:doc.uuid,user:game.user.id,direct};
@@ -501,10 +502,11 @@ const serializeFishingRecord=createResourceQueue();
 let resourceMigration=null;
 function usedNode(spot,scene=canvas.scene){return resourceUsed(scene,spot,day());}
 function gatheringContext(a,s,k,spot,centers=gatheringCenters(a),scene=canvas.scene,ignorePending=false){
- const p=s.learned[k],record=resourceRecord(scene,spot,day());return {centers,radius:(scene?.grid?.size??100)*2,rank:p?rankOf(p.xp,k):0,talents:p?.talents??{},used:record.used,reserved:!ignorePending&&k==="fishing"?fishingReservations(record).length:0,pending:!ignorePending&&!!record.pending};
+ const p=s.learned[k],record=resourceRecord(scene,spot,day());return {overflow:hasOverflow(a),centers,radius:(scene?.grid?.size??100)*2,rank:p?rankOf(p.xp,k):0,talents:p?.talents??{},used:record.used,reserved:!ignorePending&&k==="fishing"?fishingReservations(record).length:0,pending:!ignorePending&&!!record.pending};
 }
 function canDiscoverResource(a,n,centers=gatheringCenters(a),scene=canvas.scene,gm=gmDiscoveryInspection(canvas,game.user),s=professionState(a)){return nodeDiscovered(n,discoveryObservers(centers,s.learned.harvesting?.talents,backgroundId(s)==="royal-scout"?5:0),scene,{gm});}
 function checkSpot(a,id,k,scene,requester){
+ requireResourceInventory(a);
  const spot=spots(scene).find(x=>x.id===id&&x.profession===k);if(!spot)throw Error("Gathering spot not available in this scene.");
  const grid=Number(scene.grid?.size)||100,centers=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden&&(requester.isGM||Number(t.disposition)===1)).map(t=>({x:Number(t.x)+Number(t.width)*grid/2,y:Number(t.y)+Number(t.height)*grid/2}));
  if(!centers.length)throw Error("Character must be on the resource's scene.");
@@ -633,7 +635,7 @@ async function resolveConcurrentFishing(a,scene,id,requester,requestId,options){
  }finally{activeFishingRequests.delete(requestId);activeFishingActors.delete(a.uuid);}
 }
 async function requestResource(a,id,k,direct=false,options={}){
- ensure(a);const scene=canvas.scene;if(!scene)throw Error("Open the resource scene.");
+ ensure(a);requireResourceInventory(a);const scene=canvas.scene;if(!scene)throw Error("Open the resource scene.");
  const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required to resolve shared gathering.");
  const request=foundry.utils.randomID(24);
  if(game.user.id===gmUser.id)return resolveResource(a,scene,id,k,game.user.id,request,direct,options);
@@ -709,9 +711,9 @@ async function resolveFishingReward(a,scene,id,requester,requestId,period,option
  let message=catalog().materials[material].name+" ×"+qty;const rewards=[rewardRow(material,catalog().materials[material],qty,materialIcon(material,catalog().materials[material]))];
  const chance=fishingTableBonus(p.talents)/100;
  if(spot.treasure&&Math.random()<chance){grantMaterial(tx,"treasure",1);rewards.push(rewardRow("treasure",catalog().materials.treasure,1,materialIcon("treasure",catalog().materials.treasure)));message+="; Waterlogged Treasure";}
- if(spot.lunker&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker sighted! GM resolves the encounter.";s.claims["lunker:"+scene.id+":"+spot.id]=true;}
+ if(spot.lunker&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker caught!";s.claims["lunker:"+scene.id+":"+spot.id]=true;}
  if(spot.worldfish&&rankOf(p.xp)>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
- if(baitWear)message+=" · "+baitWear;message+=await caughtBaitReward(tx,baitInfo,rewards);return {message,success,rewards};});try{await postFishingRoll(a,roll,"Fishing");await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
+ if(baitWear)message+=" · "+baitWear;message+=await caughtBaitReward(tx,baitInfo,rewards);return {message,success,rewards};},{fishing:true});try{await postFishingRoll(a,roll,"Fishing");await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
 const fishingActors=new Map();
 function canCancelFishing(a,node){const s=fishingActors.get(a.uuid);return s?.phase==="waiting"&&s.node===node.id&&s.scene===canvas.scene?.id;}
 Hooks.on("canvasTearDown",()=>{for(const session of fishingActors.values())if(session.phase==="waiting")session.cancel?.();});
@@ -719,7 +721,7 @@ export async function fish(a,id){
  const spot=spots().find(n=>n.id===id&&n.profession==="fishing");if(!spot)throw Error("Fishing spot unavailable.");
  const current=fishingActors.get(a.uuid);if(current){if(canCancelFishing(a,spot)){current.cancel?.();return null;}throw Error("This character is already fishing.");}
  ensure(a);const scene=canvas.scene;const access=checkSpot(a,id,"fishing",scene,game.user);const status=gatheringAccess(spot,gatheringContext(a,professionState(a),"fishing",spot,access.centers,scene));if(!status.allowed)throw Error(status.reason);
- if(spot.bait!==false&&!a.items.some(i=>fishingBait(i,spot.environment)||ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0))throw Error("Fishing bait required.");
+ if(spot.bait!==false&&!fishingInventory(a).some(i=>fishingBait(i,spot.environment)||ingredientMatches("bait",i.flags?.[ID]?.material,materialDefinition(i))&&Number(i.system.quantity)>0))throw Error("Fishing bait required.");
  const session={node:id,scene:scene.id,phase:"setup",cancel:null};fishingActors.set(a.uuid,session);let fxId=null;
  try{
   const anchor=gatheringRewardAnchor(a,spot),preferred=professionState(a).fishingEquipment??{};
@@ -727,10 +729,10 @@ export async function fish(a,id){
    const saved=fishingLoadout(tx.items,tx.s.fishingEquipment);
    if(baitId&&!tx.items.some(i=>i._id===baitId&&fishingBait(i,spot.environment)))throw Error("Selected bait is unavailable.");
    tx.s.fishingEquipment={...saved,bait:baitId,style,enchantedStyle:enchantedStyle(magicStyle)};
-  }));if(!options||session.reset)return null;
+  },{fishing:true}));if(!options||session.reset)return null;
   if(canvas.scene?.id!==session.scene)throw Error("Fishing scene changed.");
-  const saved=fishingLoadout(a.items,preferred),selection={tackle:options.tackleId??saved.tackle,rod:options.rodId??saved.rod};
-  const visual=options.interactive?resolveFishingLoadout(a.items,selection,options.ability,spot.tackle).visual:fishingSpecialRod(a.items.get(saved.rod||""))??fishingTackle(a.items.get(saved.tackle||""));
+  const saved=fishingLoadout(fishingInventory(a),preferred),selection={tackle:options.tackleId??saved.tackle,rod:options.rodId??saved.rod};
+  const visual=options.interactive?resolveFishingLoadout(fishingInventory(a),selection,options.ability,spot.tackle).visual:fishingSpecialRod(a.items.get(saved.rod||""))??fishingTackle(a.items.get(saved.tackle||""));
   const baitVisual=fishingBait(a.items.get(options.baitId),spot.environment,options.ability)?.tinker??"";
   fxId=beginFishingFX(anchor,spot,fishingRodKey(visual,options.ability),options.ability,baitVisual,options.enchantedStyle);
   fishingFX(fxId,"cast");
@@ -822,7 +824,7 @@ function fishingSlotEntry(item,slot){
  return {...entry,summary,img:item.img,tier:itemRarity(item)||"common",available:slot==="bait"||entry.attuned};
 }
 function fishingLoadoutHTML(a,s){
- const saved=fishingLoadout(a.items,s.fishingEquipment);
+ const saved=fishingLoadout(fishingInventory(a),s.fishingEquipment);
  return '<div class="ts-fishing-loadout" aria-label="Fishing loadout">'+Object.keys(fishingSlotNames).map(slot=>{
   const item=saved[slot]?a.items.get(saved[slot]):null,entry=fishingSlotEntry(item,slot);
   const empty=slot==="rod"?"Use tackle rod":slot==="bait"?"Choose bait":"Choose tackle";
@@ -833,8 +835,8 @@ function fishingLoadoutHTML(a,s){
 async function chooseFishingSlot(a,slot){
  if(!Object.hasOwn(fishingSlotNames,slot))throw Error("Invalid fishing equipment slot.");
  if(fishingActors.has(a.uuid))throw Error("Finish your current cast before changing fishing equipment.");
- const current=fishingLoadout(a.items,professionState(a).fishingEquipment)[slot];
- const entries=a.items.map(i=>fishingSlotEntry(i,slot)).filter(Boolean).sort((x,y)=>Number(y.available)-Number(x.available)||(y.bonus??0)-(x.bonus??0)||x.name.localeCompare(y.name));
+ const current=fishingLoadout(fishingInventory(a),professionState(a).fishingEquipment)[slot];
+ const entries=fishingInventory(a).map(i=>fishingSlotEntry(i,slot)).filter(Boolean).sort((x,y)=>Number(y.available)-Number(x.available)||(y.bonus??0)-(x.bonus??0)||x.name.localeCompare(y.name));
  const row=(entry)=>'<label class="ts-fishing-picker-row'+(entry.available?"":" unavailable")+'"><input type="radio" name="fishingItem" value="'+esc(entry.id)+'" '+(entry.id===current&&entry.available?"checked":"")+' '+(entry.available?"":"disabled")+'>'+(entry.img?'<img'+rarityAttribute(entry.tier)+' src="'+esc(entry.img)+'" alt="">':'<span class="ts-fishing-picker-empty"><i class="fas fa-ban" aria-hidden="true"></i></span>')+'<span><b>'+esc(entry.name)+'</b><small>'+esc(entry.summary)+'</small></span></label>';
  const clear={id:"",name:slot==="rod"?"Use tackle rod":"Unequip "+fishingSlotNames[slot].toLowerCase(),summary:slot==="rod"?"No special rod ability":"Leave this slot empty",available:true};
  const picked=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Equip "+fishingSlotNames[slot]},position:{width:380},content:'<section class="ts-fishing-picker">'+row(clear)+entries.map(row).join("")+(entries.length?"":"<p>No matching items in your inventory.</p>")+'</section>',buttons:[{action:"equip",label:"Equip",callback:(_e,b)=>b.form.querySelector('input[name="fishingItem"]:checked')?.value??null},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
@@ -844,7 +846,7 @@ async function chooseFishingSlot(a,slot){
   const saved=fishingLoadout(tx.items,tx.s.fishingEquipment);
   if(picked){const item=tx.items.find(i=>i._id===picked),entry=fishingSlotEntry(item,slot);if(!entry?.available)throw Error("Fishing equipment unavailable or not attuned.");}
   tx.s.fishingEquipment={...saved,style:tx.s.fishingEquipment?.style??"wis",enchantedStyle:enchantedStyle(tx.s.fishingEquipment?.enchantedStyle),[slot]:picked};
- });
+ },{fishing:true});
 }
 async function trainFishing(a){
  gm();ensure(a);const s=professionState(a);if(!s.learned.fishing)throw Error("Learn Fishing first.");
@@ -1308,7 +1310,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   s.fishingEquipment={...(options.ability==="str"?saved:selection),bait:bait?._id??"",style:options.ability??"wis",enchantedStyle:enchantedStyle(options.enchantedStyle??s.fishingEquipment?.enchantedStyle)};
   catchSpot={...spot};
   encounter=await resolveIOFishing(a,table,options,p.talents??{},baitInfo?.check??0,options.interactive?step=>chooseFishingStep(requester,requestId,step,options.fxId):null,s,spot,{...equipment,tableBonus:baitInfo?.table??0,day:day()});
-  if(encounter.combatActorUuid&&encounter.caught){
+  if(spot.leviathan&&encounter.combatActorUuid&&encounter.caught){
    const normal=normalCombatCatch(encounter);normalData=caughtItem(normal);combatData=copy(normalData);
    combatData.system.price=combatCatchPrice(encounter.special,encounter.item.system?.price);
    combatData.flags[ID].fishingCatch.combat=true;
@@ -1316,10 +1318,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
    if(await chooseCombatCatch(a,encounter,normalData,combatData)==="fight")encounter.rewardItem=combatData;
    else encounter=normal;
   }else if(encounter.kind==="manual"&&encounter.caught&&encounter.item){
-   // Non-combat special catches still need an explicit GM decision, not a silent pending result.
-   const decision=await chooseSpecialCatch(a,encounter);
-   if(decision==="fish")encounter=normalCombatCatch(encounter);
-   else encounter={...encounter,message:encounter.item.name+" — GM resolved the special catch.",specialResolved:true};
+   encounter=normalCombatCatch(encounter);
   }
   if(encounter.frostUsed){const rod=tx.items.find(i=>i._id===equipment.rod.id);rod.system.uses.spent=Number(rod.system.uses.spent??0)+1;tx.touch(rod);}
   verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);
@@ -1355,10 +1354,10 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   }
   if(encounter.kind==="fish"||encounter.kind==="junk")message+=await caughtBaitReward(tx,baitInfo,rewards);
   return {success:rewards.length>0,rewards,message,fishing:{kind:encounter.kind,caught:!!encounter.caught,newDiscovery,unknown,name:unknown?"Unknown Fish":encounter.item?.name??"Fishing",img:encounter.item&&(!unknown||knowledge?.seen)?fishArtwork(encounter.item):null,weight:encounter.kind==="fish"||encounter.caught?encounter.weight??null:null,level:encounter.kind==="fish"||encounter.caught?encounter.level??null:null,lunker:(encounter.kind==="fish"||encounter.caught)&&encounter.encounter?.successes>1,dc:knowledge?.dcKnown?encounter.encounter?.dc??null:null,outcome:encounter.kind==="fish"?"Catch secured":encounter.kind==="escaped"?"Fish escaped":encounter.kind==="junk"?"Junk recovered":encounter.kind==="manual"?(encounter.specialResolved?"GM resolved":"GM resolution required"):"No bite",checks:encounter.checks??[]}};
- });
+ },{fishing:true});
  // Spawn only after the catch and bait transaction commits. A placement error
  // must not roll back a successful catch or allow the resource to be claimed twice.
- if(encounter.combatActorUuid&&encounter.rewardItem){
+ if(catchSpot?.leviathan&&encounter.combatActorUuid&&encounter.rewardItem){
   keepCombatPause=true;
   try{const token=await spawnCombatCatch(scene,catchSpot,encounter,requestId);result.fishing.outcome="Combat catch!";result.message=token.name+" emerged from the water. Defeat it and search its remains to claim the enhanced catch.";}
   catch(e){console.warn(ID,"Combat catch spawn failed",e);result.message=encounter.item.name+" — combat catch placement failed. GM resolution required.";ui.notifications.warn("Combat catch: "+e.message+" — award the fish manually if needed.");}
@@ -1429,7 +1428,6 @@ export async function prepareFish(item){
  return result;
 }
 
-async function chooseSpecialCatch(actor,encounter){const choice=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog"],window:{title:"Special Catch · GM Decision"},position:{width:520},content:"<h3>"+esc(encounter.item.name)+"</h3><p>"+esc(actor.name)+" landed a special catch.</p><p>"+esc(encounter.special??"Resolve the encounter manually.")+"</p>",buttons:[{action:"fish",label:"Give Normal Fish",callback:()=>"fish"},{action:"manual",label:"Resolve Manually",callback:()=>"manual"}],close:()=>"fish",rejectClose:false});return choice==="manual"?"manual":"fish";}
 async function resetFishingState(a){gm();if(activeGM()?.id!==game.user.id)throw Error("Use the active GM to reset fishing.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Reset Fishing State"},content:"<p>Cancel pending fishing for "+esc(a.name)+" and release abandoned reservations? Committed catches are retained.</p>"}))return;
  for(const [ticket,p] of fishingDecisions)if(activeFishingRequests.get(p.requestId)===a.uuid){clearTimeout(p.timer);fishingDecisions.delete(ticket);p.resolve("abandon");}
  const msg={type:"fishingReset",user:game.user.id,actor:a.uuid};await professionSocket(msg);game.socket.emit(CHANNEL,msg);
