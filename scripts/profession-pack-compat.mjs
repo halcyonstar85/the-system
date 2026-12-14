@@ -34,7 +34,8 @@ export function professionItemPatch(old,desired){
  return Object.keys(patch).length===1?null:patch;
 }
 export async function findNativeItem(packs,name,type,norm){
- const matches=i=>i?.type===type&&norm(String(i.name??"").replace(/\s*\((?:2014|PHB|SRD)\)$/i,""))===norm(name);
+ const canonical=value=>{const key=norm(String(value??"").replace(/\s*\((?:2014|PHB|SRD)\)$/i,""));return type==="equipment"&&/^(padded|leather|studdedleather|hide|halfplate|splint|plate)(armor)?$/.test(key)?key.replace(/armor$/,""):key;};
+ const matches=i=>i?.type===type&&canonical(i.name)===canonical(name);
  const failures=[];
  for(const p of packs){
   try{
