@@ -235,7 +235,7 @@ for(const [i,tier] of BAG_TIERS.entries()){
 // plate/scale assemblies belong to the smith. Keep old recipe IDs for learned recipes.
 Object.assign(MATERIALS,{
  "armor-straps":m("Armor Straps","common","leather organic armor-component"),
- "armor-underpadding":m("Armor Underpadding","common","cloth leather armor-component"),
+ "armor-underpadding":m("Armor Underpadding","common","organic leather armor-component"),
  "armor-rivets":m("Armor Rivets","common","metal armor-component")
 });
 const armorTrade=(key,recipe)=>{RECIPES[key]={...recipe,armorTrade:true};return RECIPES[key];};
