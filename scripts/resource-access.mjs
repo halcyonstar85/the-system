@@ -6,11 +6,12 @@ export function gatheringDistance(node,centers){
  if(!Number.isFinite(node.x)||!Number.isFinite(node.y))return 0;
  return Math.min(...centers.map(c=>Math.hypot(c.x-node.x,c.y-node.y)));
 }
-export function gatheringAccess(node,{centers=[],radius=200,rank=1,talents={},used=0,reserved=0,pending=false}={}){
+export function gatheringAccess(node,{centers=[],radius=200,rank=1,talents={},used=0,reserved=0,pending=false,overflow=false}={}){
  const distance=gatheringDistance(node,centers),limit=Number(node.radius??radius);
  const unused=Math.max(0,Number(node.uses??1)-Number(used||0)),remaining=Math.max(0,unused-Number(reserved||0));
  let reason="";
- if(!centers.length)reason="Character must be on the current scene.";
+ if(overflow)reason="Empty your Overflow Pouch before gathering or fishing.";
+ else if(!centers.length)reason="Character must be on the current scene.";
  else if(distance>limit)reason="Move closer to the resource.";
  else if(rank<1||!["harvesting","mining"].includes(node.profession)&&rank<Number(node.rank??1))reason="Requires "+(node.profession==="mining"?"Mining":node.profession==="fishing"?"Fishing":"Harvesting")+" rank "+Number(node.rank??1)+".";
  else if(node.talent&&!talents[node.talent])reason="Required talent not unlocked.";
