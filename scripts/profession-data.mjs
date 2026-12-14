@@ -1,3 +1,4 @@
+import {immersiveItemDescription} from "./crafted-weapon-rank.mjs";
 import {bagData,potionBeltData,BAG_TIERS,SPECIAL_BAGS} from "./inventory-storage.mjs";
 import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingTalentReady} from "./fishing-talents.mjs";
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,MINING_THRESHOLDS,miningPoints,miningTalentReady,miningTitle} from "./mining-talents.mjs";
@@ -68,7 +69,7 @@ export const RECIPES={...JEWEL_RECIPES,...runeRecipes(),
  alloy:r("mining","Tempered Alloy",4,{metal:3,"silver-ingot":1,coal:1},60,mat("alloy"),{talent:"1-0"}),
  dagger:r("blacksmithing","Dagger",1,{metal:2},60,{lookup:"Dagger",type:"weapon"}),
  shield:r("blacksmithing","Shield",2,{metal:3,leather:1},120,{lookup:"Shield",type:"equipment"}),
- harpoon:r("blacksmithing","Monster Harpoon",6,{alloy:2,tooth:2},180,result("Monster Harpoon","A tether-ready spear. Use spear statistics; the tether uses the Harpooner subclass rules.","weapon",{type:{value:"simpleM"},damage:{base:{number:1,denomination:6,types:["piercing"]}},properties:["thr","ver"],range:{value:20,long:60,units:"ft"}}),{talent:"0-2"}),
+ harpoon:r("blacksmithing","Monster Harpoon",6,{alloy:2,tooth:2},180,result("Monster Harpoon","A barbed harpoon fitted with a tether for securing a struck creature.","weapon",{type:{value:"simpleM"},damage:{base:{number:1,denomination:6,types:["piercing"]}},properties:["thr","ver"],range:{value:20,long:60,units:"ft"}}),{talent:"0-2"}),
  healing:r("alchemy","Potion of Healing",1,{herb:2,vial:1},10,{lookup:"Potion of Healing",type:"consumable"}),
  antidote:r("alchemy","Antitoxin",2,{herb:2,solvent:1,vial:1},10,{lookup:"Antitoxin",type:"consumable"},{talent:"0-0",restorative:true}),
  poison:r("alchemy","Basic Poison",2,{venom:1,solvent:1},10,{lookup:"Basic Poison",type:"consumable"},{talent:"1-0"}),
@@ -109,8 +110,8 @@ RECIPES.chitinarmor.runeStructure=["driderchitin"];RECIPES.dragonarmor.runeStruc
 structural("ring","gem","tag:rune-jewel");
 
 const dice=(denomination,damage)=>({number:1,denomination,bonus:"",types:[damage],custom:{enabled:false,formula:""},scaling:{mode:"",number:null,formula:""}});
-const carvedWeapon=(name,baseItem,category,die,damage,props=[],range={},versatile=null)=>({name,type:"weapon",img:baseItem==="dagger"?"icons/weapons/daggers/dagger-straight-blue.webp":baseItem==="longsword"?"icons/weapons/swords/greatsword-guard.webp":"icons/svg/sword.svg",system:{source:{rules:"2014"},description:{value:"<p>Crafted from monster anatomy. Uses standard 2014 "+baseItem+" statistics. Material quality determines rarity and rune capacity; magical properties come from incorporated runes.</p>"},type:{value:category,baseItem},quantity:1,equipped:false,identified:true,rarity:"common",properties:props,damage:{base:dice(die,damage),...(versatile?{versatile:dice(versatile,damage)}:{})},range:{value:range.value??null,long:range.long??null,units:"ft"},activities:{dnd5eactivity000:{_id:"dnd5eactivity000",type:"attack",activation:{type:"action",value:1},attack:{ability:"",bonus:"",type:{value:"melee",classification:"weapon"}},damage:{includeBase:true,parts:[]},consumption:{targets:[]}}}},effects:[]});
-const monsterArmor=(name,baseItem,type,ac,props=[])=>({name,type:"equipment",img:"icons/equipment/chest/breastplate-banded-steel.webp",system:{source:{rules:"2014"},description:{value:"<p>Crafted from monster anatomy. Material quality determines rarity and rune capacity; magical properties come from incorporated runes.</p>"},type:{value:type,baseItem},armor:{value:ac,...(type==="medium"?{dex:2}:{})},properties:props,rarity:"common",quantity:1,equipped:false,identified:true},effects:[]});
+const carvedWeapon=(name,baseItem,category,die,damage,props=[],range={},versatile=null)=>({name,type:"weapon",img:baseItem==="dagger"?"icons/weapons/daggers/dagger-straight-blue.webp":baseItem==="longsword"?"icons/weapons/swords/greatsword-guard.webp":"icons/svg/sword.svg",system:{source:{rules:"2014"},description:{value:"<p>"+({dagger:"A narrow blade carved from a creature’s fang, honed to a piercing edge.",mace:"A heavy bone head shaped to deliver crushing blows.",spear:"A sturdy shaft tipped with a sharpened point carved from creature remains.",longsword:"A long blade carved and polished from dense creature bone, balanced for powerful cuts."}[baseItem]??"A weapon fashioned from carefully worked creature remains.")+" Its material determines the runes it can hold.</p>"},type:{value:category,baseItem},quantity:1,equipped:false,identified:true,rarity:"common",properties:props,damage:{base:dice(die,damage),...(versatile?{versatile:dice(versatile,damage)}:{})},range:{value:range.value??null,long:range.long??null,units:"ft"},activities:{dnd5eactivity000:{_id:"dnd5eactivity000",type:"attack",activation:{type:"action",value:1},attack:{ability:"",bonus:"",type:{value:"melee",classification:"weapon"}},damage:{includeBase:true,parts:[]},consumption:{targets:[]}}}},effects:[]});
+const monsterArmor=(name,baseItem,type,ac,props=[])=>({name,type:"equipment",img:"icons/equipment/chest/breastplate-banded-steel.webp",system:{source:{rules:"2014"},description:{value:"<p>Crafted from resilient creature remains. Its material determines the runes it can hold.</p>"},type:{value:type,baseItem},armor:{value:ac,...(type==="medium"?{dex:2}:{})},properties:props,rarity:"common",quantity:1,equipped:false,identified:true},effects:[]});
 const anatomy=(key,name,rank,ingredients,minutes,output,structure,talent,profession="blacksmithing",gearCategory)=>RECIPES[key]=r(profession,name,rank,ingredients,minutes,output,{runeStructure:structure,qualitySetsRarity:true,directOutput:true,...(talent?{talent}:{}),...(gearCategory?{gearCategory}:{})});
 anatomy("bone-mace","Bone Mace",1,{bone:2,leather:1},60,carvedWeapon("Bone Mace","mace","simpleM",6,"bludgeoning"),["bone"]);
 anatomy("fang-dagger","Fang Dagger",1,{tooth:1,leather:1},60,carvedWeapon("Fang Dagger","dagger","simpleM",4,"piercing",["fin","lgt","thr"],{value:20,long:60}),["tooth"]);
@@ -265,3 +266,10 @@ for(const id of ["chitinarmor","chitin-breastplate","scale-mail","dragon-scale-m
 }
 armorTrade("dragonarmor",{...RECIPES.dragonarmor,talent:"0-3",ingredients:{...RECIPES.dragonarmor.ingredients,"armor-straps":2},gearCategory:"armor"});
 for(const recipe of Object.values(RECIPES))if(recipe.armorTrade&&recipe.output)recipe.output.img=recipe.output.material?materialIcon(recipe.output.material,MATERIALS[recipe.output.material]):craftedIcon(recipe,recipe.output);
+
+// The harpoon uses its own weapon data rather than an unrelated native spear template.
+RECIPES.harpoon.output=carvedWeapon("Monster Harpoon","spear","simpleM",6,"piercing",["thr","ver"],{value:20,long:60},8);
+RECIPES.harpoon.output.system.description.value="<p>A barbed harpoon fitted with a tether for securing a struck creature.</p>";
+RECIPES.harpoon.output.img=craftedIcon(RECIPES.harpoon,RECIPES.harpoon.output);
+RECIPES.harpoon.directOutput=true;
+for(const recipe of Object.values(RECIPES))if(recipe.output?.system?.description?.value)recipe.output.system.description.value=immersiveItemDescription(recipe.output.system.description.value);
