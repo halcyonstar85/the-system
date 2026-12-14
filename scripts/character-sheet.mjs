@@ -1,4 +1,4 @@
-import {BAG_ART,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
+import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,BAG_ART,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -132,10 +132,11 @@ async function unarmed(a,event){
 
 
 const bags=new Map();
-const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","Back","shirt"],["body","Armor","shield-halved"],["wrists","Wrists","hands"],["hands","Hands","hand"],["waist","Waist","grip-lines"],["feet","Feet","shoe-prints"],["ring1","Ring","ring"],["ring2","Ring","ring"],["main","Main Hand","sword"],["off","Off Hand","shield"],["focus","Focus","wand-sparkles"],["other","Accessory","gem"],["artisan","Artisan’s Kit","toolbox"]];
+const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","Back","shirt"],["body","Armor","shield-halved"],["wrists","Wrists","hands"],["hands","Hands","hand"],["waist","Belt","grip-lines"],["feet","Feet","shoe-prints"],["ring1","Ring","ring"],["ring2","Ring","ring"],["main","Main Hand","sword"],["off","Off Hand","shield"],["focus","Focus","wand-sparkles"],["other","Accessory","gem"],["artisan","Artisan’s Kit","toolbox"]];
 const bagTypes=["weapon","equipment","consumable","loot","container","tool","backpack"];
 function isBagItem(i){return bagTypes.includes(i.type)&&i.system.identifier!=="unarmed-strike"&&!isStorageBag(i);}
 function possibleSlots(i){
+ if(isPotionBelt(i))return ["waist"];
  if(i.getFlag(ID,"artisanKit"))return ["artisan"];
  if(i.type==="weapon")return ["main","off"];
  const t=i.system.type?.value,n=i.name.toLowerCase();
@@ -163,7 +164,7 @@ function equippedSlots(a){
 }
 function paperDoll(a){
  const {placed,overflow}=equippedSlots(a),att=a.system.attributes.attunement??{},attuned=a.items.filter(i=>i.system.attuned),max=Number(att.max??3);
- const slot=([key,name,ico])=>{const i=placed.get(key),title=i?name+" — "+i.name:name;
+ const slot=([key,name,ico])=>{const i=placed.get(key),title=i?name+" — "+i.name+(isPotionBelt(i)?" · "+potionBeltCapacity(i)+" potion slots":""):name;
  return '<div class="ccs-gear-slot" data-gear-slot="'+key+'" title="'+esc(title)+'">'+btn(i?"gearitem:"+i.id:"slot:"+key,title,i?'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'">':icon(ico))+'<small>'+esc(name)+'</small>'+(i?'<div class="ccs-gear-controls">'+btn("equip:"+i.id,"Unequip "+i.name,icon("xmark"))+(i.system.attunement?btn("attune:"+i.id,i.system.attuned?"Unattune":"Attune",icon("link"),i.system.attuned?'class="selected"':""):"")+'</div>':"")+'</div>';};
  return '<div class="ccs-paper-doll"><div class="ccs-gear-side">'+gearSlots.slice(0,7).map(slot).join("")+'</div><div class="ccs-gear-center">'+btn("bag","Open Inventory · Right-click to edit artwork",'<img src="'+esc(equipmentArt(a).path??a.img)+'">','class="ccs-gear-portrait"')+'</div><div class="ccs-gear-side">'+gearSlots.slice(7).map(slot).join("")+'</div>'+'<div class="ccs-gear-attunement"><small>Attunement · '+esc(att.value??attuned.length)+' / '+esc(max)+'</small><div>'+Array.from({length:Math.min(max,30)},(_,j)=>{const i=attuned[j];return i?btn("attune:"+i.id,"Unattune "+i.name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'">','class="selected"'):'<span title="Available attunement slot">'+icon("link")+'</span>';}).join("")+'</div></div>'+'</div>'+(overflow.length?'<div class="ccs-cs-caption">Other equipped items</div><div class="ccs-cs-items">'+overflow.map(i=>inventoryRow(i,"equipment")).join("")+'</div>':"");
 }
@@ -193,7 +194,7 @@ function paintBag(w){
  if(coins){w.selectedItem=null;detail.hidden=true;detail.innerHTML="";grid.innerHTML="";purse.innerHTML=purseHTML(a);return;}
  purse.innerHTML="";
  w.root.querySelector(".ccs-bag-filters").innerHTML=bagFilters.map(([k,n,ico])=>btn("filter:"+k,n,icon(ico),w.filter===k?'class="selected"':"")).join("");
- count.innerHTML='<div class="ts-inv-status"><b>'+esc(zone.name)+'</b><span>'+zone.used+(zone.capacity?" / "+zone.capacity:"")+' slots</span></div>'+(w.storage==="packed"?'<div class="ts-inv-notice">'+(atGuildBank(a)&&!job?"Obelisk access · Transfer items freely.":open?"Packed bag open · Transfer or drop items freely.":"Unpack the packed bag in a safe crafting area to move or drop its items.")+'</div>':w.storage==="overflow"?'<div class="ts-inv-notice">Overencumbered · Movement speed halved until this pouch is empty. Move items into prepared storage, or unpack the packed bag.</div>':"");
+ count.innerHTML='<div class="ts-inv-status"><b>'+esc(zone.name)+'</b><span>'+zone.used+(zone.capacity?" / "+zone.capacity:"")+' slots</span></div>'+(zone.key===POTION_BELT_KEY?'<div class="ts-inv-notice">One potion per slot · Ready to use. Transfer packed potions here at a safe area or Obelisk.</div>':"")+(w.storage==="packed"?'<div class="ts-inv-notice">'+(atGuildBank(a)&&!job?"Obelisk access · Transfer items freely.":open?"Packed bag open · Transfer or drop items freely.":"Unpack the packed bag in a safe crafting area to move or drop its items.")+'</div>':w.storage==="overflow"?'<div class="ts-inv-notice">Overencumbered · Movement speed halved until this pouch is empty. Move items into prepared storage, or unpack the packed bag.</div>':"");
  const selected=shown.find(i=>(i.id??i._id)===w.selectedItem);
  if(!selected)w.selectedItem=null;
  const cards=shown.map(i=>inventorySlotHTML({key:i.id??i._id,name:visibleName(i),img:storageItemArtwork(i),quantity:i.system?.quantity??1,rarity:itemRarity(i,game.user.isGM),selected:i===selected})).join("");
@@ -209,17 +210,17 @@ function paintBag(w){
  const access=!overflow&&(prepared||zone.key===PACKED_KEY&&packedAccess(a));
  const controls=overflow&&!inactive?"":(prepared?("quantity" in t?'<input data-quantity="'+esc(k)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+(!bag&&"equipped" in t?btn("equip:"+k,t.equipped?"Unequip":"Equip",icon("shirt")):"")+(!bag&&t.attunement&&identified?btn("attune:"+k,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+(!bag&&(t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+k,"Use "+n,icon("dice-d20")):""):"")+(bag?btn("togglebag:"+k,inactive?"Remove bag":"Equip bag",icon(inactive?"minus":"bag-shopping"),!inactive&&(!prepared||v.extras.length>=v.maxBags)?"disabled":""):"")+(!inactive&&!overflow?btn("deposit:"+k,"Deposit in guild bank",icon("landmark"),bankDepositAllowed(a,i,v)?"":"disabled"):"")+(!inactive&&!overflow?btn("dropinventory:"+k,"Drop "+n,icon("box-open"),!access||job?"disabled":""):"");
 
- detail.innerHTML='<div class="ts-inv-selected-title"><b>'+esc(n)+'</b><small>×'+esc(t.quantity??1)+(bag?" · "+bagCapacity(i)+" capacity":"")+'</small>'+btn("clearselection","Clear selection",icon("xmark"))+'</div><div class="ts-inv-selected-actions">'+(!overflow?btn("viewitem:"+k,"View Item",icon("book-open")):"")+(prepared&&identified&&preparableFish(i)?btn("preparefish:"+k,"Prepare Fish",icon("fish")):"")+controls+'</div>'+move;
+ detail.innerHTML='<div class="ts-inv-selected-title"><b>'+esc(n)+'</b><small>×'+esc(t.quantity??1)+(bag?" · "+bagCapacity(i)+" capacity":isPotionBelt(i)?" · "+potionBeltCapacity(i)+" potion slots":"")+'</small>'+btn("clearselection","Clear selection",icon("xmark"))+'</div><div class="ts-inv-selected-actions">'+(!overflow?btn("viewitem:"+k,"View Item",icon("book-open")):"")+(prepared&&identified&&preparableFish(i)?btn("preparefish:"+k,"Prepare Fish",icon("fish")):"")+controls+'</div>'+move;
 }
 async function equipToSlot(a,item,key){
  requirePrepared(item);if(isStorageBag(item))throw Error("Equip bags in the inventory bag slots.");
  if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
- if(!possibleSlots(item).includes(key)&&(key!=="other"||item.getFlag(ID,"artisanKit"))){ui.notifications.warn("This item does not fit that slot.");return;}
+ if(!possibleSlots(item).includes(key)&&(key!=="other"||item.getFlag(ID,"artisanKit")||isPotionBelt(item))){ui.notifications.warn("This item does not fit that slot.");return;}
  const {placed}=equippedSlots(a),existing=placed.get(key);
  if(existing&&existing.id!==item.id){await a.updateEmbeddedDocuments("Item",[unequipPatch(a,existing,item),{_id:item.id,"system.equipped":true,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"}],{tsInventorySwap:true});return;}
  await item.update({"system.equipped":true,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"});
 }
-async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped){const {_id,...patch}=unequipPatch(a,item);return item.update(patch);}if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true,"flags.the-system.inventoryLocation":"prepared"});}
+async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped){const {_id,...patch}=unequipPatch(a,item);return item.update(patch);}if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");if(isPotionBelt(item))return equipToSlot(a,item,"waist");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true,"flags.the-system.inventoryLocation":"prepared"});}
 function installWindowLock(root){
  if(root.classList.contains("ccs-action-popup")||root.querySelector(".ccs-lock"))return;
  const controls=root.querySelector("header>div");if(!controls)return;
@@ -233,7 +234,7 @@ function moveWindow(root){installWindowLock(root);
  const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||root.classList.contains("ccs-locked")||e.target.closest("button"))return;const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;header.setPointerCapture(e.pointerId);const move=e=>{root.style.left=Math.max(0,Math.min(windowViewport(root).innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(windowViewport(root).innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
 }
 function selectBagInventory(w,key){
- w.selectedItem=null;w.storage=key===PACKED_KEY?"packed":key==="prepared"?"prepared":"bag";w.bagId=key;w.filter="all";w.search="";
+ w.selectedItem=null;w.storage=key===PACKED_KEY?"packed":key===POTION_BELT_KEY?POTION_BELT_KEY:key==="prepared"?"prepared":"bag";w.bagId=key;w.filter="all";w.search="";
  const input=w.root.querySelector("input[type=search]");if(input)input.value="";
  paintBag(w);const grid=w.root.querySelector(".ccs-bag-grid");if(grid)grid.scrollTop=0;
 }
@@ -931,7 +932,7 @@ Hooks.once("ready",()=>{
  }
 });
 
-Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item&&!inventoryAvailable(item)){ui.notifications.warn("Unpack this item before using it.");return false;}});
+Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item&&!inventoryAvailable(item)){ui.notifications.warn(isPotion(item)?"Transfer this potion to an equipped potion belt before using it.":"Unpack this item before using it.");return false;}});
 
 for(const hook of ["canvasReady","updateCombat","deleteCombat","updateScene"])Hooks.on(hook,()=>{for(const w of bags.values())if(w.root.isConnected)paintBag(w);});
 Hooks.on("updateToken",t=>{const a=t.actor;if(a?.uuid&&bags.get(a.uuid)?.root.isConnected)refresh(a);});
