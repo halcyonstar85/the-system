@@ -1,3 +1,4 @@
+import {fishingInventory} from "./inventory-storage.mjs";
 import {evaluateFishingRoll} from "./fishing-roll-chat.mjs";
 import {fishingWeather} from "./fishing-talents.mjs";
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
@@ -61,15 +62,15 @@ export async function ioTable(spot){
  if(!t||!rows(t).some(r=>parseCatch(r).dc!==null))throw Error("Fishing table unavailable. Reconfigure this node.");
  return t;
 }
-export function availableStyles(a,state={}){return learnedBasicStyles(state,a.items);}
+export function availableStyles(a,state={}){return learnedBasicStyles(state,fishingInventory(a));}
 export async function fishingPrompt(a,spot,preferred={},state={},equipBait=null){
- const t=await ioTable(spot),loadout=fishingLoadout(a.items,preferred),styles=availableStyles(a,state);
- const allowed=ability=>{try{if(t||ability!=="wis")resolveFishingLoadout(a.items,loadout,ability,spot.tackle);return true;}catch{return false;}};
+ const t=await ioTable(spot),loadout=fishingLoadout(fishingInventory(a),preferred),styles=availableStyles(a,state);
+ const allowed=ability=>{try{if(t||ability!=="wis")resolveFishingLoadout(fishingInventory(a),loadout,ability,spot.tackle);return true;}catch{return false;}};
  if(!styles.some(([ability])=>allowed(ability)))throw Error(spot.tackle?"Equip "+spot.tackle+" in the Fishing profession.":"Equip fishing tackle in the Fishing profession (or learn Noodling).");
  let ability=styles.some(([k])=>k===preferred.style&&allowed(k))?preferred.style:styles.find(([k])=>allowed(k))[0],baitId=loadout.bait,magicStyle=enchantedStyle(preferred.enchantedStyle);
  const describe=b=>b?.artificial?b.durability+"/"+b.maxDurability+" durability · Fly Fishing only":b?.tinker?"Tinker Fishing only · "+(b.tinker==="blast"?"Charge":"Automaton"):b?.caughtBeast?"+"+b.check+" fishing checks · +"+(b.rewardChance*100).toFixed(1)+"% progression reward chance":b?[(b.check?"+"+b.check+" fishing checks":""),(b.table?"+"+b.table+" fishing table":"")].filter(Boolean).join(" · ")||"Ordinary bait":"No bait selected";
  while(true){
-  const entries=[...a.items].map(i=>({i,b:fishingBait(i,spot.environment)})).filter(x=>x.b),selected=entries.find(x=>x.b.id===baitId);
+  const entries=fishingInventory(a).map(i=>({i,b:fishingBait(i,spot.environment)})).filter(x=>x.b),selected=entries.find(x=>x.b.id===baitId);
   const icons='<div class="ts-fish-style-grid">'+styles.map(([k,name])=>{const e=FISHING_TRAINING.find(x=>!x.manual&&x.kind==="style"&&x.ability===k),ok=allowed(k),hint=fishingTrainingDescription(e)+(ok?"":" Requires compatible tackle.");return '<label class="ts-fish-style" title="'+esc(hint)+'"><input type="radio" name="ability" value="'+esc(k)+'" '+(k===ability?"checked ":"")+(ok?"":"disabled")+'><span><i class="fas '+fishingStyleIcon(k)+'"></i><b>'+esc(name)+'</b></span></label>';}).join("")+'</div>';
   const magicBox=styles.some(([k])=>k==="cha")?'<div class="ts-enchanted-style-picker"><label>Enchanted Fishing appearance</label><div class="ts-fish-style-grid">'+Object.entries(ENCHANTED_STYLES).map(([k,info])=>'<label class="ts-fish-style ts-enchanted-style-'+k+'" title="'+esc(info.description+' Visual only; uses Charisma.')+'"><input type="radio" name="enchantedStyle" value="'+k+'" '+(magicStyle===k?"checked":"")+'><span><i class="fas '+info.icon+'"></i><b>'+info.name+'</b></span></label>').join("")+'</div></div>':"";
   const baitBox='<details class="ts-fish-bait-select"><summary><span class="ts-fish-bait-preview">'+(selected?'<img src="'+esc(selected.i.img||"icons/svg/item-bag.svg")+'" alt="">':'<i class="fas fa-worm"></i>')+'<span><b>'+esc(selected?.b.name??"Choose Bait")+'</b><small>'+esc(describe(selected?.b))+'</small></span></span></summary><div class="ts-fish-bait-options">'+(spot.bait===false?'<label><input type="radio" name="bait" value="" '+(!baitId?"checked":"")+'> No bait</label>':"")+entries.map(({i,b})=>'<label><input type="radio" name="bait" value="'+esc(b.id)+'" '+(b.id===baitId?"checked":"")+'><img src="'+esc(i.img||"icons/svg/item-bag.svg")+'" alt=""><span><b>'+esc(b.name)+' ×'+i.system.quantity+'</b><small>'+esc(describe(b))+'</small></span></label>').join("")+(entries.length?"":"<p>No bait in inventory.</p>")+'</div></details>';
@@ -81,7 +82,7 @@ export async function fishingPrompt(a,spot,preferred={},state={},equipBait=null)
   if(equipBait)await equipBait(baitId,ability,magicStyle);
   if(!choice.cast)continue;
   if(spot.bait!==false&&!baitId){ui.notifications.warn("Choose a bait before casting.");continue;}
-  if(baitId&&!fishingBait(a.items.get(baitId),spot.environment,ability)){ui.notifications.warn("This bait requires "+(entries.find(x=>x.b.id===baitId)?.b.requiredStyle??"Fly Fishing")+". Select another style or bait.");continue;}
+  if(baitId&&!fishingBait(fishingInventory(a).find(i=>i.id===baitId),spot.environment,ability)){ui.notifications.warn("This bait requires "+(entries.find(x=>x.b.id===baitId)?.b.requiredStyle??"Fly Fishing")+". Select another style or bait.");continue;}
   return {ability,tackleId:loadout.tackle,rodId:loadout.rod,baitId,enchantedStyle:magicStyle,interactive:!!t};
  }
 }
@@ -146,7 +147,7 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  let disposition=["keep","release"].includes(options.disposition)?options.disposition:"keep";const rolls=[],checks=[];
  const roll=async(formula,mod,label)=>{const r=await evaluateFishingRoll(formula,{mod});rolls.push({roll:r,label});return r.total;};
  const weather=fishingWeather(talents,nodeWeather(spot));
- const day=Number(equipment.day??0),trained=id=>trainingRank(knowledge,FISHING_TRAINING.find(e=>e.id===id),a.items);
+ const day=Number(equipment.day??0),trained=id=>trainingRank(knowledge,FISHING_TRAINING.find(e=>e.id===id),fishingInventory(a));
  const offer=async(id,name,description,limit)=>{
   if(!choose||!dailyTechnique(knowledge,id,day,limit))return false;
   const action=await choose({kind:"technique",hooked:id!=="illusion",name,subtitle:"Fishing technique",description,charges:dailyTechnique(knowledge,id,day,limit)});
@@ -169,10 +170,10 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  if(encounter.dc===null){
   if(!encounter.uuid)return {kind:"nothing",rolls,message:"Nothing bites."};
   const junk=await fromUuid(encounter.uuid);
-  if(junk?.documentName!=="RollTable")return {kind:"manual",rolls,message:"GM resolve: "+encounter.name,source:encounter.uuid};
+  if(junk?.documentName!=="RollTable")return {kind:"empty",rolls,message:"Nothing was recovered."};
   const formula=safeFormula(junk.formula??"");if(!formula)throw Error("Unsupported junk table formula.");
   const junkRoll=await roll(formula,0,"Fishing Junk Table"),jr=parseCatch(tableResult(junk,junkRoll)),item=jr.uuid?await fromUuid(jr.uuid):null;
-  return item?.documentName==="Item"?{kind:"junk",rolls,item,message:"Recovered "+item.name}:{kind:"manual",rolls,message:"GM resolve junk result: "+jr.name,source:jr.uuid};
+  return item?.documentName==="Item"?{kind:"junk",rolls,item,message:"Recovered "+item.name}:{kind:"empty",rolls,message:"Nothing was recovered."};
  }
  const item=await fromUuid(encounter.uuid);if(item?.documentName!=="Item")throw Error("The fish compendium entry is unavailable.");
  const skill=a.system.skills?.sur??{},prof=getNumber(a.system.attributes?.prof),proficiency=getNumber(skill.value)*prof;
@@ -205,7 +206,7 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
  // Special catch effects are never silently executed; some replace the catch entirely.
  const effects=[...doc.querySelectorAll(".fish-effect")].map(el=>el.textContent.trim()).filter(Boolean);
  const special=effects.join("\n"),combatActorUuid=combatCatchUuid(special);
- if(special)return {...result,kind:"manual",caught:true,weight,level,multiplier,message:"Hooked and landed "+item.name+" — special catch, GM resolution required.",source:item.uuid,special,combatActorUuid};
+ if(special&&spot?.leviathan)return {...result,kind:"manual",caught:true,weight,level,multiplier,message:"Hooked and landed "+item.name+" — special catch, GM resolution required.",source:item.uuid,special,combatActorUuid};
  if(choose){const choice=await choose({kind:"landed",name:item.name,img:fishArtwork(item),subtitle:encounter.successes>1?"Lunker landed":"Fish landed",weight,level});disposition=["keep","release"].includes(choice)?choice:"keep";}
  result.disposition=disposition;
  return {...result,kind:"fish",weight,level,multiplier,message:item.name+" · "+weight+" lb"+(encounter.successes>1?" · Lunker":"")};
