@@ -9,7 +9,7 @@ import {readCreature} from "./material-origins.mjs";
 import {itemRarity,normalizeRarity,rarityAttribute} from "./item-rarity-frame.mjs";
 import {lootTooltipData,installLootTips} from "./loot-tooltip.mjs";
 import {needsLootVariant} from "./loot-variants.mjs";
-import {canDropItem,droppedItemData,settleLootClaim} from "./ground-loot.mjs";
+import {canDropItem,droppedItemData,settleLootClaim,nearbyGroundChest,createGroundDropQueue} from "./ground-loot.mjs";
 const ID="the-system",CORPSE="corpseLoot",CHEST="lootChest",CHANNEL="module."+ID;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=x=>foundry.utils.deepClone(x),uid=()=>foundry.utils.randomID(24);
@@ -36,7 +36,7 @@ function selectAction(name,canHarvest,lootStatus){
  return new Promise(resolve=>{let action=null;const el=dialog(name,'<div class="ts-corpse-options"><button type="button" data-action="loot" '+(lootStatus.disabled?"disabled":"")+'><img src="'+chestImage+'" alt=""><span><b>'+esc(lootStatus.label)+'</b><small>'+esc(lootStatus.detail)+'</small></span></button><button type="button" data-action="harvest" '+(!canHarvest.allowed?"disabled":"")+'><i class="fas fa-hand"></i><span><b>Harvest</b><small>'+esc(canHarvest.allowed?"Recover anatomical materials":canHarvest.reason)+'</small></span></button></div>');el.addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(!b||b.disabled)return;action=b.dataset.action;el.close();});el.addEventListener("close",()=>resolve(action),{once:true});});
 }
 export function createCorpseLoot(api){
- const pending=new Map(),locks=new Set(),openWindows=new Map(),fading=new Set(),searchWindows=new Map(),invited=new Set();let installed=false;
+ const pending=new Map(),locks=new Set(),openWindows=new Map(),fading=new Set(),searchWindows=new Map(),invited=new Set(),queueGroundDrop=createGroundDropQueue();let installed=false;
  const gm=()=>game.users.activeGM??game.users.find(u=>u.active&&u.isGM);
  const notify=msg=>ui.notifications.warn(msg);
  function accessibleCharacter(a,scene,target,userId,tile=false){
@@ -239,9 +239,17 @@ export function createCorpseLoot(api){
   if(!user?.active||a?.type!=="character"||!a.testUserPermission(user,"OWNER")||!token||token.parent?.id!==scene?.id||token.actor?.uuid!==a.uuid||token.hidden||!isFriendly(token))throw Error("Select an owned friendly character token on the current scene.");
  }
  async function deposit(a,target,itemId,quantity,userId,create=false){
+  if(create)return queueGroundDrop(target.parent?.id,()=>depositResolved(a,target,itemId,quantity,userId,true));
+  return depositResolved(a,target,itemId,quantity,userId,false);
+ }
+ async function depositResolved(a,target,itemId,quantity,userId,create=false){
   requireAuthority();
   const scene=target.parent;
-  if(create){if(target.documentName!=="Token")throw Error("Select a character token.");validateDrop(a,scene,target,userId);}
+  if(create){
+   if(target.documentName!=="Token")throw Error("Select a character token.");validateDrop(a,scene,target,userId);
+   const existing=nearbyGroundChest(target,scene,{fading:tile=>fading.has(tile.uuid)});
+   if(existing){target=existing;create=false;}
+  }
   else{if(target.documentName!=="Tile"||!flag(target,CHEST)?.ground)throw Error("This is not a dropped-items chest.");accessibleCharacter(a,scene,target,userId,true);}
   const source=a.items.get(itemId),q=Number(quantity);
   if(!canDropItem(source,a.items)||!Number.isSafeInteger(q)||q<1||q>Number(source.system.quantity))throw Error("That item or quantity is no longer available. Empty containers before dropping them.");
@@ -259,7 +267,8 @@ export function createCorpseLoot(api){
     const pos=chestPlacement(target,scene,occupied);
     if(occupied.some(o=>pos.x<o.x+o.width&&pos.x+pos.width>o.x&&pos.y<o.y+o.height&&pos.y+pos.height>o.y))throw Error("No room beside the character for a loot chest. Move to an open space.");
     data={version:1,ground:true,name:"Dropped Items",rows:[],pending:claim};
-    [tile]=await scene.createEmbeddedDocuments("Tile",[{...pos,texture:{src:chestImage},hidden:false,flags:{[ID]:{[CHEST]:data}}}]);
+    const level=typeof target.level==="string"?target.level:target.level?.id;
+    [tile]=await scene.createEmbeddedDocuments("Tile",[{...pos,...(level?{levels:[level]}:{}),texture:{src:chestImage},hidden:false,flags:{[ID]:{[CHEST]:data}}}]);
     if(!tile)throw Error("Could not place a loot chest. No item was removed.");
     chestKey="chest:"+tile.uuid;locks.add(chestKey);
    }else{
