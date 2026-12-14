@@ -157,6 +157,41 @@ export function storageSlotMovePlan(zone,itemId,index){
  positions.set(itemId,index);
  return [...positions].flatMap(([key,n])=>flag(zone.items.find(i=>id(i)===key),POSITION)===n?[]:[{_id:key,["flags."+ID+"."+POSITION]:n}]);
 }
+// Explicit slot drops preserve the receiving stack ID and leave excess in the source.
+export function storageSlotDropPlan(view,item,destination,index,targetId=null){
+ const itemId=id(item),from=view.where.get(itemId),source=view.zones.get(from),zone=view.zones.get(destination);
+ const sameBag=source===zone,layout=storageSlotLayout(zone),src=sameBag?layout:storageSlotLayout(source);
+ if(!zone||["bag","equipped"].includes(from)||!Number.isInteger(index)||index<0||index>=layout.cells.length)throw Error("Choose a valid inventory slot.");
+ const other=layout.cells[index]?.item;
+ if(targetId!==null&&id(other)!==targetId)throw Error("That inventory slot changed. Try again.");
+ if(id(other)===itemId)return {patches:[],deletes:[],mergedInto:null};
+ if(!zoneAccepts(zone,item))throw Error("This storage cannot hold that item.");
+ const patches=new Map(),deletes=[];
+ const patch=(key,values)=>patches.set(key,{_id:key,...patches.get(key),...values});
+ const position=(key,n)=>patch(key,{["flags."+ID+"."+POSITION]:n});
+ for(const [z,l] of sameBag?[[zone,layout]]:[[source,src],[zone,layout]])for(const [key,n] of l.positions){
+  if(flag(z.items.find(i=>id(i)===key),POSITION)!==n)position(key,n);
+ }
+ const q=Number(item.system.quantity??1);
+ if(other&&sameInventoryStack(item,other)){
+  const n=Math.min(q,Math.max(0,stackSize(other)-Number(other.system.quantity??1)));
+  if(!n)return {patches:[],deletes:[],mergedInto:null};
+  patch(id(other),{"system.quantity":Number(other.system.quantity??1)+n});
+  if(n===q){deletes.push(itemId);patches.delete(itemId);}else patch(itemId,{"system.quantity":q-n});
+  return {patches:[...patches.values()],deletes,mergedInto:n===q?id(other):null};
+ }
+ if(slotCost(item)!==1||other&&slotCost(other)!==1)throw Error("Organize oversized item stacks before moving them.");
+ if(other){
+  if(!source||!zoneAccepts(source,other))throw Error("The other item cannot be stored in the original bag.");
+  const original=src.positions.get(itemId);
+  if(!Number.isInteger(original))throw Error("The original inventory slot is unavailable.");
+  position(id(other),original);
+  if(!sameBag)patch(id(other),{["flags."+ID+"."+LOC]:from});
+ }else if(!sameBag&&zone.used+slotCost(item)>zone.capacity)throw Error("Not enough free inventory slots.");
+ position(itemId,index);
+ if(!sameBag)patch(itemId,{["flags."+ID+"."+LOC]:destination});
+ return {patches:[...patches.values()],deletes,mergedInto:null};
+}
 export function isPreparedLocation(v,loc){return v.zones.get(loc)?.prepared===true;}
 export function overflowItem(i){const a=i?.actor??i?.parent;return !!(a?.type==="character"&&inventoryView(a).where.get(id(i))==="overflow");}
 export function inventorySupplyAvailable(i){const a=i?.actor??i?.parent;if(!isInventoryItem(i)||a?.type!=="character")return true;const v=inventoryView(a),loc=v.where.get(id(i));return isPotion(i)?loc===POTION_BELT_KEY:loc!=="overflow"&&(loc!==PACKED_KEY||bagsOpen(a));}
@@ -474,16 +509,27 @@ function checkObeliskRequest(a,user,sceneId,tileId,tokenId){
  return true;
 }
 function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(!zoneAccepts(z,item))throw Error(isPotion(item)?"Potions can only be stored on an equipped potion belt or in the packed bag.":"This storage cannot hold that item.");const room=z.items.filter(i=>sameInventoryStack(i,item)).reduce((n,i)=>n+Math.max(0,stackSize(i)-Number(i.system.quantity??1)),0);if(z.used+Math.ceil(Math.max(0,Number(item.system.quantity??1)-room)/stackSize(item))>z.capacity)throw Error("Not enough free inventory slots.");return true;}
-export async function moveInventory(a,itemId,destination,refresh=()=>{},slot=null){
+export async function moveInventory(a,itemId,destination,refresh=()=>{},slot=null,targetId=null){
  ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid)||game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");
  const view=inventoryView(a),from=view.where.get(itemId);
- if(from===destination){
-  if(slot===null||!view.zones.has(destination))return;
-  if(destination===PACKED_KEY)requirePackedTransferAccess(a);
+ if(slot!==null){
+  if(from===PACKED_KEY||destination===PACKED_KEY)requirePackedTransferAccess(a);
   if(inventoryJob(a))throw Error("Wait until the bag timer finishes.");
-  const patches=storageSlotMovePlan(view.zones.get(destination),itemId,slot);if(!patches.length)return;
-  busy.add(a.uuid);try{await a.updateEmbeddedDocuments("Item",patches,{tsStackNormalization:true});}finally{busy.delete(a.uuid);refresh();}return;
+  const plan=storageSlotDropPlan(view,item,destination,slot,targetId);
+  if(!plan.patches.length&&!plan.deletes.length)return;
+  busy.add(a.uuid);
+  try{
+   if(!plan.deletes.length)await a.updateEmbeddedDocuments("Item",plan.patches,{tsStackNormalization:true});
+   else{
+    const actor=a.toObject();delete actor.items;
+    if(plan.mergedInto&&actor.flags?.[ID]?.professions?.fishingEquipment?.bait===itemId)actor.flags[ID].professions.fishingEquipment.bait=plan.mergedInto;
+    const updates=plan.patches.map(p=>{const row=a.items.get(p._id).toObject();for(const [key,value] of Object.entries(p))if(key!=="_id")foundry.utils.setProperty(row,key,value);return row;});
+    await a.performBulkUpdate({actor,create:[],item:updates,delete:plan.deletes},{updateOptions:{diff:false,recursive:false,tsStackNormalization:true}});
+   }
+  }finally{busy.delete(a.uuid);queueOverflowEffect(a);refresh();}
+  return;
  }
+ if(from===destination)return;
  if(!checkTarget(a,item,destination))return;if(from===PACKED_KEY||destination===PACKED_KEY)requirePackedTransferAccess(a);busy.add(a.uuid);
  try{
   const v=inventoryView(a),targets=v.zones.get(destination).items.filter(i=>sameInventoryStack(i,item));
