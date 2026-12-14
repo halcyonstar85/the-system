@@ -133,10 +133,10 @@ export function inventoryView(a,options={}){
 export function isPreparedLocation(v,loc){return v.zones.get(loc)?.prepared===true;}
 export function overflowItem(i){const a=i?.actor??i?.parent;return !!(a?.type==="character"&&inventoryView(a).where.get(id(i))==="overflow");}
 export function inventorySupplyAvailable(i){const a=i?.actor??i?.parent;if(!isInventoryItem(i)||a?.type!=="character")return true;const v=inventoryView(a),loc=v.where.get(id(i));return isPotion(i)?loc===POTION_BELT_KEY:loc!=="overflow"&&(loc!==PACKED_KEY||bagsOpen(a));}
-export function acquisitionPlan(v,item,quantity,stacks=[],same=()=>false){
+export function acquisitionPlan(v,item,quantity,stacks=[],same=()=>false,{preparedOnly=false}={}){
  let remaining=quantity;const merges=[],creates=[];
  for(const key of acquisitionTargets(v,item)){
-  const zone=v.zones.get(key);if(!zone)continue;
+  const zone=v.zones.get(key);if(!zone||preparedOnly&&!zone.prepared)continue;
   for(const row of stacks){if(remaining<=0)break;if(v.where.get(id(row))!==key||!same(row))continue;
    const n=Math.min(remaining,Math.max(0,stackSize(row)-Number(row.system?.quantity??0)));
    if(n){merges.push({row,quantity:n});remaining-=n;}
@@ -441,7 +441,7 @@ function checkObeliskRequest(a,user,sceneId,tileId,tokenId){
 }
 function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(!zoneAccepts(z,item))throw Error(isPotion(item)?"Potions can only be stored on an equipped potion belt or in the packed bag.":"This storage cannot hold that item.");const room=z.items.filter(i=>sameInventoryStack(i,item)).reduce((n,i)=>n+Math.max(0,stackSize(i)-Number(i.system.quantity??1)),0);if(z.used+Math.ceil(Math.max(0,Number(item.system.quantity??1)-room)/stackSize(item))>z.capacity)throw Error("Not enough free inventory slots.");return true;}
 export async function moveInventory(a,itemId,destination,refresh=()=>{}){
- ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");if(!checkTarget(a,item,destination))return;
+ ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid)||game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");if(!checkTarget(a,item,destination))return;
  const from=inventoryView(a).where.get(itemId);if(from===PACKED_KEY||destination===PACKED_KEY)requirePackedTransferAccess(a);busy.add(a.uuid);
  try{
   const v=inventoryView(a),targets=v.zones.get(destination).items.filter(i=>sameInventoryStack(i,item));

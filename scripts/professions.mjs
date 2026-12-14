@@ -116,7 +116,7 @@ async function atomic(a,fn,{fishing=false}={}){ensure(a);if(inventoryStackBusy(a
   if(data.flags?.[ID]?.materialDefinition?.origin){existing.name=data.name;setNativeRarity(existing.system,nativeItemRarity(data.system));existing.system.description=data.system.description;existing.flags[ID].materialDefinition=copy(data.flags[ID].materialDefinition);}
  };
  if(!isInventoryItem(data)){const row=copy(data);row.system??={};row.system.quantity=q;delete row._id;creates.push(row);return;}
- const plan=acquisitionPlan(live,data,q,candidates,same);
+ const plan=acquisitionPlan(live,data,q,candidates,same,{preparedOnly:fishing||tx.catchProfession==="fishing"});
  for(const {row,quantity} of plan.merges){
   const pendingIndex=pendingRows.indexOf(row);
   if(pendingIndex>=0)merge(creates[pendingIndex],quantity);
