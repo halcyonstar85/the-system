@@ -3,7 +3,7 @@ import {hitTravelObelisk,interactTravelObelisk} from "./quick-travel.mjs";
 import {hitGuildObelisk,interactGuildObelisk} from "./guild-obelisk.mjs";
 import {evaluateFishingRoll,postFishingRoll} from "./fishing-roll-chat.mjs";
 import {hitQuestGiver,interactQuestGiver} from "./quests.mjs";
-import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingSalvage} from "./fishing-talents.mjs";
+import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingSalvage,fishingTalentRank,fishingTalentRequirement,purchaseFishingRank} from "./fishing-talents.mjs";
 import {encounterRole,rollHarvestCrystal,chooseProgressionReward} from "./progression-loot.mjs";
 import {hitCraftingStation,stationOptions,chooseStationProfession,closeStationPicker} from "./station-interaction.mjs";
 import {miningNodeMaterial,convertGemDeposit,MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,miningRank,miningTalentDescription,miningForkSpent,purchaseMiningRank,migrateMining,miningYield,miningXP,smeltingRefunds,smeltingQuantity} from "./mining-talents.mjs";
@@ -215,7 +215,7 @@ async function editTalentFlags(a,edit){
 export async function buyProfessionTalent(a,k,t){
  return editTalentFlags(a,s=>{const p=s.learned[k],d=catalog().professions[k];if(!p||!d||!talentReady(p,d,t))throw Error("Talent prerequisites not met.");
   const before=k==="cooking"?cookingRankMap(p):{...p.talents};
-  const talents=k==="cooking"?purchaseCookingRank(p,t,rankOf(p.xp,k)):k==="harvesting"?purchaseHarvestRank(p,t,rankOf(p.xp,k)):k==="mining"?purchaseMiningRank(p,t,rankOf(p.xp,k)):{...before,[t]:true};
+  const talents=k==="cooking"?purchaseCookingRank(p,t,rankOf(p.xp,k)):k==="harvesting"?purchaseHarvestRank(p,t,rankOf(p.xp,k)):k==="mining"?purchaseMiningRank(p,t,rankOf(p.xp,k)):k==="fishing"?purchaseFishingRank(p,t,rankOf(p.xp,k)):{...before,[t]:true};
   if(Object.keys(talents).some(key=>key!==t&&Number(talents[key])!==Number(before[key]??0)))throw Error("Unexpected talent assignment.");
   p.talents=talents;return {profession:k,talents};
  });
@@ -714,7 +714,7 @@ async function resolveFishingReward(a,scene,id,requester,requestId,period,option
  const chance=fishingTableBonus(p.talents)/100;
  if(spot.treasure&&Math.random()<chance){grantMaterial(tx,"treasure",1);rewards.push(rewardRow("treasure",catalog().materials.treasure,1,materialIcon("treasure",catalog().materials.treasure)));message+="; Waterlogged Treasure";}
  if(spot.lunker&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker caught!";s.claims["lunker:"+scene.id+":"+spot.id]=true;}
- if(spot.worldfish&&rankOf(p.xp)>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
+ if(spot.worldfish&&rankOf(p.xp,"fishing")>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
  if(baitWear)message+=" · "+baitWear;message+=await caughtBaitReward(tx,baitInfo,rewards);return {message,success,rewards};},{fishing:true});try{await postFishingRoll(a,roll,"Fishing");await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
 const fishingActors=new Map();
 function canCancelFishing(a,node){const s=fishingActors.get(a.uuid);return s?.phase==="waiting"&&s.node===node.id&&s.scene===canvas.scene?.id;}
@@ -1143,7 +1143,7 @@ function talentCard({key,name,n,max,ready,description,requirements="",art="",ico
 }
 function renderFishingTree(p,d){
  const all=[...FISHING_BRANCHES.flatMap(b=>b.nodes),FISHING_CAPSTONE];
- const card=n=>talentCard({key:n.id,name:n.name,n:p.talents[n.id]?1:0,max:1,ready:talentReady(p,d,n.id),description:n.description,requirements:"Requires Fishing rank "+n.rank+(n.requires.length?" and "+n.requires.map(k=>all.find(x=>x.id===k).name).join(" or "):"")+". Costs 1 PTP.",icon:n.icon});
+ const card=n=>talentCard({key:n.id,name:n.name,n:fishingTalentRank(p.talents,n.id),max:n.max,ready:talentReady(p,d,n.id),description:n.description,requirements:"Requires Fishing rank "+fishingTalentRequirement(n,fishingTalentRank(p.talents,n.id))+(n.requires.length?" and "+n.requires.map(k=>all.find(x=>x.id===k).name).join(" or "):"")+". Costs 1 PTP.",icon:n.icon});
  const branches=FISHING_BRANCHES.map(b=>'<section class="ts-fishing-branch"><h4>'+esc(b.name)+'</h4><div class="ts-fishing-root">'+card(b.nodes[0])+'</div><div class="ts-fishing-fork"><div>'+card(b.nodes[1])+card(b.nodes[3])+'</div><div>'+card(b.nodes[2])+card(b.nodes[4])+'</div></div><div class="ts-fishing-mastery">'+card(b.nodes[5])+'</div></section>').join("");
  return '<div class="ts-prof-tree ts-prof-icon-tree ts-fishing-tree"><div class="ts-fishing-foundation">'+talentCard({name:"Fishing",n:1,max:1,ready:false,description:"Basic fishing training. Styles and techniques are learned from trainers.",icon:"fish",foundation:true})+'</div><div class="ts-fishing-branches">'+branches+'</div><div class="ts-fishing-capstone">'+card(FISHING_CAPSTONE)+'</div></div>';
 }
@@ -1332,7 +1332,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   if(newDiscovery&&encounter.item&&encounter.kind!=="fish")discover(s,"fishing","io-"+encounter.item.id,{name:encounter.item.name});
   const unknown=encounter.kind==="escaped"&&!encounter.previouslyKnown,knowledge=encounter.item&&encounter.encounter?fishKnowledge(s,encounter.item,encounter.encounter.dc):null;
   if(encounter.kind==="junk"){
-   if(p.talents.salvager)earned(s,"fishing",3);
+   if(p.talents.salvager)earned(s,"fishing",3*fishingTalentRank(p.talents,"salvager"));
    const plan=fishingJunkPlan(encounter.item);
    if(plan?.material){
     const definition=catalog().materials[plan.material];if(!definition)throw Error("Missing salvage material: "+plan.material);
@@ -1346,7 +1346,7 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
    }
   }
   if(encounter.kind==="manual"&&encounter.caught)earned(s,"fishing",fishingXP(encounter.level,rankOf(p.xp,"fishing"),p.talents,newDiscovery,false,encounter.encounter?.successes>1));
-  if(encounter.kind==="escaped"&&!encounter.abandoned&&encounter.attempts>0)earned(s,"fishing",1+(p.talents.records&&encounter.successes>0?2:0));
+  if(encounter.kind==="escaped"&&!encounter.abandoned&&encounter.attempts>0)earned(s,"fishing",1+(encounter.successes>0?2*fishingTalentRank(p.talents,"records"):0));
   if(encounter.kind==="fish"){
    const fish=encounter.item,key="io-"+fish.id,log=s.fishLog[key]??={name:fish.name,count:0,largest:0,environments:[]};log.count++;log.largest=Math.max(log.largest,encounter.weight);if(!log.environments.includes(table.name))log.environments.push(table.name);
    discover(s,"fishing",key,{name:fish.name});earned(s,"fishing",Math.max(1,Math.round(fishingXP(encounter.level,rankOf(p.xp,"fishing"),p.talents,newDiscovery,encounter.disposition==="release",encounter.encounter.successes>1)*encounter.multiplier)));

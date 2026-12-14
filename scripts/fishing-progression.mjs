@@ -1,3 +1,5 @@
+import {HARVEST_THRESHOLDS,harvestTitle} from "./harvesting-talents.mjs";
+import {fishingTalentRank} from "./fishing-talents.mjs";
 // Campaign-specific progression; manual techniques retain their source rules.
 const style=(id,name,rank,cost,ability,environment="",requirement="",manual=false)=>({id,name,rank,cost,ability,environment,requirement,manual,kind:"style",max:1});
 const technique=(id,name,rank,environment,requirement="",manual=true,max=3)=>({id,name,rank,environment,requirement,manual,kind:"technique",max,cost:50+Math.max(0,rank-2)*15});
@@ -26,7 +28,8 @@ export function fishingTrainingDescription(e){
  return [e.kind==="style"?(e.ability?"Uses "+abilityName[e.ability]+" for fishing checks.":"Special fishing method."):"Special fishing technique.",e.environment?"Associated region: "+e.environment+".":"",e.requirement?"Requires "+e.requirement+".":"",e.manual?"GM-resolved under the installed fishing module’s source rules; not automated in the normal cast.":"",e.kind==="technique"&&e.max>1?"Train through Novice, Adept and Expert.":""].filter(Boolean).join(" ");
 }
 export function fishingStyleIcon(ability){const e=FISHING_TRAINING.find(x=>x.kind==="style"&&!x.manual&&x.ability===ability);return styleInfo[e?.id]?.[0]??"fa-fish";}
-export const FISHING_THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
+export const FISHING_THRESHOLDS=HARVEST_THRESHOLDS;
+export const fishingTitle=harvestTitle;
 export const fishingRank=x=>Math.max(1,FISHING_THRESHOLDS.filter(n=>Number(x)>=n).length);
 export function migrateFishing(s){const p=s.learned?.fishing;if(!p)return s;if(p.talentVersion!==3){const old=p.talents??{};p.talents={};if(p.talentVersion===2){for(const [from,to] of [["0-0","steady"],["1-0","strongline"],["2-0","luckyhook"]])if(old[from])p.talents[to]=true;}p.talentVersion=3;}s.fishingTraining??={};return s;}
 export function trainingRank(state,entry,items=[]){
@@ -41,10 +44,11 @@ export function trainingOffer(state,entry,items=[]){
 }
 export function learnedBasicStyles(state,items=[]){return FISHING_TRAINING.filter(e=>e.kind==="style"&&!e.manual&&trainingRank(state,e,items)>0).map(e=>[e.ability,e.name]);}
 export function fishingXP(level,rank,talents={},first=false,release=false,lunker=false){
- const tier=Math.max(1,Math.ceil((Number(level)||1)/2)),base=4+Math.max(1,Number(level)||1);
- return Math.max(1,Math.floor(base*(tier<rank-2?.35:1)))+(first?3+(talents.fieldnotes?3:0):0)+(talents.patient?2:0)+(release&&talents.conservation?2:0)+(lunker&&talents.bighunter?2:0)+(lunker&&release&&talents.bigrelease?3:0);
+ const tier=Math.max(1,Math.ceil((Number(level)||1)/2)),base=4+Math.max(1,Number(level)||1),effectiveRank=Math.max(1,Math.ceil(rank/5));
+ const r=k=>fishingTalentRank(talents,k);
+ return Math.max(1,Math.floor(base*(tier<effectiveRank-2?.35:1)))+(first?3+3*r("fieldnotes"):0)+2*r("patient")+(release?2*r("conservation"):0)+(lunker?2*r("bighunter"):0)+(lunker&&release?3*r("bigrelease"):0);
 }
-export function fishingTalentBonus(t,{attempt,lunker,known,lastFailed=false,final=false}){return Math.min(2,(attempt===0&&t.steady?1:0)+(lunker&&t.strongline?1:0)+(known&&t.familiar?1:0)+(lunker&&lastFailed&&t.recovery?1:0)+(final&&t.seasoned?1:0));}
-export function fishingTableBonus(t){return (t.luckyhook?3:0)+(t.relichunter?2:0);}
+export function fishingTalentBonus(t,{attempt,lunker,known,lastFailed=false,final=false}){const r=k=>fishingTalentRank(t,k),active=[attempt===0?r("steady"):0,lunker?r("strongline"):0,known?r("familiar"):0,lunker&&lastFailed?r("recovery"):0,final?r("seasoned"):0];return Math.min(1+Math.max(1,...active),active.reduce((sum,n)=>sum+n,0));}
+export function fishingTableBonus(t){return 3*fishingTalentRank(t,"luckyhook")+2*fishingTalentRank(t,"relichunter");}
 export function dailyTechnique(state,id,day,limit){const r=state.fishingTechniqueUses?.[id];return Math.max(0,limit-(r?.day===day?Number(r.spent)||0:0));}
 export function spendTechnique(state,id,day,limit){if(!dailyTechnique(state,id,day,limit))return false;state.fishingTechniqueUses??={};const r=state.fishingTechniqueUses[id];state.fishingTechniqueUses[id]={day,spent:(r?.day===day?Number(r.spent)||0:0)+1};return true;}

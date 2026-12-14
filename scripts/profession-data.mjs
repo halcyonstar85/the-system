@@ -1,6 +1,7 @@
+import {FISHING_THRESHOLDS,fishingTitle} from "./fishing-progression.mjs";
 import {immersiveItemDescription} from "./crafted-weapon-rank.mjs";
 import {bagData,potionBeltData,BAG_TIERS,SPECIAL_BAGS} from "./inventory-storage.mjs";
-import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingTalentReady} from "./fishing-talents.mjs";
+import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingTalentReady,fishingPoints} from "./fishing-talents.mjs";
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,MINING_THRESHOLDS,miningPoints,miningTalentReady,miningTitle} from "./mining-talents.mjs";
 import {materialIcon,craftedIcon} from "./item-icons.mjs";
 import {HARVEST_BRANCHES,HARVEST_CAPSTONE,HARVEST_NEUTRALS,HARVEST_THRESHOLDS,harvestPoints,harvestTalentReady,harvestTitle} from "./harvesting-talents.mjs";
@@ -9,15 +10,15 @@ import {JEWELS,JEWEL_RECIPES,runeMaterials,runeRecipes} from "./runes.mjs";
 export const THRESHOLDS=[0,30,70,120,180,250,330,420,520,630];
 export const TITLES=["Novice","Beginner","Apprentice","Journeyman","Artisan","Expert","Specialist","Master","Grandmaster","Virtuoso"];
 export const COOKING_THRESHOLDS=[0,20,45,75,110,150,195,245,300,360,425,495,570,650,735,825,920,1020,1125,1235];
-export const thresholdsFor=k=>k==="harvesting"?HARVEST_THRESHOLDS:k==="mining"?MINING_THRESHOLDS:k==="cooking"?COOKING_THRESHOLDS:THRESHOLDS;
+export const thresholdsFor=k=>k==="harvesting"?HARVEST_THRESHOLDS:k==="mining"?MINING_THRESHOLDS:k==="cooking"?COOKING_THRESHOLDS:k==="fishing"?FISHING_THRESHOLDS:THRESHOLDS;
 // Stored flags may contain null, undefined or numeric strings after manual edits.
 export const normalizeProfessionXP=x=>{
  if(typeof x!=="number"&&typeof x!=="string")return 0;
  const n=Number(x);return Number.isFinite(n)&&n>=0?Math.min(Number.MAX_SAFE_INTEGER,Math.floor(n)):0;
 };
 export const rankOf=(x,k)=>Math.max(1,thresholdsFor(k).filter(n=>normalizeProfessionXP(x)>=n).length);
-export const professionTitle=(rank,key)=>key==="harvesting"?harvestTitle(rank):key==="mining"?miningTitle(rank):TITLES[rank-1]??"Culinary Virtuoso";
-export const pointsOf=(p,d)=>d?.name==="Harvesting"?harvestPoints(p,rankOf(p.xp,"harvesting")):d?.name==="Mining"?miningPoints(p,rankOf(p.xp,"mining")):d?.name==="Cooking"?cookingPoints(p,rankOf(p.xp,"cooking")):Math.max(0,rankOf(p.xp)-1-Object.values(p.talents??{}).filter(Boolean).length);
+export const professionTitle=(rank,key)=>key==="harvesting"?harvestTitle(rank):key==="mining"?miningTitle(rank):key==="fishing"?fishingTitle(rank):TITLES[rank-1]??"Culinary Virtuoso";
+export const pointsOf=(p,d)=>d?.name==="Harvesting"?harvestPoints(p,rankOf(p.xp,"harvesting")):d?.name==="Mining"?miningPoints(p,rankOf(p.xp,"mining")):d?.name==="Cooking"?cookingPoints(p,rankOf(p.xp,"cooking")):d?.name==="Fishing"?fishingPoints(p,rankOf(p.xp,"fishing")):Math.max(0,rankOf(p.xp)-1-Object.values(p.talents??{}).filter(Boolean).length);
 const b=(name,...nodes)=>({name,nodes:nodes.map(([name,description],i)=>({name,description,rank:[2,4,6,8][i]}))});
 const p=(name,category,icon,capstone,...branches)=>({name,category,icon,capstone,branches});
 export const PROFESSIONS={
