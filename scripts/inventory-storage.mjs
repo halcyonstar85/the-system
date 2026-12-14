@@ -55,7 +55,7 @@ export function inventoryStackKey(item){
  const data=item.toObject?.()??item,s={...data.system},flags={...data.flags},f={...flags[ID]};
  for(const k of [LOC,CATCH,BANK_BAG,"guildBankTransfer","craftWriteId"])delete f[k];
  flags[ID]=f;delete s.quantity;
- if(f.material){delete s.description;delete s.source;delete f.materialDefinition;}
+ if(f.material){const definition=f.materialDefinition??{};delete f.materialDefinition;return JSON.stringify(stackStable({type:data.type,name:data.name,rarity:tier(item),material:f.material,origin:definition.origin??null,baseId:definition.baseId??null,potency:definition.potencyTier??null,flags,price:s.price?.value?{value:s.price.value,denomination:s.price.denomination}:null}));}
  return JSON.stringify(stackStable({type:data.type,name:data.name,rarity:tier(item),system:s,flags}));
 }
 export function sameInventoryStack(a,b){const key=inventoryStackKey(a);return !!key&&key===inventoryStackKey(b);}
@@ -414,7 +414,7 @@ export function nearbyObelisk(a,tile=null){
 export function atGuildBank(a){return !!nearbyObelisk(a);}
 // Obelisk transfers do not require unpacking; normal field access is unchanged.
 export function packedTransferAccess(a){return !inventoryJob(a)&&(packedAccess(a)||atGuildBank(a));}
-export function requirePackedTransferAccess(a){if(!packedTransferAccess(a))throw Error("Approach the Obelisk or unpack the packed bag in a safe crafting area first.");}
+export function requirePackedTransferAccess(a){if(!packedTransferAccess(a))throw Error("Enter a scene with an Obelisk or unpack the packed bag in a safe crafting area first.");}
 export const INVENTORY_DRAG_MIME="application/x-the-system-inventory",BANK_DRAG_MIME="application/x-the-system-bank";
 export function readStorageDrag(event,mime){
  try{const raw=event.dataTransfer?.getData(mime);if(raw)return JSON.parse(raw);
@@ -436,7 +436,7 @@ export function bankDepositAllowed(a,item,v=inventoryView(a),near=atGuildBank(a)
 }
 function checkObeliskRequest(a,user,sceneId,tileId,tokenId){
  const scene=game.scenes.get(sceneId),tile=scene?.tiles.get(tileId),token=scene?.tokens.get(tokenId);
- if(token?.actor?.uuid!==a.uuid||!obeliskInRange(token,tile,user)||Array.from(game.combats??[]).some(c=>c.started&&(!c.scene||c.scene.id===sceneId)))throw Error("Approach the Obelisk outside combat to withdraw from the guild bank.");
+ if(token?.actor?.uuid!==a.uuid||!obeliskInRange(token,tile,user)||Array.from(game.combats??[]).some(c=>c.started&&(!c.scene||c.scene.id===sceneId)))throw Error("Enter a scene with an Obelisk outside combat to withdraw from the guild bank.");
  return true;
 }
 function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(!zoneAccepts(z,item))throw Error(isPotion(item)?"Potions can only be stored on an equipped potion belt or in the packed bag.":"This storage cannot hold that item.");const room=z.items.filter(i=>sameInventoryStack(i,item)).reduce((n,i)=>n+Math.max(0,stackSize(i)-Number(i.system.quantity??1)),0);if(z.used+Math.ceil(Math.max(0,Number(item.system.quantity??1)-room)/stackSize(item))>z.capacity)throw Error("Not enough free inventory slots.");return true;}
@@ -559,11 +559,16 @@ async function executeBankRequest(req){
    checkObeliskRequest(a,user,req.scene,req.tile,req.token);
    const source=state.entries[req.key];if(!source)throw Error("Bank item unavailable.");
    const destination=req.destination==null||req.destination==="auto"?bankWithdrawalDestination(v,source):req.destination,zone=v.zones.get(destination);if(!zone)throw Error("No compatible inventory space available. The item remains in the guild bank.");
-   if(!zoneAccepts(zone,source)||zone.used+slotCost(source)>zone.capacity)throw Error("That inventory cannot accept this item.");
+   if(!storageFits(zone,source))throw Error("That inventory cannot accept this item.");
    const item=clone(source);item.flags??={};item.flags[ID]??={};delete item.flags[ID][BANK_BAG];item.flags[ID][LOC]=destination;item.flags[ID].guildBankTransfer=transfer;
    const pending={id:transfer,kind:"withdraw",actor:a.uuid,key:req.key};
    await writeBank({...state,pending});
-   try{await a.performBulkUpdate({actor:bankSnapshot(a,transfer),create:[item],item:[],delete:[]},{updateOptions:{diff:false,recursive:false}});}
+   try{
+    let remaining=Number(item.system.quantity??1);const updates=[];
+    for(const target of zone.items.filter(i=>sameInventoryStack(i,item))){const row=target.toObject(),n=Math.min(remaining,stackSize(target)-Number(row.system.quantity??1));if(n<=0)continue;row.system.quantity+=n;remaining-=n;row.flags??={};row.flags[ID]??={};row.flags[ID].guildBankTransfer=transfer;updates.push(row);if(!remaining)break;}
+    item.system.quantity=remaining;
+    await a.performBulkUpdate({actor:bankSnapshot(a,transfer),create:remaining?[item]:[],item:updates,delete:[]},{updateOptions:{diff:false,recursive:false}});
+   }
    finally{await recoverBank();}
   }else if(req.op==="organize"||req.op==="rename"){
    checkObeliskRequest(a,user,req.scene,req.tile,req.token);
@@ -603,11 +608,11 @@ export async function bankDeposit(a,itemId,bag=null){
  return requestBank(a,"deposit",{itemId});
 }
 export async function bankWithdraw(a,key,destination="auto"){
- const near=nearbyObelisk(a);if(!near)throw Error("Approach the Obelisk to withdraw from the guild bank.");
+ const near=nearbyObelisk(a);if(!near)throw Error("Enter a scene with an Obelisk to withdraw from the guild bank.");
  return requestBank(a,"withdraw",{key,destination,scene:near.tile.parent.id,tile:near.tile.id,token:near.token.id});
 }
 function bankNearRequest(a,op,args){
- const near=nearbyObelisk(a);if(!near)throw Error("Approach the Obelisk to access the guild bank.");
+ const near=nearbyObelisk(a);if(!near)throw Error("Enter a scene with an Obelisk to access the guild bank.");
  return requestBank(a,op,{...args,scene:near.tile.parent.id,tile:near.tile.id,token:near.token.id});
 }
 export function moveGuildBankItem(a,key,bag){return bankNearRequest(a,"organize",{key,bag});}
@@ -629,11 +634,13 @@ export function chooseStorage(w,v){
  if(w.storage==="bag"&&v.extras.some(b=>id(b)===w.bagId))return {key:w.bagId,...v.zones.get(w.bagId)};
  w.storage="prepared";w.bagId=null;return {key:"prepared",...v.zones.get("prepared")};
 }
-export function storageTargets(v,item,from){return [...v.zones].filter(([k,z])=>k!==from&&zoneAccepts(z,item)&&z.used+slotCost(item)<=z.capacity);}
+export function stackRoom(zone,item){return (zone?.items??[]).filter(i=>sameInventoryStack(i,item)).reduce((n,i)=>n+Math.max(0,stackSize(i)-Number(i.system.quantity??1)),0);}
+export function storageFits(zone,item,api){return zoneAccepts(zone,item,api)&&zone.used+Math.ceil(Math.max(0,Number(item.system?.quantity??1)-stackRoom(zone,item))/stackSize(item))<=zone.capacity;}
+export function storageTargets(v,item,from){return [...v.zones].filter(([k,z])=>k!==from&&storageFits(z,item));}
 // Keep bank stacks intact, and use the same profession/potion priorities as
 // normal acquisitions. At an Obelisk, packed storage is also a safe fallback.
 export function bankWithdrawalDestination(v,item,api=globalThis.game?.modules?.get(ID)?.api){
  const preferred=[...new Set([...acquisitionTargets(v,item,api),...v.extras.filter(b=>!isProfessionBag(b)).map(id),PACKED_KEY])];
- return preferred.find(key=>{const z=v.zones.get(key);return zoneAccepts(z,item,api)&&z.used+slotCost(item)<=z.capacity;})??null;
+ return preferred.find(key=>{const z=v.zones.get(key);return storageFits(z,item,api);})??null;
 }
 globalThis.Hooks?.once("init",()=>{game.settings.register(ID,GUILD_BANK,{scope:"world",config:false,type:Object,default:{entries:{},pending:null,bagNames:[]},onChange:()=>Hooks.callAll("tsGuildBankChanged")});game.settings.register(ID,"inventoryBankSlots",{scope:"world",config:false,type:Number,default:120});for(const [k,name,hint,def] of [["inventoryUnpackSeconds","Unpacking time (seconds)","Real-world seconds for unpacking or repacking the packed bag.",30]])game.settings.register(ID,k,{name,hint,scope:"world",config:true,type:Number,default:def,range:{min:k==="inventoryUnpackSeconds"?0:1,max:k==="inventoryBankSlots"?1000:k==="inventoryUnpackSeconds"?300:100,step:1}});});
