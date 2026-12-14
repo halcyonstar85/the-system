@@ -1,4 +1,4 @@
-import {bagData,BAG_TIERS,SPECIAL_BAGS} from "./inventory-storage.mjs";
+import {bagData,potionBeltData,BAG_TIERS,SPECIAL_BAGS} from "./inventory-storage.mjs";
 import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingTalentReady} from "./fishing-talents.mjs";
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,MINING_THRESHOLDS,miningPoints,miningTalentReady,miningTitle} from "./mining-talents.mjs";
 import {materialIcon,craftedIcon} from "./item-icons.mjs";
@@ -220,4 +220,13 @@ for(const [i,tier] of BAG_TIERS.entries())for(const profession of [null,...Objec
  if(i>=4)ingredients["tag:essence:"+ (i===4?"rare":"epic")]=i-2;
  if(profession){ingredients[clothKey]+=2;ingredients.thread+=1;}
  RECIPES["inventory-bag-"+tier+"-"+(profession??"general")]=r("tailoring",output.name,rank,ingredients,10+i*15,output,{directOutput:true,inventoryBag:true,fixedMaterialTier:true});
+}
+
+// Potion belts are fixed-capacity leatherworking equipment, not general bags.
+for(const [i,tier] of BAG_TIERS.entries()){
+ const output=potionBeltData(i),rank=[1,2,4,6,8,10][i],leatherTier=["common","common","rare","epic","legendary","mythic"][i];
+ const ingredients={["tag:cured-leather:"+leatherTier+":exact"]:2+i,thread:1+i};
+ if(i===1)ingredients.chitin=2;
+ if(i>=2)ingredients.silk=i;
+ RECIPES["potion-belt-"+tier]=r("leatherworking",output.name,rank,ingredients,10+i*15,output,{directOutput:true,potionBelt:true,fixedMaterialTier:true,source:i===0?"starter":"trainer"});
 }
