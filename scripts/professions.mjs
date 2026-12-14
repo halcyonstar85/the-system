@@ -44,6 +44,7 @@ import {edibleProfile,edibleMaterial,ingredientBonusText} from "./edible-materia
 import {writeProfessionRows} from "./profession-pack-write.mjs";
 import {persistProfessionFlags,sameProfessionState,sameSavedProfessionState} from "./profession-persistence.mjs";
 import {professionStackKey} from "./profession-stacking.mjs";
+import {fishingTransactionState,fishingStateUnchanged,fishingRecoveryAction} from "./fishing-transaction.mjs";
 import {craftSignature} from "./crafted-item-view.mjs";
 import {normalizeCraftName,nameCraftProject} from "./craft-naming.mjs";
 import {prepareCraftedConsumable} from "./crafted-consumables.mjs";
@@ -101,7 +102,7 @@ function earned(s,k,n,level){const p=s.learned[k];if(!p)return 0;p.xp=normalizeP
 function announcement(a,title,detail){return ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<h3>"+esc(title)+"</h3><p>"+esc(detail)+"</p>"});}
 async function atomic(a,fn,{fishing=false}={}){ensure(a);if(inventoryStackBusy(a))throw Error("Inventory stacks are being organized. Retry in a moment.");if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);try{
  const locations=inventoryView(a);
- const original=JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=(fishing?fishingInventory(a):a.items.filter(i=>locations.where.get(i.id)!=="overflow"&&(locations.where.get(i.id)!==PACKED_KEY||bagsOpen(a)))).map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
+ const original=fishing?copy(fishingTransactionState(a)):JSON.stringify(a.toObject()),raw=copy(a.getFlag(ID,KEY)??{}),s=professionState(a),items=(fishing?fishingInventory(a):a.items.filter(i=>locations.where.get(i.id)!=="overflow"&&(locations.where.get(i.id)!==PACKED_KEY||bagsOpen(a)))).map(i=>i.toObject()),creates=[],deletes=new Set(),updates=new Map();
  let shopReceipt=null,tempHP=null;const currencyDelta={};const tx={s,items,creates,grantTempHP(n){tempHP=Math.max(Number(a.system.attributes.hp.temp)||0,Number(tempHP)||0,Number(n)||0);},shopMoney(n){const before=Object.fromEntries(["cp","sp","ep","gp","pp"].map(k=>[k,Number(a.system.currency?.[k]??0)+(currencyDelta[k]??0)])),after=changeWallet(before,n);for(const k of Object.keys(after))currencyDelta[k]=after[k]-Number(a.system.currency?.[k]??0);},shopReceipt(id){shopReceipt=id;},payGold(n){if(!Number.isSafeInteger(n)||n<1||Number(a.system.currency?.gp??0)+(currencyDelta.gp??0)<n)throw Error("Not enough gold pieces.");currencyDelta.gp=(currencyDelta.gp??0)-n;},credit(k,n){if(!["cp","sp","ep","gp","pp"].includes(k)||!Number.isSafeInteger(n)||n<1)throw Error("Invalid coin reward.");currencyDelta[k]=(currencyDelta[k]??0)+n;},add(d,q=1){
  const data=copy(d);if(tx.catchProfession==="fishing")markFishingCatch(data);else if(tx.catchProfession==="harvesting")markHarvestReward(data);
   // Reserve already-owned items and earlier rewards in this transaction.
@@ -124,13 +125,14 @@ async function atomic(a,fn,{fishing=false}={}){ensure(a);if(inventoryStackBusy(a
  }
  for(const {location,quantity} of plan.creates){const row=copy(data);row.system??={};row.system.quantity=quantity;delete row._id;delete row.id;row.flags??={};row.flags[ID]??={};delete row.flags[ID].inventoryBagEquipped;delete row.flags[ID].inventoryBagSlot;delete row.flags[ID].inventoryBaseBackpack;row.flags[ID].inventoryLocation=location;creates.push(row);}
 },touch(i){if(deletes.has(i._id))throw Error("Item unavailable.");updates.set(i._id,i);},take(i,q){if(deletes.has(i._id)||Number(i.system.quantity??0)<q)throw Error("Materials changed.");i.system.quantity-=q;if(i.system.quantity===0){deletes.add(i._id);updates.delete(i._id);}else updates.set(i._id,i);}};
- const value=await fn(tx);if(creates.length||updates.size){mergeCookedStacks(tx,updates,deletes);splitStackWrites(creates,updates,deletes);routeInventoryWrites(a,creates,updates,deletes);}if(JSON.stringify(a.toObject())!==original)throw Error("Character changed during the operation. Retry.");
+ const value=await fn(tx);if(creates.length||updates.size){mergeCookedStacks(tx,updates,deletes);splitStackWrites(creates,updates,deletes);routeInventoryWrites(a,creates,updates,deletes);}if(fishing?!fishingStateUnchanged(original,a):JSON.stringify(a.toObject())!==original)throw Error(fishing?"Fishing supplies, profession data or fishing stats changed. Cast again.":"Character changed during the operation. Retry.");
  // State-only operations should not rewrite the entire actor or inventory.
  if(!shopReceipt&&tempHP===null&&!creates.length&&!updates.size&&!deletes.size&&!Object.keys(currencyDelta).length){await persistProfessionFlags(a,ID,KEY,raw,s);return value;}
  // Inventory operations send a complete actor snapshot, not a partial flags object.
  const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][KEY]=s;if(tempHP!==null)d.system.attributes.hp.temp=tempHP;if(shopReceipt){d.flags[ID].shopReceipts??={};d.flags[ID].shopReceipts[shopReceipt]=true;}if(Object.keys(currencyDelta).length){d.system.currency??={};for(const [k,n] of Object.entries(currencyDelta))d.system.currency[k]=Number(d.system.currency[k]??0)+n;}
  const craftChecks=creates.filter(row=>row.flags?.[ID]?.craftRarity).map(row=>{const key=foundry.utils.randomID();row.flags[ID].craftWriteId=key;return {key,name:row.name,tier:row.flags[ID].craftRarity};});
- await a.performBulkUpdate({actor:d,create:creates,item:[...updates.values()],delete:[...deletes]},{updateOptions:{diff:false,recursive:false}});
+ if(fishing&&activeFishingActors.has(a.uuid))fishingWritesAttempted.add(a.uuid);
+  await a.performBulkUpdate({actor:d,create:creates,item:[...updates.values()],delete:[...deletes]},{updateOptions:{diff:false,recursive:false}});
  for(const check of craftChecks){const item=a.items.find(i=>i.getFlag(ID,"craftWriteId")===check.key);if(!item){console.warn(ID,"Crafted item not found after save",check);ui.notifications.warn("Could not verify "+check.name+" after crafting. Inspect the inventory before retrying.");continue;}if(nativeItemRarity(item.system)!==check.tier){try{await item.update({"system.rarities":[check.tier]});if(nativeItemRarity(item.system)!==check.tier)throw Error("Rarity did not persist");}catch(error){console.error(ID,"Craft rarity verification failed",check,error);ui.notifications.warn("Could not save the correct rarity for "+check.name+". Ask the GM to inspect it.");}}}
  for(const k of Object.keys(currencyDelta))if(Number(a.system.currency?.[k])!==Number(d.system.currency[k]))throw Error("Coin transfer could not be verified. Ask the GM to inspect the character.");
  const actual=a.getFlag(ID,KEY)??{};
@@ -497,7 +499,7 @@ function gatheringCenters(a){
  const tokens=(canvas?.tokens?.placeables??[]).filter(t=>t.actor?.uuid===a.uuid&&(!t.document.hidden||game.user.isGM));
  const controlled=tokens.filter(t=>t.controlled);return (controlled.length?controlled:tokens).map(t=>t.center).filter(c=>Number.isFinite(c?.x)&&Number.isFinite(c?.y));
 }
-const sharedNodeLocks=new Set(),activeFishingRequests=new Map(),activeFishingActors=new Set();
+const sharedNodeLocks=new Set(),activeFishingRequests=new Map(),activeFishingActors=new Set(),fishingWritesAttempted=new Set();
 const serializeFishingRecord=createResourceQueue();
 let resourceMigration=null;
 function usedNode(spot,scene=canvas.scene){return resourceUsed(scene,spot,day());}
@@ -588,8 +590,8 @@ async function resolveResource(a,scene,id,k,userId,requestId,direct=false,option
 // inside fishing dialogs at the same node without blocking each other.
 async function resolveConcurrentFishing(a,scene,id,requester,requestId,options){
  if(activeFishingActors.has(a.uuid)||locks.has(a.uuid)||activeFishingRequests.has(requestId))throw Error("This character is already fishing.");
- activeFishingActors.add(a.uuid);activeFishingRequests.set(requestId,a.uuid);
- let spot=null,reserved=false,snapshot=null,result=null;
+ activeFishingActors.add(a.uuid);activeFishingRequests.set(requestId,a.uuid);fishingWritesAttempted.delete(a.uuid);
+ let spot=null,reserved=false,result=null;
  try{
   spot=checkSpot(a,id,"fishing",scene,requester).spot;
   await recoverResource(scene,spot,resourceRecord(scene,spot,day()));
@@ -602,7 +604,6 @@ async function resolveConcurrentFishing(a,scene,id,requester,requestId,options){
    const status=gatheringAccess(spot,gatheringContext(a,professionState(a),"fishing",spot,access.centers,scene));
    if(!status.allowed)throw Error(status.reason);
    if(a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)]?.id===requestId)throw Error("This fishing attempt was already completed.");
-   snapshot=JSON.stringify(a.toObject());
    const next=reserveFishingRecord(record,requestId,a.uuid,capacity);
    reserved=true;await writeResourceRecord(scene,spot,next);return next;
   });
@@ -624,15 +625,16 @@ async function resolveConcurrentFishing(a,scene,id,requester,requestId,options){
      if(activeGM()?.id!==game.user.id)throw Error("GM authority changed.");
      const current=resourceRecord(scene,spot,day()),receipt=a.getFlag(ID,KEY)?.claims?.[receiptKey(scene,spot)];
      if(!fishingReservations(current).some(p=>p.id===requestId)){if(receipt?.id===requestId)completed=current;return;}
-     if(receipt?.id===requestId){completed=settleFishingRecord(current,requestId,receipt);await writeResourceRecord(scene,spot,completed);}
-     else if(snapshot===JSON.stringify(a.toObject()))await writeResourceRecord(scene,spot,settleFishingRecord(current,requestId));
-     else throw Error("Character changed during the reserved fishing attempt.");
+     const recovery=fishingRecoveryAction(receipt,requestId,fishingWritesAttempted.has(a.uuid));
+     if(recovery==="settle"){completed=settleFishingRecord(current,requestId,receipt);await writeResourceRecord(scene,spot,completed);}
+     else if(recovery==="release")await writeResourceRecord(scene,spot,settleFishingRecord(current,requestId));
+     else throw Error("Fishing reward write started but its receipt could not be verified.");
     });
    }catch(recovery){console.warn(ID,"Fishing reservation requires review",scene.name,spot.name,recovery);throw Error(error.message+" This cast may be reserved pending GM review.");}
    if(completed){await retireResource(scene,spot,completed);if(result)return result;throw Error("Fishing reward already committed; check your inventory.");}
   }
   throw error;
- }finally{activeFishingRequests.delete(requestId);activeFishingActors.delete(a.uuid);}
+ }finally{activeFishingRequests.delete(requestId);activeFishingActors.delete(a.uuid);fishingWritesAttempted.delete(a.uuid);}
 }
 async function requestResource(a,id,k,direct=false,options={}){
  ensure(a);requireResourceInventory(a);const scene=canvas.scene;if(!scene)throw Error("Open the resource scene.");
