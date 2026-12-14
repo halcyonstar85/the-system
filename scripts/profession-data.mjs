@@ -34,7 +34,7 @@ export const PROFESSIONS={
  b("Gemcutting",["Polishing","Cut Uncommon jewels."],["Precision Cut","Cut Rare jewels."],["Pristine Cut","Cut Epic jewels."],["Sovereign Cut","Cut Legendary jewels."])),
  leatherworking:p("Leatherworking","craft","shirt","Living Armor",
  b("Hideworking",["Curing","Unlock cured leather recipes."],["Tough Hide","Unlock reinforced leather."],["Monstrous Hides","Unlock exotic hide armor."],["Master Tanner","Unlock exceptional hide equipment."]),
- b("Scaleworking",["Scale Sorting","Unlock scale preparations."],["Carapace Craft","Unlock chitin gear."],["Dragon Scales","Unlock dragon scale gear."],["Master Scaleworker","Unlock advanced scale gear."]),
+ b("Armor Components",["Leather Fittings","Prepare straps and armor fittings."],["Reinforced Padding","Prepare layered armor underpadding."],["Exotic Fittings","Work exotic hides into armor components."],["Master Fitter","Prepare exceptional leather fittings and padding."]),
  b("Outfitting",["Travel Gear","Unlock protective field gear."],["Packmaker","Unlock expanded containers."],["Hazard Gear","Unlock extreme-environment clothing."],["Master Outfitter","Unlock advanced survival equipment."])),
  tailoring:p("Tailoring","craft","scissors","Threads of Fate",
  b("Spellweaving",["Mage Thread","Unlock magical cloth."],["Woven Wards","Unlock warded clothing."],["Spell Garments","Unlock spellcaster garments."],["Master Spellweaver","Unlock advanced magical robes."]),
@@ -230,3 +230,38 @@ for(const [i,tier] of BAG_TIERS.entries()){
  if(i>=2)ingredients.silk=i;
  RECIPES["potion-belt-"+tier]=r("leatherworking",output.name,rank,ingredients,10+i*15,output,{directOutput:true,potionBelt:true,fixedMaterialTier:true,source:i===0?"starter":"trainer"});
 }
+
+// Armor trades: flexible hide armor belongs to the leatherworker; forged or rigid
+// plate/scale assemblies belong to the smith. Keep old recipe IDs for learned recipes.
+Object.assign(MATERIALS,{
+ "armor-straps":m("Armor Straps","common","leather organic armor-component"),
+ "armor-underpadding":m("Armor Underpadding","common","cloth leather armor-component"),
+ "armor-rivets":m("Armor Rivets","common","metal armor-component")
+});
+const armorTrade=(key,recipe)=>{RECIPES[key]={...recipe,armorTrade:true};return RECIPES[key];};
+armorTrade("armor-straps",r("leatherworking","Armor Straps",1,{"tag:cured-leather":1,thread:1},10,mat("armor-straps",4),{fixedMaterialTier:true}));
+armorTrade("armor-underpadding",r("leatherworking","Armor Underpadding",1,{"tag:cured-leather":1,"tag:cloth":2,thread:1},15,mat("armor-underpadding",2),{fixedMaterialTier:true}));
+armorTrade("armor-rivets",r("blacksmithing","Armor Rivets",1,{"tag:forge-metal":1},10,mat("armor-rivets",6),{fixedMaterialTier:true}));
+const nativeArmor=(id,profession,name,rank,type,ingredients,minutes,structure,talent)=>armorTrade(id,r(profession,name,rank,ingredients,minutes,{lookup:name,type:"equipment",system:{type:{value:type}}},{gearCategory:"armor",runeStructure:structure,qualitySetsRarity:true,...(talent?{talent}:{})}));
+nativeArmor("padded-armor","tailoring","Padded Armor",1,"light",{"tag:cloth":4,thread:2},60,["tag:cloth"]);
+nativeArmor("hide-armor","leatherworking","Hide Armor",2,"medium",{"tag:cured-leather":5,"armor-straps":2,thread:2},90,["tag:cured-leather"]);
+nativeArmor("studded-leather","leatherworking","Studded Leather Armor",3,"light",{"tag:cured-leather":4,"armor-rivets":6,thread:2},120,["tag:cured-leather"]);
+const smithArmor=(id,name,rank,type,metal,straps,padding,rivets,minutes,talent)=>nativeArmor(id,"blacksmithing",name,rank,type,{"tag:forge-metal":metal,"armor-straps":straps,"armor-underpadding":padding,"armor-rivets":rivets},minutes,["tag:forge-metal"],talent);
+smithArmor("chain-shirt","Chain Shirt",2,"medium",5,2,1,2,120);
+smithArmor("scale-mail-metal","Scale Mail",3,"medium",6,3,1,4,180);
+smithArmor("breastplate","Breastplate",4,"medium",8,3,1,4,240);
+smithArmor("half-plate","Half Plate Armor",6,"medium",12,5,2,6,360,"1-1");
+smithArmor("ring-mail","Ring Mail",2,"heavy",5,3,2,4,150);
+smithArmor("chain-mail","Chain Mail",4,"heavy",9,4,2,4,240);
+smithArmor("splint-armor","Splint Armor",6,"heavy",12,5,2,8,360,"1-1");
+smithArmor("plate-armor","Plate Armor",8,"heavy",16,6,3,10,480,"1-3");
+armorTrade("armor",{...RECIPES.armor,output:{...RECIPES.armor.output,system:{type:{value:"light"}}},gearCategory:"armor"});
+armorTrade("shield",{...RECIPES.shield,ingredients:{"tag:forge-metal":3,"armor-straps":1,"armor-rivets":2},output:{...RECIPES.shield.output,system:{type:{value:"shield"}}},gearCategory:"armor"});
+for(const id of ["chitinarmor","chitin-breastplate","scale-mail","dragon-scale-mail"]){
+ const recipe=RECIPES[id],ingredients={...recipe.ingredients};
+ delete ingredients.leather;
+ Object.assign(ingredients,{"tag:forge-metal":id==="dragon-scale-mail"?3:2,"armor-straps":id==="dragon-scale-mail"?4:2,"armor-underpadding":id==="chitinarmor"?1:2,"armor-rivets":id==="dragon-scale-mail"?6:4});
+ armorTrade(id,{...recipe,profession:"blacksmithing",ingredients,gearCategory:"armor"});
+}
+armorTrade("dragonarmor",{...RECIPES.dragonarmor,talent:"0-3",ingredients:{...RECIPES.dragonarmor.ingredients,"armor-straps":2},gearCategory:"armor"});
+for(const recipe of Object.values(RECIPES))if(recipe.armorTrade&&recipe.output)recipe.output.img=recipe.output.material?materialIcon(recipe.output.material,MATERIALS[recipe.output.material]):craftedIcon(recipe,recipe.output);
