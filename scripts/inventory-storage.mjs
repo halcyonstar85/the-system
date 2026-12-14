@@ -21,7 +21,16 @@ export function isEquippedStorageBag(i){return isStorageBag(i)&&(isBaseBackpack(
 export function isInventoryItem(i){return ["weapon","equipment","consumable","loot","container","tool","backpack"].includes(i?.type)&&i.system?.identifier!=="unarmed-strike";}
 function tier(i){const raw=i.system?.rarities?.first?.()??(i.system?.rarities instanceof Set?[...i.system.rarities][0]:Array.isArray(i.system?.rarities)?i.system.rarities[0]:undefined)??flag(i,"craftRarity")??i.system?.rarity??flag(i,BAG)?.tier??"common";return ({epic:"veryRare",mythic:"artifact",veryrare:"veryRare"})[raw]??raw;}
 export function bagCapacity(i){const b=flag(i,BAG);if(!b)return 0;const rank=Math.max(0,BAG_TIERS.indexOf(tier(i)));return (rank+1)*(b.profession?24:16);}
-export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=(rank+1)*(profession?24:16);return {name,type:"loot",img:"icons/svg/item-bag.svg",system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for all Harvesting rewards, including creature parts, plants and rare harvest loot. Equip in an additional bag slot.":profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession}}}};}
+const BAG_ART_ROOT="modules/the-system/assets/bags/";
+export const BAG_ART=Object.freeze(Object.fromEntries(["backpack","packed","overflow","coin-purse","fishing","harvesting","cooking","alchemy","blacksmithing","enchanting"].map(k=>[k,BAG_ART_ROOT+k+".webp"])));
+export function bagArtwork(profession=null){return BAG_ART[profession??"backpack"]??"icons/svg/item-bag.svg";}
+export function storageItemArtwork(item){
+ if(!isStorageBag(item))return item?.img??"icons/svg/item-bag.svg";
+ const old=item.img;
+ // Preserve deliberately customized bag artwork; replace the former default.
+ return !old||old==="icons/svg/item-bag.svg"?bagArtwork(flag(item,BAG)?.profession):old;
+}
+export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=(rank+1)*(profession?24:16);return {name,type:"loot",img:bagArtwork(profession),system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for all Harvesting rewards, including creature parts, plants and rare harvest loot. Equip in an additional bag slot.":profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession}}}};}
 export function stackSize(i){if(isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;if(tags.some(t=>["food","fish","bait","edible"].includes(t))||/bait|ration/.test(n)||flag(i,"meal"))return 20;if(i.type==="consumable")return 10;return i.type==="loot"?50:1;}
 export function slotCost(i){return Math.ceil(Math.max(0,Number(i.system?.quantity??1)||0)/stackSize(i));}
 export function preparedFishMeat(i){
@@ -160,9 +169,9 @@ export function stackNormalizationPlan(a){
  const updates=[],creates=[];
  for(const item of Array.from(a.items??[])){
   if(!isInventoryItem(item))continue;
-  const parts=stackQuantities(item.system?.quantity,stackSize(item));if(parts.length<2)continue;
-  const source=item.toObject(),location=flag(item,LOC);
-  updates.push({_id:id(item),"system.quantity":parts[0]});
+  const parts=stackQuantities(item.system?.quantity,stackSize(item)),img=storageItemArtwork(item);if(parts.length<2){if(isStorageBag(item)&&img!==item.img)updates.push({_id:id(item),img});continue;}
+  const source=item.toObject(),location=flag(item,LOC);if(isStorageBag(item))source.img=img;
+  updates.push({_id:id(item),"system.quantity":parts[0],...(isStorageBag(item)&&img!==item.img?{img}:{})});
   for(const n of parts.slice(1))creates.push(splitCopy(source,n,{newLocation:source.system?.equipped||flag(item,EQUIP)?"prepared":location}));
  }
  return {updates,creates};
@@ -212,7 +221,7 @@ export function normalizeInventoryStacks(a){
  const active=normalizing.get(a.uuid);if(active)return active;
  const operation=(async()=>{
   const p=stackNormalizationPlan(a);
-  const writes=new Map(p.updates.map(patch=>{const row=a.items.get(patch._id).toObject();row.system.quantity=patch["system.quantity"];return [patch._id,row];}));
+  const writes=new Map(p.updates.map(patch=>{const row=a.items.get(patch._id).toObject();if("system.quantity" in patch)row.system.quantity=patch["system.quantity"];if("img" in patch)row.img=patch.img;return [patch._id,row];}));
   routeInventoryWrites(a,p.creates,writes);
   if(!writes.size&&!p.creates.length)return false;
   if(game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Finish the current profession operation before organizing inventory stacks.");
@@ -541,8 +550,8 @@ export function inventoryBagBar(w,v){
  const selected=key=>w.storage==="bag"?key===w.bagId:key===w.storage;
  const openButton=(key,name,img,used,capacity,extra="")=>'<button type="button" data-do="storagebag:'+esc(key)+'" class="'+(selected(key)?"selected":"")+'" aria-pressed="'+selected(key)+'" title="'+esc(name+" · "+used+" / "+capacity+" slots")+'">'+img+'<small>'+used+'/'+capacity+'</small>'+extra+'</button>';
  const base=v.zones.get("prepared"),packed=v.zones.get(PACKED_KEY);
- const cell=(bag,n)=>bag?'<div class="ts-inv-bag-slot">'+openButton(id(bag),bag.name,'<img src="'+esc(bag.img)+'">',v.zones.get(id(bag)).used,bagCapacity(bag))+'<button type="button" data-do="togglebag:'+esc(id(bag))+'" title="Remove bag">×</button></div>':'<div class="ts-inv-bag-slot empty" data-bag-equip-slot="'+n+'"><button type="button" data-do="equipbagslot:'+n+'" title="Equip a bag in slot '+(n+1)+'" aria-label="Equip bag in slot '+(n+1)+'"><i class="fas fa-bag-shopping"></i><small>+</small></button></div>';
- return '<div class="ts-inv-bags"><div><div class="ts-inv-bag-slot ts-inv-base-bag">'+openButton("prepared","Base Backpack",'<img src="'+esc(v.base?.img??"icons/svg/item-bag.svg")+'">',base.used,base.capacity)+'</div>'+v.slots.map(cell).join("")+'<div class="ts-inv-bag-slot ts-inv-packed-bag">'+openButton(PACKED_KEY,"Packed Bag",'<i class="fas fa-box" aria-hidden="true"></i>',packed.used,packed.capacity,'<span class="ts-inv-packed-label">PACKED</span>')+'</div><div class="ts-inv-bag-slot ts-inv-coin-purse"><button type="button" data-do="storage:coins" class="'+(selected("coins")?"selected":"")+'" aria-pressed="'+selected("coins")+'" title="Coin Purse" aria-label="Coin Purse"><img src="modules/the-system/assets/coin-purse.svg" alt=""><small>COINS</small></button></div>'+(v.overflow.length||v.inactive.length?'<div class="ts-inv-bag-slot ts-inv-overflow-bag"><button type="button" data-do="storage:overflow" class="'+(selected("overflow")?"selected":"")+'" aria-pressed="'+selected("overflow")+'" title="Overflow Pouch" aria-label="Overflow Pouch"><i class="fas fa-triangle-exclamation"></i><small>'+(v.overflow.length+v.inactive.length)+'</small></button></div>':"")+'</div>'+(v.inactive.length?'<p>'+v.inactive.length+' bag(s) exceed current Strength capacity. Contents are preserved in overflow.</p>':"")+'</div>';
+ const cell=(bag,n)=>bag?'<div class="ts-inv-bag-slot">'+openButton(id(bag),bag.name,'<img src="'+esc(storageItemArtwork(bag))+'">',v.zones.get(id(bag)).used,bagCapacity(bag))+'<button type="button" data-do="togglebag:'+esc(id(bag))+'" title="Remove bag">×</button></div>':'<div class="ts-inv-bag-slot empty" data-bag-equip-slot="'+n+'"><button type="button" data-do="equipbagslot:'+n+'" title="Equip a bag in slot '+(n+1)+'" aria-label="Equip bag in slot '+(n+1)+'"><i class="fas fa-bag-shopping"></i><small>+</small></button></div>';
+ return '<div class="ts-inv-bags"><div><div class="ts-inv-bag-slot ts-inv-base-bag">'+openButton("prepared","Base Backpack",'<img src="'+esc(v.base?storageItemArtwork(v.base):BAG_ART.backpack)+'">',base.used,base.capacity)+'</div>'+v.slots.map(cell).join("")+'<div class="ts-inv-bag-slot ts-inv-packed-bag">'+openButton(PACKED_KEY,"Packed Bag",'<img src="'+BAG_ART.packed+'" alt="">',packed.used,packed.capacity,'<span class="ts-inv-packed-label">PACKED</span>')+'</div><div class="ts-inv-bag-slot ts-inv-coin-purse"><button type="button" data-do="storage:coins" class="'+(selected("coins")?"selected":"")+'" aria-pressed="'+selected("coins")+'" title="Coin Purse" aria-label="Coin Purse"><img src="'+BAG_ART["coin-purse"]+'" alt=""><small>COINS</small></button></div>'+(v.overflow.length||v.inactive.length?'<div class="ts-inv-bag-slot ts-inv-overflow-bag"><button type="button" data-do="storage:overflow" class="'+(selected("overflow")?"selected":"")+'" aria-pressed="'+selected("overflow")+'" title="Overflow Pouch" aria-label="Overflow Pouch"><img src="'+BAG_ART.overflow+'" alt=""><small>'+(v.overflow.length+v.inactive.length)+'</small></button></div>':"")+'</div>'+(v.inactive.length?'<p>'+v.inactive.length+' bag(s) exceed current Strength capacity. Contents are preserved in overflow.</p>':"")+'</div>';
 }
 export function chooseStorage(w,v){
  if(w.storage==="coins")return {key:"coins",items:[],used:0,capacity:0,name:"Coin Purse"};

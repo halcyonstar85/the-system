@@ -1,4 +1,4 @@
-import {migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
+import {BAG_ART,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -169,7 +169,7 @@ function paperDoll(a){
 }
 function bagCategory(i){if(isStorageBag(i))return "containers";if(i.type==="weapon")return "weapons";if(i.type==="equipment")return "gear";if(i.type==="consumable")return "consumables";if(["container","backpack"].includes(i.type))return "containers";if(i.type==="tool")return "tools";return "materials";}
 const bagFilters=[["all","All","border-all"],["weapons","Weapons","swords"],["gear","Gear","shirt"],["consumables","Consumables","flask"],["tools","Tools","hammer"],["materials","Materials & Loot","gem"],["containers","Containers","bag-shopping"]];
-const COIN_PURSE_ART="modules/the-system/assets/coin-purse.svg";
+const COIN_PURSE_ART=BAG_ART["coin-purse"];
 const COIN_LABELS={pp:"Platinum",gp:"Gold",ep:"Electrum",sp:"Silver",cp:"Copper"};
 export function coinPurseRows(currency={}){
  return [...new Set(["pp","gp","ep","sp","cp",...Object.keys(currency)])].map(key=>({key,name:COIN_LABELS[key]??key.toUpperCase(),amount:Math.max(0,Number(currency[key])||0)}));
@@ -196,7 +196,7 @@ function paintBag(w){
  count.innerHTML='<div class="ts-inv-status"><b>'+esc(zone.name)+'</b><span>'+zone.used+(zone.capacity?" / "+zone.capacity:"")+' slots</span></div>'+(w.storage==="packed"?'<div class="ts-inv-notice">'+(atGuildBank(a)&&!job?"Obelisk access · Transfer items freely.":open?"Packed bag open · Transfer or drop items freely.":"Unpack the packed bag in a safe crafting area to move or drop its items.")+'</div>':w.storage==="overflow"?'<div class="ts-inv-notice">Overencumbered · Movement speed halved until this pouch is empty. Move items into prepared storage, or unpack the packed bag.</div>':"");
  const selected=shown.find(i=>(i.id??i._id)===w.selectedItem);
  if(!selected)w.selectedItem=null;
- const cards=shown.map(i=>inventorySlotHTML({key:i.id??i._id,name:visibleName(i),img:i.img,quantity:i.system?.quantity??1,rarity:itemRarity(i,game.user.isGM),selected:i===selected})).join("");
+ const cards=shown.map(i=>inventorySlotHTML({key:i.id??i._id,name:visibleName(i),img:storageItemArtwork(i),quantity:i.system?.quantity??1,rarity:itemRarity(i,game.user.isGM),selected:i===selected})).join("");
  const free=!query&&w.filter==="all"&&zone.capacity?Math.max(0,zone.capacity-zone.used):0;
  const scroll=grid.scrollTop;
  grid.innerHTML=cards+Array.from({length:free},()=>'<div class="ts-inv-empty-slot" aria-label="Empty slot"></div>').join("")+(!cards&&!free?'<p>No items in this storage.</p>':"");
