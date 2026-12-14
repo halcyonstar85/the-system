@@ -1,3 +1,4 @@
+import {tileCenter} from "./map-geometry.mjs";
 const ID="the-system";
 const physical=new Set(["weapon","equipment","consumable","tool","loot","container","backpack"]);
 export function canDropItem(item,items=[]){
@@ -25,4 +26,31 @@ export function settleLootClaim(data,claim){
   return {...data,rows,pending:null};
  }
  return {...data,rows:data.rows.map(r=>r.id===claim.row?{...r,quantity:r.quantity-claim.quantity}:r).filter(r=>r.quantity>0),pending:null};
+}
+
+export const GROUND_CHEST_RADIUS=10;
+export function nearbyGroundChest(token,scene,{fading=()=>false}={}){
+ const grid=Number(scene?.grid?.size)||100,unit=Number(scene?.grid?.distance)||5;
+ const x=Number(token?.x)+Number(token?.width)*grid/2,y=Number(token?.y)+Number(token?.height)*grid/2;
+ if(!Number.isFinite(x)||!Number.isFinite(y)||grid<=0||unit<=0)return null;
+ const level=typeof token.level==="string"?token.level:token.level?.id;
+ let best=null,distance=Infinity;
+ for(const tile of scene.tiles??[]){
+  const data=tile.getFlag?.(ID,"lootChest")??tile.flags?.[ID]?.lootChest;
+  if(!data?.ground||tile.hidden||fading(tile)||!data.pending&&!data.rows?.some(row=>Number(row.quantity)>0))continue;
+  const levels=Array.from(tile.levels??[]);if(level&&levels.length&&!levels.includes(level))continue;
+  const center=tileCenter(tile);if(!center)continue;
+  const d=Math.hypot(center.x-x,center.y-y)*unit/grid;
+  if(d<=GROUND_CHEST_RADIUS+1e-6&&(d<distance||d===distance&&String(tile.id).localeCompare(String(best?.id))<0)){best=tile;distance=d;}
+ }
+ return best;
+}
+export function createGroundDropQueue(){
+ const queues=new Map();
+ return async (sceneId,fn)=>{
+  const previous=queues.get(sceneId)??Promise.resolve();
+  const task=previous.catch(()=>{}).then(fn);
+  queues.set(sceneId,task);
+  try{return await task;}finally{if(queues.get(sceneId)===task)queues.delete(sceneId);}
+ };
 }
