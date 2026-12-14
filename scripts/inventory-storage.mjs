@@ -1,4 +1,3 @@
-import {tileBounds} from "./map-geometry.mjs";
 // Slot storage. Embedded item documents stay authoritative; bank entries are
 // stored separately and transferred in the actor's bulk update.
 const ID="the-system",LOC="inventoryLocation",BAG="inventoryBag",EQUIP="inventoryBagEquipped",INIT="inventoryInitialized",BANK="inventoryVault",BASE="inventoryBaseBackpack",SLOT="inventoryBagSlot",CATCH="inventoryCatchProfession",ENCUMBERED="inventoryOverencumbered";
@@ -49,6 +48,19 @@ export function storageItemArtwork(item){
 }
 export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=tierBagCapacity(rank,profession);return {name,type:"loot",img:bagArtwork(profession),system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for all Harvesting rewards, including creature parts, plants and rare harvest loot. Equip in an additional bag slot.":profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession}}}};}
 export function stackSize(i){if(isPotion(i)||isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;if(tags.some(t=>["food","fish","bait","edible"].includes(t))||/bait|ration/.test(n)||flag(i,"meal"))return 20;if(i.type==="consumable")return 10;return i.type==="loot"?50:1;}
+// Storage and transfer metadata are not part of an item's identity.
+const stackStable=v=>Array.isArray(v)?v.map(stackStable):v instanceof Set?[...v].sort().map(stackStable):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,stackStable(v[k])])):v;
+export function inventoryStackKey(item){
+ if(!item||stackSize(item)<=1||item.system?.equipped||item.system?.attuned||item.system?.container||item.effects?.length)return null;
+ const data=item.toObject?.()??item,s={...data.system},flags={...data.flags},f={...flags[ID]};
+ for(const k of [LOC,CATCH,BANK_BAG,"guildBankTransfer","craftWriteId"])delete f[k];
+ flags[ID]=f;delete s.quantity;
+ if(f.material){delete s.description;delete s.source;delete f.materialDefinition;}
+ return JSON.stringify(stackStable({type:data.type,name:data.name,rarity:tier(item),system:s,flags}));
+}
+export function sameInventoryStack(a,b){const key=inventoryStackKey(a);return !!key&&key===inventoryStackKey(b);}
+export function fishingInventory(a){const v=inventoryView(a);return Array.from(a.items??[]).filter(i=>!isInventoryItem(i)||isPreparedLocation(v,v.where.get(id(i)))||v.where.get(id(i))==="equipped");}
+export function requireResourceInventory(a){if(hasOverflow(a))throw Error("Empty your Overflow Pouch before gathering or fishing.");}
 export function slotCost(i){return Math.ceil(Math.max(0,Number(i.system?.quantity??1)||0)/stackSize(i));}
 export function preparedFishMeat(i){
  const m=flag(i,"materialDefinition"),material=flag(i,"material"),tags=m?.tags??[];
@@ -185,10 +197,23 @@ export function splitStackWrites(creates,updates,deletes=new Set()){
  creates.splice(0,creates.length,...result,...extra);
 }
 export function stackNormalizationPlan(a){
- const updates=[],creates=[];
- for(const item of Array.from(a.items??[])){
+ const updates=[],creates=[],deletes=[];
+ const v=inventoryView(a),groups=new Map(),quantities=new Map();
+ const selected=a.getFlag?.(ID,"professions")?.fishingEquipment?.bait;
+ const rows=Array.from(a.items??[]).sort((x,y)=>Number(id(y)===selected)-Number(id(x)===selected));
+ for(const item of rows){
+  const loc=v.where.get(id(item)),key=inventoryStackKey(item),count=Number(item.system?.quantity??1);
+  if(!key||!v.zones.has(loc)||count<=0||count>stackSize(item))continue;
+  const groupKey=JSON.stringify([loc,key]),group=groups.get(groupKey)??[];let remaining=count;
+  for(const target of group){const current=quantities.get(id(target))??Number(target.system.quantity??1),n=Math.min(remaining,stackSize(target)-current);if(n<=0)continue;quantities.set(id(target),current+n);remaining-=n;if(!remaining)break;}
+  if(!remaining){deletes.push(id(item));continue;}
+  quantities.set(id(item),remaining);group.push(item);groups.set(groupKey,group);
+ }
+ for(const item of rows){
+  if(deletes.includes(id(item)))continue;
   if(!isInventoryItem(item))continue;
-  const parts=stackQuantities(item.system?.quantity,stackSize(item)),img=storageItemArtwork(item),patch={_id:id(item)};
+  const quantity=quantities.get(id(item))??item.system?.quantity,parts=stackQuantities(quantity,stackSize(item)),img=storageItemArtwork(item),patch={_id:id(item)};
+  if(quantity!==item.system?.quantity)patch["system.quantity"]=quantity;
   if(isStorageBag(item)){
    if(img!==item.img)patch.img=img;
    const description=item.system?.description?.value;
@@ -202,7 +227,7 @@ export function stackNormalizationPlan(a){
   updates.push({...patch,"system.quantity":parts[0]});
   for(const n of parts.slice(1))creates.push(splitCopy(source,n,{newLocation:source.system?.equipped||flag(item,EQUIP)?"prepared":location}));
  }
- return {updates,creates};
+ return {updates,creates,deletes};
 }
 
 export function hasOverflow(a,v=inventoryView(a)){return [...v.overflow,...v.inactive].some(i=>Number(i.system?.quantity??1)>0);}
@@ -250,14 +275,14 @@ export function normalizeInventoryStacks(a){
  const operation=(async()=>{
   const p=stackNormalizationPlan(a);
   const writes=new Map(p.updates.map(patch=>{const row=a.items.get(patch._id).toObject();if("system.quantity" in patch)row.system.quantity=patch["system.quantity"];if("img" in patch)row.img=patch.img;if("system.description.value" in patch)row.system.description.value=patch["system.description.value"];return [patch._id,row];}));
-  routeInventoryWrites(a,p.creates,writes);
-  if(!writes.size&&!p.creates.length)return false;
+  routeInventoryWrites(a,p.creates,writes,new Set(p.deletes));
+  if(!writes.size&&!p.creates.length&&!p.deletes.length)return false;
   if(game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Finish the current profession operation before organizing inventory stacks.");
   const actor=a.toObject();delete actor.items;
   // The existing dnd5e bulk update writes reductions and new documents together.
   // Use full item snapshots, matching the profession transaction contract.
   const items=[...writes.values()];
-  await a.performBulkUpdate({actor,create:p.creates,item:items,delete:[]},{updateOptions:{diff:false,recursive:false,tsStackNormalization:true}});
+  await a.performBulkUpdate({actor,create:p.creates,item:items,delete:p.deletes},{updateOptions:{diff:false,recursive:false,tsStackNormalization:true}});
   if(Array.from(a.items??[]).some(i=>isInventoryItem(i)&&Number(i.system?.quantity)>stackSize(i)))throw Error("Some inventory stacks could not be split. Inspect the inventory before retrying.");
   return true;
  })();
@@ -377,19 +402,12 @@ export async function initializeInventory(a){
 }
 function combatHere(){return !!game.combat?.started&&(!game.combat.scene||game.combat.scene.id===canvas?.scene?.id);}
 function safe(a){const ctx=game.modules.get(ID)?.api?.inventorySafe?.(a);return !!ctx?.safe&&!ctx?.combat;}
-function levelId(t){return typeof t?.level==="string"?t.level:t?.level?.id;}
-function onLevel(tile,level){const levels=Array.from(tile.levels??[]);return !levels.length||levels.includes(level);}
 export function obeliskInRange(token,tile,user){
- if(!token||!tile||!flag(tile,OBELISK_FLAG)||tile.hidden||token.hidden||token.parent?.id!==tile.parent?.id||!onLevel(tile,levelId(token))||!token.actor||!token.actor.testUserPermission?.(user,"OWNER"))return false;
- const grid=Number(tile.parent.grid?.size)||100,unit=Number(tile.parent.grid?.distance)||5,range=Number(flag(tile,OBELISK_FLAG).range??15);
- const b=tileBounds(tile);if(!b)return false;
- const dx=Math.max(0,b.x-Number(token.x)-Number(token.width)*grid,Number(token.x)-b.x-b.width);
- const dy=Math.max(0,b.y-Number(token.y)-Number(token.height)*grid,Number(token.y)-b.y-b.height);
- return Math.hypot(dx,dy)*unit/grid<=range;
+ return !!(token&&tile&&flag(tile,OBELISK_FLAG)&&!tile.hidden&&!token.hidden&&token.parent?.id===tile.parent?.id&&token.actor?.testUserPermission?.(user,"OWNER"));
 }
 export function nearbyObelisk(a,tile=null){
  if(!globalThis.canvas?.ready||!canvas.scene||!a?.isOwner||combatHere())return null;
- for(const t of canvas.scene.tiles??[]){if(tile&&tile.id!==t.id||!onLevel(t,canvas.level?.id))continue;
+ for(const t of canvas.scene.tiles??[]){if(tile&&tile.id!==t.id)continue;
   for(const token of canvas.scene.tokens??[])if(token.actor?.uuid===a.uuid&&obeliskInRange(token,t,game.user))return {tile:t,token};
  }return null;
 }
@@ -421,11 +439,19 @@ function checkObeliskRequest(a,user,sceneId,tileId,tokenId){
  if(token?.actor?.uuid!==a.uuid||!obeliskInRange(token,tile,user)||Array.from(game.combats??[]).some(c=>c.started&&(!c.scene||c.scene.id===sceneId)))throw Error("Approach the Obelisk outside combat to withdraw from the guild bank.");
  return true;
 }
-function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(!zoneAccepts(z,item))throw Error(isPotion(item)?"Potions can only be stored on an equipped potion belt or in the packed bag.":"This storage cannot hold that item.");if(z.used+slotCost(item)>z.capacity)throw Error("Not enough free inventory slots.");return true;}
+function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(!zoneAccepts(z,item))throw Error(isPotion(item)?"Potions can only be stored on an equipped potion belt or in the packed bag.":"This storage cannot hold that item.");const room=z.items.filter(i=>sameInventoryStack(i,item)).reduce((n,i)=>n+Math.max(0,stackSize(i)-Number(i.system.quantity??1)),0);if(z.used+Math.ceil(Math.max(0,Number(item.system.quantity??1)-room)/stackSize(item))>z.capacity)throw Error("Not enough free inventory slots.");return true;}
 export async function moveInventory(a,itemId,destination,refresh=()=>{}){
  ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");if(!checkTarget(a,item,destination))return;
  const from=inventoryView(a).where.get(itemId);if(from===PACKED_KEY||destination===PACKED_KEY)requirePackedTransferAccess(a);busy.add(a.uuid);
- try{await item.setFlag(ID,LOC,destination);}finally{busy.delete(a.uuid);queueOverflowEffect(a);refresh();}
+ try{
+  const v=inventoryView(a),targets=v.zones.get(destination).items.filter(i=>sameInventoryStack(i,item));
+  let remaining=Number(item.system.quantity??1);const updates=[];
+  const actor=a.toObject();delete actor.items;
+  for(const target of targets){const row=target.toObject(),n=Math.min(remaining,stackSize(target)-Number(row.system.quantity??1));if(n<=0)continue;row.system.quantity+=n;remaining-=n;updates.push(row);if(!remaining)break;}
+  if(!remaining&&actor.flags?.[ID]?.professions?.fishingEquipment?.bait===itemId)actor.flags[ID].professions.fishingEquipment.bait=updates.at(-1)._id;
+  if(remaining){const row=item.toObject();row.system.quantity=remaining;row.flags??={};row.flags[ID]??={};row.flags[ID][LOC]=destination;updates.push(row);}
+  await a.performBulkUpdate({actor,create:[],item:updates,delete:remaining?[]:[itemId]},{updateOptions:{diff:false,recursive:false,tsStackNormalization:true}});
+ }finally{busy.delete(a.uuid);queueOverflowEffect(a);refresh();}
 }
 export function availableStorageBags(a,v=inventoryView(a)){
  return Array.from(a.items??[]).filter(i=>isStorageBag(i)&&!isEquippedStorageBag(i)&&isPreparedLocation(v,v.where.get(id(i)))&&Number(i.system?.quantity??1)===1);
