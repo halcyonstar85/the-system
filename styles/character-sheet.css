@@ -1113,7 +1113,6 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-bag.ts-inventory-window .ts-inv-bag-slot{width:58px;height:58px;border-color:var(--ccs-tone-6,#487f9c);background:var(--ccs-tone-9,#173246c9)}
 .ccs-bag.ts-inventory-window .ts-inv-bag-slot img{width:35px;height:35px}
 .ccs-bag.ts-inventory-window .ts-inv-bag-slot small{font-size:10px;line-height:1}
-.ccs-bag.ts-inventory-window .ts-inv-bag-slot.ts-inv-coin-purse{margin-left:auto}
 .ccs-bag.ts-inventory-window .ts-inv-overflow-bag{border-color:#cf9056;color:#ffd18c}
 .ccs-bag.ts-inventory-window .ts-inv-overflow-bag i{font-size:24px;color:#ffd18c}
 .ccs-bag.ts-inventory-window .ccs-bag-grid{--ts-inv-cell-width:84px;--ts-inv-cell-height:84px;gap:6px;padding:2px;grid-template-columns:repeat(auto-fill,84px);grid-auto-rows:84px;align-content:start}
@@ -1154,3 +1153,29 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ts-guild-bank-item[draggable="true"]:active,.ts-inventory-window .ts-inv-card>button[draggable="true"]:active{cursor:grabbing}
 .ts-guild-bank-drag-hint{font-size:10px;color:var(--ccs-tone-5,#91bcd1)}
 .ts-guild-bank-window.ccs-cs-drop .ts-guild-bank-slots button:hover,.ts-inventory-window.ccs-cs-drop .ts-inv-bag-slot button:hover{border-color:var(--ccs-tone-11,#7cdbff);box-shadow:0 0 8px var(--ccs-tone-12,#54c5ff55)}
+
+/* Inventory bags stay on a single scrollable line, with a separate currency shortcut. */
+.ccs-bag.ts-inventory-window .ts-inv-navigation{min-width:0;grid-template-columns:minmax(0,1fr)}
+.ccs-bag.ts-inventory-window .ts-inv-bags{min-width:0}
+.ccs-bag.ts-inventory-window .ts-inv-bags>.ts-inv-bag-row{display:flex;flex-flow:row nowrap;align-items:center;gap:8px;min-width:0}
+.ccs-bag.ts-inventory-window .ts-inv-bag-scroll{display:flex;flex-flow:row nowrap;align-items:center;gap:6px;flex:1 1 0;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding:1px 1px 3px}
+.ccs-bag.ts-inventory-window .ts-inv-bag-scroll>.ts-inv-bag-slot{flex:0 0 58px;box-sizing:border-box}
+.ccs-bag.ts-inventory-window .ts-inv-coin-button{flex:0 0 28px;align-self:center;padding:4px 2px;background:transparent;border:0;color:#e6c76a;font-size:21px;box-shadow:none}
+.ccs-bag.ts-inventory-window .ts-inv-coin-button:is(:hover,.selected){color:#ffe3a0;filter:drop-shadow(0 0 4px #e6c76a66)}
+.ts-coin-purse-head>i{font-size:36px;color:#e6c76a;padding:8px}
+/* The same potion documents are represented by small, usable equipment slots in both windows. */
+.ccs-cs .ts-potion-rack{min-width:0;display:flex;align-items:center;gap:6px}
+.ccs-cs .ts-potion-rack>small{flex:none;color:var(--ccs-tone-5,#91bcd1);font-size:10px;line-height:1.15}
+.ccs-cs .ts-potion-rack>small span{color:var(--ccs-tone-7,#99dcf5);font-variant-numeric:tabular-nums}
+.ccs-cs .ts-potion-slots{display:flex;flex-flow:row nowrap;gap:4px;min-width:0;align-items:center}
+.ccs-cs .ts-potion-slots>button.ts-potion-slot{display:grid;place-items:center;position:relative;flex:0 0 36px;width:36px;height:36px;min-width:0;min-height:0;padding:2px;border:1px solid var(--ccs-tone-6,#487f9c);border-radius:2px;background:var(--ccs-tone-9,#173246c9);box-sizing:border-box}
+.ccs-cs .ts-potion-slot>img{display:block;width:100%;height:100%;min-width:0;max-width:100%;max-height:100%;object-fit:contain}
+.ccs-cs .ts-potion-slot.empty{border-style:dashed;color:var(--ccs-tone-44,#7296ad);opacity:.7}
+.ccs-cs .ts-potion-slot.filled{cursor:pointer}
+.ccs-cs .ts-potion-slot:is(:hover,:focus-visible),.ccs-cs-drop .ts-potion-rack:hover .ts-potion-slot.empty{border-color:var(--ccs-tone-11,#7cdbff);opacity:1}
+.ccs-cs .ts-potion-rack-inventory{padding:1px 2px 5px;min-height:36px;border-bottom:1px solid var(--ccs-tone-6,#487f9c)}
+.ccs-cs .ts-potion-rack-inventory .ts-potion-slots{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.ccs-cs .ts-potion-rack-equipment{grid-column:2;align-self:start;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:3px}
+.ccs-cs .ts-potion-rack-equipment>small{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px}
+.ccs-cs .ts-potion-rack-equipment .ts-potion-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(24px,1fr));gap:3px}
+.ccs-cs .ts-potion-rack-equipment .ts-potion-slots>button.ts-potion-slot{width:100%;height:auto;aspect-ratio:1;max-width:36px;max-height:36px}
