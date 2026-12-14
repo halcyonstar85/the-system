@@ -17,7 +17,7 @@ export function droppedItemData(source,quantity){
  if("equipped" in data.system)data.system.equipped=false;
  if("attuned" in data.system)data.system.attuned=false;
  if("container" in data.system)data.system.container=null;
- if(data.flags?.[ID])for(const key of ["craftWriteId","inventoryLocation","inventoryBagEquipped","gearSlot"])delete data.flags[ID][key];
+ if(data.flags?.[ID])for(const key of ["craftWriteId","inventoryLocation","inventorySlotPosition","inventoryBagEquipped","gearSlot"])delete data.flags[ID][key];
  return data;
 }
 export function settleLootClaim(data,claim){

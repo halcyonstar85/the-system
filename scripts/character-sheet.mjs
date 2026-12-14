@@ -1,4 +1,4 @@
-import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
+import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -164,7 +164,7 @@ function equippedSlots(a){
 }
 function potionSlotsHTML(a,v=inventoryView(a),equipment=false){
  const zone=v.zones.get(POTION_BELT_KEY);if(!zone)return "";
- const slots=Array.from({length:zone.capacity},(_,n)=>{const i=zone.items[n];if(!i)return btn("refillpotions","Empty potion slot "+(n+1)+" · Open packed bag",icon("flask"),'class="ts-potion-slot empty"');const name=game.user.isGM||i.system?.identified!==false?i.name:i.system?.unidentified?.name??"Unidentified potion";return btn("useitem:"+i.id,name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'" alt="">','class="ts-potion-slot filled"');}).join("");
+ const slots=storageSlotLayout(zone).cells.map((cell,n)=>{const i=cell?.item;if(!i)return btn("refillpotions","Empty potion slot "+(n+1)+" · Open packed bag",icon("flask"),'class="ts-potion-slot empty" data-inventory-slot="'+n+'"');const name=game.user.isGM||i.system?.identified!==false?i.name:i.system?.unidentified?.name??"Unidentified potion";return btn("useitem:"+i.id,name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(i.img)+'" alt="">','class="ts-potion-slot filled"');}).join("");
  return '<div class="ts-potion-rack'+(equipment?" ts-potion-rack-equipment":" ts-potion-rack-inventory")+'" data-potion-belt-drop title="Potion belt · '+zone.used+' / '+zone.capacity+' slots"><small>'+btn("viewpotionbelt","Manage potion belt","Potions <span>"+zone.used+"/"+zone.capacity+"</span>",'class="ts-potion-rack-label"')+'</small><div class="ts-potion-slots">'+slots+'</div></div>';
 }
 function paperDoll(a){
@@ -201,10 +201,10 @@ function paintBag(w){
  count.innerHTML='<div class="ts-inv-status"><b>'+esc(zone.name)+'</b><span>'+zone.used+(zone.capacity?" / "+zone.capacity:"")+' slots</span></div>'+(zone.key===POTION_BELT_KEY?'<div class="ts-inv-notice">One potion per slot · Ready to use. Transfer packed potions here at a safe area or Obelisk.</div>':"")+(w.storage==="packed"?'<div class="ts-inv-notice">'+(atGuildBank(a)&&!job?"Obelisk access · Transfer items freely.":open?"Packed bag open · Transfer or drop items freely.":"Unpack the packed bag in a safe crafting area to move or drop its items.")+'</div>':w.storage==="overflow"?'<div class="ts-inv-notice">Overencumbered · Movement speed halved until this pouch is empty. Move items into prepared storage, or unpack the packed bag.</div>':"");
  const selected=shown.find(i=>(i.id??i._id)===w.selectedItem);
  if(!selected)w.selectedItem=null;
- const cards=shown.map(i=>inventorySlotHTML({key:i.id??i._id,name:visibleName(i),img:storageItemArtwork(i),quantity:i.system?.quantity??1,rarity:itemRarity(i,game.user.isGM),selected:i===selected})).join("");
- const free=!query&&w.filter==="all"&&zone.capacity?Math.max(0,zone.capacity-zone.used):0;
+ const card=i=>inventorySlotHTML({key:i.id??i._id,name:visibleName(i),img:storageItemArtwork(i),quantity:i.system?.quantity??1,rarity:itemRarity(i,game.user.isGM),selected:i===selected});
+ const full=!query&&w.filter==="all"&&zone.capacity;
  const scroll=grid.scrollTop;
- grid.innerHTML=cards+Array.from({length:free},()=>'<div class="ts-inv-empty-slot" aria-label="Empty slot"></div>').join("")+(!cards&&!free?'<p>No items in this storage.</p>':"");
+ grid.innerHTML=full?storageSlotLayout(zone).cells.map((cell,n)=>cell?(cell.primary?card(cell.item):'<div class="ts-inv-empty-slot" aria-label="Reserved stack slot"></div>'):'<div class="ts-inv-empty-slot" data-inventory-slot="'+n+'" aria-label="Empty slot '+(n+1)+'"></div>').join(""):shown.map(card).join("")||'<p>No items in this storage.</p>';
  grid.scrollTop=scroll;
  detail.hidden=!selected;if(!selected){detail.innerHTML="";return;}
  const i=selected,k=i.id??i._id,t=i.system??{},identified=game.user.isGM||t.identified!==false,n=visibleName(i),bag=isStorageBag(i);
@@ -412,6 +412,7 @@ function inventoryRow(i,page){
  (s.activities?.size||rawFoodItem(i)?btn("useitem:"+i.id,rawFoodItem(i)?"Eat Raw":"Use "+name,icon("dice-d20")):"")+
  btn("deleteitem:"+i.id,"Remove "+name,icon("trash"))+'</div>';
 }
+function inventorySlotTarget(target){const slot=target.closest("[data-inventory-slot]");return slot?Number(slot.dataset.inventorySlot):null;}
 async function dropOnCharacter(w,event){
  const a=w.actor;if(!a.isOwner)return;
  const stored=readStorageDrag(event,BANK_DRAG_MIME);
@@ -419,7 +420,7 @@ async function dropOnCharacter(w,event){
  let data=foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
  if(data.type==="TheSystemAction"&&data.native?.type==="Item")data=data.native;
  if(data.type!=="Item")return;
- const item=await Item.implementation.fromDropData(data);if(!item)return;if(event.target.closest("[data-potion-belt-drop]")){if(item.parent?.uuid!==a.uuid)throw Error("Add the potion to this character first.");if(!isPotion(item))throw Error("Only potions can be placed on the potion belt.");await moveInventory(a,item.id,POTION_BELT_KEY,()=>{(w.paint??(()=>paint(w)))();});return;}const slot=event.target.closest("[data-gear-slot]")?.dataset.gearSlot;if(item.parent?.uuid===a.uuid){const bagSlot=event.target.closest("[data-bag-equip-slot]");if(bagSlot&&w.root.classList.contains("ccs-bag")){await equipStorageBag(a,item.id,Number(bagSlot.dataset.bagEquipSlot));selectBagInventory(w,item.id);return;}if(slot)await equipToSlot(a,item,slot);else if(w.root.classList.contains("ccs-bag")){const view=inventoryView(a),target=w.root.classList.contains("ts-inventory-window")?inventoryDropDestination(w,view,event.target):null;if(target&&view.where.get(item.id)!==target)await moveInventory(a,item.id,target,()=>paintBag(w));}return;}
+ const item=await Item.implementation.fromDropData(data);if(!item)return;if(event.target.closest("[data-potion-belt-drop]")){if(item.parent?.uuid!==a.uuid)throw Error("Add the potion to this character first.");if(!isPotion(item))throw Error("Only potions can be placed on the potion belt.");await moveInventory(a,item.id,POTION_BELT_KEY,()=>{(w.paint??(()=>paint(w)))();},inventorySlotTarget(event.target));return;}const slot=event.target.closest("[data-gear-slot]")?.dataset.gearSlot;if(item.parent?.uuid===a.uuid){const bagSlot=event.target.closest("[data-bag-equip-slot]");if(bagSlot&&w.root.classList.contains("ccs-bag")){await equipStorageBag(a,item.id,Number(bagSlot.dataset.bagEquipSlot));selectBagInventory(w,item.id);return;}if(slot)await equipToSlot(a,item,slot);else if(w.root.classList.contains("ccs-bag")){const view=inventoryView(a),target=w.root.classList.contains("ts-inventory-window")?inventoryDropDestination(w,view,event.target):null;if(target)await moveInventory(a,item.id,target,()=>paintBag(w),inventorySlotTarget(event.target));}return;}
  // Delegate to the system's own item-drop implementation for advancement, containers and stacking.
  if(event.target.closest("[data-bag-equip-slot]"))throw Error("Add the bag to your prepared inventory before equipping it.");
  const sheet=getNativeSheet(a);
