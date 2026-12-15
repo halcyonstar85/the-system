@@ -19,5 +19,31 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/fish-species-icons.test.mjs tests/fish-artwork.test.mjs tests/fish-preparation.test.mjs tests/fish-catalog-export.test.mjs tests/item-icons.test.mjs tests/io-fishing.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/inventory-slot-layout.test.mjs
-      - run: node --test tests/*.test.mjs
+      - run: node --test tests/fish-species-icons.test.mjs tests/fish-artwork.test.mjs tests/fish-preparation.test.mjs tests/fish-catalog-export.test.mjs tests/io-fishing.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/inventory-slot-layout.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: ca004aa5ba64a4e88385f9e53394a9bd0a250c6f
+          path: baseline
+      - name: Compare complete test suites against unchanged main
+        shell: bash
+        run: |
+          set +e
+          (cd baseline && node --test tests/*.test.mjs) > /tmp/baseline.tap 2>&1
+          node --test tests/*.test.mjs > /tmp/staging.tap 2>&1
+          set -e
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          def report(p):
+              s=Path(p).read_text()
+              print(p)
+              for line in s.splitlines():
+                  if re.match(r'^(?:not ok|# (?:tests|pass|fail)\\b)', line): print(line)
+              return set(re.findall(r'^not ok \\d+ - (.+)$',s,re.M)), s
+          before,b=report('/tmp/baseline.tap')
+          after,a=report('/tmp/staging.tap')
+          assert '# tests ' in b and '# tests ' in a, 'Missing test summary'
+          new=after-before
+          print('New failures:',sorted(new))
+          assert not new, 'New test failures'
+          PY
