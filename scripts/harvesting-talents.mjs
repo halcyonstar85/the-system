@@ -1,5 +1,5 @@
 // Harvesting uses rank-based talents; rank 1 training costs no points.
-const node=(name,rank,max,description,icon)=>({name,rank,max,description,icon});
+const node=(name,rank,max,description,icon)=>({name,rank:({2:2,3:5,4:8,5:15,7:28,8:35,10:50})[rank]??rank,max,description,icon});
 export const HARVEST_BRANCHES=[
  {name:"Skinning",nodes:[node("Clean Cut",2,1,"+10 percentage points to hide and fiber recovery.","knife"),node("Hide Preservation",3,5,"+5% chance per point to recover one extra hide or fiber (up to 25%).","shield"),node("Scale Extraction",3,5,"+4 percentage points per point to Rare+ hide and fiber recovery (up to +20).","dragon"),node("Master Skinner",8,1,"+2 maximum non-unique hide and fiber yield.","award")]},
  {name:"Butchering",nodes:[node("Field Dressing",2,1,"+15 percentage points to meat, bone, organ and creature reagent recovery.","knife"),node("Choice Cuts",3,5,"+6% chance per point to double recovered non-unique meat (up to 30%).","drumstick-bite"),node("Organ Extraction",3,5,"+5 percentage points per point to organ, gland, venom and essence recovery (up to +25).","flask"),node("Master Butcher",8,1,"+2 maximum non-unique butchering yield.","award")]},
@@ -19,7 +19,7 @@ export const resourceDetectionRange=talents=>15+3*harvestRank(talents,"woodcraft
 export const harvestPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(HARVEST_NODES).reduce((sum,k)=>sum+harvestRank(p.talents,k),0));
 export const forkSpent=(p,i)=>harvestRank(p.talents,i+"-1")+harvestRank(p.talents,i+"-2");
 export function harvestTalentReady(p,k,rank){
- const n=HARVEST_NODES[k];if(!n||harvestRank(p.talents,k)>=n.max||rank<n.rank||harvestPoints(p,rank)<1)return false;
+ const n=HARVEST_NODES[k];if(!n||harvestRank(p.talents,k)>=n.max||rank<n.rank+Math.max(0,harvestRank(p.talents,k))*5||harvestPoints(p,rank)<1)return false;
  if(k==="capstone")return HARVEST_BRANCHES.some((_,i)=>harvestRank(p.talents,i+"-3")>0);
  if(Object.hasOwn(HARVEST_NEUTRALS,k))return true;
  const [i,j]=k.split("-").map(Number);return j===0||harvestRank(p.talents,i+"-0")>0&&(j!==3||forkSpent(p,i)>=5);
