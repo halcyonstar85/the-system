@@ -1,4 +1,4 @@
-import {basicFishingTackleItem,artificialFlyItems,tinkerBaitItems,TINKER_BAIT,fishingGear,fishingBait,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
+import {tackleBoxName,TACKLE_BOX_ART,namedFishingTackle,basicFishingTackleItem,artificialFlyItems,tinkerBaitItems,TINKER_BAIT,fishingGear,fishingBait,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
 // Campaign stock and price policy. Arithmetic is always integer copper.
 export const COINS={pp:1000,gp:100,ep:50,sp:10,cp:1};
 export const SETTLEMENTS={
@@ -80,7 +80,7 @@ export function shopQuote(base,deal=false){
  base=Math.max(1,Math.floor(base));return {buy:Math.max(1,Math.ceil(base*(deal?.9:1))),sell:Math.max(1,Math.min(Math.ceil(base*.9),Math.floor(base*(deal?.6:.5))))};
 }
 export function showMoney(cp){const n=Math.max(0,Math.round(cp));if(!n)return "0 gp";return [Math.floor(n/100)?Math.floor(n/100).toLocaleString("en-US")+" gp":"",Math.floor(n%100/10)?Math.floor(n%100/10)+" sp":"",n%10?n%10+" cp":""].filter(Boolean).join(" ");}
-export function refreshedShop(shop,now){if(!shop)return null;if(shop.pending)return shop;const stock=withoutOrdinaryTackle(shop.stock??[]);if(stock.length!==(shop.stock??[]).length)shop={...shop,stock};return now>=Number(shop.lastRefill??now)+86400?{...shop,gold:Math.max(shop.gold,shop.reserve),lastRefill:now,barter:Object.fromEntries(Object.entries(shop.barter??{}).filter(([,b])=>now<Number(b.at)+86400))}:shop;}
+export function refreshedShop(shop,now){if(!shop)return null;if(shop.pending)return shop;const stock=withoutOrdinaryTackle(shop.stock??[]).map(row=>namedFishingTackle(row)?{...row,name:tackleBoxName(row.name),img:TACKLE_BOX_ART}:row);if(stock.length!==(shop.stock??[]).length||stock.some((row,n)=>row!==shop.stock[n]))shop={...shop,stock};return now>=Number(shop.lastRefill??now)+86400?{...shop,gold:Math.max(shop.gold,shop.reserve),lastRefill:now,barter:Object.fromEntries(Object.entries(shop.barter??{}).filter(([,b])=>now<Number(b.at)+86400))}:shop;}
 export function currentDeal(shop,actor,now){const b=shop.barter?.[actor];return !!shop.friendly||!!(b?.success&&now<b.at+86400);}
 export function canBarter(shop,actor,now){const b=shop.barter?.[actor];return !!shop.friendly||!b||now>=b.at+86400;}
 
@@ -165,10 +165,10 @@ export function generateStock(items,config,rng=Math.random){
  const size=SETTLEMENTS[config.settlement],vendor=VENDORS[config.vendor],pool=items.filter(i=>!flag(i).artificialFly&&!flag(i).tinkerBait&&eligibleStock(i,config));
  const groups=new Map();for(const i of pool){const k=itemCategory(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}
  const rows=[],seen=new Set(),target=Math.min(200,Math.max(1,config.stockCount||size.stock));
- const stockKey=i=>{const g=fishingGear(i);return g&&i.name===g.family+(g.bonus?" +"+g.bonus:"")?"fishing-gear:"+g.family+":"+g.bonus:i.uuid??i.name;};
+ const stockKey=i=>{const g=fishingGear(i);return g&&!g.frost&&namedFishingTackle(i)?"fishing-gear:"+g.family+":"+g.bonus:i.uuid??i.name;};
  const take=i=>{const key=stockKey(i);if(seen.has(key))return;seen.add(key);const cat=itemCategory(i),tier=rarityTier(i),bulk=["ammo","food","materials","fishing","goods","potions"].includes(cat)&&tier===0;
  const quantity=["ascensions","skills"].includes(cat)||tier>=2?1:cat==="fishing"&&/bait/i.test(i.name)?Math.max(12,Math.ceil(rng()*size.quantity*8)):Math.max(1,Math.ceil(rng()*size.quantity/(bulk?1:3)));
- rows.push({key,uuid:i.uuid,name:i.name,img:i.img,type:i.type,category:cat,tier,base:marketPrice(i),quantity});};
+ rows.push({key,uuid:i.uuid,name:namedFishingTackle(i)?tackleBoxName(i.name):i.name,img:namedFishingTackle(i)?TACKLE_BOX_ART:i.img,type:i.type,category:cat,tier,base:marketPrice(i),quantity});};
  // Basic tackle is mandatory, even with a one-entry stock limit or absent compendium.
  if(config.vendor==="fishing"){const basic=pool.find(i=>{const g=fishingGear(i);return g?.family==="Fishing Tackle"&&g.bonus===0;});if(basic)take(basic);else{const row=basicTackleStock(config);rows.push(row);seen.add(row.key);}const bait=pool.find(x=>/^Fishing Bait$/i.test(x.name));if(bait&&rows.length<target)take(bait);if(config.grade>0&&rows.length<target){const advanced=pool.filter(i=>!seen.has(stockKey(i))&&!/bait/i.test(i.name)).sort((a,b)=>rarityTier(b)-rarityTier(a)||marketPrice(b)-marketPrice(a));if(advanced.length)take(advanced[0]);}}
  if(["ascension","skillbook"].includes(config.vendor)&&config.grade>0&&rows.length<target){const advanced=pool.slice().sort((a,b)=>rarityTier(b)-rarityTier(a)||marketPrice(b)-marketPrice(a));if(advanced.length)take(advanced[0]);}

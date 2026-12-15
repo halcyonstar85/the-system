@@ -9,7 +9,7 @@ import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeW
 function coloredMoney(cp){return showMoney(cp).replace(/([\d,]+) (gp|sp|cp)\b/g,(_,amount,coin)=>'<span class="ts-coin ts-coin-'+coin+'" style="display:inline;font:inherit;white-space:nowrap;'+(coin==="gp"?'':'color:'+(coin==="sp"?'#c8d0da':'#d99566')+';')+'">'+amount+' '+coin+'</span>');}
 
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
-import {fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
+import {tackleBoxData,fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
 import {isExplorerPack,explorerContents} from "./playtest-rewards.mjs";
 import {playerSoldStock,prepareRestockStock,restockShop} from "./shop-restock.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
@@ -34,7 +34,7 @@ async function dialog(title,content,keys,action="Continue",width=520){
 async function confirmShop(title,content,action="Confirm"){
  return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-confirm"],window:{title},position:{width:440},content,buttons:[{action:"confirm",label:action,callback:()=>true},{action:"cancel",label:"Cancel",callback:()=>false,default:true}],close:()=>false});
 }
-function cleanItem(d){const data=clone(d.toObject?d.toObject():d);for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];data.system??={};data.system.quantity=1;if("equipped" in data.system)data.system.equipped=false;if("attuned" in data.system)data.system.attuned=false;if("container" in data.system)data.system.container=null;return data;}
+function cleanItem(d){const data=clone(d.toObject?d.toObject():d);for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];data.system??={};data.system.quantity=1;if("equipped" in data.system)data.system.equipped=false;if("attuned" in data.system)data.system.attuned=false;if("container" in data.system)data.system.container=null;return tackleBoxData(data);}
 const packNames=new Set(["ts-prof-materials","ts-prof-crafted","ts-prof-kits","ts-prof-training","ts-recipes-trainer","ts-standard-ascensions","ts-extended-ascensions","ts-fishing-ascensions","ts-general-books","ts-class-books"]);
 async function stockSources(config){
  const result=[],seen=new Set(),missing=[];

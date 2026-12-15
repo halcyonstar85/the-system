@@ -246,9 +246,9 @@ function selectBagInventory(w,key){
 async function chooseBagForSlot(w,index){
  const a=w.actor,v=inventoryView(a);
  if(!Number.isInteger(index)||index<0||index>=v.maxBags||v.slots[index])throw Error("Choose an empty bag slot.");
- const candidates=availableStorageBags(a,v);
- if(!candidates.length){ui.notifications.info("Move a crafted bag into prepared inventory first.");return;}
- const chosen=await foundry.applications.api.DialogV2.wait({window:{title:"Equip Bag · Slot "+(index+1)},content:'<div class="form-group"><label>Bag</label><select name="bag">'+candidates.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+" · "+bagCapacity(i)+' slots</option>').join("")+'</select></div>',buttons:[{action:"equip",label:"Equip Bag",callback:(event,button)=>button.form.elements.bag.value},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+ const candidates=availableStorageBags(a,v,index);
+ if(!candidates.length){ui.notifications.info(index===0?"Move a profession bag or Tackle Box into prepared inventory first.":"Move a crafted bag into prepared inventory first.");return;}
+ const chosen=await foundry.applications.api.DialogV2.wait({window:{title:index===0?"Equip Profession Bag":"Equip Bag · Slot "+(index+1)},content:'<div class="form-group"><label>Bag</label><select name="bag">'+candidates.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+" · "+bagCapacity(i)+' slots</option>').join("")+'</select></div>',buttons:[{action:"equip",label:"Equip Bag",callback:(event,button)=>button.form.elements.bag.value},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
  if(chosen){await equipStorageBag(a,chosen,index);selectBagInventory(w,chosen);}
 }
 function toggleBag(a){const w=bags.get(a.uuid);if(w?.root.isConnected){w.root.remove();bags.delete(a.uuid);return;}return openBag(a);}
