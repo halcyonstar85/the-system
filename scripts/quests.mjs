@@ -352,3 +352,4 @@ export async function issueExpeditionQuest(plan){
  ui.notifications.info("Expedition quest offered.");
 }
 export async function updateExpeditionObjective(id,oid,value){gmOnly();return updateSharedObjective(id,oid,value);}
+export function expeditionObjectiveProgress(id,oid){gmOnly();return sharedObjectiveProgress(actorList(),id,oid);}
