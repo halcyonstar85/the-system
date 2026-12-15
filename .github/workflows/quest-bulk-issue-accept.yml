@@ -1,0 +1,16 @@
+name: Quest bulk controls validation
+on:
+  push:
+    branches: [quest-bulk-issue-accept]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check scripts/quests.mjs
+      - run: node --test tests/quest-manager-records.test.mjs tests/profession-advancement.test.mjs tests/window-manager.test.mjs
