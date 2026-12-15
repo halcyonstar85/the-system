@@ -109,7 +109,7 @@ function showPriority(row){
  prioritySeen=row.id;
  clearTimeout(priorityTimer);priorityNotice?.remove();
  const node=document.createElement("div");node.className="ts-priority-transmission";node.setAttribute("role","status");node.setAttribute("aria-live","polite");
- node.innerHTML='<div class="ts-priority-sweep" aria-hidden="true"></div><div class="ts-priority-content"><div class="ts-priority-emblem">'+SIDE_EMBLEM+'</div><div class="ts-priority-text"><small>S.I.D.E. // PRIORITY TRANSMISSION</small><strong>Hold that thought, agents.</strong><span>Command requests the floor for a moment.</span></div><div class="ts-priority-hand">'+HAND+'</div></div>';
+ node.innerHTML='<div class="ts-priority-sweep" aria-hidden="true"></div><div class="ts-priority-content"><div class="ts-priority-emblem">'+SIDE_EMBLEM+'</div><div class="ts-priority-text"><small>S.I.D.E. // PRIORITY TRANSMISSION</small><strong>Hold that thought, agents.</strong><span>The System is issuing a priority communication.</span></div><div class="ts-priority-hand">'+HAND+'</div></div>';
  document.body.append(node);priorityNotice=node;
  priorityTimer=setTimeout(()=>{node.remove();if(priorityNotice===node)priorityNotice=null;},PRIORITY_MS);
  void playCue(true);
