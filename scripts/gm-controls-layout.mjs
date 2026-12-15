@@ -1,4 +1,4 @@
-export const GM_TABS=[["progression","Progression"],["professions","Professions"],["encounters","Encounters"],["world","World & Scene"]];
+export const GM_TABS=[["progression","Progression"],["professions","Professions"],["encounters","Encounters"],["world","World & Scene"],["expeditions","Expeditions"]];
 export const GM_GROUPS={
  professions:[
   {title:"Character professions",domain:"profession",actions:[["train","Train Profession"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["catalog","Material & Recipe Catalog"]]},
@@ -12,6 +12,9 @@ export const GM_GROUPS={
   {title:"Creature placement",domain:"world",actions:[["placecreature","Place Creature"]]},
   {title:"Character harvesting",domain:"profession",hint:"Use Foundry’s target marker on the creature. The selected character receives rewards.",actions:[["installharvest","Install Native Harvest"],["harvest","Harvest Target"]]},
   {title:"Creature loot & harvesting",domain:"world",actions:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]]}
+ ],
+ expeditions:[
+  {title:"S.I.D.E. expedition operations",domain:"world",hint:"Generate a party-scaled portal adventure or manage the current expedition.",actions:[["generateexpedition","Generate Adventure"],["expeditiontracker","Dungeon Turn Tracker"]]}
  ],
  world:[
   {title:"Quests, vendors & puzzles",domain:"world",actions:[["quests","Quest Manager"],["shop","Create / Manage Shop"],["puzzle","Create / Manage Puzzle"]]},
