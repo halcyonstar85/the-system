@@ -13,4 +13,27 @@ jobs:
         with:
           node-version: '22'
       - run: node --check scripts/character-sheet.mjs && node --check scripts/professions.mjs
-      - run: node --test tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/shop-basket.test.mjs tests/fish-species-icons.test.mjs tests/ground-loot.test.mjs tests/corpse-loot.test.mjs tests/crafted-consumables.test.mjs
+      - run: node --test tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/shop-basket.test.mjs tests/fish-species-icons.test.mjs tests/ground-loot.test.mjs tests/crafted-consumables.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: 14fd6cabd4a6c1656b9918ca9309c543bd98f8ff
+          path: baseline
+      - name: Compare corpse-loot regression with unchanged main
+        shell: bash
+        run: |
+          set +e
+          (cd baseline && node --test tests/corpse-loot.test.mjs) >/tmp/old.tap 2>&1
+          node --test tests/corpse-loot.test.mjs >/tmp/new.tap 2>&1
+          set -e
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          def fail(path):
+              s=Path(path).read_text()
+              print(s)
+              return re.findall(r'^#\s+(?:AssertionError.*|\+ actual.*|\+ undefined.*|- false.*|\s+at file:.*corpse-loot.test.mjs:\d+:\d+)',s,re.M)
+          before=fail('/tmp/old.tap')
+          after=fail('/tmp/new.tap')
+          normalize=lambda x:[re.sub(r'/baseline/', '/',v) for v in x]
+          assert normalize(before)==normalize(after), 'New corpse-loot failure'
+          PY

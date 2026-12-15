@@ -1,3 +1,4 @@
+import {cookedStackKey} from "./profession-stacking.mjs";
 import {fishArtwork,applyPreparedFishArtwork} from "./fish-artwork.mjs";
 // Slot storage. Embedded item documents stay authoritative; bank entries are
 // stored separately and transferred in the actor's bulk update.
@@ -83,6 +84,12 @@ export function inventoryStackKey(item){
  if(!item||stackSize(item)<=1||item.system?.equipped||item.system?.attuned||item.system?.container||item.effects?.length)return null;
  const data=item.toObject?.()??item,s={...data.system},flags=stackFlags(data.flags),f=flags[ID];
  delete s.quantity;
+ // The generated consume activity can have a different document ID on each
+ // crafted food item; the actual meal and consumption behavior are identical.
+ if(f.craftedRecipe&&!f.material&&data.type==="consumable"&&(f.meal||s.type?.value==="food")){
+  const cooked=cookedStackKey(data,{[f.craftedRecipe]:{profession:"cooking"}});
+  if(cooked)return "cooked:"+cooked;
+ }
  if(basicFishingBait(item)){
   const m=f.materialDefinition??{},rawTier=tier(item)||m.rarity||"common";
   // Use the actual fishing behavior, not the item document type, provenance,
