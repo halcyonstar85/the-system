@@ -193,10 +193,10 @@ async function movePending(j,p){
  if(game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===scene.id))throw Error("Resolve movement in initiative while combat is active.");
  if(canvas.scene?.id!==scene.id)throw Error("Open the expedition scene before applying movement.");
  const r=p.layout.rooms.find(r=>r.id===pending.to),g=geometry(p),others=[...scene.tokens].filter(o=>o.id!==t.id);
- const route=findExpeditionRoute(p.layout,g,t,r,others);
  if(p.sourceSceneId)throw Error("Completed map: move along the actual route manually. Imported room zones are not a collision mesh.");
+ const route=findExpeditionRoute(p.layout,g,t,r,others);
  if(!route?.length)throw Error("No traversable route for this creature's footprint. Move manually or dismiss.");
- const before={x:t.x,y:t.y},dest=route.at(-1);
+ const before={x:t.x,y:t.y};
  if(typeof t.move!=="function")throw Error("Foundry token movement API unavailable.");
  const moved=await t.move(route,{animate:false,pan:false,showRuler:false,constrainOptions:{ignoreCost:true}});
  const actual=scene.tokens.get(t.id);
@@ -358,7 +358,7 @@ export async function openExpeditionTracker(){
 Hooks.on("updateToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)scheduleTracker();});
 Hooks.on("deleteToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)scheduleTracker();});
 Hooks.on("createToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)scheduleTracker();});
-Hooks.on("updateActor",()=>{if(tracker)scheduleTracker();});
+Hooks.on("updateActor",doc=>{const p=trackerPlan();if(p&&(doc.parent?.parent?.id===p.sceneId||p.enemies.some(e=>liveToken(p,e)?.actor?.id===doc.id)))scheduleTracker();});
 Hooks.on("updateJournalEntry",doc=>{if(doc.id===tracker?.journal.id)scheduleTracker();});
 Hooks.on("canvasReady",()=>{if(tracker)scheduleTracker();});
 
@@ -384,7 +384,7 @@ function downloadJSON(name,data){
 function partySummary(p){return p.map(a=>({name:a.name,level:level(a),professions:Object.fromEntries(Object.entries(professionState(a).learned).map(([k,s])=>[k,rankOf(s.xp,k)])),hp:Number(a.system?.attributes?.hp?.max)||0,ac:Number(a.system?.attributes?.ac?.value)||0}));}
 function exampleAdventure(){
  const l=makeLayout(false,true);
- return {schema:SCHEMA,name:"Example Expedition",biome:"Cavern",mission:"Containment",difficulty:"hazardous",brief:"Player-facing dispatch; replace this example.",overview:"GM-only story background.",rewards:"GM reward instructions.",event:"Environmental event and resolution.",omen:"Warning signs.",dc:12,layout:{width:W,height:H,rooms:l.rooms,paths:l.paths},rooms:[1,2,3,4,5].map(id=>({id,name:"Room "+id,text:"Read aloud.",gm:"GM instructions, DCs, choices and consequences."})),enemies:[{name:"Replace with exact installed monster name",role:"boss",room:4,point:[38,15]}],nodes:[],objectives:[{id:"resolve",text:"Resolve the anomaly."}],boss:{territory:[1,2,3,4],behavior:"Territorial",special:"Describe special behavior."},puzzle:false,markers:[{kind:"portal",name:"Arrival portal",room:1,point:[4,19],notes:"Entry and return point."}]};
+ return {schema:SCHEMA,name:"Example Expedition",biome:"Cavern",mission:"Containment",difficulty:"hazardous",brief:"Player-facing dispatch; replace this example.",overview:"GM-only story background.",rewards:"GM reward instructions.",event:"Environmental event and resolution.",omen:"Warning signs.",activityTables:{environment:["An adventure-specific environmental event."],omen:["A distinct warning sign."],opportunity:["A useful discovery or quiet opening."]},dc:12,layout:{width:W,height:H,rooms:l.rooms,paths:l.paths},rooms:[1,2,3,4,5].map(id=>({id,name:"Room "+id,text:"Read aloud.",gm:"GM instructions, DCs, choices and consequences."})),enemies:[{name:"Replace with exact installed monster name",role:"boss",room:4,point:[38,15]}],nodes:[],objectives:[{id:"resolve",text:"Resolve the anomaly."}],boss:{territory:[1,2,3,4],behavior:"Territorial",special:"Describe special behavior."},puzzle:false,markers:[{kind:"portal",name:"Arrival portal",room:1,point:[4,19],notes:"Entry and return point."}]};
 }
 export async function exportExpeditionContext(){
  gm();const list=roster();if(!list.length)throw Error("Configure your party roster first.");
