@@ -1,0 +1,58 @@
+/* Persistent, GM-only S.I.D.E. expedition monitor. */
+.ccs-cs.ts-expedition-tracker {
+  box-sizing:border-box; position:fixed; display:flex; flex-direction:column;
+  width:540px; height:min(780px,calc(100vh - 32px)); min-width:300px; min-height:320px;
+  max-width:calc(100vw - 16px); max-height:calc(100vh - 16px);
+  color:#e2eef4; background:linear-gradient(160deg,#14202b,#101923 72%);
+  border:1px solid #526d7d; border-radius:9px; box-shadow:0 12px 38px #0008;
+  overflow:hidden; resize:both; font-size:13px; line-height:1.45;
+}
+.ccs-cs.ts-expedition-tracker > header {
+  flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+  min-height:38px; gap:8px; padding:8px 10px; border-bottom:1px solid #3a5364;
+  background:linear-gradient(#2c4556,#182a37); color:#9bdcec; cursor:move;
+  font-size:12px; font-weight:700; letter-spacing:.035em;
+}
+.ccs-cs.ts-expedition-tracker > header > div {display:flex; gap:4px; align-items:center;}
+.ccs-cs.ts-expedition-tracker > header button {width:24px; height:24px; min-width:24px; padding:0; flex:none;}
+.ccs-cs.ts-expedition-tracker.collapsed {height:auto!important;min-height:0;resize:none;}
+.ccs-cs.ts-expedition-tracker.collapsed > :not(header) {display:none;}
+.ts-expedition-tracker .ts-exp-status {display:flex;justify-content:space-between;padding:6px 12px; color:#80a5b7; font-size:10px;letter-spacing:.11em; flex:none;}
+.ts-expedition-tracker .ts-exp-status [data-exp-state] {color:#7bd3b8;}
+.ts-expedition-tracker .ts-exp-body {min-height:0;flex:1 1 auto;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:2px 12px 14px;display:block;}
+.ts-expedition-tracker .ts-exp-title {display:grid;gap:2px;padding:4px 0 11px;}
+.ts-expedition-tracker .ts-exp-title b {font-size:15px;font-weight:650;color:#d8e9f2;}
+.ts-expedition-tracker small {font-size:11px;color:#9fb1be;line-height:1.35;}
+.ts-expedition-tracker .ts-exp-stats {display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin-bottom:12px;}
+.ts-expedition-tracker .ts-exp-stats > div {display:grid;gap:3px;}
+.ts-expedition-tracker .ts-exp-stats strong {font-size:14px;color:#e0edf4;}
+.ts-expedition-tracker .ts-exp-stats .cyan {color:#86d8ef;font-size:22px;font-variant-numeric:tabular-nums;}
+.ts-expedition-tracker .ts-exp-stats .amber {color:#e3b86a;}
+.ts-expedition-tracker .ts-exp-map {background:#192932;border-radius:7px;overflow:hidden;padding:6px;}
+.ts-expedition-tracker .ts-exp-map svg {display:block;width:100%!important;height:auto;max-height:330px;border:0!important;border-radius:4px;}
+.ts-expedition-tracker .ts-exp-legend {display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10px;color:#a6bdc9;margin:6px 0 10px;}
+.ts-expedition-tracker .ts-exp-field {display:grid;gap:4px;margin:9px 0;}
+.ts-expedition-tracker label {font-size:11px;color:#b8cbd5;}
+.ts-expedition-tracker select {width:100%;height:29px;min-height:29px;background:#162733;color:#e0edf4;border:1px solid #40596a;border-radius:4px;font-size:12px;padding:3px 7px;}
+.ts-expedition-tracker select option {color:#e0edf4;background:#162733;}
+.ts-expedition-tracker button {box-sizing:border-box;background:#1c303c;color:#dceaf0;border:1px solid #40596a;border-radius:5px;min-height:30px;height:auto;line-height:1.3;font-size:12px;white-space:normal;padding:6px 8px;margin:0;box-shadow:none;cursor:pointer;}
+.ts-expedition-tracker button:hover:not(:disabled) {border-color:#79c5dc;background:#294958;color:#fff;box-shadow:none;}
+.ts-expedition-tracker button:disabled {opacity:.45;cursor:default;}
+.ts-expedition-tracker .ts-exp-noise {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
+.ts-expedition-tracker .ts-exp-noise button {font-size:11px;padding:6px 3px;}
+.ts-expedition-tracker .ts-exp-noise .selected {background:#375c6e;border-color:#76b5c8;color:#fff;}
+.ts-expedition-tracker button.ts-exp-primary {width:100%;background:#245365;border-color:#42788a;color:#eefbff;padding:9px;margin:2px 0 10px;font-weight:650;}
+.ts-expedition-tracker .ts-exp-event {border-top:1px solid #405867;padding:12px 0 5px;}
+.ts-expedition-tracker .ts-exp-event-head {display:flex;align-items:center;justify-content:space-between;gap:5px;}
+.ts-expedition-tracker .ts-exp-event-head strong {font-size:11px;color:#89d1e4;letter-spacing:.035em;}
+.ts-expedition-tracker .threat .ts-exp-event-head strong {color:#ef9b9e;}
+.ts-expedition-tracker p {margin:5px 0;line-height:1.45;color:#dceaf0;font-size:12px;white-space:pre-line;}
+.ts-expedition-tracker .ts-exp-pending {display:grid;gap:5px;padding:8px;border:1px solid #765b60;background:#302a31;border-radius:5px;margin-bottom:10px;}
+.ts-expedition-tracker .ts-exp-pending b {color:#f1b1b3;}
+.ts-expedition-tracker .ts-exp-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0;}
+.ts-expedition-tracker details {border-top:1px solid #354d5b;margin-top:9px;padding:8px 0 0;}
+.ts-expedition-tracker summary {cursor:pointer;color:#a7d9e8;font-size:12px;font-weight:600;}
+.ts-expedition-tracker .ts-exp-room h2 {font-family:inherit;font-size:14px;line-height:1.3;color:#dceaf0;margin:8px 0 4px;}
+.ts-expedition-tracker .ts-exp-check {display:flex;align-items:center;gap:5px;}
+.ts-expedition-tracker .ts-exp-log {padding-left:20px;margin:5px 0;}
+.ts-expedition-tracker .ts-exp-log li {font-size:11px;color:#acbeca;padding:5px 0;border-bottom:1px solid #293d4a;}
