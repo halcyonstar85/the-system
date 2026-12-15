@@ -1,4 +1,4 @@
-import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
+import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,matchingInventoryStacks,combineInventoryStacks,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -184,7 +184,7 @@ function purseHTML(a){
  return '<div class="ts-coin-purse-head"><i class="fas fa-coins" aria-hidden="true"></i><div><b>Coin Balance</b><small>'+esc(total.toLocaleString(undefined,{maximumFractionDigits:2}))+' GP total value</small></div></div><div class="ts-coin-purse-grid">'+coinPurseRows(coins).map(({key,name,amount})=>'<label class="ts-coin-purse-row" data-coin="'+esc(key)+'"><i class="fas fa-coins" aria-hidden="true"></i><span>'+esc(name)+' <small>'+esc(key.toUpperCase())+'</small></span><input type="number" min="0" step="1" data-currency="'+esc(key)+'" value="'+esc(amount)+'" aria-label="'+esc(name)+' coins"></label>').join("")+'</div>';
 }
 export function inventorySlotHTML({key,name,img,quantity=1,rarity="",selected=false,slot=null}){
- return '<div class="ccs-bag-card ts-inv-card'+(selected?" selected":"")+'" data-storage-id="'+esc(key)+'"'+(Number.isInteger(slot)?' data-inventory-slot="'+slot+'"':'')+'>'+btn("item:"+key,name,'<img'+rarityAttribute(rarity)+' src="'+esc(img||"icons/svg/item-bag.svg")+'" alt=""><span class="ts-inv-item-name">'+esc(name)+'</span>'+(Number(quantity)>1?'<small class="ts-inv-stack-count">'+esc(quantity)+'</small>':""),'aria-pressed="'+selected+'"')+'</div>';
+ return '<div class="ccs-bag-card ts-inv-card'+(selected?" selected":"")+'" data-storage-id="'+esc(key)+'"'+(Number.isInteger(slot)?' data-inventory-slot="'+slot+'"':'')+'>'+btn("item:"+key,name,'<img draggable="false"'+rarityAttribute(rarity)+' src="'+esc(img||"icons/svg/item-bag.svg")+'" alt=""><span class="ts-inv-item-name">'+esc(name)+'</span>'+(Number(quantity)>1?'<small class="ts-inv-stack-count">'+esc(quantity)+'</small>':""),'aria-pressed="'+selected+'"')+'</div>';
 }
 function paintBag(w){
  const a=w.actor,v=inventoryView(a),query=w.search.toLowerCase();
@@ -568,7 +568,10 @@ function installItemContext(w){
  add("View Item","eye",()=>openItemSheet(a,item),!overflowItem(item));
  add("Edit","edit",()=>openItemSheet(a,item,true),owned&&accessible&&(game.user.isGM||!item.getFlag(ID,"material")));
  add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&accessible&&item.canDuplicate!==false);
- if(root.classList.contains("ts-inventory-window"))add("Send to Guild Bank","landmark",()=>confirmBankDeposit(a,item),owned&&bankDepositAllowed(a,item),"action");
+ if(root.classList.contains("ts-inventory-window")){
+  add("Combine Matching Stacks","layer-group",()=>combineInventoryStacks(a,item.id,()=>paintBag(w)),owned&&matchingInventoryStacks(a,item).length>0,"action");
+  add("Send to Guild Bank","landmark",()=>confirmBankDeposit(a,item),owned&&bankDepositAllowed(a,item),"action");
+ }
  add("Drop Item","box-open",()=>game.modules.get(ID).api.dropItem(item),owned&&accessible&&!!game.modules.get(ID)?.api?.canDropItem?.(item),"action");
  add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&accessible&&item.canDelete!==false);
  add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info),...(game.user.isGM?{whisper:[game.user.id]}:{})}):item.displayCard();});
@@ -619,10 +622,14 @@ function installDragDrop(w){
  const {root,actor:a}=w;installItemTips(w);installItemContext(w);
  root.addEventListener("dragstart",e=>{
  const b=e.target.closest("button[data-do]");if(!b||!draggableAction(b.dataset.do))return;
- const [op,k,i]=b.dataset.do.split(":");const item=a.items.get(k),activity=item?.system.activities?.get(i);
- const native=(["item","gearitem","useitem"].includes(op)&&item)?item.toDragData():null;
+ const [op,k,i]=b.dataset.do.split(":");const item=a.items.get(k),activity=item?.system.activities?.get?.(i);
+ const inventoryDrag=item&&(root.classList.contains("ts-inventory-window")&&op==="item"||b.closest("[data-potion-belt-drop]"));
+ // Register the local drag before constructing optional shortcut data. Plain
+ // inventory materials need no native activity or Foundry drag document.
+ if(inventoryDrag&&e.dataTransfer){e.stopPropagation();e.dataTransfer.setData(INVENTORY_DRAG_MIME,JSON.stringify({actor:a.uuid,key:item.id}));e.dataTransfer.effectAllowed="copyMove";}
+ const native=(["item","gearitem","useitem"].includes(op)&&item)?item.toDragData?.():null;
  const data=shortcutDragData(a,b.dataset.do,b.getAttribute("aria-label")||b.title||b.textContent.trim(),b.querySelector("img")?.getAttribute("src")||(item?abilityArtwork(item,activity):null),native);
- if(!data||!e.dataTransfer)return;e.stopPropagation();e.dataTransfer.setData("text/plain",JSON.stringify(data));if(item&&(root.classList.contains("ts-inventory-window")&&op==="item"||b.closest("[data-potion-belt-drop]"))){e.dataTransfer.setData(INVENTORY_DRAG_MIME,JSON.stringify({actor:a.uuid,key:item.id}));e.dataTransfer.effectAllowed="copyMove";}else e.dataTransfer.effectAllowed="copy";
+ if(!data||!e.dataTransfer)return;e.stopPropagation();e.dataTransfer.setData("text/plain",JSON.stringify(data));if(!inventoryDrag)e.dataTransfer.effectAllowed="copy";
  });
  root.addEventListener("dragover",e=>{const types=Array.from(e.dataTransfer?.types??[]),bank=types.includes(BANK_DRAG_MIME);if(bank&&((!root.classList.contains("ts-inventory-window")&&!e.target.closest("[data-potion-belt-drop]"))||!atGuildBank(a)||!inventoryDropDestination(w,inventoryView(a),e.target)))return;e.preventDefault();e.dataTransfer.dropEffect=bank||types.includes(INVENTORY_DRAG_MIME)?"move":"copy";root.classList.add("ccs-cs-drop");});
  root.addEventListener("dragleave",e=>{if(!root.contains(e.relatedTarget))root.classList.remove("ccs-cs-drop");});

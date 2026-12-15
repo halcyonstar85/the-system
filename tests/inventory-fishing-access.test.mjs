@@ -43,3 +43,10 @@ test("all resource nodes reject overflow and obelisk distance does not restrict 
  assert.equal(obeliskInRange(token,tile,{}),true);
  assert.equal(obeliskInRange({...token,parent:{id:"other"}},tile,{}),false);
 });
+
+test("opening inventory consolidates existing basic bait stacks with different import records",()=>{
+ const bait=(key,q,type,flags,price)=>item(key,"prepared",q,{name:"Fishing Bait",type,system:{quantity:q,rarity:"common",price},flags:{[ID]:{inventoryLocation:"prepared",...flags}}});
+ const rows=[bait("a",8,"loot",{material:"bait",materialDefinition:{tags:["bait"]},craftWriteId:"a"},undefined),bait("b",7,"consumable",{professionPackKey:"old",craftWriteId:"b"},{value:5,denomination:"cp"})];
+ const p=stackNormalizationPlan(actor(rows));
+ assert.equal(p.updates.find(x=>x._id==="a")["system.quantity"],15);assert.deepEqual(p.deletes,["b"]);
+});
