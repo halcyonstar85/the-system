@@ -1,0 +1,15 @@
+name: Verify bait stack capacity
+on:
+  push:
+    branches: [bait-stack-100]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/profession-slot-tackle-box.test.mjs tests/fishing-equipment.test.mjs tests/fishing-transaction.test.mjs tests/fishing-vendor-stock.test.mjs tests/shop-basket.test.mjs

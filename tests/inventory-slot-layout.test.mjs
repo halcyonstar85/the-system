@@ -72,16 +72,16 @@ test("crafted and compendium Fishing Bait stacks of 8 and 7 merge into 15 despit
  const b=bait("b",7,4,{name:"Fishing Bait",tags:["bait"],baseId:"bait",img:"new.webp"},{professionPackKey:"material:bait",guildBankTransfer:"receipt"});
  b.flags.core={sourceId:"Compendium.world.ts-prof-materials.Item.bait"};
  b.flags.dnd5e={sourceId:"old",itemOrigin:"Compendium.world.ts-prof-materials.Item.bait"};
- assert.equal(stackSize(a),20);assert.ok(sameInventoryStack(a,b));
+ assert.equal(stackSize(a),100);assert.ok(sameInventoryStack(a,b));
  const p=storageSlotDropPlan(view(zone([a,b]),zone([])),a,"prepared",4,"b");
  assert.deepEqual(p.deletes,["a"]);assert.equal(p.mergedInto,"b");
  assert.equal(p.patches.find(x=>x._id==="b")["system.quantity"],15);
  const cross=storageSlotDropPlan(view(zone([a]),zone([b])),a,"packed",4,"b");
  assert.equal(cross.patches.find(x=>x._id==="b")["system.quantity"],15);
- b.system.quantity=17;
+ b.system.quantity=97;
  const partial=storageSlotDropPlan(view(zone([a,b]),zone([])),a,"prepared",4,"b");
  assert.deepEqual(partial.deletes,[]);
- assert.equal(partial.patches.find(x=>x._id==="b")["system.quantity"],20);
+ assert.equal(partial.patches.find(x=>x._id==="b")["system.quantity"],100);
  assert.equal(partial.patches.find(x=>x._id==="a")["system.quantity"],5);
  b.flags[ID].materialDefinition.masterwork=true;assert.equal(sameInventoryStack(a,b),false);
  b.flags[ID].materialDefinition.masterwork=false;b.system.rarity="rare";assert.equal(sameInventoryStack(a,b),false);
@@ -100,7 +100,7 @@ test("basic crafted and native purchased bait merge despite type, price and sour
  const crafted={...item("a","Fishing Bait",1),system:{quantity:8,rarity:"common"},flags:{[ID]:{material:"bait",materialDefinition:{tags:["bait"],level:0},[POS]:1,craftedRecipe:"fishing-bait"}}};
  const purchased={...item("b","Fishing Bait",4),type:"consumable",system:{quantity:7,rarity:"common",price:{value:5,denomination:"cp"},description:{value:"Original vendor description"},uses:{max:"1",spent:0}},flags:{[ID]:{[POS]:4,professionPackKey:"material:bait"},ddbimporter:{id:123},core:{sourceId:"Compendium.io.Item.bait"}}};
  assert.ok(sameInventoryStack(crafted,purchased));
- assert.equal(stackSize(crafted),20);assert.equal(stackSize(purchased),20);
+ assert.equal(stackSize(crafted),100);assert.equal(stackSize(purchased),100);
  const p=storageSlotDropPlan(view(zone([crafted,purchased]),zone([])),crafted,"prepared",4,"b");
  assert.equal(p.patches.find(x=>x._id==="b")["system.quantity"],15);assert.deepEqual(p.deletes,["a"]);
  purchased.flags[ID].artificialFly="fly";assert.equal(sameInventoryStack(crafted,purchased),false);delete purchased.flags[ID].artificialFly;
@@ -119,4 +119,21 @@ test("split 15 bait into 8 and 7, keep the source slot and reserve an empty slot
  const p=storageSlotDropPlan(after,b,"prepared",1,"a");
  assert.equal(p.patches.find(x=>x._id==="a")["system.quantity"],15);assert.deepEqual(p.deletes,["b"]);
  assert.throws(()=>inventorySplitPlan(view({capacity:1,items:[{...a,flags:{[ID]:{material:"bait",[POS]:0}}}]},zone([])),a,3),/free inventory slots/);
+});
+
+test("bait stacks hold 100, while meals, fish and ordinary materials retain their previous limits",()=>{
+ const bait=item("a","Forest Fishing Bait",1);bait.type="consumable";
+ const fly=item("b","Artificial Fly Fishing Bait",2);fly.type="consumable";fly.flags[ID].artificialFly="fly";
+ const charge=item("c","Tinker Fishing Charge",3);charge.type="consumable";charge.flags[ID].tinkerBait="blast";
+ const meal=item("d","Cooked Fish",4);meal.flags[ID].meal={tempHP:2};
+ const fish=item("e","River Trout",5);fish.flags[ID].materialDefinition={tags:["fish","food"]};
+ for(const i of [bait,fly,charge])assert.equal(stackSize(i),100);
+ assert.equal(stackSize(meal),20);assert.equal(stackSize(fish),20);assert.equal(stackSize(item("ore","Iron Ore",0)),50);
+ const a=item("a","Fishing Bait",1),b=item("b","Fishing Bait",4);
+ a.system.quantity=40;b.system.quantity=90;
+ const v=view(zone([a,b]),zone([]));
+ const p=storageSlotDropPlan(v,a,"prepared",4,"b");
+ assert.equal(p.patches.find(x=>x._id==="b")["system.quantity"],100);
+ assert.equal(p.patches.find(x=>x._id==="a")["system.quantity"],30);
+ assert.deepEqual(inventorySplitPlan(v,b,45),{location:"prepared",slot:0,quantity:45,remaining:45});
 });
