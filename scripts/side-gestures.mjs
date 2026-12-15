@@ -2,11 +2,18 @@ const ID="the-system", CHANNEL="module."+ID, TYPE="side-gesture-v1";
 const SEND_MS=65, HEARTBEAT_MS=1000, EXPIRE_MS=3500, PING_MS=700;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
-const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x2="0" y2="1"><stop stop-color="#7cdbff" stop-opacity=".50"/><stop offset="1" stop-color="#17658f" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="#a5ecff" stroke-width="1.8" stroke-linejoin="round"/><g stroke="#70d6ff" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="#e2faff" stroke-width="1"/></svg>';
+const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
 const sceneKey=()=>canvas.ready&&canvas.scene?{scene:canvas.scene.id,level:canvas.level?.id??null}:null;
 export function sameGestureScene(a,b){return !!a&&!!b&&a.scene===b.scene&&(a.level??null)===(b.level??null);}
 export function validGesturePoint(p){return !!p&&typeof p.x==="number"&&typeof p.y==="number"&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<1e7&&Math.abs(p.y)<1e7;}
-function userColor(user){const s=String(user?.color??"");return /^#[0-9a-f]{6}$/i.test(s)?s:"#70d6ff";}
+export function gestureColor(value){
+ const raw=String(value?.css??value??"").trim();
+ if(/^#[0-9a-f]{6}$/i.test(raw))return raw.toLowerCase();
+ if(/^#[0-9a-f]{3}$/i.test(raw))return "#"+[...raw.slice(1)].map(c=>c+c).join("").toLowerCase();
+ const n=typeof value==="number"||typeof value==="object"&&value!==null?Number(value):/^0x[0-9a-f]{1,6}$/i.test(raw)?Number(raw):NaN;
+ return Number.isInteger(n)&&n>=0&&n<=0xffffff?"#"+n.toString(16).padStart(6,"0"):"#70d6ff";
+}
+function userColor(user){return gestureColor(user?.color);}
 function send(action,extra={}){const scene=action==="hide"?(localScene??sceneKey()):(sceneKey()??localScene);if(!scene)return;game.socket.emit(CHANNEL,{type:TYPE,action,user:game.user.id,...scene,...extra});}
 function onBoard(e){return !!board&&!!e?.target&&(e.target===board||(e.target instanceof Node&&board.contains(e.target)));}
 function makeOverlay(){
@@ -87,7 +94,7 @@ function allowPull(user){return !!user?.isGM||!!game.settings.get(ID,"gesturePla
 function showPullMarker(user,p){
  const node=document.createElement("div");node.className="ts-gesture-pull";node.style.color=userColor(user);
  const img=document.createElement("span");img.className="ts-gesture-pull-symbol";node.append(img);makeOverlay().append(node);
- const marker={node,x:p.x,y:p.y,end:performance.now()+2400};markers.add(marker);draw(marker);wake();
+ const marker={node,userId:user.id,x:p.x,y:p.y,end:performance.now()+2400};markers.add(marker);draw(marker);wake();
 }
 function displayPing(user,p,pull){
  const now=performance.now(),previous=lastPing.get(user.id)??-Infinity;
@@ -97,8 +104,10 @@ function displayPing(user,p,pull){
   showPullMarker(user,p);
   Promise.resolve(canvas.animatePan({x:p.x,y:p.y,duration:550})).catch(e=>console.warn(ID,"Gesture pan",e));
  }else{
-  const data={scene:canvas.scene.id,style:"pulse",zoom:canvas.stage?.scale?.x??1,pull:false};
-  Promise.resolve(canvas.controls.handlePing(user,p,data)).catch(e=>console.warn(ID,"Gesture ping",e));
+  const color=userColor(user),options={style:"pulse",color,color2:color};
+  const controls=canvas.controls;
+  const draw=canvas.isOffscreen(p)?controls.drawOffscreenPing:controls.drawPing;
+  Promise.resolve(draw.call(controls,p,options)).catch(e=>console.warn(ID,"Gesture ping",e));
  }
 }
 function receive(msg){
@@ -145,3 +154,5 @@ Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");
 Hooks.on("canvasTearDown",clearScene);
 Hooks.on("canvasPan",()=>{if(active&&lastClient&&onBoard(lastClient))updateLocal(lastClient);});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
+
+Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)hand.node.style.color=color;for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
