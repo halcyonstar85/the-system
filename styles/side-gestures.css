@@ -43,7 +43,10 @@
 .ts-gesture-grab{--ts-hand-mask:url("../assets/gesture-hands/grab-approved.png");--ts-mask-w:108px;--ts-mask-h:112px;--ts-mask-x:51.69px;--ts-mask-y:10.98px}
 .ts-gesture-middle{--ts-hand-mask:url("../assets/gesture-hands/middle-approved.png");--ts-mask-w:76.16px;--ts-mask-h:125.44px;--ts-mask-x:37.32px;--ts-mask-y:2.28px}
 .ts-gesture-drop{--ts-hand-mask:url("../assets/gesture-hands/drop-approved.png");--ts-mask-w:132px;--ts-mask-h:108px;--ts-mask-x:26px;--ts-mask-y:56px}
-.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab,.ts-gesture-hand .ts-gesture-middle,.ts-gesture-hand .ts-gesture-drop{opacity:0}
+.ts-gesture-pinch{--ts-hand-mask:url("../assets/gesture-hands/pinch-approved.png");--ts-mask-w:120px;--ts-mask-h:91px;--ts-mask-x:12px;--ts-mask-y:34px}
+.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab,.ts-gesture-hand .ts-gesture-middle,.ts-gesture-hand .ts-gesture-drop,.ts-gesture-hand .ts-gesture-pinch{opacity:0}
+.ts-gesture-hand.ts-gesture-pinching .ts-gesture-pinch{opacity:1}
+.ts-gesture-hand.ts-gesture-pinching .ts-gesture-neutral{opacity:0}
 .ts-gesture-hand.ts-gesture-drop-active .ts-gesture-drop{opacity:1}
 .ts-gesture-hand.ts-gesture-drop-active .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-drop-active .ts-gesture-point,.ts-gesture-hand.ts-gesture-drop-active .ts-gesture-grab,.ts-gesture-hand.ts-gesture-drop-active .ts-gesture-middle{opacity:0}
 .ts-gesture-hand.ts-gesture-middle-active .ts-gesture-middle{opacity:1}
@@ -58,4 +61,5 @@
 .ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-name{color:inherit;color:color-mix(in srgb,currentColor 80%,#d1efff)}
 .ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-middle-active .ts-gesture-name{top:calc(123.16px*var(--ts-hand-scale) + 4px)}
 .ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-drop-active .ts-gesture-name{top:calc(52px*var(--ts-hand-scale) + 4px)}
+.ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-pinching .ts-gesture-name{top:calc(57px*var(--ts-hand-scale) + 4px)}
 @media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-mesh,.ts-gesture-hand .ts-gesture-name{transition:none!important}}

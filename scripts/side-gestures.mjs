@@ -4,12 +4,12 @@ const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
 let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, heldButtons=0;
 const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
 const pendingPulls=new Map();let localPin=null, specialMode=null, specialStartedGesture=false, shiftCapture=false;
-let gmDragToken=null,gmPressedToken=null,gmDragEnded=false,gmPressClient=null,gmPointerGrip=false;
+let gmDragToken=null,gmPressedToken=null,gmDragEnded=false,gmPressClient=null,gmPointerGrip=false,gmPressTime=0,gmPressMoved=false,gmLeftDown=false;
 const observedTokenPrototypes=new WeakSet();
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 // Approved scanline hologram pose masks. CSS aligns each pose to the cursor.
-const HAND_SPRITES='<span class="ts-gesture-mesh ts-gesture-neutral"></span><span class="ts-gesture-mesh ts-gesture-point"></span><span class="ts-gesture-mesh ts-gesture-grab"></span><span class="ts-gesture-mesh ts-gesture-middle"></span><span class="ts-gesture-mesh ts-gesture-drop"></span>';
+const HAND_SPRITES='<span class="ts-gesture-mesh ts-gesture-neutral"></span><span class="ts-gesture-mesh ts-gesture-point"></span><span class="ts-gesture-mesh ts-gesture-grab"></span><span class="ts-gesture-mesh ts-gesture-middle"></span><span class="ts-gesture-mesh ts-gesture-drop"></span><span class="ts-gesture-mesh ts-gesture-pinch"></span>';
 export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
 const GM_GESTURES=Object.freeze({
  avatar:'<svg viewBox="0 0 110 110" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.6"><g class="ts-gesture-orbit"><circle cx="55" cy="55" r="49" stroke-dasharray="23 9 4 9" opacity=".7"/><path d="M55 1v9M55 100v9M1 55h9M100 55h9" stroke="#efc16b" stroke-width="2"/></g><path d="M55 13 91 34v42L55 97 19 76V34Z" fill="currentColor" fill-opacity=".12" stroke-width="1.8"/><path d="M55 20 83 37v36L55 90 27 73V37Z" opacity=".4"/><path d="M55 28 76 68 55 58 34 68Z M55 28v30M41 78h28" stroke="#efc16b" stroke-width="3" stroke-linejoin="round"/><circle cx="55" cy="53" r="3.6" fill="#efc16b" stroke="none"/></g></svg>',
@@ -69,6 +69,15 @@ const shortestAngle=(a,b)=>((b-a+180)%360+360)%360-180;
 export function gestureDirection(dx,dy){return Math.atan2(dx,-dy)*180/Math.PI;}
 export function gesturePose(held,lastMove,now){return !!held||now-lastMove<POSE_IDLE_MS;}
 export function gestureHandPose(buttons,lastMove,now,middle=false,drop=false){return drop===true?"drop":middle===true?"middle":buttons&2?"grab":gesturePose(buttons&1,lastMove,now)?"point":"idle";}
+// GM movement alone never points. Keep the map-pull and token-pickup
+// artwork separate, and preserve the existing persistent F/G overrides.
+export function renderedGesturePose(isGM,buttons,lastMove,now,middle=false,drop=false,planted=false){
+ if(drop)return "drop";
+ if(middle)return "middle";
+ if(planted)return "grab";
+ if(isGM)return buttons===3?"pinch":buttons&2?"grab":buttons&1?"point":"idle";
+ return gestureHandPose(buttons,lastMove,now);
+}
 export function gestureButtons(buttons,held=false){return Number.isInteger(buttons)&&buttons>=0&&buttons<=3?buttons:held===true?1:0;}
 // GM pointer state is visual only: a native left drag uses the grab pose,
 // but ordinary native clicks and right-button camera movement are untouched.
@@ -83,18 +92,24 @@ export function nativeTokenGestureDrag(layer,pressed,observed){
  if(!layer)return false;
  if(layer._draggedToken)return true;
  if(observed)return true;
- if(pressed?.mouseInteractionManager?.isDragging===true)return true;
+ if(pressed?.isDragged===true||pressed?.mouseInteractionManager?.isDragging===true)return true;
+ if((layer.controlled??[]).some(t=>t.isDragged===true))return true;
  // A drag preview belongs to an original token. Placement previews do not.
- return (layer.preview?.children??[]).some(t=>!!t?._original&&t._original.document?.documentName==="Token");
+ return (layer.preview?.children??[]).some(t=>t?.previewType==="dragging"||!!t?._original&&t._original.document?.documentName==="Token");
 }
 export function isShiftPullClick(event){
  return event?.button===0&&event.shiftKey===true&&!event.altKey&&!event.ctrlKey&&!event.metaKey;
 }
+export function gmHandInput({leftDown,shift,token,nativeDrag,moved,elapsed,holdMs=500}){
+ if(shift)return leftDown?2:0;
+ if(nativeDrag||leftDown&&token)return 3;
+ return leftDown&&!moved&&elapsed>=holdMs?1:0;
+}
 function localVisualButtons(buttons=heldButtons){
  if(!game.user.isGM)return gestureButtons(buttons);
- const nativeDrag=nativeTokenGestureDrag(canvas.tokens,gmPressedToken,gmDragToken);
- const dragging=!shiftCapture&&(nativeDrag||gmPointerGrip&&!!(buttons&1));
- return gmGestureButtons(buttons,shiftCapture,dragging);
+ const nativeDrag=!gmDragEnded&&nativeTokenGestureDrag(canvas.tokens,gmPressedToken,gmDragToken);
+ const hold=globalThis.foundry?.canvas?.interaction?.MouseInteractionManager?.LONG_PRESS_DURATION_MS;
+ return gmHandInput({leftDown:gmLeftDown,shift:shiftCapture,token:gmPressedToken||gmPointerGrip,nativeDrag,moved:gmPressMoved,elapsed:performance.now()-gmPressTime,holdMs:Number.isFinite(hold)?hold:500});
 }
 // Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
 export function springGesture(value,velocity,target,dt){
@@ -105,7 +120,7 @@ export function springGesture(value,velocity,target,dt){
 }
 function resetMotion(h){
  h.motion=null;
- h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing","ts-gesture-pressed","ts-gesture-middle-active","ts-gesture-drop-active");
+ h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing","ts-gesture-pressed","ts-gesture-middle-active","ts-gesture-drop-active","ts-gesture-pinching");
  h.node.style.removeProperty("--ts-gesture-angle");
  h.node.style.removeProperty("--ts-gesture-stretch");
 }
@@ -119,20 +134,21 @@ function animateMotion(h,p,now){
  m.time=now;
  if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
  const hand=h.node.dataset.gestureStyle==="player"||h.node.dataset.gestureStyle==="gauntlet";
- const pose=gestureHandPose(h.planted?2:h.buttons??0,m.lastMove,now,h.middle,h.drop),pointing=pose==="point"||pose==="grab",grabbing=hand&&pose==="grab",middle=hand&&pose==="middle",dropping=hand&&pose==="drop";
+ const pose=renderedGesturePose(h.isGM,h.buttons??0,m.lastMove,now,h.middle,h.drop,h.planted),pointing=pose==="point"||pose==="grab",grabbing=hand&&pose==="grab",middle=hand&&pose==="middle",dropping=hand&&pose==="drop",pinching=hand&&pose==="pinch";
  if(hand){
   const point=pose==="point";
   if(h.node.classList.contains("ts-gesture-pointing")!==point)h.node.classList.toggle("ts-gesture-pointing",point);
   if(h.node.classList.contains("ts-gesture-grabbing")!==grabbing)h.node.classList.toggle("ts-gesture-grabbing",grabbing);
   if(h.node.classList.contains("ts-gesture-middle-active")!==middle)h.node.classList.toggle("ts-gesture-middle-active",middle);
   if(h.node.classList.contains("ts-gesture-drop-active")!==dropping)h.node.classList.toggle("ts-gesture-drop-active",dropping);
+  if(h.node.classList.contains("ts-gesture-pinching")!==pinching)h.node.classList.toggle("ts-gesture-pinching",pinching);
   const pressed=!!(h.buttons&3);
   if(h.node.classList.contains("ts-gesture-pressed")!==pressed)h.node.classList.toggle("ts-gesture-pressed",pressed);
  }
  const effects=swayEnabled&&!motionPreference?.matches;
  // The fingertip is always fixed to the actual cursor; only the artwork rotates.
  const restingAngle=grabbing&&!h.planted?-8:0;
- let target=hand?(pose==="point"?m.direction:restingAngle):0;
+ let target=hand?(pose==="point"&&!h.isGM?m.direction:restingAngle):0;
  if(effects&&!hand&&pointing)target=clamp(dx*-.42,-9,9);
  target=m.angle+shortestAngle(m.angle,target);
  if(effects){
@@ -144,7 +160,7 @@ function animateMotion(h,p,now){
  if(h.node.style.getPropertyValue("--ts-gesture-angle")!==angle)h.node.style.setProperty("--ts-gesture-angle",angle);
  if(h.node.style.getPropertyValue("--ts-gesture-stretch")!==stretch)h.node.style.setProperty("--ts-gesture-stretch",stretch);
  m.energy*=Math.exp(-15*Math.min(dt,.25));if(m.energy<.0002)m.energy=0;
- return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,hand?(pose==="point"?m.direction:restingAngle):0))>.1||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch-(effects&&grabbing?-2:0))>.08||m.energy>0;
+ return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,hand?(pose==="point"&&!h.isGM?m.direction:restingAngle):0))>.1||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch-(effects&&grabbing?-2:0))>.08||m.energy>0;
 }
 export function trailSample(previous,p,now){
  if(!previous)return "reset";
@@ -187,11 +203,11 @@ function updateHand(user,p,local=false,buttons=0,planted=false,middle=local&&spe
  drop=allowedDropGesture(user,drop);
  middle=!drop&&allowedMiddleGesture(user,middle);
  const visual=local?localVisualButtons(buttons):gestureButtons(buttons);
- const forceHand=middle||drop||!!user.isGM&&(planted===true||!!(visual&2));
+ const forceHand=middle||drop||!!user.isGM&&(planted===true||visual!==0);
  let h=hands.get(user.id);
- if(!h){h={node:createHand(user,forceHand),x:p.x,y:p.y,tx:p.x,ty:p.y,local,middle,drop,forceHand,seen:performance.now()};hands.set(user.id,h);}
+ if(!h){h={node:createHand(user,forceHand),x:p.x,y:p.y,tx:p.x,ty:p.y,local,isGM:!!user.isGM,middle,drop,forceHand,seen:performance.now()};hands.set(user.id,h);}
  else if(h.middle!==middle||h.drop!==drop||h.forceHand!==forceHand){h.middle=middle;h.drop=drop;h.forceHand=forceHand;resetMotion(h);paintHand(h.node,user,forceHand);}
- h.tx=p.x;h.ty=p.y;h.buttons=visual;h.planted=planted===true;h.seen=performance.now();
+ h.isGM=!!user.isGM;h.tx=p.x;h.ty=p.y;h.buttons=visual;h.planted=planted===true;h.seen=performance.now();
  if(local||h.planted){h.x=p.x;h.y=p.y;if(draw(h))wake();else if(!local)wake();}
  else wake();
 }
@@ -339,7 +355,12 @@ function receive(msg){
  else if(msg.action==="ping"||msg.action==="pull")displayPing(user,p,msg.action==="pull");
 }
 function syncHeld(e){
- if(game.user.isGM&&e.type==="pointermove"&&nativeTokenGestureDrag(canvas.tokens,gmPressedToken,gmDragToken))return;
+ if(game.user.isGM){
+  if(e.type==="pointermove")return; // explicit down/up, not synthetic move masks
+  if((e.type==="pointerup"||e.type==="mouseup")&&e.button===0){
+   clearTokenGestureDrag();gmDragEnded=true;heldButtons&=~1;publishNativePose();return;
+  }
+ }
  const next=heldButtons&Number(e.buttons??0)&3;
  if(next===heldButtons)return;
  heldButtons=next;
@@ -374,7 +395,7 @@ function latchTokenGrip(e){
  gmPointerGrip=true;return true;
 }
 function clearTokenGestureDrag(){
- gmDragToken=null;gmPressedToken=null;gmDragEnded=false;gmPressClient=null;gmPointerGrip=false;
+ gmDragToken=null;gmPressedToken=null;gmDragEnded=false;gmPressClient=null;gmPointerGrip=false;gmPressTime=0;gmPressMoved=false;gmLeftDown=false;
 }
 function publishNativePose(){
  if(!active||!game.user.isGM||!point)return;
@@ -383,7 +404,7 @@ function publishNativePose(){
  flush(true,true);
 }
 function observeTokenDrag(token){
- if(!active||!game.user.isGM||shiftCapture)return;
+ if(!active||!game.user.isGM||shiftCapture||gmDragEnded&&!gmLeftDown)return;
  if(gmDragToken===token&&!gmDragEnded)return;
  gmDragToken=token;gmDragEnded=false;publishNativePose();
 }
@@ -418,7 +439,7 @@ export function installTokenGestureObservers(proto){
  };
  for(const key of ["_initializeDragLeft","_onDragLeftStart","_onDragLeftMove"])observe(key,observeTokenDrag);
  for(const key of ["_finalizeDragLeft","_onDragLeftCancel","_onDragLeftDrop","_onDragEnd"])observe(key,observeTokenDragEnd);
- observe("_onClickLeft",token=>{if(active&&game.user.isGM&&(heldButtons&1)&&!shiftCapture)gmPressedToken=token;});
+ observe("_onClickLeft",token=>{if(active&&game.user.isGM&&gmLeftDown&&!shiftCapture){gmPressedToken=token;publishNativePose();}});
  observe("_onClickLeft2",()=>finishGivePose());
  return true;
 }
@@ -479,12 +500,13 @@ function captureGM(e){
  if(e.button===0){shiftCapture=false;clearTokenGestureDrag();}
  if(!onBoard(e))return;
  const p=pointerPoint(e);if(!p)return;
+ if(e.button===0){gmLeftDown=true;gmPressTime=performance.now();gmPressClient={x:e.clientX,y:e.clientY};}
  if(isShiftPullClick(e)){
   shiftCapture=true;consumeGestureEvent(e);gestureClick(e,p,true);return;
  }
  if(e.button===0){
   gmPressClient={x:e.clientX,y:e.clientY};
-  gmPressedToken=tokenAtGesturePress(canvas.tokens,p);
+  gmPressedToken=tokenAtGesturePress(canvas.tokens,p)??canvas.tokens?.hover??null;
  }
  // An ordinary native click always targets the real mouse position,
  // including after a previously planted camera pull.
@@ -512,7 +534,7 @@ function clearScene(){
 }
 Hooks.once("init",()=>{
  setupTokenGestureObservers();
- game.settings.register(ID,"gestureSway",{name:"S.I.D.E. gesture movement physics",hint:"Add spring-damped sway to holographic gestures. Disabling keeps directional pointing but removes the spring animation.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{swayEnabled=!!value;resetMotions();if(hands.size)wake();}});
+ game.settings.register(ID,"gestureSway",{name:"S.I.D.E. gesture movement physics",hint:"Add spring-damped sway to holographic gestures. Disabling removes the spring animation. Player gestures still point in their movement direction.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{swayEnabled=!!value;resetMotions();if(hands.size)wake();}});
  game.settings.register(ID,"gmGestureTrail",{name:"S.I.D.E. GM gesture particle trail",hint:"Render a lightweight local particle trail for GM gestures. No additional network traffic; disabled for reduced motion.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{trailEnabled=!!value;clearTrails();}});
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
@@ -534,6 +556,7 @@ Hooks.once("ready",()=>{
   lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
   if(active){
    if(e.type==="pointermove")syncHeld(e);
+   if(game.user.isGM&&gmLeftDown&&gmPressClient&&e.type==="pointermove"&&Math.hypot(e.clientX-gmPressClient.x,e.clientY-gmPressClient.y)>=4)gmPressMoved=true;
    const latched=latchTokenGrip(e);
    if(releasePlantedCursor(localPin,localVisualButtons(),moved)){localPin=null;dirty=true;}
    updateLocal(lastClient);
@@ -543,7 +566,7 @@ Hooks.once("ready",()=>{
  window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
  window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
  for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","dblclick","contextmenu"])window.addEventListener(type,capture,true);
- window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;shiftCapture=false;clearTokenGestureDrag();if(point){updateHand(game.user,point,true,0,!!localPin);flush(false,true);}}},true);
+ window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;shiftCapture=false;clearTokenGestureDrag();gmDragEnded=true;if(point){updateHand(game.user,point,true,0,!!localPin);flush(false,true);}}},true);
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
  window.addEventListener("pointerout",e=>{if(!e.relatedTarget){lastClient=null;if(active)hideLocal();}},true);
