@@ -1,0 +1,23 @@
+name: Validate fish artwork integration
+on:
+  push:
+    branches: [fish-artwork-staging]
+    paths:
+      - 'scripts/fish-species-icons.mjs'
+      - 'scripts/fish-artwork.mjs'
+      - 'scripts/item-icons.mjs'
+      - 'tests/fish-species-icons.test.mjs'
+      - '.github/workflows/validate-fish-artwork.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/fish-species-icons.test.mjs tests/fish-artwork.test.mjs tests/fish-preparation.test.mjs tests/fish-catalog-export.test.mjs tests/item-icons.test.mjs tests/io-fishing.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/inventory-slot-layout.test.mjs
+      - run: node --test tests/*.test.mjs

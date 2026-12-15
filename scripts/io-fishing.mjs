@@ -220,5 +220,5 @@ export function caughtItem(result){
 }
 export function catchMaterial(result){
  const item=result.item,tier=itemRarity(item)||"common";
- return {id:"io-fish-"+item.id,definition:{name:item.name+" Meat",rarity:tier,tags:["fish","food","meat"],img:item.img,description:"Fish harvested from a successful fishing encounter."},quantity:Math.max(1,Math.min(12,Math.ceil(result.weight/5*(result.carveSuccess?1:.5))))};
+ return {id:"io-fish-"+item.id,definition:{name:item.name+" Meat",rarity:tier,tags:["fish","food","meat"],img:fishArtwork(item),description:"Fish harvested from a successful fishing encounter."},quantity:Math.max(1,Math.min(12,Math.ceil(result.weight/5*(result.carveSuccess?1:.5))))};
 }
