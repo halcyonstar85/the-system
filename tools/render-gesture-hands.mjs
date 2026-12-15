@@ -9,6 +9,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const poses={
  idle:{curl:[[15,25,14],[5,22,18],[22,43,27],[29,48,27],[36,48,28]],spread:[-10,-3,0,4,10],eye:[.48,.85,.20],roll:-34},
  point:{curl:[[25,30,15],[0,0,0],[62,91,48],[68,94,55],[72,95,55]],spread:[-12,0,0,0,0],eye:[.27,.95,.15],roll:0},
+ middle:{curl:[[20,30,35],[70,90,50],[0,0,0],[68,94,55],[72,95,55]],spread:[-50,0,0,0,0],eye:[.12,.98,.10],roll:0},
  grab:{curl:[[9,24,15],[13,48,52],[9,50,58],[16,53,55],[22,55,49]],spread:[24,10,2,-9,-18],eye:[.16,.93,-.32],roll:0}
 };
 function decode(mesh){
@@ -54,17 +55,18 @@ function projectFrame(mesh,which,armored=false,size=192){
  const pose=poses[which],{skinV,skinN,tri,pos,rest,vertices}=skin(mesh,pose),eye=norm(pose.eye),right=norm(cross([0,0,1],eye)),up=norm(cross(eye,right));
  // Orthographic view from the dorsal side. Align the actual index end,
  // not an arbitrary image edge, to the shared 2D cursor origin.
- const anchor=which==="grab"?mul(add(add(pos[8],pos[12]),pos[16]),1/3):pos[8];
+ const tipBone=which==="middle"?12:8;
+ const anchor=which==="grab"?mul(add(add(pos[8],pos[12]),pos[16]),1/3):pos[tipBone];
  const r=rad(pose.roll),cs=Math.cos(r),sn=Math.sin(r),scale=size/14.5,origin=[size*.36,size*.21];
  const screen=skinV.map(v=>{const a=sub(v,anchor),x=dot(a,right),y=-dot(a,up);return [origin[0]+scale*(x*cs-y*sn),origin[1]+scale*(x*sn+y*cs),dot(a,eye)];});
  // The skeletal tip lies slightly inside the mesh. Align the actual distal
  // surface of the index finger, not the hidden joint, to the cursor.
  if(which!=="grab"){
-  const d=sub(pos[8],pos[7]),x=dot(d,right),y=-dot(d,up),dir=norm([x*cs-y*sn,x*sn+y*cs,0]);
+  const d=sub(pos[tipBone],pos[tipBone-1]),x=dot(d,right),y=-dot(d,up),dir=norm([x*cs-y*sn,x*sn+y*cs,0]);
   const k=mesh.influencesPerVertex||2;
   let best=-Infinity,tip=null;
   for(let i=0;i<screen.length;i++){
-   let weight=0;for(let j=0;j<k;j++)if([7,8].includes(mesh.skinIndices[i*k+j]))weight+=mesh.skinWeights[i*k+j];
+   let weight=0;for(let j=0;j<k;j++)if([tipBone-1,tipBone].includes(mesh.skinIndices[i*k+j]))weight+=mesh.skinWeights[i*k+j];
    if(weight<.5)continue;
    const q=dot([screen[i][0],screen[i][1],0],dir);
    if(q>best){best=q;tip=screen[i];}
@@ -140,4 +142,18 @@ function maskPng(frame,goldOnly=false){
  function chunk(type,data){const k=[...type].map(x=>x.charCodeAt(0)),d=k.concat(Array.from(data));out.push(...bytes(data.length));for(const v of d)out.push(v);out.push(...bytes(crc32(d)));}
  chunk("IHDR",[...bytes(size),...bytes(size),8,3,0,0,0]);chunk("PLTE",new Uint8Array(256*3).fill(255));chunk("tRNS",Uint8Array.from({length:256},(_,i)=>i));chunk("IDAT",z);chunk("IEND",[]);return new Uint8Array(out);
 }
-export {projectFrame,png,base64,preview,maskPng};
+// Stylize a rig-rendered pose to match the approved translucent scanline
+// UI cursors. Preserve the anatomical silhouette and hotspot exactly.
+function scanlineMask(frame){
+ const {size,rgba}=frame,out=new Uint8Array(rgba),inside=(x,y)=>x>=0&&y>=0&&x<size&&y<size&&rgba[(y*size+x)*4+3]>0;
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4;if(!rgba[i+3])continue;
+  let edge=3;
+  for(let d=1;d<=2;d++)if(!inside(x-d,y)||!inside(x+d,y)||!inside(x,y-d)||!inside(x,y+d)){edge=d;break;}
+  const stripe=(y%4===0?.10:y%4===1?.035:0),shading=rgba[i+3]/255;
+  const alpha=edge===1?.86:edge===2?.56:clamp(.16+.22*shading+stripe,.16,.49);
+  out[i]=out[i+1]=out[i+2]=255;out[i+3]=Math.round(alpha*255);
+ }
+ return {...frame,rgba:out};
+}
+export {projectFrame,png,base64,preview,maskPng,scanlineMask};
