@@ -14,6 +14,7 @@ const GM_GESTURES=Object.freeze({
  designator:'<svg viewBox="0 0 110 110" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.8"><g class="ts-gesture-orbit ts-gesture-orbit-reverse"><circle cx="55" cy="55" r="38" stroke-dasharray="44 15"/><path d="M55 13v12M55 85v12M13 55h12M85 55h12" stroke="#efc16b"/></g><circle cx="55" cy="55" r="27" opacity=".5"/><path d="M55 26v10M55 74v10M26 55h10M74 55h10M16 28V16h12M82 16h12v12M94 82v12H82M28 94H16V82" opacity=".8"/><path d="M55 36 68 63 55 57 42 63Z M55 36v21" stroke="#efc16b" stroke-width="2.5" fill="currentColor" fill-opacity=".18" stroke-linejoin="round"/><circle cx="55" cy="55" r="2.7" fill="#efc16b" stroke="none"/></g></svg>'
 });
 export function resolveGestureStyle(isGM,configured){return isGM?(Object.hasOwn(GM_GESTURE_STYLES,configured)?configured:"avatar"):"player";}
+export function allowedMiddleGesture(user,requested){return user?.isGM===true&&requested===true;}
 function configuredGestureStyle(user,middle=false){return resolveGestureStyle(user?.isGM, user?.isGM?(middle?"gauntlet":game.settings.get(ID,"gmGestureStyle")):null);}
 const sceneKey=()=>canvas.ready&&canvas.scene?{scene:canvas.scene.id,level:canvas.level?.id??null}:null;
 export function sameGestureScene(a,b){return !!a&&!!b&&a.scene===b.scene&&(a.level??null)===(b.level??null);}
@@ -153,6 +154,7 @@ function emitTrail(h,p,now){
 function removeHand(id){const h=hands.get(id);if(h){clearTrail(h);h.node.remove();}hands.delete(id);}
 function updateHand(user,p,local=false,buttons=0,planted=false,middle=local&&middleMode){
  if(!validGesturePoint(p))return;
+ middle=allowedMiddleGesture(user,middle);
  let h=hands.get(user.id);
  if(!h){h={node:createHand(user,middle),x:p.x,y:p.y,tx:p.x,ty:p.y,local,middle:middle===true,seen:performance.now()};hands.set(user.id,h);}
  else if(h.middle!==(middle===true)){h.middle=middle===true;resetMotion(h);paintHand(h.node,user,h.middle);}
@@ -213,7 +215,7 @@ function flush(verified=false,force=false){
  if(!localPin&&!verified&&lastClient&&!onBoard(lastClient)){hideLocal();return;}
  const now=performance.now();
  if(!force&&shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
- send("hand",{...point,held:heldButtons!==0,buttons:heldButtons,planted:!!localPin,middle:middleMode});shown=true;dirty=false;lastSent=now;
+ send("hand",{...point,held:heldButtons!==0,buttons:heldButtons,planted:!!localPin,middle:allowedMiddleGesture(game.user,middleMode)});shown=true;dirty=false;lastSent=now;
 }
 function stop(){
  if(!active)return;
@@ -231,6 +233,7 @@ function toggle(){
 // F is a persistent override of the regular hand poses. It can also
 // start a standalone gesture and returns to the previous mode when toggled off.
 function toggleMiddle(){
+ if(!game.user.isGM)return false;
  if(!active){
   if(!canvas.ready||!canvas.scene||!board)return false;
   middleMode=true;middleStartedGesture=true;
@@ -325,7 +328,7 @@ Hooks.once("init",()=>{
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
  game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"Left-click to ping; right-click to pull the view. Press again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:()=>toggle()});
- game.keybindings.register(ID,"middleGesture",{name:"Toggle S.I.D.E. middle-finger gesture",hint:"Hold the middle-finger pose until pressed again. Works with or without X gesture mode.",editable:[{key:"KeyF"}],repeat:false,onDown:toggleMiddle});
+ game.keybindings.register(ID,"middleGesture",{name:"Toggle S.I.D.E. middle-finger gesture (GM only)",hint:"Hold the middle-finger pose until pressed again. Works with or without X gesture mode.",editable:[{key:"KeyF"}],restricted:true,repeat:false,onDown:toggleMiddle});
  // Replace the native chevron texture without replacing the native ping class.
  const chevron=CONFIG.Canvas?.pings?.styles?.chevron?.class;
  if(chevron&&"CHEVRON_PATH" in chevron){try{chevron.CHEVRON_PATH="modules/the-system/assets/side-ping.svg";}catch(e){console.warn(ID,"Native chevron texture could not be replaced",e);}}
