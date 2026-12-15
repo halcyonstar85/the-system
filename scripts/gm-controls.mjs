@@ -1,6 +1,7 @@
+import {GM_TABS,GM_GROUPS,gmGroupActions} from "./gm-controls-layout.mjs";
 import {placeGuildObelisk} from "./guild-obelisk.mjs";
 import {maxSystemLevel,state as progressionState} from "./progression.mjs";
-import {openTravelManager,placeTravelObelisk} from "./quick-travel.mjs";
+import {openTravelManager} from "./quick-travel.mjs";
 import {openQuestManager} from "./quests.mjs";
 import {configureShop} from "./shops.mjs";
 import {configurePuzzle} from "./puzzles.mjs";
@@ -15,14 +16,12 @@ const api=()=>game.modules.get(ID).api;
 const gm=()=>{if(!game.user.isGM)throw Error("GM only.");};
 const options=()=>gmCharacterOptions(game.actors??[],canvas?.tokens?.placeables??[]);
 const subject=()=>resolveGMCharacter(mode,options(),canvas?.tokens?.controlled??[]);
-const groups={
- profession:[["catalog","Material & Recipe Catalog"],["train","Train Profession"],["fishingtrainer","Fishing Trainer"],["resetfishing","Reset Fishing State"],["xp","Award Profession XP"],["setxp","Set Profession XP"],["teach","Teach Recipe"],["contract","Turn In Contract"],["complete","Collect Ready Projects"],["installharvest","Install Native Harvest"],["harvest","Harvest Target"],["lunker","Lunker Reward"]],
- encounter:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]],
- world:[["buildall","Build All Compendiums"],["buildprofessions","Rebuild Profession Compendiums"],["createstation","Create Crafting Station Tile"],["placecreature","Place Creature"],["professiontrainer","Configure Profession Trainer"],["shop","Create / Manage Shop"],["travel","Travel Network Manager"],["obelisk","Place Travel Crystal"],["puzzle","Create / Manage Puzzle"],["quests","Quest Manager"],["station","Configure Selected Station"],["safearea","Configure Safe Crafting Area"],["guildbank","Place Obelisk"],["botanical","Botanical Resource Nodes"],["miningnodes","Mining Resource Nodes"],["fishingnodes","Fishing Resource Nodes"],["fishcatalogexport","Export Fish Artwork Catalog"],["iocrystals","Build Purchased Fishing Crystals"],["spots","Legacy Resource Nodes"],["config","Advanced Catalog Configuration"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]
-};
 const button=(domain,action,label,disabled=false,key="")=>'<button type="button" data-domain="'+esc(domain)+'" data-action="'+esc(action)+'" data-key="'+esc(key)+'" '+(disabled?"disabled":"")+'>'+esc(label)+'</button>';
 const block=(title,body)=>'<section class="ts-gm-group"><h3>'+esc(title)+'</h3>'+body+'</section>';
 const grid=body=>'<div class="ts-gm-actions">'+body+'</div>';
+function renderGroups(key,actor){
+ return (GM_GROUPS[key]??[]).map(group=>block(group.title,(group.hint?'<p class="ts-gm-meta">'+esc(group.hint)+'</p>':"")+grid(gmGroupActions(group,actor).map(({domain,id,label,disabled})=>button(domain,id,label,disabled)).join("")))).join("");
+}
 function encounterRoleControls(){
  const tokens=selectedMonsters(),fresh=tokens.filter(t=>!t.getFlag(ID,"corpseLoot")?.status),roles=Object.fromEntries(["normal","boss","minion"].map(r=>[r,tokens.filter(t=>encounterRole(t)===r).length]));
  const detail=tokens.length?tokens.length+" selected · "+roles.normal+" normal · "+roles.boss+" boss · "+roles.minion+" minion · "+tokens.filter(t=>encounterRoleMode(t)==="auto").length+" automatic":"Select monster tokens on the scene.";
@@ -40,16 +39,13 @@ function render(){
  if(tab==="progression"){
   const s=a?api().gmProgressionStatus(a):null,disabled=!s?.exists;
   html=block("Character progression",'<p class="ts-gm-meta">'+(s?.exists?"Level "+s.level+" · "+s.ap+" available AP"+(s.approved?" · Level up authorized":"")+(s.respec?" · SIDE respec authorized":""):a?"No saved progression.":esc(resolved.reason))+'</p>'+grid(button("progression","authorize","Authorize Level Up",disabled||s.level>=20||s.approved)+button("progression","grant","Grant Level / AP",disabled||s.level>=20)+button("progression","unlock","Grant SIDE Attunement",disabled)+button("progression",s?.respec?"revokerespec":"authorizerespec",s?.respec?"Revoke SIDE Respec":"Authorize SIDE Respec",disabled||s.incomplete)));
-  html+=block("GM testing",grid(button("testing","maxcharacter","Max Character & Professions",disabled||s?.incomplete)+button("testing","universalkit","Grant Universal Artisan Kit",!a||!!a?.getFlag(ID,"draft"))));
+  html+=block("GM testing",grid(button("testing","maxcharacter","Max Character & Professions",disabled||s?.incomplete)));
   html+=block("Skill lines",(s?.lines??[]).map(l=>'<div class="ts-gm-row"><span><b>'+esc(l.name)+'</b><small>Rank '+l.rank+'</small></span>'+button("progression","removeline","Remove",!l.removable,l.key)+'</div>').join("")||'<p class="ts-gm-meta">No skill lines.</p>');
   html+=block("Learned Skill Books",(s?.books??[]).map(b=>'<div class="ts-gm-row"><span>'+esc(b.name)+'</span>'+button("progression","forgetbook","Forget",false,b.id)+'</div>').join("")||'<p class="ts-gm-meta">No learned Skill Books.</p>');
   html+=block("Recovery",grid(button("progression","recover","Restore Progression",!a||s?.exists&&!s.incomplete)+button("progression","restorefeats","Restore Feat Choices",!s?.missingFeats)+(s?.lines??[]).filter(l=>l.missingSpells||l.missingChoices).map(l=>(l.missingSpells?button("progression","restore","Restore "+l.name+" Spells",false,l.key):"")+(l.missingChoices?button("progression","restorechoices","Restore "+l.name+" Choices",false,l.key):"")).join("")));
- }else if(tab==="professions"){
-  html=block("Character professions",grid(groups.profession.map(([k,n])=>button("profession",k,n,!a)).join("")));
-  html+=block("Profession compendiums",grid(button("world","buildprofessions","Rebuild Profession Compendiums")));
-  html+=block("GM testing",grid(button("testing","maxcharacter","Max Character & Professions",!a||!progressionState(a)||!!progressionState(a)?.recoveryIncomplete||!!a?.getFlag(ID,"draft"))+button("testing","universalkit","Grant Universal Artisan Kit",!a||!!a?.getFlag(ID,"draft"))));
-  html+=block("Encounter tools",'<p class="ts-gm-meta">Use Foundry’s target marker on the creature. The character above receives the rewards.</p>'+grid(groups.encounter.map(([k,n])=>button("world",k,n)).join("")))+encounterRoleControls();
- }else html=encounterRoleControls()+block("World & scene administration",'<p class="ts-gm-meta">These actions use the world or current scene, not the character selection.</p>'+grid(groups.world.map(([k,n])=>button("world",k,n)).join("")));
+ }else if(tab==="encounters"){
+  html=encounterRoleControls()+renderGroups("encounters",a);
+ }else html=renderGroups(tab,a);
  root.querySelector("[data-body]").innerHTML=html;
 }
 export async function rebuildProfessionCompendiums(){
@@ -88,7 +84,7 @@ function close(){root?.remove();root=null;}
 export function openGMControls(){
  gm();if(root?.isConnected){root.classList.remove("collapsed");raiseWindow(root);render();return root;}
  root=document.createElement("section");root.className="ccs-cs ts-gm-panel";root.style.left=Math.max(0,(innerWidth-480)/2)+"px";root.style.top=Math.max(0,(innerHeight-650)/2)+"px";
- root.innerHTML='<header><span><i class="fas fa-shield-halved"></i> THE SYSTEM · GM CONTROLS</span><div><button data-minimize title="Minimize"><i class="fas fa-minus"></i></button><button data-close title="Close"><i class="fas fa-xmark"></i></button></div></header><div class="ccs-cs-main"><div class="ts-gm-subject"><img data-subject-image hidden alt=""><div><label>Character<select data-subject aria-label="GM target character"></select></label><small data-subject-info aria-live="polite"></small></div></div><nav class="ts-gm-tabs"><button data-tab="progression">Progression</button><button data-tab="professions">Professions</button><button data-tab="world">World &amp; Scene</button></nav><div class="ts-gm-scroll" data-body></div></div>';
+ root.innerHTML='<header><span><i class="fas fa-shield-halved"></i> THE SYSTEM · GM CONTROLS</span><div><button data-minimize title="Minimize"><i class="fas fa-minus"></i></button><button data-close title="Close"><i class="fas fa-xmark"></i></button></div></header><div class="ccs-cs-main"><div class="ts-gm-subject"><img data-subject-image hidden alt=""><div><label>Character<select data-subject aria-label="GM target character"></select></label><small data-subject-info aria-live="polite"></small></div></div><nav class="ts-gm-tabs">'+GM_TABS.map(([key,label])=>'<button data-tab="'+esc(key)+'">'+esc(label)+'</button>').join("")+'</nav><div class="ts-gm-scroll" data-body></div></div>';
  const el=root;document.body.append(el);render();registerWindow(el,"gm-controls");
  el.querySelector("[data-subject]").addEventListener("change",e=>{mode=e.target.value;render();});
  el.addEventListener("click",async e=>{
@@ -117,7 +113,6 @@ export function openGMControls(){
    else if(action==="placecreature")await placeCreature();
    else if(action==="shop")await configureShop();
    else if(action==="travel")openTravelManager();
-   else if(action==="obelisk")await placeTravelObelisk();
    else if(action==="puzzle")await configurePuzzle();
    else if(action==="quests")openQuestManager(actor);
    else if(action==="buildall")await buildAllCompendiums();
