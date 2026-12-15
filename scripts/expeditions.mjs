@@ -1,3 +1,4 @@
+import {orderedLevels,chooseExportLevels,assembleAdventurePackage,downloadAdventurePackage} from "./adventure-package.mjs";
 import {REVIEWED,suitableThreat,reviewedStory} from "./expedition-reviewed.mjs";
 import {useCreatureAvatar} from "./creature-art.mjs";
 import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
@@ -498,6 +499,35 @@ function partySummary(p){return p.map(a=>({name:a.name,level:level(a),profession
 function exampleAdventure(){
  const l=makeLayout(false,true);
  return {schema:SCHEMA,name:"Example Expedition",biome:"Cavern",mission:"Containment",difficulty:"hazardous",brief:"Player-facing dispatch; replace this example.",overview:"GM-only story background.",rewards:"GM reward instructions.",event:"Environmental event and resolution.",omen:"Warning signs.",activityTables:{environment:["An adventure-specific environmental event."],omen:["A distinct warning sign."],opportunity:["A useful discovery or quiet opening."]},dc:12,layout:{width:W,height:H,rooms:l.rooms,paths:l.paths},rooms:[1,2,3,4,5].map(id=>({id,name:"Room "+id,text:"Read aloud.",gm:"GM instructions, DCs, choices and consequences.",features:"Concrete objects and their appearance.",actions:"What interacting with each feature does.",dialogue:"Optional named NPC dialogue.",checks:"Specific checks, DCs and failure effects.",outcomes:"Alternatives and consequences."})),enemies:[{name:"Replace with exact installed monster name",role:"boss",room:4,point:[38,15]}],nodes:[],objectives:[{id:"resolve",text:"Resolve the anomaly."}],boss:{territory:[1,2,3,4],behavior:"Territorial",special:"Describe special behavior."},puzzle:false,markers:[{kind:"portal",name:"Arrival portal",room:1,point:[4,19],notes:"Entry and return point."}]};
+}
+// This export supports multilevel maps independently of the single-floor importer.
+export async function exportAdventurePackage(){
+ gm();if(busy)return;busy=true;
+ try{
+ const s=canvas.scene;if(!s)throw Error("Open the completed scene first.");
+ const raw=s.toObject(),levels=orderedLevels(raw),list=roster();
+ const viewed=canvas.level?.id??canvas.level?._id??s.initialLevel?.id??s.initialLevel??raw.initialLevel;
+ const defaultId=levels.some(l=>l.id===viewed)?viewed:levels[0]?.id??"";
+ const choice=await dialog("Export Adventure Package",'<p>Export <b>'+esc(s.name)+'</b> as a ZIP containing original artwork, all scene geometry and adventure context. No changes are made to your scene.</p>'+
+ (levels.length?field("Default playable level",select("floor",levels.map(l=>[l.id,l.name+" ("+l.bottom+" ft)"]),defaultId))+'<label style="display:block"><input name="above" type="checkbox" checked> Include artwork for higher levels</label><label style="display:block"><input name="below" type="checkbox"> Include artwork for lower levels</label>':"<p>Single-level scene.</p>")+
+ '<label style="display:block"><input name="tiles" type="checkbox" checked> Include artwork from tiles on selected levels</label><h3>Party context</h3><p>Select the characters to include for encounter balancing.</p>'+
+ (list.length?list.map(a=>'<label style="display:block"><input type="checkbox" name="party" checked value="'+esc(a.uuid)+'"> '+esc(a.name)+' · Level '+level(a)+'</label>').join(""):"<p>No party found. Map and compendium context can still be exported.</p>")+
+ '<p>Original artwork is preserved at full quality. The ZIP is limited to 512 MiB; export fewer levels if needed. The package is for adventure preparation, not a full Foundry backup.</p>',
+ [{action:"export",label:"Export ZIP",callback:(_e,b)=>{const f=b.form;return {defaultId:f.elements.floor?.value??"",above:!!f.elements.above?.checked,below:!!f.elements.below?.checked,includeTiles:!!f.elements.tiles?.checked,party:[...f.querySelectorAll("[name=party]:checked")].map(x=>x.value)};}}],600);
+ if(!choice)return;
+ const selectedIds=chooseExportLevels(levels,choice.defaultId,choice.above,choice.below),party=list.filter(a=>choice.party.includes(a.uuid));
+ const {rows,errors}=await installedCreatures(),materials=Object.entries(catalog().materials).filter(([id,m])=>miningNodeMaterial(id,m)).map(([id,m])=>({id,name:m.name,rank:rankForMaterialLevel(materialLevel(m))}));
+ let fishing=[];try{fishing=(await ioLocationOptions()).map(x=>({id:x.id,name:x.name,environment:x.environment}));}catch{}
+ const size=Number(s.grid.size),d=s.dimensions,grid={size,x:d?.sceneX??0,y:d?.sceneY??0};
+ const context={schema:"tower-saga-context-v1",party:partySummary(party),xpThresholds:budget(party),monsters:rows,unreadablePacks:errors,miningMaterials:materials,fishingTables:fishing,legacyFishingEnvironments:Object.keys(catalog().fishTables),map:{id:s.id,name:s.name,width:Math.floor(s.width/size),height:Math.floor(s.height/size),grid,gridType:s.grid.type,distance:s.grid.distance,defaultLevelId:choice.defaultId||null,selectedLevelIds:selectedIds,levels,walls:[...s.walls].map(w=>({c:[...w.c].map((v,i)=>(v-(i%2?grid.y:grid.x))/size),door:w.door,ds:w.ds,levels:[...w.levels??[]]}))},exampleAdventure:exampleAdventure(),importLimit:"Existing map adventure import currently supports only one elevation level; package export supports multilevel planning."};
+ ui.notifications.info("Preparing adventure artwork package…");
+ const {blob,manifest}=await assembleAdventurePackage(raw,{...choice,selectedIds},context);
+ if(manifest.missing.length){
+ const proceed=await foundry.applications.api.DialogV2.confirm({window:{title:"Some artwork could not be exported"},content:"<p>"+manifest.missing.length+" artwork reference(s) could not be downloaded. The missing assets are listed in the manifest.</p><ul>"+manifest.missing.slice(0,12).map(m=>"<li>"+esc(m.role+" · "+m.source+" — "+m.error)+"</li>").join("")+"</ul><p>Download the partial package anyway?</p>",rejectClose:false});if(!proceed)return;
+ }
+ downloadAdventurePackage(s.name,blob);
+ ui.notifications.info("Adventure package downloaded: "+manifest.assets.length+" artwork reference(s), "+(blob.size/1048576).toFixed(1)+" MiB.");
+ }finally{busy=false;}
 }
 export async function exportExpeditionContext(){
  gm();const list=roster();if(!list.length)throw Error("Configure your party roster first.");
