@@ -6,12 +6,17 @@ const TYPES={dynamic:"Dynamic Quest",system:"System Quest",profession:"Professio
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>foundry.utils.randomID();
 const gmOnly=()=>{if(!game.user.isGM)throw Error("GM only.");};
+export const OBJECTIVE_STATES=[["hidden","Hidden"],["active","Active"],["completed","Completed"]];
+export function objectiveState(o){return o?.done===true?"completed":OBJECTIVE_STATES.some(([id])=>id===o?.state)?o.state:"active";}
+function withObjectiveState(o,value){const state=value===true?"completed":value===false?"active":value;if(!OBJECTIVE_STATES.some(([id])=>id===state))throw Error("Invalid objective state.");return {...o,state,done:state==="completed"};}
+const objectivesComplete=objectives=>objectives?.length>0&&objectives.every(o=>objectiveState(o)==="completed");
+const currentRecipient=q=>q&&["offered","active","completed"].includes(q.status);
 // Normalize the read view only; do not rewrite existing quest records on open.
 export function questRecords(raw){
  const records=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
  return Object.fromEntries(Object.entries(records).filter(([id,q])=>id&&!id.startsWith("-=")&&q&&typeof q==="object"&&!Array.isArray(q)).map(([id,q])=>[id,{
   ...q,id,title:typeof q.title==="string"&&q.title.trim()?q.title:"Untitled Quest ("+id+")",
-  objectives:Array.isArray(q.objectives)?q.objectives.filter(o=>o&&typeof o==="object"&&!Array.isArray(o)):[],
+  objectives:Array.isArray(q.objectives)?q.objectives.filter(o=>o&&typeof o==="object"&&!Array.isArray(o)).map(o=>withObjectiveState(o,objectiveState(o))):[],
   range:Number.isFinite(Number(q.range))&&q.range!=null?Math.max(0,Number(q.range)):15
  }]));
 }
@@ -41,9 +46,9 @@ const mandatory=q=>q?.type==="system"||q?.type==="profession"&&!!q.advancement;
 const advancementLabel=q=>advancementBinding(q?.advancement)?.name??"";
 const lines=s=>String(s??"").split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
 const button=(action,label,extra="")=>'<button type="button" data-q-action="'+esc(action)+'" '+extra+'>'+esc(label)+'</button>';
-const objectiveHTML=q=>'<ul class="ts-q-objectives">'+(q.objectives??[]).map(o=>'<li class="'+(o.done?"done":"")+'"><i class="fas fa-'+(o.done?"check":"circle")+'"></i><span>'+esc(o.text)+'</span></li>').join("")+'</ul>';
+export const objectiveHTML=q=>'<ul class="ts-q-objectives">'+(q.objectives??[]).map(o=>{const state=objectiveState(o);return '<li class="'+(state==="completed"?"done":state==="hidden"?"hidden-objective":"active-objective")+'"><i class="fas fa-'+(state==="completed"?"check":state==="hidden"?"question":"circle")+'"></i><span>'+esc(state==="hidden"?"???":o.text)+'</span></li>';}).join("")+'</ul>';
 const details=q=>'<div class="ts-q-description">'+esc(q.description)+'</div>'+objectiveHTML(q)+(q.rewards?'<div class="ts-q-rewards"><small>REWARDS</small><p>'+esc(q.rewards)+'</p></div>':"");
-export function questStatus(q){return q?.status==="active"&&q.objectives?.length&&q.objectives.every(o=>o.done)?"completed":q?.status;}
+export function questStatus(q){return q?.status==="active"&&objectivesComplete(q.objectives)?"completed":q?.status;}
 const queues=new Map();
 function serial(a,fn){const key=a.uuid,prior=queues.get(key)??Promise.resolve();const next=prior.catch(()=>{}).then(fn);queues.set(key,next);next.finally(()=>{if(queues.get(key)===next)queues.delete(key);}).catch(()=>{});return next;}
 async function offer(a,template,giver=null){
@@ -55,14 +60,14 @@ async function offer(a,template,giver=null){
   const gate=pendingAdvancementGate(b.profession,state.learned[b.profession].xp,advancementQuestRecords(a));
   if(!gate||gate.rank!==b.rank||!pendingAdvancementOffers(state,advancementQuestRecords(a),{[template.id]:template}).length)return false;
  }
- const q={...foundry.utils.deepClone(template),giver:giver?{name:giver.name,img:giver.img}:null,status:"offered",objectives:template.objectives.map(o=>({...o,done:false})),offeredAt:Date.now()};
+ const q={...foundry.utils.deepClone(template),giver:giver?{name:giver.name,img:giver.img}:null,status:"offered",objectives:template.objectives.map(o=>withObjectiveState(o,"hidden")),offeredAt:Date.now()};
  await a.setFlag(ID,FLAG+"."+q.id,q);scheduleOffers();return true;});
 }
 export function offeredQuestRecipients(actors,id){return actors.filter(a=>entries(a)[id]?.status==="offered");}
 export function questResponsePatch(a,id,accept){
  const record=entries(a)[id];if(record?.status!=="offered")return null;
  if(mandatory(record)&&!accept)throw Error("A mandatory quest cannot be declined.");
- const complete=accept&&record.objectives.length>0&&record.objectives.every(o=>o.done);
+ const complete=accept&&objectivesComplete(record.objectives);
  return {["flags."+ID+"."+FLAG+"."+id+".status"]:accept?(complete?"completed":"active"):"declined",...(accept&&!complete&&questStatus(entries(a)[tracked(a)])!=="active"?{["flags."+ID+".trackedQuest"]:id}:complete&&tracked(a)===id?{["flags."+ID+".trackedQuest"]:""}:{})};
 }
 async function respond(a,id,accept){
@@ -87,7 +92,7 @@ function presentOffers(explicitActor=null,explicitId=null){
  }
 }
 function closeOffer(){const o=currentOffer;currentOffer=null;if(o){o.root.close();o.root.remove();}}
-function scheduleOffers(){if(offerQueued)return;offerQueued=true;queueMicrotask(()=>{offerQueued=false;if(currentOffer&&(entries(currentOffer.actor)[currentOffer.id]?.status!=="offered"))closeOffer();presentOffers();});}
+function scheduleOffers(){if(offerQueued)return;offerQueued=true;queueMicrotask(()=>{offerQueued=false;if(currentOffer){const q=entries(currentOffer.actor)[currentOffer.id];if(q?.status!=="offered")closeOffer();else{const main=currentOffer.root.querySelector("main");if(main){const html=details(q);if(main.innerHTML!==html)main.innerHTML=html;}}}presentOffers();});}
 function drag(root,handle,save){
  handle.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,input,select,textarea"))return;e.preventDefault();const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;handle.setPointerCapture(e.pointerId);
  const move=e=>{root.style.left=Math.max(0,Math.min(windowViewport(root).innerWidth-root.offsetWidth,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(windowViewport(root).innerHeight-root.offsetHeight,e.clientY-dy))+"px";};
@@ -176,7 +181,7 @@ function refresh(a){if(a?.type!=="character")return;paintLog(a);if(hudActor?.uui
 // GM quest catalog and authoring. A quest ID is stable; issued snapshots are not overwritten.
 export function objectiveRows(previous,texts,newId){
  const used=new Set();
- return texts.map(text=>{const old=previous.find(o=>o.text===text&&!used.has(o.id));const id=old?.id??newId();used.add(id);return {id,text};});
+ return texts.map(text=>{const old=previous.find(o=>o.text===text&&!used.has(o.id));const id=old?.id??newId();used.add(id);return withObjectiveState({id,text},"hidden");});
 }
 async function editQuest(q=null,{actor=null}={}){
  gmOnly();const initial=q??{id:uid(),type:"dynamic",title:"",description:"",summary:"",rewards:"",objectives:[],range:15,category:"",advancement:null};
