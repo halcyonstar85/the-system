@@ -20,3 +20,7 @@
 .ts-gesture-orbit-reverse{animation-direction:reverse;animation-duration:9s}
 @keyframes ts-gesture-orbit{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.ts-gesture-orbit{animation:none}}
+
+/* Bounded, recycled GM trail motes; browser animates opacity/transform only. */
+.ts-gesture-particle{position:absolute;left:0;top:0;width:5px;height:5px;background:currentColor;box-shadow:0 0 5px currentColor;opacity:0;pointer-events:none;transform:translate(-50%,-50%) rotate(45deg)}
+@media(prefers-reduced-motion:reduce){.ts-gesture-particle{display:none!important}}
