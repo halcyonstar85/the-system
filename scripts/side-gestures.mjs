@@ -84,13 +84,14 @@ function resetMotion(h){
  h.node.style.removeProperty("--ts-gesture-stretch");
 }
 function resetMotions(){for(const h of hands.values())resetMotion(h);}
+function rebaseMotions(){for(const h of hands.values())if(h.motion)h.motion.rebase=true;}
 function animateMotion(h,p,now){
  let m=h.motion;
  if(!m){m=h.motion={x:p.x,y:p.y,time:now,lastMove:-Infinity,direction:0,angle:0,velocity:0,stretch:0,stretchVelocity:0,energy:0};}
+ if(m.rebase){m.x=p.x;m.y=p.y;m.rebase=false;}
  const dx=p.x-m.x,dy=p.y-m.y,d2=dx*dx+dy*dy,dt=Math.max(0,(now-m.time)/1000);
  m.time=now;
- if(d2>TRAIL_JUMP*TRAIL_JUMP){m.x=p.x;m.y=p.y;m.energy=0;}
- else if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
+ if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
  const hand=h.node.dataset.gestureStyle==="player"||h.node.dataset.gestureStyle==="gauntlet";
  const pointing=gesturePose(h.held,m.lastMove,now);
  if(hand&&h.node.classList.contains("ts-gesture-pointing")!==pointing)h.node.classList.toggle("ts-gesture-pointing",pointing);
@@ -102,7 +103,7 @@ function animateMotion(h,p,now){
  if(effects){
   const a=springGesture(m.angle,m.velocity,target,dt);m.angle=a.value;m.velocity=a.velocity;
   const b=springGesture(m.stretch,m.stretchVelocity,pointing?m.energy*100:0,dt);m.stretch=b.value;m.stretchVelocity=b.velocity;
- }else{m.angle=target;m.velocity=m.stretch=m.stretchVelocity=0;}
+ }else{m.angle=target;m.velocity=m.stretch=m.stretchVelocity=m.energy=0;}
  // Avoid style mutations when the quantized transform is unchanged.
  const angle=(Math.round(m.angle*10)/10)+"deg",stretch=(1+clamp(m.stretch/100,-.025,.055)).toFixed(3);
  if(h.node.style.getPropertyValue("--ts-gesture-angle")!==angle)h.node.style.setProperty("--ts-gesture-angle",angle);
@@ -259,12 +260,13 @@ function syncHeld(e){
 function capture(e){
  if(!active||![0,2].includes(e.button))return;
  // Release even over HUD controls, without consuming their input.
- if(e.type==="pointerup")syncHeld(e);
+ if(e.type==="pointerup"||e.type==="mouseup")syncHeld(e);
  if(!onBoard(e))return;
  e.preventDefault();e.stopImmediatePropagation();
  if(e.type!=="pointerdown")return;
  const p=pointerPoint(e);if(!p)return;
  heldButtons|=e.button===0?1:2;
+ lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
  point=p;dirty=true;updateHand(game.user,p,true,true);flush(true,true);
  const pull=e.button===2&&allowPull(game.user);
  if(performance.now()-(lastPing.get(game.user.id)??-Infinity)<PING_MS)return;
@@ -303,7 +305,7 @@ Hooks.once("ready",()=>{
 });
 Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
 Hooks.on("canvasTearDown",clearScene);
-Hooks.on("canvasPan",()=>{clearTrails();resetMotions();if(active&&lastClient)updateLocal(lastClient);if(hands.size||markers.size)wake();});
+Hooks.on("canvasPan",()=>{clearTrails();rebaseMotions();if(active&&lastClient)updateLocal(lastClient);if(hands.size||markers.size)wake();});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
 Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
