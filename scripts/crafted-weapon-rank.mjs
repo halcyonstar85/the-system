@@ -8,7 +8,7 @@ export function weaponRankDamage(rank,denom){
 }
 export function applyWeaponRank(data,recipe,{legacy=false}={}){
  if(data?.type!=="weapon"||recipe?.output?.type!=="weapon")return false;
- const rank=Number(recipe.rank)||1;if(rank<4)return false;
+ const rank=Number(recipe.constructionRank??recipe.rank)||1;if(rank<4)return false;
  const f=data.flags?.[ID]??{};if(f.weaponRankDamage===1)return false;
  let changed=false;
  for(const key of ["base","versatile"]){
