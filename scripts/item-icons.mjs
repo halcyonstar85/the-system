@@ -1,3 +1,4 @@
+import {GIZZARD_BAIT_ID,GIZZARD_BAIT_ICON} from "./gizzard-bait.mjs";
 import {fishMaterialArtwork} from "./fish-species-icons.mjs";
 // Artwork only. Material IDs, progression keys, rarity and mechanics remain unchanged.
 const root="modules/the-system/assets/illustrated/";
@@ -50,6 +51,7 @@ export function materialTheme(id,m={}){
 const runeCategories=["weapon","armor","accessory","consumable"];
 export function runeIcon(category=""){return runeCategories.includes(category)?icon("crafted","rune-"+category):icon("material","rune");}
 export function materialIcon(id,m={}){
+ if(id===GIZZARD_BAIT_ID)return GIZZARD_BAIT_ICON;
  const fishArt=fishMaterialArtwork(id,m);if(fishArt)return fishArt;
  const fuelKey=String(m.baseId??id??"");if(fuelKey==="twigs")return icon("material","twigs");if(fuelKey==="mushroom-fibers")return icon("material","mushroom-fibers");
  if(m.rune||(m.tags??[]).includes("rune"))return runeIcon(runeCategories.find(k=>(m.tags??[]).includes("rune-"+k)));

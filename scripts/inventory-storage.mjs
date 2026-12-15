@@ -1,3 +1,4 @@
+import {GIZZARD_BAIT_ID} from "./gizzard-bait.mjs";
 import {isFishingStorageBag,fishingStorageBagData,fishingTackle,fishingBait,tackleBoxData,tackleBoxCapacity,tackleBoxArtwork,tackleNeedsSource,originalTackleSource} from "./fishing-equipment.mjs";
 import {cookedStackKey} from "./profession-stacking.mjs";
 import {fishArtwork,applyPreparedFishArtwork} from "./fish-artwork.mjs";
@@ -163,7 +164,7 @@ export function acquisitionTargets(v,item,api=globalThis.game?.modules?.get(ID)?
  // where the whole fish was stored. The fish tag remains usable by recipes.
  if(preparedFishMeat(item))return ["prepared"];
  const matches=v.extras.filter(b=>isProfessionBag(b)&&compatible(b,item,api));
- if(fishingCatch(item))return [...matches.filter(b=>flag(b,BAG)?.profession==="fishing"||fishingTackle(b)).map(id),"prepared"];
+ if(fishingCatch(item)||flag(item,"material")===GIZZARD_BAIT_ID)return [...matches.filter(b=>flag(b,BAG)?.profession==="fishing"||fishingTackle(b)).map(id),"prepared"];
  if(harvestedReward(item))return [...matches.filter(b=>flag(b,BAG)?.profession==="harvesting").map(id),"prepared"];
  return [...matches.map(id),"prepared",...v.extras.filter(b=>!isProfessionBag(b)&&compatible(b,item,api)).map(id)];
 }

@@ -1,3 +1,4 @@
+import {GIZZARD_BAIT_ID,GIZZARD_BAIT_DESCRIPTION} from "./gizzard-bait.mjs";
 import {MATERIAL_FAMILIES,materialFamilies} from "./material-families.mjs";
 import {ingredientBonusText} from "./edible-materials.mjs";
 import {materialLevel,materialLevelLabel} from "./harvesting-foundation.mjs";
@@ -32,7 +33,7 @@ export function componentDescription(rarity){
 export function materialInfo(id,m,state,professions=[],{revealAll=false}={}){
  const properties=materialBonuses(m),hasProperties=properties.length>0,known=hasProperties&&(revealAll||knowsMaterialProperties(state,id,m)),rarity=normalizeRarity(m?.rarity)||"common";
  const propertyRows=properties.map(b=>(revealAll||propertyKnown(state,id,m,b))?{known:true,...b}:{known:false});
- return {name:m?.name??"Material",rarity,color:RARITY_COLORS[rarity],level:materialLevelLabel(materialLevel(m)),families:materialFamilies(m).map(k=>MATERIAL_FAMILIES[k]),professions:[...new Set(professions)].sort(),hasProperties,known,propertyRows,bonuses:propertyRows.filter(b=>b.known).map(({use,label})=>({use,label})),description:hasProperties?"":componentDescription(rarity)};
+ return {name:m?.name??"Material",rarity,color:RARITY_COLORS[rarity],level:materialLevelLabel(materialLevel(m)),families:materialFamilies(m).map(k=>MATERIAL_FAMILIES[k]),professions:[...new Set(professions)].sort(),hasProperties,known,propertyRows,bonuses:propertyRows.filter(b=>b.known).map(({use,label})=>({use,label})),description:hasProperties?"":id===GIZZARD_BAIT_ID?GIZZARD_BAIT_DESCRIPTION:componentDescription(rarity)};
 }
 export function materialPropertySummary(info){
  return !info.hasProperties?info.description:info.propertyRows.map(b=>b.known?b.label:"?").join("\n");

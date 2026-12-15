@@ -1,6 +1,7 @@
+import {GIZZARD_BAIT_ID,gizzardBaitMaterial} from "./gizzard-bait.mjs";
 import {FISH_MEAT_ICON} from "./fish-species-icons.mjs";
 import {isSmallFishingBeast} from "./caught-beast-bait.mjs";
-import {itemRarity} from "./item-rarity-frame.mjs";
+import {tierRank,itemRarity} from "./item-rarity-frame.mjs";
 const ID="the-system";
 export function fishPreparation(item){
  if(isSmallFishingBeast(item))return null;
@@ -22,4 +23,11 @@ export function fishPreparation(item){
 }
 export function fishMaterialReward(item,details,success){
  return {id:details.id,definition:{name:item.name+" Meat",rarity:itemRarity(item)||"common",tags:["fish","food","meat"],preparedFish:true,img:FISH_MEAT_ICON,description:"Meat prepared from a whole fish."},quantity:Math.max(1,Math.min(12,Math.ceil(details.weight/5*(success?1:.5))))};
+}
+
+export function fishGizzardReward(item){
+ return {id:GIZZARD_BAIT_ID,definition:gizzardBaitMaterial(),quantity:1+tierRank(itemRarity(item))};
+}
+export function fishPreparationRewards(item,details,success){
+ return [fishMaterialReward(item,details,success),fishGizzardReward(item)];
 }
