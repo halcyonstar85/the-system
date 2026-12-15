@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {storageSlotLayout,storageSlotMovePlan,sameInventoryStack,storageSlotDropPlan,stackSize} from "../scripts/inventory-storage.mjs";
+import {storageSlotLayout,storageSlotMovePlan,sameInventoryStack,storageSlotDropPlan,stackSize,inventorySplitPlan} from "../scripts/inventory-storage.mjs";
 const ID="the-system",POS="inventorySlotPosition";
 const item=(id,name,position)=>({_id:id,name,type:"loot",system:{quantity:1,rarity:"common"},flags:{[ID]:{...(position===undefined?{}:{[POS]:position})}}});
 const zone=items=>({capacity:6,items});
@@ -106,4 +106,17 @@ test("basic crafted and native purchased bait merge despite type, price and sour
  purchased.flags[ID].artificialFly="fly";assert.equal(sameInventoryStack(crafted,purchased),false);delete purchased.flags[ID].artificialFly;
  purchased.name="Desert Fishing Bait";assert.equal(sameInventoryStack(crafted,purchased),false);
  purchased.name="Fishing Bait";purchased.system.rarity="rare";assert.equal(sameInventoryStack(crafted,purchased),false);
+});
+
+test("split 15 bait into 8 and 7, keep the source slot and reserve an empty slot",()=>{
+ const a=item("a","Fishing Bait",1);a.system.quantity=15;a.flags[ID].material="bait";
+ const z=zone([a]),v=view(z,zone([]));
+ const split=inventorySplitPlan(v,a,7);
+ assert.deepEqual(split,{location:"prepared",slot:0,remaining:8,quantity:7});
+ a.system.quantity=split.remaining;
+ const b=item("b","Fishing Bait",split.slot);b.system.quantity=split.quantity;b.flags[ID].material="bait";
+ const after=view(zone([a,b]),zone([]));
+ const p=storageSlotDropPlan(after,b,"prepared",1,"a");
+ assert.equal(p.patches.find(x=>x._id==="a")["system.quantity"],15);assert.deepEqual(p.deletes,["b"]);
+ assert.throws(()=>inventorySplitPlan(view({capacity:1,items:[{...a,flags:{[ID]:{material:"bait",[POS]:0}}}]},zone([])),a,3),/free inventory slots/);
 });

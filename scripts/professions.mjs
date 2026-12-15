@@ -1,4 +1,4 @@
-import {isPotion,stackSize,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,PACKED_KEY,bagsOpen,acquisitionPlan,isInventoryItem,fishingCatch,markFishingCatch,harvestedReward,markHarvestReward,queueOverflowEffect,sameInventoryStack,fishingInventory,requireResourceInventory,hasOverflow} from "./inventory-storage.mjs";
+import {isPotion,stackSize,inventoryStackKey,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,PACKED_KEY,bagsOpen,acquisitionPlan,isInventoryItem,fishingCatch,markFishingCatch,harvestedReward,markHarvestReward,queueOverflowEffect,sameInventoryStack,fishingInventory,requireResourceInventory,hasOverflow} from "./inventory-storage.mjs";
 import {hitTravelObelisk,interactTravelObelisk} from "./quick-travel.mjs";
 import {hitGuildObelisk,interactGuildObelisk} from "./guild-obelisk.mjs";
 import {evaluateFishingRoll,postFishingRoll} from "./fishing-roll-chat.mjs";
@@ -127,14 +127,14 @@ async function atomic(a,fn,{fishing=false}={}){ensure(a);if(inventoryStackBusy(a
  }
  for(const {location,quantity} of plan.creates){const row=copy(data);row.system??={};row.system.quantity=quantity;delete row._id;delete row.id;row.flags??={};row.flags[ID]??={};delete row.flags[ID].inventoryBagEquipped;delete row.flags[ID].inventoryBagSlot;delete row.flags[ID].inventoryBaseBackpack;row.flags[ID].inventoryLocation=location;creates.push(row);}
 },touch(i){if(deletes.has(i._id))throw Error("Item unavailable.");updates.set(i._id,i);},take(i,q){if(deletes.has(i._id)||Number(i.system.quantity??0)<q)throw Error("Materials changed.");i.system.quantity-=q;if(i.system.quantity===0){deletes.add(i._id);updates.delete(i._id);}else updates.set(i._id,i);}};
- const value=await fn(tx);if(creates.length||updates.size){mergeCookedStacks(tx,updates,deletes);splitStackWrites(creates,updates,deletes);routeInventoryWrites(a,creates,updates,deletes);}if(fishing?!fishingStateUnchanged(original,a):JSON.stringify(a.toObject())!==original)throw Error(fishing?"Fishing supplies, profession data or fishing stats changed. Cast again.":"Character changed during the operation. Retry.");
+ const value=await fn(tx);if(creates.length||updates.size){splitStackWrites(creates,updates,deletes);routeInventoryWrites(a,creates,updates,deletes);}if(fishing?!fishingStateUnchanged(original,a):JSON.stringify(a.toObject())!==original)throw Error(fishing?"Fishing supplies, profession data or fishing stats changed. Cast again.":"Character changed during the operation. Retry.");
  // State-only operations should not rewrite the entire actor or inventory.
  if(!shopReceipt&&tempHP===null&&!creates.length&&!updates.size&&!deletes.size&&!Object.keys(currencyDelta).length){await persistProfessionFlags(a,ID,KEY,raw,s);return value;}
  // Inventory operations send a complete actor snapshot, not a partial flags object.
  const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][KEY]=s;if(tempHP!==null)d.system.attributes.hp.temp=tempHP;if(shopReceipt){d.flags[ID].shopReceipts??={};d.flags[ID].shopReceipts[shopReceipt]=true;}if(Object.keys(currencyDelta).length){d.system.currency??={};for(const [k,n] of Object.entries(currencyDelta))d.system.currency[k]=Number(d.system.currency[k]??0)+n;}
  const craftChecks=creates.filter(row=>row.flags?.[ID]?.craftRarity).map(row=>{const key=foundry.utils.randomID();row.flags[ID].craftWriteId=key;return {key,name:row.name,tier:row.flags[ID].craftRarity};});
  if(fishing&&activeFishingActors.has(a.uuid))fishingWritesAttempted.add(a.uuid);
-  await a.performBulkUpdate({actor:d,create:creates,item:[...updates.values()],delete:[...deletes]},{updateOptions:{diff:false,recursive:false}});
+  await a.performBulkUpdate({actor:d,create:creates,item:[...updates.values()],delete:[...deletes]},{updateOptions:{diff:false,recursive:false,tsStackNormalization:true}});
  for(const check of craftChecks){const item=a.items.find(i=>i.getFlag(ID,"craftWriteId")===check.key);if(!item){console.warn(ID,"Crafted item not found after save",check);ui.notifications.warn("Could not verify "+check.name+" after crafting. Inspect the inventory before retrying.");continue;}if(nativeItemRarity(item.system)!==check.tier){try{await item.update({"system.rarities":[check.tier]});if(nativeItemRarity(item.system)!==check.tier)throw Error("Rarity did not persist");}catch(error){console.error(ID,"Craft rarity verification failed",check,error);ui.notifications.warn("Could not save the correct rarity for "+check.name+". Ask the GM to inspect it.");}}}
  for(const k of Object.keys(currencyDelta))if(Number(a.system.currency?.[k])!==Number(d.system.currency[k]))throw Error("Coin transfer could not be verified. Ask the GM to inspect the character.");
  const actual=a.getFlag(ID,KEY)??{};
@@ -907,7 +907,7 @@ const corpseLoot=createCorpseLoot({
  },
  clean:data=>validateProfessionItem(normalizePackData(data,copy)),
  receipt:(a,id)=>!!a.getFlag(ID,KEY)?.claims?.[lootReceipt(id)],
- grant:(a,row,q,id,exact=false)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This loot transfer was already received.");if(row.kind==="currency")tx.credit(row.currency,q);else if(exact){const data=copy(row.item);delete data._id;delete data.id;data.system.quantity=q;if(data.flags?.[ID]){delete data.flags[ID].inventoryLocation;delete data.flags[ID].inventoryBagEquipped;delete data.flags[ID].inventoryBagSlot;delete data.flags[ID].inventoryBaseBackpack;}tx.creates.push(data);}else tx.add(copy(row.item),q);tx.s.claims[lootReceipt(id)]=true;}),
+ grant:(a,row,q,id,exact=false)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This loot transfer was already received.");if(row.kind==="currency")tx.credit(row.currency,q);else if(exact&&!inventoryStackKey(row.item)){const data=copy(row.item);delete data._id;delete data.id;data.system.quantity=q;if(data.flags?.[ID]){delete data.flags[ID].inventoryLocation;delete data.flags[ID].inventoryBagEquipped;delete data.flags[ID].inventoryBagSlot;delete data.flags[ID].inventoryBaseBackpack;}tx.creates.push(data);}else tx.add(copy(row.item),q);tx.s.claims[lootReceipt(id)]=true;}),
  debit:(a,itemId,q,snapshot,id)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This drop was already completed.");const source=tx.items.find(i=>i._id===itemId);if(!canDropItem(source,tx.items)||JSON.stringify(source)!==JSON.stringify(snapshot))throw Error("Inventory changed. Retry the drop.");tx.take(source,q);tx.s.claims[lootReceipt(id)]=true;}),
  harvestAccess:(corpse,a)=>harvestAccess(corpse.getFlag(ID,"harvested"),creatureInfo(corpse).size,a?.baseActor?.uuid??a?.uuid),
  harvest:(a,doc)=>harvestCorpse(a,doc,true),
@@ -1205,25 +1205,6 @@ function installProfessionTalentTips(root){
  root.addEventListener("pointerout",e=>{if(hover&&!hover.contains(e.relatedTarget))hide();});
  root.addEventListener("focusin",e=>{const node=e.target.closest("[data-talent-tip]");if(node)show(node);});
  root.addEventListener("focusout",hide);root.addEventListener("pointerdown",hide);root.addEventListener("scroll",hide,true);
-}
-
-function mergeCookedStacks(tx,updates,deletes){
- const recipes=catalog().recipes,groups=new Map();
- for(const item of tx.items){
-  if(deletes.has(item._id)||item.flags?.[ID]?.material)continue;
-  const base=professionStackKey(item,recipes);if(!base)continue;
-  const key=JSON.stringify([base,item.flags?.[ID]?.inventoryLocation??null,!!item.system?.equipped,fishingCatch(item),harvestedReward(item)]);
-  let count=Number(item.system.quantity??0);if(count<1)continue;
-  const group=groups.get(key)??[];
-  for(const first of group){
-   const n=Math.min(count,Math.max(0,stackSize(first)-Number(first.system.quantity??0)));if(!n)continue;
-   first.system.quantity=Number(first.system.quantity??0)+n;count-=n;updates.set(first._id,first);
-   if(!count){if(tx.s.fishingEquipment?.bait===item._id)tx.s.fishingEquipment.bait=first._id;break;}
-  }
-  if(!count){deletes.add(item._id);updates.delete(item._id);continue;}
-  if(count!==Number(item.system.quantity)){item.system.quantity=count;updates.set(item._id,item);}
-  group.push(item);groups.set(key,group);
- }
 }
 
 async function showProfessionPackReport(result){
