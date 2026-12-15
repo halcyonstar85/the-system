@@ -1,4 +1,4 @@
-import {openExpeditionGenerator,openExpeditionTracker} from "./expeditions.mjs";
+import {openExpeditionGenerator,openExpeditionTracker,openExpeditionImporter,exportExpeditionContext} from "./expeditions.mjs";
 import {GM_TABS,GM_GROUPS,gmGroupActions} from "./gm-controls-layout.mjs";
 import {placeGuildObelisk} from "./guild-obelisk.mjs";
 import {maxSystemLevel,state as progressionState} from "./progression.mjs";
@@ -117,6 +117,8 @@ export function openGMControls(){
    else if(action==="puzzle")await configurePuzzle();
    else if(action==="quests")openQuestManager(actor);
    else if(action==="generateexpedition")await openExpeditionGenerator();
+   else if(action==="importexpedition")await openExpeditionImporter();
+   else if(action==="exportexpedition")await exportExpeditionContext();
    else if(action==="expeditiontracker")void openExpeditionTracker().catch(error=>{console.error(ID,"Expedition tracker",error);ui.notifications.error(error.message);});
    else if(action==="buildall")await buildAllCompendiums();
    else if(action==="buildprofessions")await rebuildProfessionCompendiums();
