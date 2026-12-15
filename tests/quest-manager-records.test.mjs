@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.Hooks??={once(){},on(){}};
 globalThis.window??={addEventListener(){}};
-const {questRecords,questRecordOrder,questActorName,questActorOrder,questLogRows,questWorldActors,questDeletionRecipients,questRemovalPatch,questObjectivePatch,objectiveRows}=await import("../scripts/quests.mjs");
+const {questRecords,questRecordOrder,questActorName,questActorOrder,questLogRows,questWorldActors,questDeletionRecipients,questRemovalPatch,questObjectivePatch,objectiveRows,offeredQuestRecipients,questResponsePatch,wireQuestRecipientSelection}=await import("../scripts/quests.mjs");
 test("incomplete quest templates remain editable without crashing sorting or descriptions",()=>{
  const raw={z:{id:"z",type:"dynamic",title:"Z Quest",objectives:[{id:"o",text:"Find it"}]},a:{type:"system"},b:{title:42,objectives:null},bad:null,deleted:false,"-=old":null};
  const view=questRecords(raw);
@@ -52,4 +52,23 @@ test("deleted completed advancement history still unlocks the next rank",async()
  const gate=advancementMilestones("fishing")[0],row={type:"profession",status:"completed",advancement:{profession:"fishing",rank:20}};
  const a={getFlag:(_m,k)=>k==="questAdvancementHistory"?{"fishing-20":row}:{}};
  assert.equal(pendingAdvancementGate("fishing",gate.threshold-1,advancementQuestRecords(a)),null);
+});
+
+test("bulk accept targets only pending offers for the selected quest and preserves existing tracking",()=>{
+ const a=actor("a",{q:{status:"offered"},other:{status:"active"}},"other"),b=actor("b",{q:{status:"offered"}}),c=actor("c",{q:{status:"completed"}}),d=actor("d",{q:{status:"declined"}}),e=actor("e",{q:{status:"active"}}),f=actor("f",{other:{status:"offered"}});
+ assert.deepEqual(offeredQuestRecipients([a,b,c,d,e,f],"q"),[a,b]);
+ assert.deepEqual(questResponsePatch(a,"q",true),{"flags.the-system.quests.q.status":"active"});
+ assert.deepEqual(questResponsePatch(b,"q",true),{"flags.the-system.quests.q.status":"active","flags.the-system.trackedQuest":"q"});
+ for(const x of [c,d,e,f])assert.equal(questResponsePatch(x,"q",true),null);
+});
+test("Select All toggles eligible recipients and reflects partial selection",()=>{
+ const input=(checked=false)=>({checked,disabled:false,events:{},addEventListener(k,fn){this.events[k]=fn}});
+ const master=input(),a=input(true),b=input(),disabled=input();
+ disabled.disabled=true;
+ const form={querySelector:()=>master,querySelectorAll:()=>[a,b,disabled].filter(x=>!x.disabled)};
+ wireQuestRecipientSelection(form);
+ assert.equal(master.indeterminate,true);
+ master.checked=true;master.events.change();assert.equal(a.checked,true);assert.equal(b.checked,true);assert.equal(disabled.checked,false);assert.equal(master.indeterminate,false);
+ b.checked=false;b.events.change();assert.equal(master.indeterminate,true);assert.equal(master.checked,false);
+ master.checked=false;master.events.change();assert.equal(a.checked,false);assert.equal(b.checked,false);assert.equal(master.indeterminate,false);
 });

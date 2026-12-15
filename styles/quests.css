@@ -7,3 +7,5 @@
 .ts-q-manager .ts-q-delete{color:#ffb2aa;border-color:#9b514e}
 .ts-q-manager .ts-q-tools{margin:5px 0}
 .ts-q-manager .ts-q-progress{padding:6px;border-radius:4px;background:#091c2977}
+
+.ts-q-select-all{display:flex;align-items:center;gap:8px;padding:7px 0;margin-bottom:5px;border-bottom:1px solid #386276;font-weight:600}.ts-q-targets label:has(input:disabled){opacity:.55}.ts-q-targets label small{font-size:10px;opacity:.8}
