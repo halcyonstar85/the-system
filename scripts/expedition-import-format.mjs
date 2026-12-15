@@ -19,7 +19,7 @@ export function customLayout(raw,existing=false){
  if(!roomIds.has(a)||!roomIds.has(b))fail("Unknown path room "+pair);if(a===b||pairs.has(pair))fail("Duplicate or self-connecting path "+pair);pairs.add(pair);
  if(!inside(rooms.find(r=>r.id===a),points[0])||!inside(rooms.find(r=>r.id===b),points.at(-1)))fail("Path "+pair+" must begin and end inside its declared rooms.");
  for(let j=1;j<points.length;j++){let [x,y]=points[j-1], [tx,ty]=points[j];if(existing)continue;if(x!==tx&&y!==ty)fail("Path "+pair+" must use orthogonal segments.");for(;;){for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const xx=x+dx,yy=y+dy,k=key(xx,yy);if(xx<1||yy<1||xx>=width-1||yy>=height-1)fail("Path too close to map edge.");const owner=owners.get("0:"+k);if(owner&&owner!==a&&owner!==b)fail("Path "+pair+" crosses unrelated room "+owner);cells.add(k);}if(x===tx&&y===ty)break;x+=Math.sign(tx-x);y+=Math.sign(ty-y);}}
- return {a,b,points};});
+ return {a,b,points,...(p.patrol===false?{patrol:false}:{})};});
  const reached=new Set([1]);for(let i=0;i<rooms.length;i++)for(const p of paths){if(reached.has(p.a))reached.add(p.b);if(reached.has(p.b))reached.add(p.a);}if(reached.size!==rooms.length)fail("All rooms must connect to entrance room 1.");
  const walls=[];for(const k of cells){const [x,y]=k.split(",").map(Number);for(const [dx,dy,c] of [[0,-1,[x,y,x+1,y]],[0,1,[x,y+1,x+1,y+1]],[-1,0,[x,y,x,y+1]],[1,0,[x+1,y,x+1,y+1]]])if(!cells.has(key(x+dx,y+dy)))walls.push(c);}
  return {width,height,rooms,paths,cells:[...cells],walls,center:rooms.map(r=>({id:r.id,point:[r.x+Math.floor(r.w/2),r.y+Math.floor(r.h/2)]}))};
