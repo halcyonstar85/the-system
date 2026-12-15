@@ -205,7 +205,18 @@ async function advance(j,p,noise,room,worldClock){
 }
 const select=(name,rows)=>'<select name="'+name+'">'+rows.map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join("")+'</select>';
 const field=(title,body)=>'<label style="display:block;margin:8px 0">'+esc(title)+body+'</label>';
-const dialog=(title,content,buttons,width=680)=>foundry.applications.api.DialogV2.wait({window:{title},position:{width},modal:false,content,buttons:[...buttons,{action:"close",label:"Close",callback:()=>null}],close:()=>null});
+// Keep long expedition text inside a dedicated scrolling pane, never inside
+// the native button row. The same wrapper covers preview, import and tracker.
+const dialog=async(title,content,buttons,width=680)=>{
+ const result=await foundry.applications.api.DialogV2.wait({
+  classes:["ts-expedition-dialog"],window:{title,resizable:true},
+  position:{width:Math.min(width,Math.max(240,window.innerWidth-32)),height:Math.min(760,Math.max(240,window.innerHeight-48))},
+  modal:false,rejectClose:false,
+  content:'<div class="ts-expedition-scroll" tabindex="0" aria-label="Expedition content">'+content+'</div>',
+  buttons:[...buttons,{action:"close",label:"Close",callback:()=>false}],close:()=>false
+ });
+ return result==="close"?null:result;
+};
 const action=(name,label,value=name)=>({action:name,label,callback:()=>value});
 let busy=false;
 export async function openExpeditionGenerator(){
