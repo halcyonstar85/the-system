@@ -2,7 +2,7 @@ import {backgroundXP} from "./background-training.mjs";
 // XP is per paid recipe run. Bonus output units never multiply XP.
 export function craftingXP(rank,recipeRank,base){
  const gap=Math.max(0,Number(rank)-Number(recipeRank)),n=Math.max(1,Math.floor(Number(base)||10));
- return Math.max(1,Math.round(n/(1+.5*gap)));
+ return Math.max(1,Math.round(n/(1+.12*gap)));
 }
 export function craftDiscovery(state,project,record,recipe,rank){
  state.discoveries??={};
