@@ -133,6 +133,25 @@ async function unarmed(a,event){
 
 const bags=new Map(),packedBags=new Map();
 const inventoryWindows=()=>[...bags.values(),...packedBags.values()];
+let packingDisplayTimer=0;
+const packingDisplays=new Set();
+function trackPackingDisplay(w,job){
+ if(w.packedWindow&&job&&w.root.isConnected)packingDisplays.add(w);else packingDisplays.delete(w);
+ if(packingDisplays.size&&!packingDisplayTimer)packingDisplayTimer=setTimeout(tickPackingDisplays,250);
+}
+function tickPackingDisplays(){
+ packingDisplayTimer=0;
+ const now=Date.now();
+ for(const w of packingDisplays){
+  const node=w.root.isConnected&&w.root.querySelector(".ts-inv-job"),job=node&&inventoryJob(w.actor);
+  if(!job){packingDisplays.delete(w);continue;}
+  const left=Math.max(0,Math.ceil((job.end-now)/1000)),pct=Math.max(0,Math.min(100,100*(now-job.start)/Math.max(1,job.end-job.start)));
+  const span=node.querySelector("span"),progress=node.querySelector("progress"),text=(job.phase==="packing"?"Packing":"Unpacking")+" bag · "+left+"s";
+  if(span&&span.textContent!==text)span.textContent=text;
+  if(progress&&progress.value!==pct)progress.value=pct;
+ }
+ if(packingDisplays.size)packingDisplayTimer=setTimeout(tickPackingDisplays,250);
+}
 const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","Back","shirt"],["body","Armor","shield-halved"],["wrists","Wrists","hands"],["hands","Hands","hand"],["waist","Belt","grip-lines"],["feet","Feet","shoe-prints"],["ring1","Ring","ring"],["ring2","Ring","ring"],["main","Main Hand","sword"],["off","Off Hand","shield"],["focus","Focus","wand-sparkles"],["other","Accessory","gem"],["artisan","Artisan’s Kit","toolbox"]];
 const bagTypes=["weapon","equipment","consumable","loot","container","tool","backpack"];
 function isBagItem(i){return bagTypes.includes(i.type)&&i.system.identifier!=="unarmed-strike"&&!isStorageBag(i);}
@@ -214,6 +233,7 @@ function paintBag(w){
  const visibleItems=z=>z.items.filter(i=>(w.filter==="all"||bagCategory(i)===w.filter)&&String(visibleName(i)).toLowerCase().includes(query)).sort((x,y)=>String(visibleName(x)).localeCompare(String(visibleName(y))));
  const shown=sections.flatMap(visibleItems);
  w.root.querySelector(".ts-inv-navigation").innerHTML=w.packedWindow?packingControls(a):inventoryBagBar(w,v)+potionSlotsHTML(a,v);
+ trackPackingDisplay(w,job);
  const tools=w.root.querySelector(".ccs-bag-tools"),grid=w.root.querySelector(".ccs-bag-grid"),purse=w.root.querySelector(".ts-inv-purse"),detail=w.root.querySelector(".ts-inv-selection"),count=w.root.querySelector(".ccs-bag-count");
  tools.hidden=coins;grid.hidden=coins;purse.hidden=!coins;count.hidden=coins||combined;
  grid.classList.toggle("ts-inv-grouped-grid",combined);
@@ -1031,7 +1051,7 @@ export async function useHUDUnarmed(a,event){if(!a?.isOwner)return;return unarme
 export const raiseModuleWindow=raiseWindow;
 
 const pendingRefresh=new Map();let refreshFrame=false;
-function refresh(a){if(!a?.uuid||![windows,bags,spellbooks,learnedSkillWindows].some(map=>map.has(a.uuid)))return;pendingRefresh.set(a.uuid,a);if(refreshFrame)return;refreshFrame=true;requestAnimationFrame(()=>{refreshFrame=false;const actors=[...pendingRefresh.values()];pendingRefresh.clear();for(const actor of actors)refreshNow(actor);});}
+function refresh(a){if(!a?.uuid||![windows,bags,packedBags,spellbooks,learnedSkillWindows].some(map=>map.get(a.uuid)?.root.isConnected))return;pendingRefresh.set(a.uuid,a);if(refreshFrame)return;refreshFrame=true;requestAnimationFrame(()=>{refreshFrame=false;const actors=[...pendingRefresh.values()];pendingRefresh.clear();for(const actor of actors)refreshNow(actor);});}
 function refreshNow(a){const w=windows.get(a?.uuid);if(w&&w.root.isConnected)paint(w);for(const registry of [bags,packedBags]){const b=registry.get(a?.uuid);if(b?.root.isConnected)paintBag(b);}const sp=spellbooks.get(a?.uuid);if(sp?.root.isConnected)paintSpellbook(sp);const sk=learnedSkillWindows.get(a?.uuid);if(sk?.root.isConnected)paintLearnedSkills(sk);}
 Hooks.on("updateActor",refresh);
 
@@ -1081,5 +1101,5 @@ Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item&&!i
 for(const hook of ["canvasReady","updateCombat","deleteCombat","updateScene"])Hooks.on(hook,()=>{for(const w of inventoryWindows())if(w.root.isConnected)paintBag(w);});
 Hooks.on("updateToken",t=>{const a=t.actor;if(a?.uuid&&(bags.get(a.uuid)?.root.isConnected||packedBags.get(a.uuid)?.root.isConnected))refresh(a);});
 
-Hooks.once("ready",()=>setInterval(()=>{for(const w of inventoryWindows()){if(!w.root.isConnected)continue;const job=inventoryJob(w.actor),node=w.root.querySelector(".ts-inv-job");if(job&&node){const scratch=w.root.ownerDocument.createElement("div");scratch.innerHTML=packingControls(w.actor);node.replaceWith(scratch.firstElementChild);}}},250));
+// Packing progress is driven only while an open packed-bag window has an active job.
 Hooks.on("preUpdateItem",(item,changes,options)=>{const a=item.actor;if(a?.type!=="character"||!item.system.equipped||options?.tsInventorySwap)return;const equipped=changes["system.equipped"]??changes.system?.equipped;if(equipped!==false)return;try{const {_id,...patch}=unequipPatch(a,item);for(const [key,value] of Object.entries(patch))if(key.startsWith("flags."))foundry.utils.setProperty(changes,key,value);}catch(e){ui.notifications.warn(e.message);return false;}});
