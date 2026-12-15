@@ -281,20 +281,21 @@ async function chooseBagForSlot(w,index){
  if(chosen){await equipStorageBag(a,chosen,index);selectBagInventory(w,chosen);}
 }
 function toggleBag(a){const w=bags.get(a.uuid);if(w?.root.isConnected){w.root.remove();bags.delete(a.uuid);return;}return openBag(a);}
-export function inventoryHotkeyActor(controlled,assigned,actors){
+export function inventoryHotkeyActor(targets,controlled){
  const eligible=a=>a?.type==="character"&&a.isOwner;
- const selected=(controlled??[]).map(t=>t.actor).find(eligible);
- if(selected)return selected;
- if(eligible(assigned))return assigned;
- const owned=Array.from(actors??[]).filter(eligible);
+ const targeted=Array.from(targets??[]);
+ // An explicit target takes priority. Never fall through to another actor
+ // when a target is not owned or more than one owned actor is targeted.
+ const tokens=targeted.length?targeted:Array.from(controlled??[]);
+ const owned=[...new Map(tokens.map(t=>t.actor).filter(eligible).map(a=>[a.uuid,a])).values()];
  return owned.length===1?owned[0]:null;
 }
 let inventoryHotkeyPending=false;
 Hooks.once("init",()=>game.keybindings.register(ID,"inventory",{
- name:"Toggle System inventory",hint:"Open or close the selected or assigned character's inventory.",
+ name:"Toggle System inventory",hint:"Open or close the inventory of an owned targeted or selected character token.",
  editable:[{key:"KeyB"}],repeat:false,onDown:()=>{
-  const a=inventoryHotkeyActor(canvas?.tokens?.controlled,game.user.character,game.actors);
-  if(!a){ui.notifications.info("Select a character or assign your player character.");return true;}
+  const a=inventoryHotkeyActor(game.user.targets,canvas?.tokens?.controlled);
+  if(!a){ui.notifications.info("Target or select one character token you own.");return true;}
   if(inventoryHotkeyPending)return true;
   inventoryHotkeyPending=true;
   Promise.resolve().then(()=>toggleBag(a)).catch(e=>{console.error(ID,e);ui.notifications.error(e.message);}).finally(()=>{inventoryHotkeyPending=false;});
