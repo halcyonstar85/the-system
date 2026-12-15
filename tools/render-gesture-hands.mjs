@@ -7,9 +7,9 @@ function rx(d){const c=Math.cos(rad(d)),s=Math.sin(rad(d));return [[1,0,0],[0,c,
 function ry(d){const c=Math.cos(rad(d)),s=Math.sin(rad(d));return [[c,0,s],[0,1,0],[-s,0,c]];}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const poses={
- idle:{curl:[[12,22,18],[12,28,14],[22,40,24],[30,45,25],[40,48,27]],spread:[-8,-3,0,3,7],eye:[.38,.89,.26],roll:-36},
+ idle:{curl:[[15,25,14],[5,22,18],[22,43,27],[29,48,27],[36,48,28]],spread:[-10,-3,0,4,10],eye:[.48,.85,.20],roll:-34},
  point:{curl:[[25,30,15],[0,0,0],[62,91,48],[68,94,55],[72,95,55]],spread:[-12,0,0,0,0],eye:[.27,.95,.15],roll:0},
- grab:{curl:[[25,33,15],[28,70,42],[27,72,45],[30,72,44],[35,72,45]],spread:[-22,8,0,-7,-14],eye:[.07,.94,.35],roll:0}
+ grab:{curl:[[9,24,15],[13,48,52],[9,50,58],[16,53,55],[22,55,49]],spread:[-24,10,2,-9,-18],eye:[.16,.93,-.32],roll:0}
 };
 function decode(mesh){
  const vertices=Array.from({length:mesh.vertices.length/3},(_,i)=>mesh.vertices.slice(i*3,i*3+3)),normals=Array.from({length:mesh.normals.length/3},(_,i)=>mesh.normals.slice(i*3,i*3+3)),tri=[];
@@ -44,14 +44,18 @@ function skin(mesh,pose){
   }
   skinV.push(v);skinN.push(norm(n));
  }
- return {skinV,skinN,tri,pos,rest,vertices};
+ // Recalculate smooth normals from the deformed geometry: the legacy
+ // source stores face-normal indices independently from vertex indices.
+ const sums=skinV.map(()=>[0,0,0]);
+ for(const t of tri){const [a,b,c]=t.ids.map(i=>skinV[i]),n=cross(sub(b,a),sub(c,a));for(const i of t.ids)sums[i]=add(sums[i],n);}
+ return {skinV,skinN:sums.map(norm),tri,pos,rest,vertices};
 }
 function projectFrame(mesh,which,armored=false,size=192){
  const pose=poses[which],{skinV,skinN,tri,pos,rest,vertices}=skin(mesh,pose),eye=norm(pose.eye),right=norm(cross([0,0,1],eye)),up=norm(cross(eye,right));
  // Orthographic view from the dorsal side. Align the actual index end,
  // not an arbitrary image edge, to the shared 2D cursor origin.
  const anchor=which==="grab"?mul(add(add(pos[8],pos[12]),pos[16]),1/3):pos[8];
- const r=rad(pose.roll),cs=Math.cos(r),sn=Math.sin(r),scale=16,origin=[size/2,size*.24];
+ const r=rad(pose.roll),cs=Math.cos(r),sn=Math.sin(r),scale=size/14.5,origin=[size*.36,size*.21];
  const screen=skinV.map(v=>{const a=sub(v,anchor),x=dot(a,right),y=-dot(a,up);return [origin[0]+scale*(x*cs-y*sn),origin[1]+scale*(x*sn+y*cs),dot(a,eye)];});
  const depth=new Float64Array(size*size).fill(-Infinity),rgba=new Uint8Array(size*size*4),shade=new Float64Array(size*size),armor=new Uint8Array(size*size);
  const light=norm(add(eye,add(mul(up,.50),mul(right,-.40))));
@@ -67,9 +71,15 @@ function projectFrame(mesh,which,armored=false,size=192){
    const ns=t.ids.map(i=>skinN[i]),normal=norm(add(add(mul(ns[0],u),mul(ns[1],v)),mul(ns[2],w)));
    const rim=Math.pow(1-Math.abs(dot(normal,eye)),2.1),diff=clamp(dot(normal,light),0,1);
    const vertex=t.ids.map(i=>vertices[i]),restp=add(add(mul(vertex[0],u),mul(vertex[1],v)),mul(vertex[2],w));
-   shade[i]=clamp(.23+.48*diff+.28*rim,.2,.98);
+   shade[i]=clamp(.17+.52*diff+.20*rim,.14,.95);
    // Gold cuff accent follows mesh's original wrist band; no extra geometry.
-   armor[i]=armored&&restp[2]<-.15&&restp[2]>-.48?1:0;
+   // Project the gold cuff and a simple angular dorsal emblem onto the
+   // mesh in bind coordinates, so accents remain attached as the rig flexes.
+   const [bx,by,bz]=restp;
+   const cuff=bz<.04&&bz>-.27;
+   const panel=by>0&&bz>.35&&bz<1.85&&Math.abs(bx)<.78;
+   const emblem=panel&&(Math.abs(bz-(1.62-Math.abs(bx)*1.2))<.085||Math.abs(bz-(.54+Math.abs(bx)*.38))<.075||Math.abs(bx)<.065&&bz<1.6);
+   armor[i]=armored&&(cuff||emblem)?1:0;
   }
  }
  // Render a subtly translucent hologram. A narrow edge is made only at the
@@ -92,4 +102,14 @@ function png(frame){
  chunk("IHDR",[...bytes(size),...bytes(size),8,6,0,0,0]);chunk("IDAT",z);chunk("IEND",[]);return new Uint8Array(out);
 }
 function base64(data){const chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";let s="";for(let i=0;i<data.length;i+=3){const n=(data[i]<<16)|((data[i+1]??0)<<8)|(data[i+2]??0);s+=chars[n>>>18]+chars[(n>>>12)&63]+(i+1<data.length?chars[(n>>>6)&63]:"=")+(i+2<data.length?chars[n&63]:"=");}return s;}
-export {projectFrame,png,base64};
+// Composite the mask onto a dark background for a faithful holographic preview.
+function preview(frame,color=[90,210,242]){
+ const rgba=new Uint8Array(frame.rgba);
+ for(let i=0;i<rgba.length;i+=4){
+  const alpha=rgba[i+3]/255,gold=rgba[i]===239&&rgba[i+1]===193,ink=gold?[239,193,107]:color;
+  for(let k=0;k<3;k++)rgba[i+k]=Math.round(20*(1-alpha)+ink[k]*alpha);
+  rgba[i+3]=255;
+ }
+ return {...frame,rgba};
+}
+export {projectFrame,png,base64,preview};
