@@ -1,3 +1,4 @@
+import {useCreatureAvatar,updateSelectedCreatureArtwork} from "./creature-art.mjs";
 import {openExpeditionGenerator,openExpeditionTracker,openExpeditionImporter,exportExpeditionContext,repairExpeditionResources} from "./expeditions.mjs";
 import {GM_TABS,GM_GROUPS,gmGroupActions} from "./gm-controls-layout.mjs";
 import {placeGuildObelisk} from "./guild-obelisk.mjs";
@@ -76,6 +77,7 @@ async function placeCreature(){
  if(!choice)return;
  const actor=game.actors.get(choice.actor);if(!actor)throw Error("Creature no longer exists.");
  const token=await actor.getTokenDocument({hidden:choice.hidden},{parent:scene}),grid=Number(scene.grid?.size)||100;
+ useCreatureAvatar(token,actor);
  const p=await chooseMapPlacement(scene,{width:Number(token.width)*grid,height:Number(token.height)*grid,src:token.texture?.src,name:actor.name,hidden:choice.hidden});
  if(!p)return;if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
  const data=token.toObject();delete data._id;await scene.createEmbeddedDocuments("Token",[{...data,...p}]);
@@ -112,6 +114,7 @@ export function openGMControls(){
    else if(domain==="profession")await api().gmAction(actor,action);
    else if(["roleauto","rolenormal","roleboss","roleminion"].includes(action))await setEncounterRole(action.slice(4));
    else if(action==="placecreature")await placeCreature();
+   else if(action==="creatureart")await updateSelectedCreatureArtwork();
    else if(action==="shop")await configureShop();
    else if(action==="travel")openTravelManager();
    else if(action==="puzzle")await configurePuzzle();
