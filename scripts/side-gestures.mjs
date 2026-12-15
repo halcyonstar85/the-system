@@ -1,10 +1,18 @@
 const ID="the-system", CHANNEL="module."+ID, TYPE="side-gesture-v1";
 const SEND_MS=65, HEARTBEAT_MS=1000, EXPIRE_MS=3500, PING_MS=700;
 const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
-let idleTimer=0, motionPreference=null, trailEnabled=true;
+let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, heldButtons=0;
+const POSE_IDLE_MS=150;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
+// Both poses share the same exact fingertip anchor (33,6 or 33,7).
+function neutralHand(armored){
+ const tip=armored?7:6,view=armored?"0 0 70 96":"0 0 70 86";
+ const outline="M27 77L25 65 10 50Q6 46 10 42Q14 38 18 42L26 50 18 24Q16 18 21 16Q26 15 28 21L31 32 28 14Q27 "+tip+" 33 "+tip+"Q39 "+tip+" 39 14L40 32 43 15Q44 9 49 10Q54 11 53 18L51 35 56 24Q59 18 64 21Q68 24 66 29L60 49Q65 49 65 55L63 64 57 77Z";
+ const armor=armored?'<path d="M27 77h30v12H27Z" fill="currentColor" fill-opacity=".26"/><path d="M31 81h22M31 85h22M43 49 52 66 43 61 34 66Z M43 49v12" fill="none" stroke="#efc16b" stroke-width="2"/><path d="M29 20h10M44 20h8M56 31l8 3M27 49l8-7 15 3 12 10-7 17H33L24 59Z" fill="none" opacity=".65"/>':'<path d="M27 77h30M31 82h22" fill="none" stroke-width="2.5"/><path d="M28 22h11M31 29h9M43 23h9M56 32l8 3M24 51h38M28 58h31M31 65h25M33 71h23" fill="none" opacity=".4" stroke-width=".8"/>';
+ return '<svg class="ts-gesture-neutral" viewBox="'+view+'" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+outline+'" fill="currentColor" fill-opacity=".24"/>'+armor+'</g></svg>';
+}
 export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
 const GM_GESTURES=Object.freeze({
  avatar:'<svg viewBox="0 0 110 110" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.6"><g class="ts-gesture-orbit"><circle cx="55" cy="55" r="49" stroke-dasharray="23 9 4 9" opacity=".7"/><path d="M55 1v9M55 100v9M1 55h9M100 55h9" stroke="#efc16b" stroke-width="2"/></g><path d="M55 13 91 34v42L55 97 19 76V34Z" fill="currentColor" fill-opacity=".12" stroke-width="1.8"/><path d="M55 20 83 37v36L55 90 27 73V37Z" opacity=".4"/><path d="M55 28 76 68 55 58 34 68Z M55 28v30M41 78h28" stroke="#efc16b" stroke-width="3" stroke-linejoin="round"/><circle cx="55" cy="53" r="3.6" fill="#efc16b" stroke="none"/></g></svg>',
@@ -43,7 +51,9 @@ function paintHand(node,user){
  node.style.color=userColor(user);
  if(node.dataset.gestureStyle!==style){
   node.dataset.gestureStyle=style;
-  node.innerHTML=style==="player"?HAND.replaceAll("hand-fill","ts-hand-"+user.id):GM_GESTURES[style];
+  const handStyle=style==="player"||style==="gauntlet";
+  const image=style==="player"?HAND.replaceAll("hand-fill","ts-hand-"+user.id):GM_GESTURES[style];
+  node.innerHTML=handStyle?'<div class="ts-gesture-art">'+neutralHand(style==="gauntlet")+image.replace("<svg ","<svg class=\"ts-gesture-point\" ")+"</div>":'<div class="ts-gesture-art">'+image+"</div>";
   const name=document.createElement("span");name.className="ts-gesture-name";node.append(name);
  }
  const name=node.querySelector(".ts-gesture-name"),label=style==="player"?user.name:"// THE SYSTEM";
@@ -54,7 +64,51 @@ function createHand(user){
  paintHand(node,user);makeOverlay().append(node);return node;
 }
 function refreshGestureStyles(){
- for(const [id,hand] of hands){const user=game.users.get(id);if(user){clearTrail(hand);paintHand(hand.node,user);}}
+ for(const [id,hand] of hands){const user=game.users.get(id);if(user){clearTrail(hand);resetMotion(hand);paintHand(hand.node,user);}}
+}
+const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+const shortestAngle=(a,b)=>((b-a+180)%360+360)%360-180;
+export function gestureDirection(dx,dy){return Math.atan2(dx,-dy)*180/Math.PI;}
+export function gesturePose(held,lastMove,now){return !!held||now-lastMove<POSE_IDLE_MS;}
+// Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
+export function springGesture(value,velocity,target,dt){
+ const d=clamp(dt,0,.25),x=value-target,k=14,w=12,e=Math.exp(-k*d),c=Math.cos(w*d),n=Math.sin(w*d);
+ const next=target+e*(x*c+(velocity+k*x)*n/w);
+ const speed=e*(velocity*c-(k*velocity+(k*k+w*w)*x)*n/w);
+ return Math.abs(next-target)<.08&&Math.abs(speed)<.7?{value:target,velocity:0}:{value:next,velocity:speed};
+}
+function resetMotion(h){
+ h.motion=null;
+ h.node.classList.remove("ts-gesture-pointing");
+ h.node.style.removeProperty("--ts-gesture-angle");
+ h.node.style.removeProperty("--ts-gesture-stretch");
+}
+function resetMotions(){for(const h of hands.values())resetMotion(h);}
+function animateMotion(h,p,now){
+ let m=h.motion;
+ if(!m){m=h.motion={x:p.x,y:p.y,time:now,lastMove:-Infinity,direction:0,angle:0,velocity:0,stretch:0,stretchVelocity:0,energy:0};}
+ const dx=p.x-m.x,dy=p.y-m.y,d2=dx*dx+dy*dy,dt=Math.max(0,(now-m.time)/1000);
+ m.time=now;
+ if(d2>TRAIL_JUMP*TRAIL_JUMP){m.x=p.x;m.y=p.y;m.energy=0;}
+ else if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
+ const hand=h.node.dataset.gestureStyle==="player"||h.node.dataset.gestureStyle==="gauntlet";
+ const pointing=gesturePose(h.held,m.lastMove,now);
+ if(hand&&h.node.classList.contains("ts-gesture-pointing")!==pointing)h.node.classList.toggle("ts-gesture-pointing",pointing);
+ const effects=swayEnabled&&!motionPreference?.matches;
+ // The fingertip is always fixed to the actual cursor; only the artwork rotates.
+ let target=hand?(pointing?m.direction:0):0;
+ if(effects&&!hand&&pointing)target=clamp(dx*-.42,-9,9);
+ target=m.angle+shortestAngle(m.angle,target);
+ if(effects){
+  const a=springGesture(m.angle,m.velocity,target,dt);m.angle=a.value;m.velocity=a.velocity;
+  const b=springGesture(m.stretch,m.stretchVelocity,pointing?m.energy*100:0,dt);m.stretch=b.value;m.stretchVelocity=b.velocity;
+ }else{m.angle=target;m.velocity=m.stretch=m.stretchVelocity=0;}
+ // Avoid style mutations when the quantized transform is unchanged.
+ const angle=(Math.round(m.angle*10)/10)+"deg",stretch=(1+clamp(m.stretch/100,-.025,.055)).toFixed(3);
+ if(h.node.style.getPropertyValue("--ts-gesture-angle")!==angle)h.node.style.setProperty("--ts-gesture-angle",angle);
+ if(h.node.style.getPropertyValue("--ts-gesture-stretch")!==stretch)h.node.style.setProperty("--ts-gesture-stretch",stretch);
+ m.energy*=Math.exp(-15*Math.min(dt,.25));if(m.energy<.0002)m.energy=0;
+ return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,hand&&pointing?m.direction:0))>.1||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch)>.08||m.energy>0;
 }
 export function trailSample(previous,p,now){
  if(!previous)return "reset";
@@ -92,12 +146,12 @@ function emitTrail(h,p,now){
  particle.animation=node.animate([{opacity:.82,transform:"translate(-50%,-50%) rotate(45deg) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) rotate(45deg) scale(.25)"}],{duration:TRAIL_LIFE,easing:"ease-out",fill:"forwards"});
 }
 function removeHand(id){const h=hands.get(id);if(h){clearTrail(h);h.node.remove();}hands.delete(id);}
-function updateHand(user,p,local=false){
+function updateHand(user,p,local=false,held=false){
  if(!validGesturePoint(p))return;
  let h=hands.get(user.id);
  if(!h){h={node:createHand(user),x:p.x,y:p.y,tx:p.x,ty:p.y,local,seen:performance.now()};hands.set(user.id,h);}
- h.tx=p.x;h.ty=p.y;h.seen=performance.now();
- if(local){h.x=p.x;h.y=p.y;draw(h);}
+ h.tx=p.x;h.ty=p.y;h.held=!!held;h.seen=performance.now();
+ if(local){h.x=p.x;h.y=p.y;if(draw(h))wake();}
  else wake();
 }
 function draw(h,now=performance.now(),trail=true){
@@ -108,8 +162,9 @@ function draw(h,now=performance.now(),trail=true){
  if(h.node.hidden!==hidden)h.node.hidden=hidden;
  if(h.screenX!==p.x||h.screenY!==p.y){h.screenX=p.x;h.screenY=p.y;h.node.style.transform="translate3d("+p.x+"px,"+p.y+"px,0)";}
  if(!h.node.classList.contains("ts-gesture-hand"))return;
- if(hidden){if(h.trailSample||h.particles)clearTrail(h);return;}
+ if(hidden){if(h.trailSample||h.particles)clearTrail(h);resetMotion(h);return false;}
  if(trail)emitTrail(h,p,now);
+ return animateMotion(h,p,now);
 }
 function tick(now){
  frame=0;let moving=false;
@@ -120,7 +175,7 @@ function tick(now){
    if(Math.abs(dx)+Math.abs(dy)>.15){h.x+=dx*.38;h.y+=dy*.38;moving=true;}
    else{h.x=h.tx;h.y=h.ty;}
   }
-  draw(h,now);
+  if(draw(h,now))moving=true;
  }
  for(const m of markers){
   if(now>=m.end){m.node.remove();markers.delete(m);continue;}
@@ -137,21 +192,21 @@ function pointerPoint(e){
  return validGesturePoint(p)?{x:p.x,y:p.y}:null;
 }
 function hideLocal(){
- point=null;dirty=false;removeHand(game.user.id);
+ point=null;dirty=false;heldButtons=0;removeHand(game.user.id);
  if(shown){shown=false;send("hide");}
 }
 function updateLocal(e){
  if(!active)return;
  if(!onBoard(e)){hideLocal();return;}
  const p=pointerPoint(e);if(!p)return;
- point=p;dirty=true;updateHand(game.user,p,true);flush(true);
+ point=p;dirty=true;updateHand(game.user,p,true,heldButtons!==0);flush(true);
 }
-function flush(verified=false){
+function flush(verified=false,force=false){
  if(!active||!point)return;
  if(!verified&&lastClient&&!onBoard(lastClient)){hideLocal();return;}
  const now=performance.now();
- if(shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
- send("hand",point);shown=true;dirty=false;lastSent=now;
+ if(!force&&shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
+ send("hand",{...point,held:heldButtons!==0});shown=true;dirty=false;lastSent=now;
 }
 function stop(){
  if(!active)return;
@@ -192,14 +247,25 @@ function receive(msg){
  if(msg.action==="hide"){removeHand(user.id);return;}
  if(!validGesturePoint(msg))return;
  const p={x:msg.x,y:msg.y};
- if(msg.action==="hand")updateHand(user,p);
+ if(msg.action==="hand")updateHand(user,p,false,msg.held===true);
  else if(msg.action==="ping"||msg.action==="pull")displayPing(user,p,msg.action==="pull");
 }
+function syncHeld(e){
+ const next=heldButtons&Number(e.buttons??0)&3;
+ if(next===heldButtons)return;
+ heldButtons=next;
+ if(point){updateHand(game.user,point,true,next!==0);flush(false,true);}
+}
 function capture(e){
- if(!active||!onBoard(e)||![0,2].includes(e.button))return;
+ if(!active||![0,2].includes(e.button))return;
+ // Release even over HUD controls, without consuming their input.
+ if(e.type==="pointerup")syncHeld(e);
+ if(!onBoard(e))return;
  e.preventDefault();e.stopImmediatePropagation();
  if(e.type!=="pointerdown")return;
  const p=pointerPoint(e);if(!p)return;
+ heldButtons|=e.button===0?1:2;
+ point=p;dirty=true;updateHand(game.user,p,true,true);flush(true,true);
  const pull=e.button===2&&allowPull(game.user);
  if(performance.now()-(lastPing.get(game.user.id)??-Infinity)<PING_MS)return;
  send(pull?"pull":"ping",p);displayPing(game.user,p,pull);
@@ -210,6 +276,7 @@ function clearScene(){
  if(frame)cancelAnimationFrame(frame);frame=0;if(idleTimer)clearTimeout(idleTimer);idleTimer=0;
 }
 Hooks.once("init",()=>{
+ game.settings.register(ID,"gestureSway",{name:"S.I.D.E. gesture movement physics",hint:"Add spring-damped sway to holographic gestures. Disabling keeps directional pointing but removes the spring animation.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{swayEnabled=!!value;resetMotions();if(hands.size)wake();}});
  game.settings.register(ID,"gmGestureTrail",{name:"S.I.D.E. GM gesture particle trail",hint:"Render a lightweight local particle trail for GM gestures. No additional network traffic; disabled for reduced motion.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{trailEnabled=!!value;clearTrails();}});
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
@@ -220,13 +287,14 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>{
  game.socket.on(CHANNEL,receive);
- trailEnabled=!!game.settings.get(ID,"gmGestureTrail");
- motionPreference=window.matchMedia?.("(prefers-reduced-motion: reduce)");motionPreference?.addEventListener?.("change",clearTrails);
- window.addEventListener("resize",()=>{clearTrails();if(hands.size||markers.size)wake();});
- const trackPointer=e=>{lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;if(active)updateLocal(lastClient);};
+ trailEnabled=!!game.settings.get(ID,"gmGestureTrail");swayEnabled=!!game.settings.get(ID,"gestureSway");
+ motionPreference=window.matchMedia?.("(prefers-reduced-motion: reduce)");motionPreference?.addEventListener?.("change",()=>{clearTrails();resetMotions();if(hands.size)wake();});
+ window.addEventListener("resize",()=>{clearTrails();resetMotions();if(hands.size||markers.size)wake();});
+ const trackPointer=e=>{lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;if(active){syncHeld(e);updateLocal(lastClient);}};
  window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
  window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
  for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","dblclick","contextmenu"])window.addEventListener(type,capture,true);
+ window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;if(point){updateHand(game.user,point,true,false);flush(false,true);}}},true);
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
  window.addEventListener("pointerout",e=>{if(!e.relatedTarget){lastClient=null;if(active)hideLocal();}},true);
@@ -235,7 +303,7 @@ Hooks.once("ready",()=>{
 });
 Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
 Hooks.on("canvasTearDown",clearScene);
-Hooks.on("canvasPan",()=>{clearTrails();if(active&&lastClient)updateLocal(lastClient);if(hands.size||markers.size)wake();});
+Hooks.on("canvasPan",()=>{clearTrails();resetMotions();if(active&&lastClient)updateLocal(lastClient);if(hands.size||markers.size)wake();});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
 Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
