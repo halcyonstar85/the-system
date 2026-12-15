@@ -1,3 +1,4 @@
+import {tokenPositionOnly} from "./refresh-scope.mjs";
 import {paceRecipe} from "./profession-rank-band.mjs";
 import {bindAdvancementQuests,advancementXP,pendingAdvancementGate,advancementQuestRecords} from "./profession-advancement.mjs";
 import {GIZZARD_BAIT_ID,gizzardBaitMaterial} from "./gizzard-bait.mjs";
@@ -971,7 +972,11 @@ function refreshProfessionCombat(){
  professionCombatState=next;queueSceneProfessionWindows();
 }
 Hooks.on("canvasReady",()=>{professionCombatState=professionCombatSignature();queueSceneProfessionWindows();});
-for(const hook of ["updateToken","updateTile","updateScene","createTile","deleteTile"])Hooks.on(hook,queueSceneProfessionWindows);
+for(const hook of ["updateTile","updateScene","createTile","deleteTile"])Hooks.on(hook,queueSceneProfessionWindows);
+Hooks.on("updateToken",(t,changes)=>{
+ if(!tokenPositionOnly(changes)||t.getFlag(ID,STATION_FLAG)||t.getFlag(ID,SAFE_FLAG)){queueSceneProfessionWindows();return;}
+ const w=windows.get(t.actor?.uuid);if(w&&["Recipes","Resources","Projects"].includes(w.tab))queueProfRender(w);
+});
 for(const hook of ["createCombat","updateCombat","deleteCombat"])Hooks.on(hook,refreshProfessionCombat);
 for(const hook of ["createItem","updateItem","deleteItem"])Hooks.on(hook,item=>queueProfRender(windows.get(item.parent?.uuid)));
 for(const hook of ["createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(hook,effect=>queueProfRender(windows.get(effect.parent?.uuid)));
