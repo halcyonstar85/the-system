@@ -633,6 +633,8 @@ export function inventoryDropDestination(w,v,target){
  if(target.closest("[data-potion-belt-drop]"))return v.zones.has(POTION_BELT_KEY)?POTION_BELT_KEY:null;
  if(target.closest("[data-bag-equip-slot]"))return null;
  const bag=target.closest('[data-do^="storagebag:"]');if(bag){const key=bag.dataset.do.slice("storagebag:".length);return v.zones.has(key)?key:null;}
+ const section=target.closest("[data-inventory-zone]");
+ if(section){const key=section.dataset.inventoryZone;return v.zones.has(key)?key:null;}
  return target.closest(".ccs-bag-grid")&&v.zones.has(chooseStorage(w,v).key)?chooseStorage(w,v).key:null;
 }
 export function bankDepositAllowed(a,item,v=inventoryView(a),near=atGuildBank(a)){
@@ -890,6 +892,13 @@ export function chooseStorage(w,v){
  if(w.storage===POTION_BELT_KEY&&v.zones.has(POTION_BELT_KEY))return {key:POTION_BELT_KEY,...v.zones.get(POTION_BELT_KEY)};
  if(w.storage==="bag"&&v.extras.some(b=>id(b)===w.bagId))return {key:w.bagId,...v.zones.get(w.bagId)};
  w.storage="prepared";w.bagId=null;return {key:"prepared",...v.zones.get("prepared")};
+}
+// The main backpack view can include active equipped bags, but never packed
+// storage, potion belt, inactive bags, or overflow. Each zone keeps its slot IDs.
+export function displayedInventoryZones(w,v){
+ const zone=chooseStorage(w,v);
+ if(zone.key!=="prepared"||w.showAll===false)return [zone];
+ return [zone,...v.extras.map(b=>({key:id(b),...v.zones.get(id(b))})).filter(z=>v.zones.has(z.key))];
 }
 export function stackRoom(zone,item){return (zone?.items??[]).filter(i=>sameInventoryStack(i,item)).reduce((n,i)=>n+Math.max(0,stackSize(i)-Number(i.system.quantity??1)),0);}
 export function storageFits(zone,item,api){return zoneAccepts(zone,item,api)&&zone.used+Math.ceil(Math.max(0,Number(item.system?.quantity??1)-stackRoom(zone,item))/stackSize(item))<=zone.capacity;}
