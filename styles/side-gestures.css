@@ -27,19 +27,23 @@
 
 /* Rotate only the artwork around the exact pointing hotspot. The label remains upright. */
 .ts-gesture-art{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:rotate(var(--ts-gesture-angle,0deg)) scaleY(var(--ts-gesture-stretch,1))}
-/* All resting and pointing silhouettes use the same index-tip origin.
-   Blend poses in place; no sliding from the palm to the fingertip. */
-.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point{transition:opacity 180ms ease-in-out}
+/* Offline skeletal renders share origin (36%,21%) of their image.
+   Only the hand masks are tinted; System Avatar and Designator stay vector art. */
+.ts-gesture-hand[data-gesture-style="player"]{--ts-hand-size:104px;--ts-hand-left:-37.44px;--ts-hand-top:-21.84px}
+.ts-gesture-hand[data-gesture-style="gauntlet"]{--ts-hand-size:112px;--ts-hand-left:-40.32px;--ts-hand-top:-23.52px}
+.ts-gesture-hand .ts-gesture-mesh{position:absolute;display:block;width:var(--ts-hand-size);height:var(--ts-hand-size);left:var(--ts-hand-left);top:var(--ts-hand-top);transform-origin:36% 21%;pointer-events:none;transition:opacity 180ms ease-in-out;filter:drop-shadow(0 0 1.5px currentColor)}
+.ts-gesture-mesh::before,.ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-mesh::after{content:"";position:absolute;inset:0;mask-position:center;mask-size:100% 100%;mask-repeat:no-repeat;mask-mode:alpha}
+.ts-gesture-mesh::before{background:currentColor;mask-image:var(--ts-hand-mask)}
+.ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-mesh::after{background:#efc16b;mask-image:var(--ts-hand-gold)}
+.ts-gesture-neutral{--ts-hand-mask:url("../assets/gesture-hands/idle.svg");--ts-hand-gold:url("../assets/gesture-hands/idle-gold.svg")}
+.ts-gesture-point{--ts-hand-mask:url("../assets/gesture-hands/point.svg");--ts-hand-gold:url("../assets/gesture-hands/point-gold.svg")}
+.ts-gesture-grab{--ts-hand-mask:url("../assets/gesture-hands/grab.svg");--ts-hand-gold:url("../assets/gesture-hands/grab-gold.svg")}
 .ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab{opacity:0}
 .ts-gesture-hand.ts-gesture-pointing .ts-gesture-point,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
 .ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
-/* Index tip of the angled resting artwork: (5,5), rendered at .56 scale. */
-.ts-gesture-hand[data-gesture-style="player"] svg.ts-gesture-neutral,.ts-gesture-hand[data-gesture-style="gauntlet"] svg.ts-gesture-neutral{width:62.72px;height:71.68px;left:-2.8px;top:-2.8px}
-/* Fingers approach and plant at the grab contact (46,8). The CSS transform
-   pivots around that exact point, matching the parent cursor origin. */
-.ts-gesture-hand[data-gesture-style="player"] svg.ts-gesture-grab,.ts-gesture-hand[data-gesture-style="gauntlet"] svg.ts-gesture-grab{width:67px;height:73.7px;left:-30.82px;top:-5.36px;transform-origin:30.82px 5.36px;transform:scale(1.12,.87);transition:opacity 150ms ease-out,transform 220ms cubic-bezier(.2,.8,.35,1)}
-.ts-gesture-hand.ts-gesture-grabbing svg.ts-gesture-grab{transform:scale(1,1)}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{transition:top 180ms ease-in-out}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:70px}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-grabbing .ts-gesture-name{top:71px}
-@media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab,.ts-gesture-hand .ts-gesture-name{transition:none!important}}
+.ts-gesture-hand .ts-gesture-grab{transform:scale(1.12,.87);transition:opacity 150ms ease-out,transform 220ms cubic-bezier(.2,.8,.35,1)}
+.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{transform:scale(1,1)}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{top:81px;transition:top 180ms ease-in-out}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:58px}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-grabbing .ts-gesture-name{top:53px}
+@media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-mesh,.ts-gesture-hand .ts-gesture-name{transition:none!important}}
