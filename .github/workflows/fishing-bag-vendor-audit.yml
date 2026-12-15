@@ -1,0 +1,36 @@
+name: Fishing storage and vendor audit
+on:
+  push:
+    branches: [fishing-bag-vendor-audit]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: for f in scripts/{inventory-storage,fishing-equipment,professions,profession-data,shops,shop-economy,shop-basket}.mjs; do node --check "$f" || exit 1; done
+      - run: node --test tests/fishing-bag-vendor-audit.test.mjs tests/profession-slot-tackle-box.test.mjs tests/fishing-equipment.test.mjs tests/fishing-vendor-stock.test.mjs tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/shop-basket.test.mjs tests/shop-restock.test.mjs tests/side-shop.test.mjs tests/io-fishing.test.mjs tests/fishing-rod-art.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: f0b91770150826adb2811dade1cfd77d4461ccde
+          path: baseline
+      - name: Compare existing shop economy assertions
+        shell: bash
+        run: |
+          set +e
+          (cd baseline && node --test tests/shop-economy.test.mjs) >/tmp/old.tap 2>&1
+          node --test tests/shop-economy.test.mjs >/tmp/new.tap 2>&1
+          set -e
+          python3 - <<'PY'
+          from pathlib import Path
+          def failures(path):
+              s=Path(path).read_text()
+              print(s)
+              assert '# tests ' in s
+              return [line for line in s.splitlines() if line.startswith('not ok ')]
+          assert failures('/tmp/old.tap')==failures('/tmp/new.tap'), 'New shop-economy failure'
+          PY

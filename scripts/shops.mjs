@@ -3,13 +3,13 @@ import {gatheringSound,unlockGatheringAudio} from "./gathering-ui.mjs";
 import {validateSaleBasket,validatePurchaseBasket,basketQuantities,basketGroups,sameTradeState} from "./shop-basket.mjs";
 import {SHOP_PANELS,shopLayout,dragShopPanel,compactShopAppearance,SHOP_LAYOUT_VERSION} from "./shop-layout.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
-import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,ensureBasicTackleStock,artificialFlyStock,tinkerBaitStock,SIDE_VENDOR,sidePackName,missingSidePacks} from "./shop-economy.mjs";
+import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeWallet,rarityTier,itemCategory,marketPrice,shopQuote,showMoney,refreshedShop,currentDeal,canBarter,generateStock,usableFishingStock,fishingShopRow,ensureBasicTackleStock,artificialFlyStock,tinkerBaitStock,SIDE_VENDOR,sidePackName,missingSidePacks} from "./shop-economy.mjs";
 
 // Keep monetary arithmetic and plain-text notifications unchanged; color only HTML displays.
 function coloredMoney(cp){return showMoney(cp).replace(/([\d,]+) (gp|sp|cp)\b/g,(_,amount,coin)=>'<span class="ts-coin ts-coin-'+coin+'" style="display:inline;font:inherit;white-space:nowrap;'+(coin==="gp"?'':'color:'+(coin==="sp"?'#c8d0da':'#d99566')+';')+'">'+amount+' '+coin+'</span>');}
 
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
-import {tackleBoxData,tackleBoxName,tackleBoxArtwork,originalTackleSource,fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
+import {isFishingStorageBag,fishingStorageBagData,tackleBoxData,tackleBoxName,tackleBoxArtwork,originalTackleSource,fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
 import {isExplorerPack,explorerContents} from "./playtest-rewards.mjs";
 import {playerSoldStock,prepareRestockStock,restockShop} from "./shop-restock.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
@@ -34,11 +34,11 @@ async function dialog(title,content,keys,action="Continue",width=520){
 async function confirmShop(title,content,action="Confirm"){
  return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-confirm"],window:{title},position:{width:440},content,buttons:[{action:"confirm",label:action,callback:()=>true},{action:"cancel",label:"Cancel",callback:()=>false,default:true}],close:()=>false});
 }
-function cleanItem(d){const data=clone(d.toObject?d.toObject():d);for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];data.system??={};data.system.quantity=1;if("equipped" in data.system)data.system.equipped=false;if("attuned" in data.system)data.system.attuned=false;if("container" in data.system)data.system.container=null;return tackleBoxData(data);}
+function cleanItem(d){const data=clone(d.toObject?d.toObject():d);for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];data.system??={};data.system.quantity=1;if("equipped" in data.system)data.system.equipped=false;if("attuned" in data.system)data.system.attuned=false;if("container" in data.system)data.system.container=null;const f=data.flags?.[ID];if(f)for(const key of ["inventoryBagEquipped","inventoryBagSlot","inventoryBaseBackpack","inventoryLocation","inventorySlotPosition","gearSlot","guildBankTransfer","guildBankBag"])delete f[key];return tackleBoxData(data);}
 const packNames=new Set(["ts-prof-materials","ts-prof-crafted","ts-prof-kits","ts-prof-training","ts-recipes-trainer","ts-standard-ascensions","ts-extended-ascensions","ts-fishing-ascensions","ts-general-books","ts-class-books"]);
 async function stockSources(config){
  const result=[],seen=new Set(),missing=[];
- const add=d=>{if(ordinaryFishingTackle(d)||!PHYSICAL.includes(d.type)||d.system?.source?.rules==="2024"||d.system?.identified===false)return;if(itemCategory(d)==="fishing"&&!fishingGear(d)&&!fishingBait(d,""))return;const key=d.name.toLowerCase()+":"+d.type+":"+rarityTier(d);if(seen.has(key))return;seen.add(key);result.push(d);};
+ const add=d=>{if(ordinaryFishingTackle(d)||!PHYSICAL.includes(d.type)||d.system?.source?.rules==="2024"||d.system?.identified===false)return;if(itemCategory(d)==="fishing"&&!usableFishingStock(d))return;const key=d.name.toLowerCase()+":"+d.type+":"+rarityTier(d);if(seen.has(key))return;seen.add(key);result.push(d);};
  const packs=[...game.packs].filter(p=>p.documentName==="Item"&&(p.collection.startsWith("dnd5e.")&&!/2024|2025/i.test(p.collection)||config.vendor===SIDE_VENDOR&&/ddb-(?:items|equipment|weapons|armor|tools)(?:$|[-.])/i.test(p.collection)||p.collection.startsWith("io-wsd-fishing.")&&/equipment/i.test(p.collection)||p.collection.startsWith("world.ts-")&&packNames.has(p.collection.slice(6))||config.extraPacks?.includes(p.collection)));
  packs.sort((a,b)=>Number(b.collection.startsWith("io-wsd-fishing."))-Number(a.collection.startsWith("io-wsd-fishing.")));
  for(const pack of packs){try{const docs=await pack.getDocuments();for(const d of docs)add(d);}catch(e){missing.push(pack.collection);}}
@@ -105,7 +105,7 @@ async function findStockItem(){
 async function manageInventory(tile){
  if(!game.user.isGM)throw Error("GM only.");
  let old=cfg(tile);if(!old||old.pending)throw Error("Shop is synchronizing a transaction. Reopen before editing.");
- let rows=clone(prepareRestockStock(ensureBasicTackleStock(withoutOrdinaryTackle(old.stock),old,()=>foundry.utils.randomID())));
+ let rows=clone(prepareRestockStock(ensureBasicTackleStock(withoutOrdinaryTackle(old.stock).map(row=>fishingShopRow(row)),old,()=>foundry.utils.randomID())));
  while(true){
   const legacy=(old.stock??[]).some(r=>!playerSoldStock(r)&&r.restockQuantity==null);
   const html='<p>Set current stock, restock quantities and market values (gp). Player-sold items are liquidated at their listed value when restocking.</p>'+(legacy?'<p>Original quantities were not recorded for this older shop. Adjust the restock quantities as needed; current quantities are used initially.</p>':"")+'<div class="ts-stock-head"><span>Item</span><span>Current</span><span>Restock</span><span>Value (gp)</span><span>Remove</span></div><div class="ts-stock-editor">'+rows.map(r=>'<div class="ts-stock-line" data-id="'+esc(r.id)+'"><div><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><span><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>'+esc(playerSoldStock(r)?"Player-sold · liquidate on restock":CATEGORIES[r.category]??r.type)+'</small></span></div><input aria-label="Quantity" type="number" min="0" max="100000" step="1" name="q_'+esc(r.id)+'" value="'+r.quantity+'"><input aria-label="Restock quantity" type="number" min="0" max="100000" step="1" name="restock_'+esc(r.id)+'" value="'+r.restockQuantity+'" '+(playerSoldStock(r)?"disabled":"")+'> <input aria-label="Market value in gold" type="number" min="0" max="1000000" step="0.01" name="p_'+esc(r.id)+'" value="'+(r.base/100)+'"><input aria-label="Remove item" type="checkbox" name="remove_'+esc(r.id)+'"></div>').join("")+'</div>';
@@ -124,10 +124,10 @@ async function manageInventory(tile){
   try{
    const item=await findStockItem();if(!item)continue;
    if(item.documentName!=="Item"||!PHYSICAL.includes(item.type))throw Error("Select a valid inventory item.");
-   if(ordinaryFishingTackle(item)||namedFishingTackle(item)&&!fishingGear(item))throw Error("Select the functional profession Fishing Tackle, not the ordinary loot item.");
+   if(ordinaryFishingTackle(item)||namedFishingTackle(item)&&!usableFishingStock(item))throw Error("Select the functional profession Fishing Tackle, not the ordinary loot item.");
    const existing=rows.find(r=>r.uuid===item.uuid);
    if(existing){existing.quantity=Math.min(100000,existing.quantity+1);if(!playerSoldStock(existing))existing.restockQuantity=Math.min(100000,existing.restockQuantity+1);continue;}
-   rows.push({id:foundry.utils.randomID(),uuid:item.uuid,name:item.name,img:item.img,type:item.type,category:itemCategory(item),tier:rarityTier(item),base:marketPrice(item),quantity:1,stockOrigin:"vendor",restockQuantity:1});
+   rows.push(fishingShopRow({id:foundry.utils.randomID(),uuid:item.uuid,name:item.name,img:item.img,type:item.type,category:itemCategory(item),tier:rarityTier(item),base:marketPrice(item),quantity:1,stockOrigin:"vendor",restockQuantity:1},item));
   }catch(e){ui.notifications.warn(e.message);}
  }
 }
@@ -203,16 +203,16 @@ async function purchaseSource(row){
   const data=source.toObject?.()??source,original=await originalTackleSource(data);
   source=tackleBoxData(data,original);
  }
- if(namedFishingTackle(row)&&(!source||ordinaryFishingTackle(source)||!fishingGear(source)))throw Error("This is not usable profession Fishing Tackle. No money was charged; reopen the shop.");
- if(row.category==="fishing"&&(!source||!fishingGear(source)&&!fishingBait(source,""))){
+ if(namedFishingTackle(row)&&(!source||!usableFishingStock(source)))throw Error("This is not usable profession Fishing Tackle. No money was charged; reopen the shop.");
+ if(row.category==="fishing"&&(!source||!usableFishingStock(source))){
   const pack=game.packs.get("io-wsd-fishing.io-wsd-fishing-equipment");
   const index=pack?await pack.getIndex():[];
   for(const entry of index){
    if(tackleBoxName(entry.name)!==tackleBoxName(row.name))continue;
    const candidate=await pack.getDocument(entry._id??entry.id);
-   if(candidate&&(fishingGear(candidate)||fishingBait(candidate,""))){source=candidate;break;}
+   if(candidate&&usableFishingStock(candidate)){source=candidate;break;}
   }
-  if(!source||!fishingGear(source)&&!fishingBait(source,""))throw Error("This stock item is not usable fishing equipment. No money was charged; ask the GM to restock.");
+  if(!source||!usableFishingStock(source))throw Error("This stock item is not usable fishing equipment. No money was charged; ask the GM to restock.");
  }
  return source;
 }
@@ -277,14 +277,15 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   const shop=clone(refreshedShop(old,now())),key=actor.uuid;
   // Resolve older rows as well: saved display metadata may not match the source.
   const checked=await Promise.all(shop.stock.map(async row=>{
-   if(!namedFishingTackle(row))return row;
+   if(!namedFishingTackle(row)&&!isFishingStorageBag(row.data)&&!/angler.s tackle bag/i.test(row.name))return row;
    try{
     const source=row.data??await fromUuid(row.uuid);
-    if(!source||!fishingGear(source)||ordinaryFishingTackle(source))return null;
+    if(!source)return row; // preserve a temporarily unavailable source and its stock
+    if(!usableFishingStock(source))return null;
     const data=source.toObject?.()??source,original=await originalTackleSource({...data,system:{...data.system,quantity:1}});
     const box=tackleBoxData({...data,system:{...data.system,quantity:1}},original);
-    return {...row,name:tackleBoxName(row.name),img:box.img,...(row.data?{data:box}:{})};
-   }catch{return null;}
+    return {...fishingShopRow(row,box),name:box.name,img:box.img,...(row.data?{data:box}:{})};
+   }catch(e){console.warn(ID,"Fishing shop stock source temporarily unavailable",row.name,e);return row;}
   }));
   shop.stock=ensureBasicTackleStock(checked.filter(Boolean),shop,()=>foundry.utils.randomID());
   if(shop.vendor==="fishing"&&!shop.artificialFlyStockVersion){for(const row of artificialFlyStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.artificialFlyStockVersion=1;}
@@ -305,7 +306,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   const q=int(request.quantity,1,10000),deal=currentDeal(shop,key,now()),buy=request.action==="buy";
   let row,item,data,base,packContents=null;
   if(buy){row=shop.stock.find(r=>r.id===request.id);if(!row||row.quantity<q)throw Error("Not enough stock.");base=row.base;const source=await purchaseSource(row);if(!source)throw Error("Source item missing. Ask the GM to restock.");data=cleanItem(source);if(sidePackName(row.name))packContents=await expandPackContents(source,shop,row.name);}
-  else{item=actor.items.get(request.id);if(!item||!PHYSICAL.includes(item.type)||Number(item.system.quantity)<q)throw Error("Item unavailable.");if(actor.items.some(i=>i.system.container===item.id))throw Error("Empty the container before selling it.");data=cleanItem(item);base=marketPrice(item);}
+  else{item=actor.items.get(request.id);if(!item||!PHYSICAL.includes(item.type)||Number(item.system.quantity)<q)throw Error("Item unavailable.");if(actor.items.some(i=>i.system.container===item.id||i.flags?.[ID]?.inventoryLocation===item.id))throw Error("Empty the container before selling it.");if(item.flags?.[ID]?.inventoryBagEquipped||item.flags?.[ID]?.inventoryBaseBackpack)throw Error("Unequip the bag before selling it.");data=cleanItem(item);base=marketPrice(item);}
   const unit=backgroundShopQuote(base,deal,actor,shop)[buy?"buy":"sell"],total=unit*q;if(!Number.isSafeInteger(total)||unit!==request.unit)throw Error("Price changed. Reopen the offer.");
   if(buy&&walletValue(actor.system.currency)<total)throw Error("Not enough money.");if(!buy&&shop.gold<total)throw Error("The shopkeeper cannot afford this sale.");
   const next=clone(shop);

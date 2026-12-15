@@ -36,12 +36,28 @@ export function tackleBoxCapacity(i){
  const tier=({epic:"veryRare",mythic:"artifact",veryrare:"veryRare"})[r]??r;
  return 12+2*Math.max(0,TACKLE_TIERS.indexOf(tier));
 }
+// The former Angler's Tackle Bag was a loot document. Actual tackle uses
+// equipment/container/tool documents. Restore the old bags without granting
+// tackle functionality or changing their document IDs and stored contents.
+export function isFishingStorageBag(i){
+ const f=i?.flags?.[ID];
+ return !!(f?.inventoryBag?.profession==="fishing"&&(i.type==="loot"||/^inventory-bag-.*-fishing$/.test(f.craftedRecipe??"")||f.inventoryBag.storageOnly===true));
+}
+export function fishingStorageBagData(data){
+ if(!isFishingStorageBag(data))return data;
+ const f={...data.flags[ID]},rank=Math.max(0,(tackleBoxCapacity(data)-12)/2),label=["Common","Uncommon","Rare","Epic","Legendary","Mythic"][rank];
+ delete f.fishingGear;
+ f.inventoryBag={...f.inventoryBag,storageOnly:true};
+ const wasConverted=!!data.flags[ID].fishingGear||/\bTackle Box\b/i.test(data.name);
+ const name=wasConverted?label+" Angler's Tackle Bag":data.name;
+ const system={...data.system,description:{...data.system?.description,value:"<p>"+tackleBoxCapacity(data)+" inventory slots. Storage for fishing catches and bait. Equip in an additional bag slot. This bag does not replace a Tackle Box or grant fishing bonuses.</p>"}};
+ return {...data,name,img:REPLACED_BAG_ART,system,flags:{...data.flags,[ID]:f}};
+}
 export function fishingGear(i){
- if(!valid(i)||!["equipment","container","tool","loot"].includes(i.type))return null;
+ if(!valid(i)||isFishingStorageBag(i)||!["equipment","container","tool","loot"].includes(i.type))return null;
  const flags=i.flags?.[ID]??{},f=flags.fishingGear;
- const legacyBag=flags.inventoryBag?.profession==="fishing";
- if(i.type==="loot"&&!legacyBag&&!f)return null;
- const raw=legacyTackleName(f?.name??(legacyBag?"Fishing Tackle":i.name)).replace(/^Masterwork /i,"");
+ if(i.type==="loot"&&!f)return null;
+ const raw=legacyTackleName(f?.name??i.name).replace(/^Masterwork /i,"");
  const match=raw.match(/^(.*?)(?:,? \+([123]))?$/),name=match?.[1],bonus=Number(match?.[2]??0);
  if(!BASIC_KITS.includes(name)&&name!=="Frost Rod")return null;
  return {id:idOf(i),name:i.name,family:name,bonus, frost:name==="Frost Rod",attuned:i.system.attunement!=="required"||i.system.attuned===true,charges:Math.max(0,Number(i.system.uses?.max??0)-Number(i.system.uses?.spent??0)),img:i.img};
@@ -50,6 +66,7 @@ export function fishingGear(i){
 // Converts only functional tackle or the former fishing profession bag.
  // Keep its original type, ID, rarity, price and specialized environment.
 export function tackleBoxData(data,source=null){
+ if(isFishingStorageBag(data))return fishingStorageBagData(data);
  const g=fishingTackle(data);if(!g)return data;
  const f=data.flags?.[ID]??{},oldBag=f.inventoryBag?.profession==="fishing",already=!!f.fishingGear&&oldBag;
  const name=already&&!namedFishingTackle(data)&&!/Angler's Tackle Bag/i.test(data.name)?data.name:
