@@ -42,8 +42,8 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 // Retain all geometry for authoring, but no existing actors, private notes,
 // fog exploration or module flags. Record omitted art rather than implying
 // the package is a restorable backup.
-export function prepareSceneAssets(raw,defaultId,selectedIds,includeTiles=true){
- const levels=orderedLevels(raw),selected=new Set(selectedIds),requests=[],omitted=[];
+export function prepareSceneAssets(raw,defaultId,selectedIds,includeTiles=true,referenceIds=[]){
+ const levels=orderedLevels(raw),selected=new Set(selectedIds),reference=new Set(referenceIds.filter(id=>!selected.has(id))),requests=[],omitted=[];
  if(levels.length&&(!selected.has(defaultId)||!levels.some(l=>l.id===defaultId)))throw Error("Default level must be included.");
  const keep=["name","width","height","padding","shiftX","shiftY","grid","environment","tokenVision","initial","initialLevel","background","foreground","backgroundColor","levels","walls","lights","regions","drawings","tiles","sounds"];
  const scene=clone(Object.fromEntries(keep.filter(k=>raw[k]!==undefined).map(k=>[k,raw[k]])));
@@ -56,25 +56,25 @@ export function prepareSceneAssets(raw,defaultId,selectedIds,includeTiles=true){
   requests.push({src,label,owner,role,obj,key});
  };
  // New scenes use level backgrounds, older scenes may use a scene background.
- art(scene.background,"src",!levels.length,"scene-background","scene","background");
- art(scene.foreground,"src",!levels.length,"scene-foreground","scene","foreground");
+ art(scene.background,"src",!levels.length||reference.size>0,"scene-background","scene","background");
+ art(scene.foreground,"src",!levels.length||reference.size>0,"scene-foreground","scene","foreground");
  for(const l of scene.levels??[]){
-  const id=idOf(l),use=selected.has(id),label=safe(l.name)+"-"+safe(id);
+  const id=idOf(l),use=selected.has(id)||reference.has(id),label=safe(l.name)+"-"+safe(id);
   art(l.background,"src",use,label+"-background",id,"background");
   art(l.foreground,"src",use,label+"-foreground",id,"foreground");
   if(l.fog)l.fog={src:null};
  }
  for(const [i,t] of (scene.tiles??[]).entries()){
   const id=idOf(t)||String(i+1);
-  art(t.texture,"src",includeTiles&&tileOnLevel(t,selected,levels),"tile-"+safe(id),id,"tile");
+  art(t.texture,"src",includeTiles&&tileOnLevel(t,new Set([...selected,...reference]),levels),"tile-"+safe(id),id,"tile");
  }
- for(const [i,d] of (scene.drawings??[]).entries())if(typeof d.texture==="string")art(d,"texture",includeTiles&&tileOnLevel(d,selected,levels),"drawing-"+safe(idOf(d)||String(i+1)),idOf(d)||String(i+1),"drawing");
+ for(const [i,d] of (scene.drawings??[]).entries())if(typeof d.texture==="string")art(d,"texture",includeTiles&&tileOnLevel(d,new Set([...selected,...reference]),levels),"drawing-"+safe(idOf(d)||String(i+1)),idOf(d)||String(i+1),"drawing");
  // Do not expose executable embedded region scripts, module flags or sound
  // media. The geometry, conditions and names are enough for planning.
  for(const collection of ["levels","walls","lights","regions","drawings","tiles","sounds"]){
-  for(const doc of scene[collection]??[]){delete doc.flags;delete doc._stats;if(collection==="regions")doc.behaviors=[];if(collection==="sounds"){delete doc.path;delete doc.src;}}
+  for(const doc of scene[collection]??[]){delete doc.flags;delete doc._stats;if(collection==="regions")doc.behaviors=(doc.behaviors??[]).filter(b=>b.type==="changeLevel").map(b=>({name:b.name,type:b.type,disabled:!!b.disabled,system:{movementActions:b.system?.movementActions??[]}}));if(collection==="sounds"){delete doc.path;delete doc.src;}}
  }
- return {scene,levels,selectedIds:[...selected],requests,omitted};
+ return {scene,levels,selectedIds:[...selected],referenceIds:[...reference],requests,omitted};
 }
 const jsonEntry=(name,value)=>({name,data:new TextEncoder().encode(JSON.stringify(value,null,2))});
 function extension(src,mime){
@@ -94,7 +94,7 @@ export async function fetchArtwork(src){
  return {data,type};
 }
 export async function assembleAdventurePackage(raw,options,context,{load=fetchArtwork,onProgress=()=>{}}={}){
- const p=prepareSceneAssets(raw,options.defaultId,options.selectedIds,options.includeTiles),entries=[],assets=[],missing=[],cached=new Map();let total=0;
+ const p=prepareSceneAssets(raw,options.defaultId,options.selectedIds,options.includeTiles,options.referenceIds??[]),entries=[],assets=[],missing=[],cached=new Map();let total=0;
  for(const [i,r] of p.requests.entries()){
   onProgress(i+1,p.requests.length,r.label);
   const original=/^(data|blob):/i.test(r.src)?"embedded/browser asset":r.src;
@@ -111,8 +111,8 @@ export async function assembleAdventurePackage(raw,options,context,{load=fetchAr
   if(file.error){missing.push({owner:r.owner,role:r.role,source:original,error:file.error});r.obj[r.key]=null;}
   else{assets.push({owner:r.owner,role:r.role,source:original,...file});r.obj[r.key]=file.path;}
  }
- const manifest={schema:"tower-saga-adventure-package-v1",sceneId:p.scene._id,sceneName:p.scene.name,defaultLevelId:options.defaultId||null,levels:p.levels.map(l=>({...l,included:p.selectedIds.includes(l.id)})),assets,missing,omitted:p.omitted,geometry:"scene.json",context:"adventure-context.json",note:"Original geometry retained across all elevations. Asset paths in scene.json refer to the archive, not the Foundry server. This is an authoring package, not a Foundry restore file."};
- entries.unshift(jsonEntry("manifest.json",manifest),jsonEntry("scene.json",p.scene),jsonEntry("adventure-context.json",context),{name:"README.txt",data:new TextEncoder().encode("TOWER SAGA — ADVENTURE PREPARATION\nUpload this ZIP to your adventure author. Start with manifest.json, then scene.json and adventure-context.json. Artwork is copied byte-for-byte from Foundry. Check missing and omitted entries in the manifest. The default level is explicitly recorded; other levels are included only as selected. This package is not a Foundry scene importer or full asset backup. Original scene remains unchanged.\n")});
+ const manifest={schema:"tower-saga-adventure-package-v1",sceneId:p.scene._id,sceneName:p.scene.name,defaultLevelId:options.defaultId||null,levels:p.levels.map(l=>({...l,included:p.selectedIds.includes(l.id),referenceOnly:p.referenceIds.includes(l.id)})),assets,missing,omitted:p.omitted,geometry:"scene.json",context:"adventure-context.json",note:"Original geometry retained across all elevations. Asset paths in scene.json refer to the archive, not the Foundry server. This is an authoring package, not a Foundry restore file."};
+ entries.unshift(jsonEntry("manifest.json",manifest),jsonEntry("scene.json",p.scene),jsonEntry("adventure-context.json",context),{name:"README.txt",data:new TextEncoder().encode("TOWER SAGA — ADVENTURE PREPARATION\nUpload this ZIP to your adventure author. Start with manifest.json, then scene.json and adventure-context.json. Artwork is copied byte-for-byte from Foundry. Check missing and omitted entries in the manifest. The default playable level is explicitly recorded; reference-only levels are marked separately and never designate additional playable floors. This package is not a Foundry scene importer or full asset backup. Original scene remains unchanged.\n")});
  return {blob:createStoredZip(entries),manifest};
 }
 export function downloadAdventurePackage(name,blob){
