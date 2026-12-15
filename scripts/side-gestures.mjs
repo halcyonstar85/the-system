@@ -105,7 +105,7 @@ function rebaseMotions(){for(const h of hands.values())if(h.motion)h.motion.reba
 function animateMotion(h,p,now){
  let m=h.motion;
  if(!m){m=h.motion={x:p.x,y:p.y,time:now,lastMove:-Infinity,direction:0,angle:0,velocity:0,stretch:0,stretchVelocity:0,energy:0};}
- if(m.rebase){m.x=p.x;m.y=p.y;m.rebase=false;}
+ if(m.rebase||h.planted){m.x=p.x;m.y=p.y;m.rebase=false;if(h.planted)m.energy=0;}
  const dx=p.x-m.x,dy=p.y-m.y,d2=dx*dx+dy*dy,dt=Math.max(0,(now-m.time)/1000);
  m.time=now;
  if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
@@ -120,7 +120,7 @@ function animateMotion(h,p,now){
  }
  const effects=swayEnabled&&!motionPreference?.matches;
  // The fingertip is always fixed to the actual cursor; only the artwork rotates.
- const restingAngle=grabbing?-8:0;
+ const restingAngle=grabbing&&!h.planted?-8:0;
  let target=hand?(pose==="point"?m.direction:restingAngle):0;
  if(effects&&!hand&&pointing)target=clamp(dx*-.42,-9,9);
  target=m.angle+shortestAngle(m.angle,target);
