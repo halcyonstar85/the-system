@@ -18,15 +18,74 @@ function clamp(r){const {root}=r,box=root.getBoundingClientRect();const left=Mat
 function remember(r){layout[r.key]={...layout[r.key],...clamp(r),scale:Number(r.root.style.zoom)||1,locked:r.root.classList.contains("ccs-locked"),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};save();}
 function detach(r){if(!r.el)return;r.el.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");for(const node of r.el.querySelectorAll(".ccs-macro-list,.ccs-hotbar-grid,.ccs-hotbar-utility-group,.ccs-hotbar-utility-button,.ccs-macro-wrapper"))node.classList.remove("ccs-macro-list","ccs-hotbar-grid","ccs-hotbar-utility-group","ccs-hotbar-utility-button","ccs-macro-wrapper");if(r.el.parentNode===r.root){if(r.marker?.isConnected)r.marker.replaceWith(r.el);else if(r.originalParent?.isConnected)r.originalParent.append(r.el);}r.marker?.remove();}
 function attach(r,el){r.el=el;r.originalParent=el.parentElement;r.marker=document.createComment("ccs-hud-original-position");el.before(r.marker);r.root.append(el);el.classList.add("ccs-hud-native");}
-// Keep Foundry's native scene and level rendering, including its own expand and
-// cycle controls. Only the position and cosmetic accents are managed by us.
-function syncNavigation(el){
- el.classList.remove("ccs-levels-expanded");
- el.classList.add("ccs-compact-navigation");
+// Keep native scene actions and their context menus. Use the public v14
+// Scene.view({level}) API for the inline floor shortcuts; never alter levels.
+const compactNav=new WeakMap();
+export function compactLevelRows(scene){
+ const all=Array.from(scene?.levels??[]).sort((a,b)=>Number(a.elevation?.bottom??0)-Number(b.elevation?.bottom??0));
+ const available=Array.from(scene?.availableLevels??[]),ids=new Set(available.map(l=>l.id));
+ return all.filter(l=>ids.has(l.id)).map((l,i)=>{const match=String(l.name??"").match(/(?:layer|level|floor)[_\s-]*(\d+)$/i);
+ return {id:l.id,label:match?String(Number(match[1])):String(all.indexOf(l)),name:l.name??"Level "+i,elevation:l.elevation?.bottom};});
 }
+function clearCompactNav(el){
+ const state=compactNav.get(el);if(!state)return;
+ state.strip?.remove();
+ for(const [node,classes] of state.classes)node.classList.remove(...classes);
+ for(const [node,attrs] of state.attrs)for(const [key,value] of attrs){if(value===null)node.removeAttribute(key);else node.setAttribute(key,value);}
+ compactNav.delete(el);
+}
+function sceneIdFor(node){return node.dataset.sceneId??node.closest("[data-scene-id]")?.dataset.sceneId??node.dataset.documentId??node.closest("[data-document-id]")?.dataset.documentId;}
+function syncNavigation(el){
+ el.classList.remove("ccs-levels-expanded");el.classList.add("ccs-compact-navigation");
+ const scene=canvas?.scene,rows=compactLevelRows(scene),viewed=canvas?.level?.id??game.user.viewedLevel;
+ const actions=[...el.querySelectorAll('[data-action="viewScene"]')];
+ const current=actions.find(n=>sceneIdFor(n)===scene?.id)??actions.find(n=>scene&&(n.textContent.trim()===scene.name||n.textContent.trim()===scene.navName))??actions.find(n=>n.matches(".view,.active,[aria-current=true]")||n.closest(".scene.view,.scene.active"));
+ const levelActions=[...el.querySelectorAll('[data-action="viewLevel"],[data-level-id]')].filter(n=>!n.closest(".ccs-inline-levels"));
+ const key=JSON.stringify([scene?.id,viewed,rows,actions.map(n=>[sceneIdFor(n),n.textContent.trim()])]);
+ const previous=compactNav.get(el);
+ if(previous?.key===key&&previous.actions.length===actions.length&&previous.actions.every((n,i)=>n===actions[i])&&previous.levelActions.length===levelActions.length&&previous.levelActions.every((n,i)=>n===levelActions[i])&&(!previous.strip||previous.strip.isConnected))return;
+ clearCompactNav(el);
+ const state={key,actions,levelActions,classes:new Map(),attrs:new Map(),strip:null};compactNav.set(el,state);
+ const mark=(n,...classes)=>{if(!n)return;const added=classes.filter(k=>!n.classList.contains(k));if(!added.length)return;n.classList.add(...added);state.classes.set(n,[...(state.classes.get(n)??[]),...added]);};
+ const attr=(n,k,v)=>{if(!n)return;state.attrs.set(n,[...(state.attrs.get(n)??[]),[k,n.getAttribute(k)]]);n.setAttribute(k,v);};
+ for(const action of actions){
+  const doc=game.scenes.get(sceneIdFor(action));const full=doc?.name??(action===current?scene?.name:null)??action.textContent.trim();
+  mark(action,"ccs-nav-short-title");if(full){attr(action,"title",full);attr(action,"data-tooltip",full);}
+  // If the clickable label lives in a scene row, shrink its wrapper too.
+  const row=action.closest(".scene,.scene-nav,[data-scene-id]");if(row&&row!==action&&!row.querySelector('[data-action="viewLevel"]')&&row.querySelectorAll('[data-action="viewScene"]').length===1)mark(row,"ccs-nav-short-row");
+ }
+ if(!current||!scene||rows.length<2||!current.parentElement)return;
+ const doc=el.ownerDocument,strip=doc.createElement(current.parentElement.matches("ul,ol")?"li":"span");strip.className="ccs-inline-levels";strip.setAttribute("role","group");strip.setAttribute("aria-label","Scene levels");
+ for(const row of rows){
+  const b=doc.createElement("button");b.type="button";b.textContent=row.label;b.title=row.name+(Number.isFinite(row.elevation)?" · "+row.elevation+" ft":"");b.dataset.tooltip=b.title;b.setAttribute("aria-label",b.title);b.setAttribute("aria-pressed",String(row.id===viewed));b.classList.toggle("selected",row.id===viewed);
+  b.addEventListener("click",async e=>{e.preventDefault();e.stopPropagation();if(canvas?.scene?.id!==scene.id||!Array.from(scene.availableLevels??[]).some(l=>l.id===row.id))return;try{await scene.view({level:row.id});}catch(err){console.warn(ID,"Level navigation",err);ui.notifications?.error(err.message??String(err));}});
+  // Forward level context menus to the existing native row when present.
+  b.addEventListener("contextmenu",e=>{const native=levelActions.find(n=>n.dataset.levelId===row.id||n.closest("[data-level-id]")?.dataset.levelId===row.id);if(!native)return;e.preventDefault();e.stopPropagation();native.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,button:2,clientX:e.clientX,clientY:e.clientY}));});
+  strip.append(b);
+ }
+ current.after(strip);state.strip=strip;
+ const host=current.parentElement;mark(host,"ccs-inline-nav-host");
+ if(host.querySelectorAll('[data-action="viewScene"]').length>1)mark(host,"ccs-inline-nav-multi");
+ // Only suppress the old rows after the replacement controls exist. Keep
+ // native nodes available for right-click actions and restore on disable.
+ const protectedNode=n=>n===host||n===el||n.contains(current)||n.contains(strip)||n.querySelector('[data-action="viewScene"]');
+ for(const node of levelActions){
+  let target=node;
+  while(target.parentElement&&target.parentElement!==el&&!protectedNode(target.parentElement)){
+   const p=target.parentElement;
+   if(p.matches("ul,ol,.levels,.level-list,.scene-levels")||p.matches("[data-level-id],.level,.level-row"))target=p;else break;
+  }
+  if(!protectedNode(target))mark(target,"ccs-native-level-suppressed");
+ }
+ for(const node of el.querySelectorAll('[data-action="cycleLevel"]'))if(!node.contains(current)&&!node.contains(strip))mark(node,"ccs-native-level-suppressed");
+ // Shrink the active scene wrapper even if it also contained the old list.
+ const currentRow=current.closest(".scene,.scene-nav,[data-scene-id]");
+ if(currentRow&&currentRow!==current&&!currentRow.contains(el)&&currentRow.querySelectorAll('[data-action="viewScene"]').length===1)mark(currentRow,"ccs-nav-inline-row");
+}
+
 function restoreNative(key){
  const r=nativeRecords.get(key);if(!r)return;
- r.abort.abort();r.grip?.remove();r.observer?.disconnect();
+ r.abort.abort();r.grip?.remove();r.observer?.disconnect();if(key==="navigation")clearCompactNav(r.el);
  r.el.classList.remove("ccs-native-panel-positioned","ccs-compact-navigation","ccs-levels-expanded");
  r.el.style.removeProperty("--ccs-panel-left");r.el.style.removeProperty("--ccs-panel-top");
  nativeRecords.delete(key);
