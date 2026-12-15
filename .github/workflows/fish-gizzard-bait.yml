@@ -1,0 +1,16 @@
+name: Verify gizzard bait rewards
+on:
+  push:
+    branches: [fish-gizzard-bait]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check scripts/professions.mjs
+      - run: node --test tests/fish-preparation.test.mjs tests/fish-species-icons.test.mjs tests/fishing-equipment.test.mjs tests/fishing-transaction.test.mjs tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/profession-slot-tackle-box.test.mjs tests/fishing-bag-vendor-audit.test.mjs tests/io-fishing.test.mjs

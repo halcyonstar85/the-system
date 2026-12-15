@@ -1,3 +1,4 @@
+import {GIZZARD_BAIT_ID,GIZZARD_BAIT_BONUS} from "./gizzard-bait.mjs";
 import {tinkerVisual} from "./tinker-fishing-motion.mjs";
 import {caughtBeastBait} from "./caught-beast-bait.mjs";
 const ID="the-system",PACK="io-wsd-fishing.io-wsd-fishing-equipment";
@@ -133,6 +134,7 @@ export function fishingBait(i,environment,ability=null){
  if(f?.tinkerBait){const visual=tinkerVisual("int",f.tinkerBait);return visual&&(ability===null||ability==="int")?{id:idOf(i),name,table:0,check:0,tinker:visual,requiredStyle:"Tinker Fishing"}:null;}
  const beast=caughtBeastBait(i);if(beast)return beast;
  if(f?.artificialFly){const durability=flyDurability(i);return durability>0&&(ability===null||ability==="dex")?{id:idOf(i),name,table:0,check:0,artificial:true,durability,maxDurability:FLY_DURABILITY}:null;}
+ if(f?.material===GIZZARD_BAIT_ID)return {id:idOf(i),name,table:0,check:GIZZARD_BAIT_BONUS};
  if(f?.material==="bait"||f?.materialDefinition?.baseId==="bait")return {id:idOf(i),name,table:0,check:f.materialDefinition?.masterwork?1:0};
  if(i.type!=="consumable")return null;
  const m=name.match(/^(?:(.+?) )?Fishing Bait$/i);if(!m)return null;
