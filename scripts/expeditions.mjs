@@ -349,7 +349,7 @@ async function advance(j,p,noise,room,worldClock){
  await j.setFlag(ID,FLAG,p);
  if(worldClock){try{await game.time.advance(600);}catch(e){ui.notifications.warn("Dungeon turn saved; world clock advance failed. Adjust time manually.");}}
 }
-const select=(name,rows)=>'<select name="'+name+'">'+rows.map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join("")+'</select>';
+const select=(name,rows,selected)=>'<select name="'+esc(name)+'">'+rows.map(([k,v])=>'<option value="'+esc(k)+'"'+(k===selected?' selected':'')+'>'+esc(v)+'</option>').join("")+'</select>';
 const field=(title,body)=>'<label style="display:block;margin:8px 0">'+esc(title)+body+'</label>';
 // Keep long expedition text inside a dedicated scrolling pane, never inside
 // the native button row. The same wrapper covers preview, import and tracker.
