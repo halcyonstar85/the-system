@@ -65,7 +65,7 @@ import {sourceMaterial,readCreature,tierIndex,ingredientMatches,ingredientLabel,
 import {resolveHarvestRolls,harvestStats} from "./harvesting-rules.mjs";
 import {BESTIARY_SETTING,creatureKey,resolveBestiary,bestiaryRows,scanBestiary,validateBestiaryProfile} from "./harvest-bestiary.mjs";
 import {openHarvestBestiary} from "./harvest-bestiary-window.mjs";
-import {thresholdsFor,professionTitle,normalizeProfessionXP,rankOf,pointsOf,talentReady,talentId,PROFESSIONS,MATERIALS,PROFILES,RECIPES,FISH_TABLES,CONTRACTS} from "./profession-data.mjs";
+import {thresholdsFor,professionTitle,normalizeProfessionXP,rankOf,pointsOf,talentReady,talentId,advancedCraftQuality,PROFESSIONS,MATERIALS,PROFILES,RECIPES,FISH_TABLES,CONTRACTS} from "./profession-data.mjs";
 import {buildFishingAscensions,crystalData,ioFishingCrystals,syncPurchasedFishingCrystals} from "./fishing-ascensions.mjs";
 import {ioTable,fishingPrompt,availableStyles,resolveIOFishing,caughtItem,fishingStepDialog,fishingResultDialog} from "./io-fishing.mjs";
 import {learnFishEncounter,fishKnowledge} from "./fishing-knowledge.mjs";
@@ -219,7 +219,7 @@ async function editTalentFlags(a,edit){
 export async function buyProfessionTalent(a,k,t){
  return editTalentFlags(a,s=>{const p=s.learned[k],d=catalog().professions[k];if(!p||!d||!talentReady(p,d,t))throw Error("Talent prerequisites not met.");
   const before=k==="cooking"?cookingRankMap(p):{...p.talents};
-  const talents=k==="cooking"?purchaseCookingRank(p,t,rankOf(p.xp,k)):k==="harvesting"?purchaseHarvestRank(p,t,rankOf(p.xp,k)):k==="mining"?purchaseMiningRank(p,t,rankOf(p.xp,k)):k==="fishing"?purchaseFishingRank(p,t,rankOf(p.xp,k)):{...before,[t]:true};
+  const talents=k==="cooking"?purchaseCookingRank(p,t,rankOf(p.xp,k)):k==="harvesting"?purchaseHarvestRank(p,t,rankOf(p.xp,k)):k==="mining"?purchaseMiningRank(p,t,rankOf(p.xp,k)):k==="fishing"?purchaseFishingRank(p,t,rankOf(p.xp,k)):{...before,[t]:Math.max(0,Number(before[t])||0)+1};
   if(Object.keys(talents).some(key=>key!==t&&Number(talents[key])!==Number(before[key]??0)))throw Error("Unexpected talent assignment.");
   p.talents=talents;return {profession:k,talents};
  });
@@ -1143,7 +1143,7 @@ function improveCraftedOutput(out,r,score,use,rng=Math.random,state={},bulkResul
  if(r.fishingGear||r.fixedMaterialTier){return {chance:0,upgraded:false,to:nativeItemRarity(sys)};}
  applyInherentGear(data,outputCategory(r),use.inputs);
  const refined=use.refinedRuneTier??0;if(refined>0&&outputCategory(r)){setNativeRarity(sys,NATIVE_TIERS[Math.max(rarityIndex(nativeItemRarity(sys)),refined)]);f.refinedRuneMasterwork=true;addMasterworkPerk(data);}
- const bonus=cookingQuality(state,r,score,use.inputs,use.quantity??1,use.options)+backgroundQuality(state,r.profession);let result=bulkResult??qualityRoll(score,nativeItemRarity(sys),rng,bonus);if(!bulkResult&&guaranteedCooking(state,r,use.records??[],rankOf(state.learned?.cooking?.xp??0,"cooking"))){const tier=rarityIndex(nativeItemRarity(sys));result={...result,chance:100,upgraded:tier<5,guaranteed:true,to:NATIVE_TIERS[Math.min(5,tier+1)]};}const meal=cookingMeal(state,r,use.inputs,result.upgraded,use.options,result.to??nativeItemRarity(sys));if(meal){f.meal=meal;sys.description??={};sys.description.value="<p>"+mealDescription(meal)+"</p>";}if(!result.upgraded)return result;
+ const bonus=cookingQuality(state,r,score,use.inputs,use.quantity??1,use.options)+backgroundQuality(state,r.profession)+advancedCraftQuality(state,r);let result=bulkResult??qualityRoll(score,nativeItemRarity(sys),rng,bonus);if(!bulkResult&&guaranteedCooking(state,r,use.records??[],rankOf(state.learned?.cooking?.xp??0,"cooking"))){const tier=rarityIndex(nativeItemRarity(sys));result={...result,chance:100,upgraded:tier<5,guaranteed:true,to:NATIVE_TIERS[Math.min(5,tier+1)]};}const meal=cookingMeal(state,r,use.inputs,result.upgraded,use.options,result.to??nativeItemRarity(sys));if(meal){f.meal=meal;sys.description??={};sys.description.value="<p>"+mealDescription(meal)+"</p>";}if(!result.upgraded)return result;
  setNativeRarity(sys,result.to);f.craftProfession=r.profession;
  if(f.material){
   const old=f.material,m=f.materialDefinition??catalog().materials[old],tier=MATERIAL_TIERS[rarityIndex(result.to)];
@@ -1167,7 +1167,7 @@ function renderFishingTree(p,d){
 }
 function renderTalentTree(p,d){if(["Harvesting","Mining"].includes(d.name))return renderHarvestTree(p,d);if(d.name==="Cooking")return renderCookingTree(p,d);if(d.name==="Fishing")return renderFishingTree(p,d);
  const icon=professionIcons[Object.keys(PROFESSIONS).find(k=>PROFESSIONS[k].name===d.name)]??d.icon;
- const branches=d.branches.map((b,i)=>'<section><h4>'+esc(b.name)+'</h4>'+b.nodes.map((node,j)=>{const k=talentId(i,j);return talentCard({key:k,name:node.name,n:p.talents[k]?1:0,max:1,ready:talentReady(p,d,k),description:node.description,requirements:"Requires profession rank "+node.rank+(j?" and "+b.nodes[j-1].name:"")+".",icon});}).join("")+'</section>').join("");
+ const branches=d.branches.map((b,i)=>'<section><h4>'+esc(b.name)+'</h4>'+b.nodes.map((node,j)=>{const k=talentId(i,j);return talentCard({key:k,name:node.name,n:Number(p.talents[k])||0,max:node.max??1,ready:talentReady(p,d,k),description:node.description,requirements:"Requires profession rank "+(node.rank+(Number(p.talents[k])||0)*(node.rankStep??0))+(j?" and "+b.nodes[j-1].name:"")+".",icon});}).join("")+'</section>').join("");
  return '<div class="ts-prof-tree ts-prof-tree-connected ts-prof-icon-tree"><div class="ts-prof-foundation">'+talentCard({name:d.name,n:1,max:1,ready:false,description:"Basic profession training.",icon,foundation:true})+'</div><div class="ts-prof-branches" style="--branch-count:'+d.branches.length+'">'+branches+'</div><div class="ts-prof-capstone">'+talentCard({key:"capstone",name:d.capstone,n:p.talents.capstone?1:0,max:1,ready:talentReady(p,d,"capstone"),description:d.capstoneDescription??"Profession capstone.",requirements:"Requires rank 50 and any completed branch.",icon:"crown"})+'</div></div>';
 }
 function validateCraftQuantity(state,r,q,bulk){
@@ -1203,7 +1203,7 @@ function renderHarvestTree(p,d){
  return '<div class="ts-prof-tree ts-prof-icon-tree ts-harvest-tree ts-harvest-clean"><div class="ts-harvest-layout"><div class="ts-harvest-main"><div class="ts-harvest-foundation-wrap">'+prime+'</div><div class="ts-harvest-rail ts-harvest-rail-top"></div>'+heads+first+forks+masters+'<div class="ts-harvest-rail ts-harvest-rail-bottom"></div><div class="ts-harvest-capstone-wrap">'+card("capstone",capstone,"Requires rank 50 and any master specialization talent.")+'</div></div><div class="ts-harvest-side"><h4>General</h4><div class="ts-harvest-general-column">'+general+'</div></div></div></div>';
 }
 function renderCookingTree(p,d){
- const branches=d.branches.map((b,i)=>'<section><h4>'+esc(b.name)+'</h4>'+b.nodes.map((node,j)=>{const k=talentId(i,j);return talentCard({key:k,name:node.name,n:cookingRank(p,k),max:node.max,ready:talentReady(p,d,k),description:cookingTalentDescription(p,k),requirements:j?"Requires "+b.nodes[j-1].name+" (at least 1 point) and 5 total Tier "+j+" points ("+tierSpent(p,j-1)+"/5).":"Costs 1 PTP per rank.",art:cookingArt[k]});}).join("")+'</section>').join("");
+ const branches=d.branches.map((b,i)=>'<section><h4>'+esc(b.name)+'</h4>'+b.nodes.map((node,j)=>{const k=talentId(i,j);return talentCard({key:k,name:node.name,n:cookingRank(p,k),max:node.max,ready:talentReady(p,d,k),description:cookingTalentDescription(p,k),requirements:"Requires Cooking rank "+([2,15,32][j]+5*cookingRank(p,k))+". "+(j?"Requires "+b.nodes[j-1].name+" (at least 1 point) and 5 total Tier "+j+" points ("+tierSpent(p,j-1)+"/5).":"Costs 1 PTP per rank."),art:cookingArt[k]});}).join("")+'</section>').join("");
  return '<div class="ts-prof-tree ts-prof-tree-connected ts-prof-icon-tree ts-cooking-tree"><div class="ts-prof-foundation">'+talentCard({name:"Camp Cook",n:1,max:1,ready:false,description:"Basic Cooking training and starter recipes.",art:cookingArt.foundation,foundation:true})+'</div><div class="ts-prof-branches" style="--branch-count:3">'+branches+'</div><div class="ts-prof-capstone">'+talentCard({key:"capstone",name:d.capstone,n:cookingRank(p,"capstone"),max:1,ready:talentReady(p,d,"capstone"),description:d.capstoneDescription,requirements:"Requires rank 50 and any Tier 3 talent.",art:cookingArt.capstone})+'</div></div>';
 }
 function installProfessionTalentTips(root){
