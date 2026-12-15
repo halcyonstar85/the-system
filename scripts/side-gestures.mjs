@@ -150,7 +150,7 @@ function animateMotion(h,p,now){
  const effects=swayEnabled&&!motionPreference?.matches;
  // The fingertip is always fixed to the actual cursor; only the artwork rotates.
  const restingAngle=grabbing&&!h.planted?-8:0;
- let target=hand?(pose==="point"&&!h.isGM?m.direction:restingAngle):0;
+ let target=hand?(pose==="point"?m.direction:restingAngle):0;
  if(effects&&!hand&&pointing)target=clamp(dx*-.42,-9,9);
  target=m.angle+shortestAngle(m.angle,target);
  if(effects){
@@ -162,7 +162,7 @@ function animateMotion(h,p,now){
  if(h.node.style.getPropertyValue("--ts-gesture-angle")!==angle)h.node.style.setProperty("--ts-gesture-angle",angle);
  if(h.node.style.getPropertyValue("--ts-gesture-stretch")!==stretch)h.node.style.setProperty("--ts-gesture-stretch",stretch);
  m.energy*=Math.exp(-15*Math.min(dt,.25));if(m.energy<.0002)m.energy=0;
- return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,hand?(pose==="point"&&!h.isGM?m.direction:restingAngle):0))>.1||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch-(effects&&grabbing?-2:0))>.08||m.energy>0;
+ return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,hand?(pose==="point"?m.direction:restingAngle):0))>.1||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch-(effects&&grabbing?-2:0))>.08||m.energy>0;
 }
 export function trailSample(previous,p,now){
  if(!previous)return "reset";
@@ -567,7 +567,7 @@ function clearScene(){
 }
 Hooks.once("init",()=>{
  setupTokenGestureObservers();
- game.settings.register(ID,"gestureSway",{name:"S.I.D.E. gesture movement physics",hint:"Add spring-damped sway to holographic gestures. Disabling removes the spring animation. Player gestures still point in their movement direction.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{swayEnabled=!!value;resetMotions();if(hands.size)wake();}});
+ game.settings.register(ID,"gestureSway",{name:"S.I.D.E. gesture movement physics",hint:"Add spring-damped sway to holographic gestures. Disabling removes the spring animation. Pointing gestures still follow their movement direction.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{swayEnabled=!!value;resetMotions();if(hands.size)wake();}});
  game.settings.register(ID,"gmGestureTrail",{name:"S.I.D.E. GM gesture particle trail",hint:"Render a lightweight local particle trail for GM gestures. No additional network traffic; disabled for reduced motion.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{trailEnabled=!!value;clearTrails();}});
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
