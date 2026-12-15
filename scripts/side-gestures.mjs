@@ -4,7 +4,7 @@ const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
 let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, heldButtons=0;
 const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
 const pendingPulls=new Map();let localPin=null, specialMode=null, specialStartedGesture=false, shiftCapture=false;
-let gmDragToken=null,gmPressedToken=null,gmDragEnded=false;
+let gmDragToken=null,gmPressedToken=null,gmDragEnded=false,gmPressClient=null,gmPointerGrip=false;
 const observedTokenPrototypes=new WeakSet();
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
@@ -81,9 +81,11 @@ export function isShiftPullClick(event){
 }
 function localVisualButtons(buttons=heldButtons){
  if(!game.user.isGM)return gestureButtons(buttons);
- // Prefer the native token callbacks; layer and mouse manager state are
- // fallbacks for modules which customize Foundry's drag workflow.
- const dragging=!!(buttons&1)&&!gmDragEnded&&!!(gmDragToken||canvas.tokens?._draggedToken||gmPressedToken?.mouseInteractionManager?.isDragging);
+ // A physical token press followed by pointer motion is authoritative
+ // for the visual grip. Native lifecycle flags may reset during a drag
+ // (e.g. when the movement ruler is rebuilt), so cannot clear this latch.
+ const nativeDrag=!gmDragEnded&&!!(gmDragToken||canvas.tokens?._draggedToken||gmPressedToken?.mouseInteractionManager?.isDragging===true);
+ const dragging=!!(buttons&1)&&(gmPointerGrip||nativeDrag);
  return gmGestureButtons(buttons,shiftCapture,dragging);
 }
 // Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
@@ -335,8 +337,35 @@ function syncHeld(e){
  if(!(next&1))clearTokenGestureDrag();
  if(point){updateHand(game.user,point,true,next,!!localPin);flush(false,true);}
 }
+// Hit-test only on initial mouse-down; never scan tokens per frame.
+// Foundry's documented Token.bounds are in canvas coordinates. Hover
+// may not yet be populated, particularly on a fast click/drag.
+export function tokenAtGesturePress(layer,p){
+ if(!layer||layer.active===false||!validGesturePoint(p))return null;
+ const eligible=t=>!!t&&t.isPreview!==true&&t.isVisible!==false&&t.visible!==false&&!t.destroyed;
+ const contains=t=>{
+  if(!eligible(t))return false;
+  const b=t.bounds;
+  if(typeof b?.contains==="function")return b.contains(p.x,p.y);
+  const x=b?.x??t.x,y=b?.y??t.y,w=b?.width??t.w,h=b?.height??t.h;
+  return [x,y,w,h].every(Number.isFinite)&&w>0&&h>0&&p.x>=x&&p.x<x+w&&p.y>=y&&p.y<y+h;
+ };
+ if(contains(layer.hover))return layer.hover;
+ const tokens=layer.placeables??[];
+ // Reverse drawing order prefers the topmost candidate when overlapping.
+ for(let i=tokens.length-1;i>=0;i--)if(contains(tokens[i]))return tokens[i];
+ return null;
+}
+export function shouldLatchTokenGrip(pressed,origin,e){
+ return !!pressed&&!!origin&&!!(Number(e?.buttons)&1)&&Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>=4;
+}
+function latchTokenGrip(e){
+ if(!active||!game.user.isGM||shiftCapture||gmPointerGrip||e.type!=="pointermove")return false;
+ if(!shouldLatchTokenGrip(gmPressedToken,gmPressClient,e))return false;
+ gmPointerGrip=true;return true;
+}
 function clearTokenGestureDrag(){
- gmDragToken=null;gmPressedToken=null;gmDragEnded=false;
+ gmDragToken=null;gmPressedToken=null;gmDragEnded=false;gmPressClient=null;gmPointerGrip=false;
 }
 function publishNativePose(){
  if(!active||!game.user.isGM||!point)return;
@@ -418,7 +447,10 @@ function captureGM(e){
  if(isShiftPullClick(e)){
   shiftCapture=true;consumeGestureEvent(e);gestureClick(e,p,true);return;
  }
- if(e.button===0)gmPressedToken=canvas.tokens?.hover??null;
+ if(e.button===0){
+  gmPressClient={x:e.clientX,y:e.clientY};
+  gmPressedToken=tokenAtGesturePress(canvas.tokens,p);
+ }
  // An ordinary native click always targets the real mouse position,
  // including after a previously planted camera pull.
  localPin=null;
@@ -465,7 +497,13 @@ Hooks.once("ready",()=>{
  const trackPointer=e=>{
   const moved=e.type==="pointermove"&&!!lastClient&&(e.clientX!==lastClient.clientX||e.clientY!==lastClient.clientY);
   lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
-  if(active){syncHeld(e);if(releasePlantedCursor(localPin,localVisualButtons(),moved)){localPin=null;dirty=true;}updateLocal(lastClient);}
+  if(active){
+   syncHeld(e);
+   const latched=latchTokenGrip(e);
+   if(releasePlantedCursor(localPin,localVisualButtons(),moved)){localPin=null;dirty=true;}
+   updateLocal(lastClient);
+   if(latched)flush(true,true);
+  }
  };
  window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
  window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
