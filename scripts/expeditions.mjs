@@ -1,3 +1,4 @@
+import {useCreatureAvatar} from "./creature-art.mjs";
 import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
 import {activityRoll,drawActivity} from "./expedition-activity.mjs";
 import {findExpeditionRoute} from "./expedition-movement.mjs";
@@ -213,7 +214,7 @@ async function build(plan){
   const g=geometry(plan);
   const ActorClass=CONFIG.Actor.documentClass,bySource=new Map(),occupied=[];
   for(const e of plan.enemies){if(!bySource.has(e.uuid)){const src=await fromUuid(e.uuid);if(src?.documentName!=="Actor"||src.type!=="npc")throw Error("Missing source: "+e.name);const data=src.toObject();delete data._id;data.ownership=ownership;data.folder=null;data.flags??={};data.flags[ID]??={};data.flags[ID].expeditionSource=e.uuid;const a=await ActorClass.create(data);createdActors.push(a);bySource.set(e.uuid,a);}
-   const a=bySource.get(e.uuid),token=await a.getTokenDocument({hidden:true,actorLink:false},{parent:scene}),data=token.toObject();delete data._id;const r=plan.layout.rooms.find(r=>r.id===e.room);if(Number(data.width)>r.w-2||Number(data.height)>r.h-2)throw Error(e.name+" is too large for the generated room.");
+   const a=bySource.get(e.uuid),token=await a.getTokenDocument({hidden:true,actorLink:false},{parent:scene});useCreatureAvatar(token,a);const data=token.toObject();delete data._id;const r=plan.layout.rooms.find(r=>r.id===e.room);if(Number(data.width)>r.w-2||Number(data.height)>r.h-2)throw Error(e.name+" is too large for the generated room.");
    const w=Number(data.width),h=Number(data.height),spots=[];for(let y=r.y+1;y<=r.y+r.h-h-1;y++)for(let x=r.x+1;x<=r.x+r.w-w-1;x++)if(!occupied.some(o=>x<o.x+o.w&&x+w>o.x&&y<o.y+o.h&&y+h>o.y))spots.push({x,y});spots.sort((a,b)=>Math.hypot(a.x-e.point[0],a.y-e.point[1])-Math.hypot(b.x-e.point[0],b.y-e.point[1]));if(!spots.length)throw Error("No room for "+e.name+"; generate another preview.");const {x,y}=spots[0];occupied.push({x,y,w,h});e.point=[x+w/2-.5,y+h/2-.5];
    data.x=g.x+x*g.size;data.y=g.y+y*g.size;data.hidden=true;data.actorLink=false;data.flags??={};data.flags[ID]={...data.flags[ID],[ROLE_FLAG]:e.role==="npc"?"normal":e.role,expeditionEntity:e.id};if(e.label)data.name=e.label;if(e.role==="npc")data.disposition=CONST.TOKEN_DISPOSITIONS.NEUTRAL;const [t]=await scene.createEmbeddedDocuments("Token",[data]);e.tokenId=t.id;
   }
