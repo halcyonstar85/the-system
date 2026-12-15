@@ -11,3 +11,9 @@
 .ts-q-select-all{display:flex;align-items:center;gap:8px;padding:7px 0;margin-bottom:5px;border-bottom:1px solid #386276;font-weight:600}.ts-q-targets label:has(input:disabled){opacity:.55}.ts-q-targets label small{font-size:10px;opacity:.8}
 
 .ts-q-shared-progress label span{flex:1;min-width:0;overflow-wrap:anywhere}.ts-q-shared-progress label small{flex:none;color:#82bfd3;font-variant-numeric:tabular-nums}.ts-q-shared-progress input:indeterminate{accent-color:#7cdbff}
+
+/* Discovered objective states share the established quest window palette. */
+.ts-q-objectives li.hidden-objective{color:#9aaeb8}.ts-q-objectives li.hidden-objective i{color:#9aaeb8;font-size:10px}
+.ts-q-progress label.ts-q-state-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,120px);gap:4px 8px;align-items:center}
+.ts-q-state-row>span{min-width:0;overflow-wrap:anywhere}.ts-q-state-row>select{width:100%;min-width:0;font-size:12px}
+.ts-q-state-row>small{grid-column:1/-1;white-space:normal;font-size:10px;opacity:.8}
