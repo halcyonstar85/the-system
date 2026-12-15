@@ -104,7 +104,7 @@ export function springGesture(value,velocity,target,dt){
 }
 function resetMotion(h){
  h.motion=null;
- h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing");
+ h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing","ts-gesture-pressed");
  h.node.style.removeProperty("--ts-gesture-angle");
  h.node.style.removeProperty("--ts-gesture-stretch");
 }
@@ -123,6 +123,8 @@ function animateMotion(h,p,now){
   const point=pose==="point";
   if(h.node.classList.contains("ts-gesture-pointing")!==point)h.node.classList.toggle("ts-gesture-pointing",point);
   if(h.node.classList.contains("ts-gesture-grabbing")!==grabbing)h.node.classList.toggle("ts-gesture-grabbing",grabbing);
+  const pressed=!!(h.buttons&3);
+  if(h.node.classList.contains("ts-gesture-pressed")!==pressed)h.node.classList.toggle("ts-gesture-pressed",pressed);
  }
  const effects=swayEnabled&&!motionPreference?.matches;
  // The fingertip is always fixed to the actual cursor; only the artwork rotates.
