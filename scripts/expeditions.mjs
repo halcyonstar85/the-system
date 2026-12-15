@@ -148,6 +148,40 @@ function detail(plan,r){
  const e=plan.enemies.filter(e=>e.room===r.id),n=plan.nodes.filter(n=>n.room===r.id);
  return '<h2>'+esc(r.name)+'</h2><p><b>Read aloud:</b> '+esc(r.text)+'</p><p><b>GM:</b> '+esc(r.gm)+'</p><p><b>Initial creatures:</b> '+esc(e.map(e=>(e.label??e.name)+(e.role==="boss"?" (apex, may move)":e.role==="npc"?" (NPC)":"")).join(", ")||"None")+'</p><p><b>Resources:</b> '+esc(n.map(n=>n.name+" (rank "+n.data.rank+")").join(", ")||"None")+'</p>';
 }
+
+function resourceFlag(n){return n.kind==="mining"?"miningNode":n.kind==="fishing"?"fishingNode":"botanicalNode";}
+function floorElevation(scene){const level=[...scene.levels??[]][0];const bottom=Number(level?.elevation?.bottom);return Number.isFinite(bottom)?bottom:0;}
+function resourceTileData(scene,p,n){
+ const g=geometry(p),src=n.kind==="mining"?NODE_ART.mining:n.kind==="fishing"?NODE_ART.fishing:botanicalMarker(n.data.settings?.type??n.data.definition?.plantType);
+ return {name:n.name,x:g.x+n.point[0]*g.size,y:g.y+n.point[1]*g.size,width:g.size,height:g.size,anchorX:0,anchorY:0,elevation:floorElevation(scene),sort:Math.max(0,...[...scene.tiles].map(t=>Number(t.sort)||0))+1,hidden:false,locked:false,texture:{src},...markerTileDefaults(src),flags:{[ID]:{[resourceFlag(n)]:n.data,expeditionEntity:n.id}}};
+}
+function resourceTile(scene,n){return [...scene.tiles].find(t=>t.getFlag(ID,"expeditionEntity")===n.id)??(n.tileId?scene.tiles.get(n.tileId):null);}
+async function ensureResourceTiles(scene,p,{repair=false}={}){
+ let created=0,corrected=0;
+ for(const n of p.nodes??[]){
+  let tile=resourceTile(scene,n);const data=resourceTileData(scene,p,n),flag=resourceFlag(n);
+  if(!tile){[tile]=await scene.createEmbeddedDocuments("Tile",[data]);created++;}
+  else if(repair){
+   const patch={};if(!tile.getFlag(ID,flag))patch["flags."+ID+"."+flag]=n.data;
+   if(tile.getFlag(ID,"expeditionEntity")!==n.id)patch["flags."+ID+".expeditionEntity"]=n.id;
+   if(Number(tile.anchorX)!==0||Number(tile.anchorY)!==0){patch.x=data.x;patch.y=data.y;patch.anchorX=0;patch.anchorY=0;}
+   if(Number(tile.elevation)!==data.elevation)patch.elevation=data.elevation;
+   if(!tile.texture?.src)patch["texture.src"]=data.texture.src;
+   if(tile.hidden)patch.hidden=false;
+   if(Number(tile.alpha)===0)patch.alpha=data.alpha??.45;
+   if(Object.keys(patch).length){await tile.update(patch);corrected++;}
+  }
+  if(!tile?.id||!scene.tiles.get(tile.id)?.getFlag(ID,flag))throw Error("Resource node was not saved: "+n.name);
+  n.tileId=tile.id;
+ }
+ return {created,corrected,total:p.nodes?.length??0};
+}
+export async function repairExpeditionResources(){
+ gm();const j=linked();if(!j)throw Error("Open an expedition scene first.");const p=foundry.utils.deepClone(j.getFlag(ID,FLAG)),scene=game.scenes.get(p.sceneId);
+ if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Repair Expedition Resources"},content:"<p>Restore missing planned resource tiles and correct hidden, incorrectly anchored or off-level generated markers. Existing resource usage is preserved where the tile still exists. Intentionally removed nodes will be restored.</p>"}))return;
+ const result=await ensureResourceTiles(scene,p,{repair:true});await j.setFlag(ID,FLAG,p);ui.notifications.info("Expedition resources: "+result.total+" verified, "+result.created+" created, "+result.corrected+" corrected. Deselect tokens to inspect every node.");
+}
+
 async function build(plan){
  gm();const createdActors=[];let scene,journal,questCreated=false;
  try{
@@ -169,7 +203,7 @@ async function build(plan){
   // Native, locked GM-only floor drawings are a construction guide, not generated artwork.
   const floor=new Set(plan.layout.cells),drawings=[];for(let y=0;y<(plan.layout.height??H);y++){let x=0;while(x<(plan.layout.width??W)){if(!floor.has(x+","+y)){x++;continue;}const start=x;while(x<(plan.layout.width??W)&&floor.has(x+","+y))x++;drawings.push({author:game.user.id,x:start*G,y:y*G,shape:{type:"r",width:(x-start)*G,height:G},fillType:1,fillColor:"#466779",fillAlpha:.28,strokeWidth:0,strokeAlpha:0,hidden:true,locked:true,flags:{[ID]:{expeditionBlueprint:true}}});}}
   await scene.createEmbeddedDocuments("Drawing",drawings);}
-  for(const n of plan.nodes){const src=n.kind==="mining"?NODE_ART.mining:n.kind==="fishing"?NODE_ART.fishing:botanicalMarker(n.data.settings.type),flag=n.kind==="mining"?"miningNode":n.kind==="fishing"?"fishingNode":"botanicalNode";const [tile]=await scene.createEmbeddedDocuments("Tile",[{x:g.x+n.point[0]*g.size,y:g.y+n.point[1]*g.size,width:g.size,height:g.size,hidden:false,texture:{src},...markerTileDefaults(src),flags:{[ID]:{[flag]:n.data,expeditionEntity:n.id}}}]);n.tileId=tile.id;}
+  const resourceReport=await ensureResourceTiles(scene,plan);
   const config=plan.imported||plan.authored?plan.puzzle:{point:roomPos(plan.layout,plan.beatRooms?.[4]??4,0,3),name:"Anomaly Stabilizer",type:"signal",dc:plan.dc};if(config){const puzzlePoint=config.point,[puzzleTile]=await scene.createEmbeddedDocuments("Tile",[{x:g.x+puzzlePoint[0]*g.size,y:g.y+puzzlePoint[1]*g.size,width:g.size,height:g.size,hidden:false,anchorX:0,anchorY:0,texture:{src:"modules/the-system/assets/professions/"+(config.type==="crate"?"crate-marker.svg":config.type==="whack"?"whack-marker.svg":"puzzle-marker.svg")},flags:{[ID]:{expeditionEntity:"stabilizer",puzzle:{name:config.name,type:config.type,difficulty:plan.difficulty==="severe"?"hard":plan.difficulty==="standard"?"easy":"normal",mode:"group",whackHits:0,crateDC:0,skill:"arc",dc:config.dc,recipients:"all",rewardMode:"none",gold:0,item:"",quantity:1,revision:uid()}}}}]);plan.puzzleTileId=puzzleTile.id;}
   const pages=[{name:"Dispatch & GM Overview",type:"text",text:{content:"<h1>"+esc(plan.name)+"</h1><p>"+esc(plan.brief)+"</p><p>GM: "+esc(plan.omen)+"</p><p>"+esc(plan.overview??"")+"</p><p><b>Rewards:</b> "+esc(plan.rewards??"")+"</p><p><b>Boss behavior:</b> "+esc(plan.bossProfile?.behavior??"")+"</p><p><b>Special behavior:</b> "+esc(plan.bossProfile?.special??"")+"</p><p>Difficulty estimates use 2014 XP thresholds; review equipment, party resources and actual compendium stat blocks.</p>",format:1}},...plan.rooms.map(r=>({name:r.id+" · "+r.name,type:"text",text:{content:detail(plan,r),format:1}})),...(plan.markers??[]).map((m,i)=>({name:"Marker "+(i+1)+" · "+m.name,type:"text",text:{content:"<h2>"+esc(m.name)+"</h2><p>"+esc(m.notes)+"</p>",format:1}}))];
   plan.sceneId=scene.id;plan.actorIds=createdActors.map(a=>a.id);
@@ -178,7 +212,7 @@ async function build(plan){
   for(const [i,m] of (plan.markers??[]).entries()){const page=[...journal.pages].find(p=>p.name.startsWith("Marker "+(i+1)+" · "));await scene.createEmbeddedDocuments("Note",[{entryId:journal.id,pageId:page.id,x:g.x+(m.point[0]+.5)*g.size,y:g.y+(m.point[1]+.5)*g.size,iconSize:40,texture:{src:"icons/svg/book.svg"},text:"GM Marker "+(i+1),global:false}]);}
   await createExpeditionQuest(plan);questCreated=true;
   await scene.setFlag(ID,"expeditionJournal",journal.id);
-  return {scene,journal};
+  ui.notifications.info(resourceReport.total+" functional resource nodes verified.");return {scene,journal};
  }catch(e){if(!questCreated){if(scene)await scene.delete().catch(console.error);if(journal)await journal.delete().catch(console.error);for(const a of createdActors)await a.delete().catch(console.error);}else console.error(ID,"Expedition created but linking failed",scene?.id,journal?.id);throw e;}
 }
 function linked(){const scene=canvas?.scene,j=game.journal.get(scene?.getFlag(ID,"expeditionJournal"));return j?.getFlag(ID,FLAG)?j:null;}
@@ -312,7 +346,7 @@ function paintTracker(){
  (move?'<div class="ts-exp-pending"><b>'+esc(entity?.label||entity?.name||"Creature")+'</b><small>Proposed movement: Room '+move.from+' → Room '+move.to+'</small><div class="ts-exp-actions">'+(!p.sourceSceneId&&mt?.hidden?tb("move","Apply Hidden Move"):"")+tb("dismiss",p.sourceSceneId||!mt?.hidden?"Confirm Manual Move / Dismiss":"Dismiss Move")+'</div></div>':"")+
  '<div class="ts-exp-actions">'+tb("run-room","Run Room "+w.room)+tb("objective","Objectives / Clearance")+tb("journal","GM Journal")+tb("issue","Issue Quest")+'</div>'+
  '<details data-exp-detail="room" '+(w.details.has("room")?"open":"")+'><summary>Room '+w.room+' · '+esc(room?.name??"")+'</summary><div class="ts-exp-room">'+(room?detail(p,room):"")+'</div></details>'+
- '<details data-exp-detail="settings" '+(w.details.has("settings")?"open":"")+'><summary>Expedition controls</summary><div class="ts-exp-field"><label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Stabilizer: '+(p.puzzleTileId?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":"Not placed")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+tb("art","Remove GM Blueprint")+'</details>'+
+ '<details data-exp-detail="settings" '+(w.details.has("settings")?"open":"")+'><summary>Expedition controls</summary><div class="ts-exp-field"><label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Stabilizer: '+(p.puzzleTileId?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":"Not placed")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+tb("repair-resources","Verify / Repair Resource Nodes")+tb("art","Remove GM Blueprint")+'</details>'+
  '<details data-exp-detail="history" '+(w.details.has("history")?"open":"")+'><summary>Activity log ('+p.log.length+')</summary><ol class="ts-exp-log">'+p.log.slice(0,30).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol></details>';
  body.scrollTop=scroll;w.root.querySelector("[data-exp-state]").textContent=w.working?"WORKING":"CONNECTED";
 }
@@ -321,6 +355,7 @@ async function trackerAction(w,actionId){
  const j=w.journal,p=foundry.utils.deepClone(j.getFlag(ID,FLAG)),scene=game.scenes.get(p.sceneId);if(!scene)throw Error("Expedition scene no longer exists.");
  if(actionId.startsWith("noise-")){w.noise=actionId.slice(6);paintTracker();return;}
  if(actionId==="journal"){j.sheet.render(true);return;}
+ if(actionId==="repair-resources"){await repairExpeditionResources();paintTracker();return;}
  w.working=true;w.root.querySelector("[data-exp-state]").textContent="WORKING";
  for(const b of w.root.querySelectorAll("[data-expedition-action]"))b.disabled=true;
  try{
