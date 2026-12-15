@@ -1,3 +1,4 @@
+import {tokenPositionOnly,questActorChange} from "./refresh-scope.mjs";
 import {advancementOptions,advancementBinding,pendingAdvancementGate,pendingAdvancementOffers,advancementQuestRecords} from "./profession-advancement.mjs";
 import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
 const ID="the-system",FLAG="quests",CAT="questCatalog";
@@ -328,8 +329,8 @@ Hooks.once("ready",async()=>{
  try{const uuid=localStorage.getItem(hudActorKey());hudActor=uuid?await byActor(uuid):null;}catch{}if(!hudActor?.isOwner||(game.user.isGM&&!hasTrackedQuest(hudActor)))hudActor=preferredActor();paintHUD();scheduleOffers();scanAdvancement();
  window.addEventListener("resize",clampQuestHUD);
 });
-Hooks.on("updateActor",a=>{refresh(a);if(isGM())syncAdvancement(a).catch(e=>console.warn(ID,"Profession advancement quest",e));});
-Hooks.on("updateToken",t=>{if(t.actor?.isOwner&&t.actor.type==="character"){refresh(t.actor);if(isGM())syncAdvancement(t.actor).catch(e=>console.warn(ID,"Profession advancement quest",e));}});
+Hooks.on("updateActor",(a,changes)=>{if(!questActorChange(changes))return;refresh(a);if(isGM())syncAdvancement(a).catch(e=>console.warn(ID,"Profession advancement quest",e));});
+Hooks.on("updateToken",(t,changes)=>{if(tokenPositionOnly(changes))return;if(t.actor?.isOwner&&t.actor.type==="character"){refresh(t.actor);if(isGM())syncAdvancement(t.actor).catch(e=>console.warn(ID,"Profession advancement quest",e));}});
 Hooks.on("canvasReady",()=>{if(!hudActor?.isOwner||(game.user.isGM&&!hasTrackedQuest(hudActor)))hudActor=preferredActor();paintHUD();scheduleOffers();scanAdvancement();});
 Hooks.on("controlToken",(t,controlled)=>{if(controlled&&t.actor?.type==="character"&&t.actor.isOwner){if(!game.user.isGM||hasTrackedQuest(t.actor)||!hasTrackedQuest(hudActor))hudActor=game.user.isGM&&!hasTrackedQuest(t.actor)?preferredActor():t.actor;paintHUD();if(game.user.isGM&&manager?.root.isConnected){manager.progressActor=t.actor.uuid;manager.progressId=null;paintManager();}}scheduleOffers();});
 Hooks.on("deleteActor",a=>{logs.get(a.uuid)?.root.remove();logs.delete(a.uuid);if(hudActor?.uuid===a.uuid){hudActor=null;paintHUD();}});
