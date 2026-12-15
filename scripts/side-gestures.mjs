@@ -3,6 +3,14 @@ const SEND_MS=65, HEARTBEAT_MS=1000, EXPIRE_MS=3500, PING_MS=700;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
+export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
+const GM_GESTURES=Object.freeze({
+ avatar:'<svg viewBox="0 0 110 110" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.6"><g class="ts-gesture-orbit"><circle cx="55" cy="55" r="49" stroke-dasharray="23 9 4 9" opacity=".7"/><path d="M55 1v9M55 100v9M1 55h9M100 55h9" stroke="#efc16b" stroke-width="2"/></g><path d="M55 13 91 34v42L55 97 19 76V34Z" fill="currentColor" fill-opacity=".12" stroke-width="1.8"/><path d="M55 20 83 37v36L55 90 27 73V37Z" opacity=".4"/><path d="M55 28 76 68 55 58 34 68Z M55 28v30M41 78h28" stroke="#efc16b" stroke-width="3" stroke-linejoin="round"/><circle cx="55" cy="53" r="3.6" fill="#efc16b" stroke="none"/></g></svg>',
+ gauntlet:'<svg viewBox="0 0 70 96" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M27 77 25 65 11 49Q7 44 11 40L16 37 27 47V13L30 7H36L39 13V36L42 26H47L50 32V39L53 31H58L62 40V46L66 43 68 46V55Q68 62 61 70L57 77Z" fill="currentColor" fill-opacity=".23"/><path d="M27 77h30v12H27Z" fill="currentColor" fill-opacity=".26"/><path d="M29 19h8M29 28h8M29 37h8M41 33h8M52 39h8M60 48h7M14 44l6 8M27 49l8-7 15 3 12 10-7 17H33L24 59Z" fill="none" opacity=".8"/><path d="M31 81h22M31 85h22M29 14h8M31 9h4" stroke="#efc16b" fill="none"/><path d="M43 49 52 66 43 61 34 66Z M43 49v12" stroke="#efc16b" stroke-width="2.2" fill="#efc16b" fill-opacity=".12"/><circle cx="33" cy="7" r="3" fill="#efc16b" stroke="none"/></g></svg>',
+ designator:'<svg viewBox="0 0 110 110" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.8"><g class="ts-gesture-orbit ts-gesture-orbit-reverse"><circle cx="55" cy="55" r="38" stroke-dasharray="44 15"/><path d="M55 13v12M55 85v12M13 55h12M85 55h12" stroke="#efc16b"/></g><circle cx="55" cy="55" r="27" opacity=".5"/><path d="M55 26v10M55 74v10M26 55h10M74 55h10M16 28V16h12M82 16h12v12M94 82v12H82M28 94H16V82" opacity=".8"/><path d="M55 36 68 63 55 57 42 63Z M55 36v21" stroke="#efc16b" stroke-width="2.5" fill="currentColor" fill-opacity=".18" stroke-linejoin="round"/><circle cx="55" cy="55" r="2.7" fill="#efc16b" stroke="none"/></g></svg>'
+});
+export function resolveGestureStyle(isGM,configured){return isGM?(Object.hasOwn(GM_GESTURE_STYLES,configured)?configured:"avatar"):"player";}
+function configuredGestureStyle(user){return resolveGestureStyle(user?.isGM, user?.isGM?game.settings.get(ID,"gmGestureStyle"):null);}
 const sceneKey=()=>canvas.ready&&canvas.scene?{scene:canvas.scene.id,level:canvas.level?.id??null}:null;
 export function sameGestureScene(a,b){return !!a&&!!b&&a.scene===b.scene&&(a.level??null)===(b.level??null);}
 export function validGesturePoint(p){return !!p&&typeof p.x==="number"&&typeof p.y==="number"&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<1e7&&Math.abs(p.y)<1e7;}
@@ -28,18 +36,30 @@ function makeOverlay(){
  if(overlay?.isConnected)return overlay;
  overlay=document.createElement("div");overlay.className="ts-gesture-overlay";overlay.setAttribute("aria-hidden","true");document.body.append(overlay);return overlay;
 }
+function paintHand(node,user){
+ const style=configuredGestureStyle(user);
+ node.style.color=userColor(user);
+ if(node.dataset.gestureStyle!==style){
+  node.dataset.gestureStyle=style;
+  node.innerHTML=style==="player"?HAND.replaceAll("hand-fill","ts-hand-"+user.id):GM_GESTURES[style];
+  const name=document.createElement("span");name.className="ts-gesture-name";node.append(name);
+ }
+ const name=node.querySelector(".ts-gesture-name"),label=style==="player"?user.name:"// THE SYSTEM";
+ if(name.textContent!==label)name.textContent=label;
+}
 function createHand(user){
- const node=document.createElement("div");node.className="ts-gesture-hand";node.style.color=userColor(user);
- // Each SVG gradient must have a unique ID in the document.
- const id="ts-hand-"+user.id;node.innerHTML=HAND.replaceAll("hand-fill",id);
- const name=document.createElement("span");name.className="ts-gesture-name";name.textContent=user.name;node.append(name);makeOverlay().append(node);return node;
+ const node=document.createElement("div");node.className="ts-gesture-hand";
+ paintHand(node,user);makeOverlay().append(node);return node;
+}
+function refreshGestureStyles(){
+ for(const [id,hand] of hands){const user=game.users.get(id);if(user)paintHand(hand.node,user);}
 }
 function removeHand(id){hands.get(id)?.node.remove();hands.delete(id);}
 function updateHand(user,p,local=false){
  if(!validGesturePoint(p))return;
  let h=hands.get(user.id);
  if(!h){h={node:createHand(user),x:p.x,y:p.y,tx:p.x,ty:p.y,local,seen:performance.now()};hands.set(user.id,h);}
- h.tx=p.x;h.ty=p.y;h.seen=performance.now();h.node.style.color=userColor(user);
+ h.tx=p.x;h.ty=p.y;h.seen=performance.now();
  if(local){h.x=p.x;h.y=p.y;draw(h);}
  wake();
 }
@@ -143,6 +163,7 @@ function clearScene(){
  if(frame)cancelAnimationFrame(frame);frame=0;
 }
 Hooks.once("init",()=>{
+ game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
  game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"Left-click to ping; right-click to pull the view. Press again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:()=>toggle()});
  // Replace the native chevron texture without replacing the native ping class.
@@ -166,4 +187,4 @@ Hooks.on("canvasTearDown",clearScene);
 Hooks.on("canvasPan",()=>{if(active&&lastClient)updateLocal(lastClient);});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
-Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)hand.node.style.color=color;for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
+Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
