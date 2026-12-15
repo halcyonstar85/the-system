@@ -1,4 +1,4 @@
-import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,displayedInventoryZones,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
+import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,displayedInventoryZones,inventoryDragScrollVelocity,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -190,7 +190,7 @@ export function inventorySlotHTML({key,name,img,quantity=1,rarity="",selected=fa
 function paintBag(w){
  const a=w.actor,v=inventoryView(a),query=w.search.toLowerCase();
  if(w.storage==="overflow"&&!v.overflow.length&&!v.inactive.length)w.storage="prepared";
- const zone=chooseStorage(w,v),sections=displayedInventoryZones(w,v),combined=zone.key==="prepared"&&w.showAll!==false,job=inventoryJob(a),open=packedTransferAccess(a),coins=zone.key==="coins";
+ const zone=chooseStorage(w,v),sections=displayedInventoryZones(w,v),combined=zone.key==="prepared",job=inventoryJob(a),open=packedTransferAccess(a),coins=zone.key==="coins";
  const visibleName=i=>game.user.isGM||i.system?.identified!==false?i.name:i.system?.unidentified?.name||"Unidentified item";
  const visibleItems=z=>z.items.filter(i=>(w.filter==="all"||bagCategory(i)===w.filter)&&String(visibleName(i)).toLowerCase().includes(query)).sort((x,y)=>String(visibleName(x)).localeCompare(String(visibleName(y))));
  const shown=sections.flatMap(visibleItems);
@@ -201,8 +201,7 @@ function paintBag(w){
  if(coins){w.selectedItem=null;detail.hidden=true;detail.innerHTML="";grid.innerHTML="";purse.innerHTML=purseHTML(a);return;}
  purse.innerHTML="";
  w.root.querySelector(".ccs-bag-filters").innerHTML=bagFilters.map(([k,n,ico])=>btn("filter:"+k,n,icon(ico),w.filter===k?'class="selected"':"")).join("");
- const showAllHTML=()=>'<label class="ts-inv-show-all"><input type="checkbox" data-show-all'+(w.showAll!==false?' checked':'')+'> Show All</label>';
- const status=z=>'<div class="ts-inv-status ts-inv-section-heading"><div class="ts-inv-section-title">'+(z.key==="prepared"?'<img alt="" src="'+esc(v.base?storageItemArtwork(v.base):"modules/the-system/assets/bags/backpack.webp")+'">':z.bag?'<img alt="" src="'+esc(storageItemArtwork(z.bag))+'">':'')+'<b>'+esc(z.name)+'</b></div><div class="ts-inv-section-capacity">'+(z.key==="prepared"?showAllHTML():"")+'<span>'+z.used+(z.capacity?" / "+z.capacity:"")+' slots</span></div></div>';
+ const status=z=>'<div class="ts-inv-status ts-inv-section-heading"><div class="ts-inv-section-title">'+(z.key==="prepared"?'<img alt="" src="'+esc(v.base?storageItemArtwork(v.base):"modules/the-system/assets/bags/backpack.webp")+'">':z.bag?'<img alt="" src="'+esc(storageItemArtwork(z.bag))+'">':'')+'<b>'+esc(z.name)+'</b></div><div class="ts-inv-section-capacity">'+'<span>'+z.used+(z.capacity?" / "+z.capacity:"")+' slots</span></div></div>';
  count.innerHTML=combined?"":status(zone)+(zone.key===POTION_BELT_KEY?'<div class="ts-inv-notice">One potion per slot · Ready to use. Transfer packed potions here at a safe area or Obelisk.</div>':"")+(w.storage==="packed"?'<div class="ts-inv-notice">'+(atGuildBank(a)&&!job?"Obelisk access · Transfer items freely.":open?"Packed bag open · Transfer or drop items freely.":"Unpack the packed bag in a safe crafting area to move or drop its items.")+'</div>':w.storage==="overflow"?'<div class="ts-inv-notice">Overencumbered · Movement speed halved until this pouch is empty. Move items into prepared storage, or unpack the packed bag.</div>':"");
  const selected=shown.find(i=>(i.id??i._id)===w.selectedItem);
  if(!selected)w.selectedItem=null;
@@ -267,9 +266,8 @@ async function openBag(a,filter="all",storage=null){
  try{await initializeInventory(a);await migrateOwnedLegacyBank(a);}catch(e){console.error(ID,e);ui.notifications.error(e.message);return;}
  const packedWindow=storage===PACKED_KEY,registry=packedWindow?packedBags:bags;
  let w=registry.get(a.uuid);if(w?.root.isConnected){w.filter=filter;if(storage){w.storage=storage;w.bagId=null;w.search="";w.selectedItem=null;const input=w.root.querySelector("input[type=search]");if(input)input.value="";}raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
- const root=document.createElement("section");root.className="ccs-cs ccs-bag ts-inventory-window"+(packedWindow?" ts-packed-window":"");root.innerHTML='<header><span>◆ '+(packedWindow?"PACKED BAG":"INVENTORY")+' · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ts-inv-navigation"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div><div class="ts-inv-purse" hidden></div><div class="ts-inv-selection" hidden></div></div>';document.body.append(root);w={actor:a,root,filter,storage:storage??"prepared",showAll:true,packedWindow,search:"",selectedItem:null,paint:()=>paintBag(w)};registry.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,packedWindow?"packed-inventory":"inventory",{actor:a});
+ const root=document.createElement("section");root.className="ccs-cs ccs-bag ts-inventory-window"+(packedWindow?" ts-packed-window":"");root.innerHTML='<header><span>◆ '+(packedWindow?"PACKED BAG":"INVENTORY")+' · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ts-inv-navigation"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div><div class="ts-inv-purse" hidden></div><div class="ts-inv-selection" hidden></div></div>';document.body.append(root);w={actor:a,root,filter,storage:storage??"prepared",packedWindow,search:"",selectedItem:null,paint:()=>paintBag(w)};registry.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,packedWindow?"packed-inventory":"inventory",{actor:a});
  if(packedWindow){const main=bags.get(a.uuid)?.root;if(main?.isConnected){const r=main.getBoundingClientRect(),viewport=windowViewport(root);root.style.left=Math.max(0,Math.min(viewport.innerWidth-root.offsetWidth,r.right+12))+"px";root.style.top=Math.max(0,Math.min(viewport.innerHeight-35,r.top+22))+"px";}}
- root.addEventListener("change",e=>{if(!e.target.matches("[data-show-all]"))return;w.showAll=e.target.checked;w.selectedItem=null;paintBag(w);});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
  root.addEventListener("dblclick",e=>{const b=e.target.closest(".ts-inv-card button[data-do]");if(!b)return;const i=a.items.get(b.dataset.do.split(":")[1]);if(i&&!overflowItem(i))Promise.resolve(showItemDescription(a,i)).catch(err=>ui.notifications.error(err.message));});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":registry.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "packmode":await startBagPhase(a);paintBag(w);break;case "dropinventory":if(i&&packedItemAccess(i))await game.modules.get(ID).api.dropItem(i);break;case "storage":w.storage=k;w.bagId=null;w.selectedItem=null;w.filter="all";w.search="";root.querySelector("input[type=search]").value="";paintBag(w);break;case "storagebag":if(inventoryView(a).zones.has(k))await selectBagInventory(w,k);break;case "refillpotions":await selectBagInventory(w,PACKED_KEY);break;case "viewpotionbelt":selectBagInventory(w,POTION_BELT_KEY);break;case "equipbagslot":await chooseBagForSlot(w,Number(k));break;case "togglebag":{const equipped=await toggleStorageBag(a,k);if(equipped)selectBagInventory(w,equipped);else paintBag(w);break;}case "transfer":{const dest=b.closest(".ts-inv-selection")?.querySelector(".ts-inv-target")?.value;if(dest)await moveInventory(a,k,dest,()=>{if(root.isConnected)paintBag(w);});break;}case "deposit":{if(i)await confirmBankDeposit(a,i);paintBag(w);break;}case "newitem":await createInventoryItem(a);break;case "item":w.selectedItem=w.selectedItem===k?null:k;paintBag(w);break;case "clearselection":w.selectedItem=null;paintBag(w);break;case "viewitem":if(i&&!overflowItem(i))await showItemDescription(a,i);break;case "preparefish":if(i&&inventoryAvailable(i)&&preparableFish(i))await game.modules.get(ID).api.prepareFish(i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
@@ -629,8 +627,42 @@ function installItemContext(w){
  });
 }
 
+// HTML dragover events can arrive only a few times a second. Animate the
+// scroll independently while the pointer remains in an edge zone, then
+// stop on leave, drop, dragend, window blur or stale drag input.
+function installInventoryDragScroll(w){
+ const root=w.root;if(!root.classList.contains("ts-inventory-window"))return;
+ let frame=null,viewport=null,lastEvent=0,lastFrame=0,velocity=0,grid=null;
+ const stop=()=>{if(frame!==null)viewport?.cancelAnimationFrame(frame);frame=null;lastFrame=0;velocity=0;grid=null;};
+ const step=now=>{
+  frame=null;
+  if(!root.isConnected||!grid?.isConnected||!velocity||Date.now()-lastEvent>800){stop();return;}
+  const elapsed=lastFrame?Math.min(50,now-lastFrame):16;lastFrame=now;
+  const next=Math.max(0,Math.min(grid.scrollHeight-grid.clientHeight,grid.scrollTop+velocity*elapsed/1000));
+  grid.scrollTop=next;
+  frame=viewport.requestAnimationFrame(step);
+ };
+ root.addEventListener("dragover",e=>{
+  const types=Array.from(e.dataTransfer?.types??[]);
+  if(!types.includes(INVENTORY_DRAG_MIME)&&!types.includes(BANK_DRAG_MIME)){stop();return;}
+  const target=root.querySelector(".ccs-cs-main > .ccs-bag-grid");
+  if(!target||target.hidden||target.scrollHeight<=target.clientHeight){stop();return;}
+  const r=target.getBoundingClientRect(),bounds=root.getBoundingClientRect();
+  // Only scroll when the pointer is above/below the visible inventory area,
+  // not while hovering over distant controls outside the window.
+  if(e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom){stop();return;}
+  const speed=inventoryDragScrollVelocity(e.clientY,r.top,r.bottom);
+  if(!speed){stop();return;}
+  grid=target;velocity=speed;lastEvent=Date.now();viewport=windowViewport(root);
+  if(frame===null)frame=viewport.requestAnimationFrame(step);
+ });
+ root.addEventListener("dragleave",e=>{if(!root.contains(e.relatedTarget)){const r=root.getBoundingClientRect();if(e.clientX<=r.left||e.clientX>=r.right||e.clientY<=r.top||e.clientY>=r.bottom)stop();}});
+ root.addEventListener("drop",stop,true);root.addEventListener("dragend",stop,true);
+ // Dragend is dispatched on the source, not necessarily this window.
+ root.addEventListener("pointerdown",stop,true);
+}
 function installDragDrop(w){
- const {root,actor:a}=w;installItemTips(w);installItemContext(w);
+ const {root,actor:a}=w;installItemTips(w);installItemContext(w);installInventoryDragScroll(w);
  root.addEventListener("dragstart",e=>{
  const b=e.target.closest("button[data-do]");if(!b||!draggableAction(b.dataset.do))return;
  const [op,k,i]=b.dataset.do.split(":");const item=a.items.get(k),activity=item?.system.activities?.get?.(i);
