@@ -337,3 +337,19 @@ Hooks.on("deleteActor",a=>{logs.get(a.uuid)?.root.remove();logs.delete(a.uuid);i
 
 async function updateIssuedQuest(template,actors=actorList(),{includeCompleted=false}={}){for(const a of actors)await serial(a,async()=>{const old=entries(a)[template.id];if(!old||(!includeCompleted&&(!["active","offered"].includes(old.status)||questStatus(old)==="completed")))return;const states=new Map(old.objectives.map(o=>[o.id,o.done]));const next={...old,...template,advancement:old.advancement??null,objectives:template.objectives.map(o=>({...o,done:questStatus(old)==="completed"&&includeCompleted?true:!!states.get(o.id)}))};await a.setFlag(ID,FLAG+"."+template.id,next);});}
 async function completeRecipients(row,actors){if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Complete Quest"},content:"<p>Complete "+esc(row.title)+" for the selected recipient(s)? Rewards remain manually awarded.</p>"}))return;for(const a of actors)await serial(a,async()=>{const old=entries(a)[row.id];if(!old||!["active","completed"].includes(old.status))return;await a.update({["flags."+ID+"."+FLAG+"."+row.id+".status"]:"completed",["flags."+ID+"."+FLAG+"."+row.id+".objectives"]:old.objectives.map(o=>({...o,done:true})),...(tracked(a)===row.id?{["flags."+ID+".trackedQuest"]:""}:{})});});}
+
+/** Expedition integration: use the existing template/offer/objective machinery. */
+export async function createExpeditionQuest(plan){
+ gmOnly();const id=String(plan.id);if(catalog()[id])throw Error("Expedition quest already exists.");
+ const row={id,type:"system",title:plan.name,description:plan.brief,summary:"Resolve the anomaly and submit the expedition report.",category:"S.I.D.E. Expedition",rewards:"Clearance rewards are awarded by the GM.",range:15,advancement:null,objectives:plan.objectives.map(o=>({id:o.id,text:o.text,done:false}))};
+ await game.settings.set(ID,CAT,{...rawCatalog(),[id]:row});return row;
+}
+export async function issueExpeditionQuest(plan){
+ gmOnly();const q=catalog()[plan.id];if(!q)throw Error("Expedition quest template is missing.");
+ const recipients=[];for(const p of plan.party){const a=await byActor(p.uuid);if(a&&playerOwners(a).length&&!entries(a)[q.id])recipients.push(a);}
+ if(!recipients.length){ui.notifications.info("No unissued player-owned expedition recipients.");return;}
+ if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Issue Expedition Quest"},content:"<p>Issue "+esc(q.title)+" to "+esc(recipients.map(questActorName).join(", "))+"?</p>"}))return;
+ for(const a of recipients){await offer(a,q);for(const o of plan.objectives)if(plan.objectiveState[o.id])await serial(a,async()=>{const patch=sharedObjectivePatch(a,q.id,o.id,true);if(patch)await a.update(patch);});}
+ ui.notifications.info("Expedition quest offered.");
+}
+export async function updateExpeditionObjective(id,oid,value){gmOnly();return updateSharedObjective(id,oid,value);}
