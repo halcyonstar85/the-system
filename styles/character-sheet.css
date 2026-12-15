@@ -1258,3 +1258,7 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-bag.ts-inventory-window>.ts-inv-selection .ts-inv-transfer{display:flex;gap:4px;max-width:100%;padding:0}
 .ccs-bag.ts-inventory-window>.ts-inv-selection select{min-width:0;max-width:190px;height:23px;font-size:10px}
 .ccs-bag.ts-inventory-window.collapsed>.ts-inv-selection{display:none!important}
+
+/* Preserve native player and scene/layer controls inside movable HUD frames. */
+:is(.ccs-hud-players,.ccs-hud-navigation)>.ccs-hud-native{grid-row:2;grid-column:1;position:relative!important;inset:auto!important;transform:none!important;translate:none!important;margin:0!important;flex:none!important;align-self:start!important;justify-self:stretch!important;max-width:calc(100vw - 8px)!important;max-height:calc(100vh - 40px)!important;pointer-events:auto!important;z-index:0!important}
+:is(.ccs-hud-players,.ccs-hud-navigation)>.ccs-hud-native.ccs-hud-hidden{display:none!important}
