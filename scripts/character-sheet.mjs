@@ -290,18 +290,29 @@ export function inventoryHotkeyActor(targets,controlled){
  const owned=[...new Map(tokens.map(t=>t.actor).filter(eligible).map(a=>[a.uuid,a])).values()];
  return owned.length===1?owned[0]:null;
 }
-let inventoryHotkeyPending=false;
-Hooks.once("init",()=>game.keybindings.register(ID,"inventory",{
- name:"Toggle System inventory",hint:"Open or close the inventory of an owned targeted or selected character token.",
- editable:[{key:"KeyB"}],repeat:false,onDown:()=>{
-  const a=inventoryHotkeyActor(game.user.targets,canvas?.tokens?.controlled);
-  if(!a){ui.notifications.info("Target or select one character token you own.");return true;}
-  if(inventoryHotkeyPending)return true;
-  inventoryHotkeyPending=true;
-  Promise.resolve().then(()=>toggleBag(a)).catch(e=>{console.error(ID,e);ui.notifications.error(e.message);}).finally(()=>{inventoryHotkeyPending=false;});
-  return true;
- }
-}));
+const pendingCharacterHotkeys=new Set();
+function registerCharacterWindowHotkey(id,key,label,action){
+ game.keybindings.register(ID,id,{
+  name:"Toggle System "+label,hint:"Open or close the "+label+" of an owned targeted or selected character token.",
+  editable:[{key}],repeat:false,onDown:()=>{
+   const a=inventoryHotkeyActor(game.user.targets,canvas?.tokens?.controlled);
+   if(!a){ui.notifications.info("Target or select one character token you own.");return true;}
+   if(pendingCharacterHotkeys.has(id))return true;
+   pendingCharacterHotkeys.add(id);
+   Promise.resolve().then(()=>action(a)).catch(e=>{console.error(ID,e);ui.notifications.error(e.message);}).finally(()=>pendingCharacterHotkeys.delete(id));
+   return true;
+  }
+ });
+}
+Hooks.once("init",()=>{
+ registerCharacterWindowHotkey("inventory","KeyB","inventory",toggleBag);
+ registerCharacterWindowHotkey("spellbook","KeyK","spellbook",toggleSpellbook);
+ registerCharacterWindowHotkey("professions","KeyP","professions",async a=>{
+  const api=game.modules.get(ID).api;
+  if(typeof api?.toggleProfessions==="function")return api.toggleProfessions(a);
+  const professions=await import("./professions.mjs");return professions.toggleProfessions(a);
+ });
+});
 
 async function openBag(a,filter="all",storage=null){
  if(!a?.isOwner)return;if(storage==="bank")storage="prepared";
