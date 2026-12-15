@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.Hooks??={once(){},on(){}};
 globalThis.window??={addEventListener(){}};
-const {questRecords,questRecordOrder,questActorName,questActorOrder,questLogRows,questWorldActors,questDeletionRecipients,questRemovalPatch,objectiveRows}=await import("../scripts/quests.mjs");
+const {questRecords,questRecordOrder,questActorName,questActorOrder,questLogRows,questWorldActors,questDeletionRecipients,questRemovalPatch,questObjectivePatch,objectiveRows}=await import("../scripts/quests.mjs");
 test("incomplete quest templates remain editable without crashing sorting or descriptions",()=>{
  const raw={z:{id:"z",type:"dynamic",title:"Z Quest",objectives:[{id:"o",text:"Find it"}]},a:{type:"system"},b:{title:42,objectives:null},bad:null,deleted:false,"-=old":null};
  const view=questRecords(raw);
@@ -40,4 +40,16 @@ test("global deletion targets off-scene unlinked characters and stale trackers, 
 test("editing repeated objective text never creates duplicate IDs",()=>{
  let n=0;const rows=objectiveRows([{id:"old",text:"Find it"}],["Find it","Find it"],()=>String(++n));
  assert.deepEqual(rows.map(x=>x.id),["old","1"]);
+});
+
+test("finishing the last objective clears the tracker and saves completed status",()=>{
+ const a=actor("Actor.a",{},"q"),objectives=[{id:"x",done:true}];
+ assert.deepEqual(questObjectivePatch(a,"q",objectives),{"flags.the-system.quests.q.objectives":objectives,"flags.the-system.quests.q.status":"completed","flags.the-system.trackedQuest":""});
+ assert.equal(questObjectivePatch(a,"q",[{id:"x",done:false}])["flags.the-system.quests.q.status"],"active");
+});
+test("deleted completed advancement history still unlocks the next rank",async()=>{
+ const {advancementQuestRecords,advancementMilestones,pendingAdvancementGate}=await import("../scripts/profession-advancement.mjs");
+ const gate=advancementMilestones("fishing")[0],row={type:"profession",status:"completed",advancement:{profession:"fishing",rank:20}};
+ const a={getFlag:(_m,k)=>k==="questAdvancementHistory"?{"fishing-20":row}:{}};
+ assert.equal(pendingAdvancementGate("fishing",gate.threshold-1,advancementQuestRecords(a)),null);
 });

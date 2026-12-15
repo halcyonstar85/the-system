@@ -61,7 +61,7 @@ async function respond(a,id,accept){
  if(!a.isOwner)throw Error("You do not own this character.");
  return serial(a,async()=>{const q=entries(a)[id];if(q?.status!=="offered")return;
  if(mandatory(q)&&!accept)throw Error("A mandatory quest cannot be declined.");
- await a.update({["flags."+ID+"."+FLAG+"."+id+".status"]:accept?"active":"declined",...(accept&&!tracked(a)?{["flags."+ID+".trackedQuest"]:id}:{})});});
+ await a.update({["flags."+ID+"."+FLAG+"."+id+".status"]:accept?"active":"declined",...(accept&&questStatus(entries(a)[tracked(a)])!=="active"?{["flags."+ID+".trackedQuest"]:id}:{})});});
 }
 async function setTracked(a,id){if(!a.isOwner)throw Error("Not your character.");if(id&&questStatus(entries(a)[id])!=="active")throw Error("Only active quests can be tracked.");await a.setFlag(ID,"trackedQuest",id);}
 
@@ -107,7 +107,8 @@ async function deleteQuestTemplate(q){
   // Remove the template first so automatic offers cannot recreate it.
   const next={...rawCatalog()};delete next[q.id];await game.settings.set(ID,CAT,next);
   const failures=[];
-  for(const a of questDeletionRecipients(actorList(),q.id))try{
+  // Wait behind any in-flight offer on every character, including ones whose copy has not been saved yet.
+  for(const a of actorList())try{
    await serial(a,async()=>{if(Object.hasOwn(entries(a),q.id)||tracked(a)===q.id){await a.update(questRemovalPatch(a,q.id,{preserveAdvancement:true}));refresh(a);}});
   }catch(e){failures.push(questActorName(a));console.error(ID,"Quest removal",a.uuid,e);}
   if(failures.length){ // Keep a retryable template if any character write failed.
@@ -188,12 +189,16 @@ function paintManager(){
  const w=manager;if(!w?.root.isConnected)return;
  const qs=Object.values(catalog()).sort(questRecordOrder);if(!qs.some(q=>q.id===w.id))w.id=qs[0]?.id;const q=catalog()[w.id],actors=actorList();if(!actors.some(a=>a.uuid===w.progressActor))w.progressActor=actors[0]?.uuid;const a=actors.find(a=>a.uuid===w.progressActor);
  const rows=a?Object.entries(entries(a)).map(([id,q])=>({...q,id,title:q?.title??id,objectives:Array.isArray(q?.objectives)?q.objectives:[]})):[];const row=rows.find(v=>v.id===w.progressId)??rows[0];w.progressId=row?.id;
- w.root.querySelector(".ts-q-body").innerHTML='<div class="ts-q-manager-grid"><section><small class="ts-q-kicker">QUEST TEMPLATES</small><select data-q-field="template">'+options(qs.map(q=>[q.id,(TYPES[q.type]??"Unknown Quest Type")+" · "+q.title]),w.id)+'</select><div class="ts-q-tools">'+button("new","Create Quest")+(q?button("edit","Edit Quest")+button("delete","Delete Quest Everywhere",'class="ts-q-delete"'):"")+'</div>'+(q?'<h3>'+esc(q.title)+'</h3><small>'+esc(TYPES[q.type])+(q.category?" · "+esc(q.category):"")+(q.advancement?" · "+esc(advancementLabel(q)):"")+'</small>'+details(q)+'<div class="ts-q-tools">'+(button("push","Issue Quest")+button("offerselected","Offer to "+(a?questActorName(a):"Selected Character"),!a||Object.hasOwn(entries(a),q.id)?"disabled":"title=\"Select a character token or choose a character on the right\""))+'</div>':'<p>Create a quest to begin.</p>')+'</section><section><small class="ts-q-kicker">CHARACTER QUEST PROGRESS</small><select data-q-field="actor">'+options(actors.map(a=>[a.uuid,questActorName(a)]),w.progressActor)+'</select><select data-q-field="issued">'+options(rows.map(r=>[r.id,r.title+" · "+questStatus(r)]),row?.id)+'</select>'+(row?'<h3>'+esc(row.title)+'</h3><small>'+esc(questStatus(row))+'</small><div class="ts-q-progress">'+row.objectives.map(o=>'<label><input type="checkbox" data-q-objective="'+esc(o.id)+'" '+(o.done?"checked":"")+' '+(!["active","completed"].includes(row.status)?"disabled":"")+'><span>'+esc(o.text)+'</span></label>').join("")+'</div>'+(row.status==="offered"?button("acceptoffer","Accept for Character")+(!mandatory(row)?button("declineoffer","Decline for Character"):""):"")+button("editissued","Edit Quest & Objectives")+button("completeone","Complete Character Quest")+button("completeall","Complete for All Recipients")+button("reset","Delete / Reset Character Quest"):'<p>No offered or accepted quests for this character.</p>')+'<div class="ts-q-tools">'+(row&&["active","completed"].includes(row.status)?button("partyprogress","Apply Objective States to Party"):"")+'</div></section></div>';
+ w.root.querySelector(".ts-q-body").innerHTML='<div class="ts-q-manager-grid"><section><small class="ts-q-kicker">QUEST TEMPLATES</small><select data-q-field="template">'+options(qs.map(q=>[q.id,(TYPES[q.type]??"Unknown Quest Type")+" · "+q.title]),w.id)+'</select><div class="ts-q-tools">'+button("new","Create Quest")+(q?button("edit","Edit Quest")+button("delete","Delete Quest Everywhere",'class="ts-q-delete"'):"")+'</div>'+(q?'<h3>'+esc(q.title)+'</h3><small>'+esc(TYPES[q.type])+(q.category?" · "+esc(q.category):"")+(q.advancement?" · "+esc(advancementLabel(q)):"")+'</small>'+details(q)+'<div class="ts-q-tools">'+(button("push","Issue Quest")+button("offerselected","Offer to "+(a?questActorName(a):"Selected Character"),!a||Object.hasOwn(entries(a),q.id)?"disabled":"title=\"Select a character token or choose a character on the right\""))+'</div>':'<p>Create a quest to begin.</p>')+'</section><section><small class="ts-q-kicker">CHARACTER QUEST PROGRESS</small><select data-q-field="actor">'+options(actors.map(a=>[a.uuid,questActorName(a)]),w.progressActor)+'</select><select data-q-field="issued">'+options(rows.map(r=>[r.id,r.title+" · "+questStatus(r)]),row?.id)+'</select>'+(row?'<h3>'+esc(row.title)+'</h3><small>'+esc(questStatus(row))+'</small><div class="ts-q-progress">'+row.objectives.map(o=>'<label><input type="checkbox" data-q-objective="'+esc(o.id)+'" '+(o.done?"checked":"")+' '+(!["active","completed"].includes(row.status)?"disabled":"")+'><span>'+esc(o.text)+'</span></label>').join("")+'</div>'+(row.status==="offered"?button("acceptoffer","Accept for Character")+(!mandatory(row)?button("declineoffer","Decline for Character"):""):"")+button("editissued","Edit Character Quest")+button("completeone","Complete Character Quest")+button("completeall","Complete for All Recipients")+button("reset","Delete / Reset Character Quest"):'<p>No offered or accepted quests for this character.</p>')+'<div class="ts-q-tools">'+(row&&["active","completed"].includes(row.status)?button("partyprogress","Apply Objective States to Party"):"")+'</div></section></div>';
+}
+export function questObjectivePatch(a,id,objectives){
+ const complete=objectives.length>0&&objectives.every(o=>o.done);
+ return {["flags."+ID+"."+FLAG+"."+id+".objectives"]:objectives,["flags."+ID+"."+FLAG+"."+id+".status"]:complete?"completed":"active",...(complete&&tracked(a)===id?{["flags."+ID+".trackedQuest"]:""}:{})};
 }
 async function updateObjective(a,id,oid,value){
  gmOnly();return serial(a,async()=>{const q=entries(a)[id];if(!q||!["active","completed"].includes(q.status))return;
- const objectives=q.objectives.map(o=>o.id===oid?{...o,done:!!value}:o),complete=objectives.length>0&&objectives.every(o=>o.done);
- await a.update({["flags."+ID+"."+FLAG+"."+id+".objectives"]:objectives,["flags."+ID+"."+FLAG+"."+id+".status"]:complete?"completed":"active",...(complete&&tracked(a)===id?{["flags."+ID+".trackedQuest"]:""}:{})});});
+ const objectives=q.objectives.map(o=>o.id===oid?{...o,done:!!value}:o);
+ await a.update(questObjectivePatch(a,id,objectives));});
 }
 export function openQuestManager(a=null){
  gmOnly();if(manager?.root.isConnected){if(a)manager.progressActor=a.uuid;paintManager();raiseWindow(manager.root);return;}
@@ -211,7 +216,7 @@ export function openQuestManager(a=null){
  case "completeone":if(a&&row)await completeRecipients(row,[a]);break;
  case "completeall":if(row)await completeRecipients(row,actorList());break;
  case "reset":if(a&&row)await removeCharacterQuest(a,row.id);break;
- case "partyprogress":if(row&&await foundry.applications.api.DialogV2.confirm({window:{title:"Apply Party Progress"},content:"<p>Apply these objective states to every current party character with this accepted quest?</p>"})){for(const p of partyActors()){const other=entries(p)[row.id];if(other?.status==="active"){const states=new Map(row.objectives.map(o=>[o.id,o.done]));await serial(p,()=>p.update({["flags."+ID+"."+FLAG+"."+row.id+".objectives"]:other.objectives.map(o=>({...o,done:states.has(o.id)?states.get(o.id):o.done}))}));}}}break;
+ case "partyprogress":if(row&&await foundry.applications.api.DialogV2.confirm({window:{title:"Apply Party Progress"},content:"<p>Apply these objective states to every current party character with this accepted quest?</p>"})){for(const p of partyActors()){const other=entries(p)[row.id];if(other?.status==="active"){const states=new Map(row.objectives.map(o=>[o.id,o.done]));await serial(p,()=>{const live=entries(p)[row.id];if(live?.status!=="active")return;return p.update(questObjectivePatch(p,row.id,live.objectives.map(o=>({...o,done:states.has(o.id)?states.get(o.id):o.done}))));});}}}break;
  }}catch(err){catchUI(err);}finally{if(manager)paintManager();}});
  paintManager();
 }
