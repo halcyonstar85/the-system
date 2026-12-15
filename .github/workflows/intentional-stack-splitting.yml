@@ -27,13 +27,9 @@ jobs:
           set -e
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          def fail(path):
+          def result(path):
               s=Path(path).read_text()
               print(s)
-              return re.findall(r'^#\s+(?:AssertionError.*|\+ actual.*|\+ undefined.*|- false.*|\s+at file:.*corpse-loot.test.mjs:\d+:\d+)',s,re.M)
-          before=fail('/tmp/old.tap')
-          after=fail('/tmp/new.tap')
-          normalize=lambda x:[re.sub(r'/baseline/', '/',v) for v in x]
-          assert normalize(before)==normalize(after), 'New corpse-loot failure'
+              return [l.strip() for l in s.splitlines() if 'AssertionError' in l or l.startswith('# + actual') or l.startswith('# + undefined') or l.startswith('# - false') or l.startswith('# fail ')]
+          assert result('/tmp/old.tap')==result('/tmp/new.tap'), 'New corpse-loot failure'
           PY

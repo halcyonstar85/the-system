@@ -84,8 +84,8 @@ export function inventoryStackKey(item){
  if(!item||stackSize(item)<=1||item.system?.equipped||item.system?.attuned||item.system?.container||item.effects?.length)return null;
  const data=item.toObject?.()??item,s={...data.system},flags=stackFlags(data.flags),f=flags[ID];
  delete s.quantity;
- // The generated consume activity can have a different document ID on each
- // crafted food item; the actual meal and consumption behavior are identical.
+ // Match generated meals by their recipe, effects and consumption behavior,
+ // excluding acquisition bookkeeping.
  if(f.craftedRecipe&&!f.material&&data.type==="consumable"&&(f.meal||s.type?.value==="food")){
   const cooked=cookedStackKey(data,{[f.craftedRecipe]:{profession:"cooking"}});
   if(cooked)return "cooked:"+cooked;
