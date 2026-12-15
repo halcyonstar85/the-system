@@ -7,8 +7,8 @@ const sceneKey=()=>canvas.ready&&canvas.scene?{scene:canvas.scene.id,level:canva
 export function sameGestureScene(a,b){return !!a&&!!b&&a.scene===b.scene&&(a.level??null)===(b.level??null);}
 export function validGesturePoint(p){return !!p&&typeof p.x==="number"&&typeof p.y==="number"&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<1e7&&Math.abs(p.y)<1e7;}
 function userColor(user){const s=String(user?.color??"");return /^#[0-9a-f]{6}$/i.test(s)?s:"#70d6ff";}
-function send(action,extra={}){const scene=sceneKey()??localScene;if(!scene)return;game.socket.emit(CHANNEL,{type:TYPE,action,user:game.user.id,...scene,...extra});}
-function onBoard(e){return !!board&&(e.target===board||board.contains(e.target));}
+function send(action,extra={}){const scene=action==="hide"?(localScene??sceneKey()):(sceneKey()??localScene);if(!scene)return;game.socket.emit(CHANNEL,{type:TYPE,action,user:game.user.id,...scene,...extra});}
+function onBoard(e){return !!board&&!!e?.target&&(e.target===board||(e.target instanceof Node&&board.contains(e.target)));}
 function makeOverlay(){
  if(overlay?.isConnected)return overlay;
  overlay=document.createElement("div");overlay.className="ts-gesture-overlay";overlay.setAttribute("aria-hidden","true");document.body.append(overlay);return overlay;
@@ -126,10 +126,10 @@ function clearScene(){
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
- game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"Left-click to ping; right-click to pull the view. Press again to dismiss.",editable:[{key:"KeyX"}],onDown:()=>toggle()});
+ game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"Left-click to ping; right-click to pull the view. Press again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:()=>toggle()});
  // Replace the native chevron texture without replacing the native ping class.
  const chevron=CONFIG.Canvas?.pings?.styles?.chevron?.class;
- if(chevron&&"CHEVRON_PATH" in chevron)chevron.CHEVRON_PATH="modules/the-system/assets/side-ping.svg";
+ if(chevron&&"CHEVRON_PATH" in chevron){try{chevron.CHEVRON_PATH="modules/the-system/assets/side-ping.svg";}catch(e){console.warn(ID,"Native chevron texture could not be replaced",e);}}
 });
 Hooks.once("ready",()=>{
  game.socket.on(CHANNEL,receive);
@@ -143,4 +143,5 @@ Hooks.once("ready",()=>{
 });
 Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
 Hooks.on("canvasTearDown",clearScene);
+Hooks.on("canvasPan",()=>{if(active&&lastClient&&onBoard(lastClient))updateLocal(lastClient);});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
