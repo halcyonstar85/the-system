@@ -1,0 +1,1198 @@
+[
+  {
+    "name": "Acid Fish",
+    "file": "acid-fish.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "All-Fish",
+    "file": "all-fish.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "All-Seeing Eel",
+    "file": "all-seeing-eel.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Amphibious Scorpionfish",
+    "file": "amphibious-scorpionfish.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Arachnofish",
+    "file": "arachnofish.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Autumn Star Sunfish",
+    "file": "autumn-star-sunfish.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Barbaric Bluegill",
+    "file": "barbaric-bluegill.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Barking Salmon",
+    "file": "barking-salmon.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Barnacle Horror",
+    "file": "barnacle-horror.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Batmouth Cavefish",
+    "file": "batmouth-cavefish.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Baublefish",
+    "file": "baublefish.webp",
+    "status": "local-pending"
+  },
+  {
+    "name": "Beaconfish",
+    "file": "beaconfish.webp",
+    "status": "ready",
+    "bytes": 12830,
+    "sha256": "609e1bc93bfff6c829059da88bf2f28bd560dab989a277a450bb0abd8524895f"
+  },
+  {
+    "name": "Bergfish",
+    "file": "bergfish.webp",
+    "status": "ready",
+    "bytes": 12756,
+    "sha256": "f18469d5510600b322211d9542f7eb20c6526b392a6b901da1ea16404d56e029"
+  },
+  {
+    "name": "Blackglass Mackerel",
+    "file": "blackglass-mackerel.webp",
+    "status": "ready",
+    "bytes": 6722,
+    "sha256": "8ba2f0561725499c49ac36d2b90f8ef0d7c96171255d742c8dc9f393e39cc6e7"
+  },
+  {
+    "name": "Blacklight Glowfish",
+    "file": "blacklight-glowfish.webp",
+    "status": "ready",
+    "bytes": 16482,
+    "sha256": "1d866e917a44be203957f4b43583e9e0742dd7a6247b72e253823e9e4c6178b5"
+  },
+  {
+    "name": "Blacksun Fish",
+    "file": "blacksun-fish.webp",
+    "status": "ready",
+    "bytes": 13476,
+    "sha256": "896533827cc9502951d86685d962d2d63a64a64d37b14854abf40048ab7a8065"
+  },
+  {
+    "name": "Blind Glassfish",
+    "file": "blind-glassfish.webp",
+    "status": "ready",
+    "bytes": 8666,
+    "sha256": "bcc8a9ee175bed8f3a376775d05bda4a413f726f733a54d22c0f98d65e75039d"
+  },
+  {
+    "name": "Blinker Eel",
+    "file": "blinker-eel.webp",
+    "status": "ready",
+    "bytes": 20764,
+    "sha256": "f8f2abf5436bcb70581c40e16ad7ac205a8d17c512c96cedc844d369fa88efc9"
+  },
+  {
+    "name": "Bloodfish",
+    "file": "bloodfish.webp",
+    "status": "ready",
+    "bytes": 10946,
+    "sha256": "7f634ca1d1eb48595f6a3dd091f61d03fee61ab6f19e42fe9ed4b54145598131"
+  },
+  {
+    "name": "Boilblood Shark",
+    "file": "boilblood-shark.webp",
+    "status": "ready",
+    "bytes": 7266,
+    "sha256": "dfe83e6f933949e0e4c57d880a256a19da39c63da5590dae636c8b1e12fea0a7"
+  },
+  {
+    "name": "Boiling Salamander",
+    "file": "boiling-salamander.webp",
+    "status": "ready",
+    "bytes": 9222,
+    "sha256": "fecec283f294fd50f0a9887abeb0f2408e836ceca59057f8b46139ace1e09398"
+  },
+  {
+    "name": "Boulderbass",
+    "file": "boulderbass.webp",
+    "status": "ready",
+    "bytes": 10846,
+    "sha256": "3682bb9cedbbcc3c7b3e4a2123bb402d356125decfa4f78d4d9e172e5e6de624"
+  },
+  {
+    "name": "Brimfish Matriarch",
+    "file": "brimfish-matriarch.webp",
+    "status": "ready",
+    "bytes": 14026,
+    "sha256": "3e11626480b6a4d086371e7e2bc9f8b74e9fd660d1f963cb1b6433961312f394"
+  },
+  {
+    "name": "Bulwark Dolphin",
+    "file": "bulwark-dolphin.webp",
+    "status": "ready",
+    "bytes": 7256,
+    "sha256": "d530af8ba11813c83f83e4ce61bb3a325703a9faf72ac0fd0de99d7c77b31ebf"
+  },
+  {
+    "name": "Canal Whale",
+    "file": "canal-whale.webp",
+    "status": "ready",
+    "bytes": 6434,
+    "sha256": "8c1f896666488ebf0245775719a4de8a39fef78d6053fdb31b638e5a64bfca76"
+  },
+  {
+    "name": "Cave Eel",
+    "file": "cave-eel.webp",
+    "status": "ready",
+    "bytes": 15096,
+    "sha256": "57ecbefe98b587ed4f1483d455ec713dbf47d49c7bae7c4fc311664f81e0e53b"
+  },
+  {
+    "name": "Cavemud Loach",
+    "file": "cavemud-loach.webp",
+    "status": "ready",
+    "bytes": 7742,
+    "sha256": "b92fc7903fb1f9c89a89f2398d4e0ee23aba2319a68f66749793e38f467acec2"
+  },
+  {
+    "name": "Celestial Angelfish",
+    "file": "celestial-angelfish.webp",
+    "status": "ready",
+    "bytes": 15434,
+    "sha256": "53cbb21b540c9af4d63f107a3d7696bd7a3e0268c5ce4b950796aa098c45cdd6"
+  },
+  {
+    "name": "Chained Snapper",
+    "file": "chained-snapper.webp",
+    "status": "ready",
+    "bytes": 11210,
+    "sha256": "72bee0e251718bea853c5f962afdcd9144b74291c1e5b1fc40614bb01b8a5d83"
+  },
+  {
+    "name": "Chef Fish",
+    "file": "chef-fish.webp",
+    "status": "ready",
+    "bytes": 12926,
+    "sha256": "925f208539a67b4a2c3222a6daba5ebc3bec465ef21fbcb626c6d94f9da0c22b"
+  },
+  {
+    "name": "Chronofish",
+    "file": "chronofish.webp",
+    "status": "ready",
+    "bytes": 10002,
+    "sha256": "5230a0c68d7ce9b7b5fcbac7cba5a6bf305edfbf87f4a35df87dbebc72e06697"
+  },
+  {
+    "name": "Clawed Pike",
+    "file": "clawed-pike.webp",
+    "status": "ready",
+    "bytes": 8426,
+    "sha256": "52ba83dbe4418003bb4c144f9f04c5306cdd4902dcf657d6f2ca5f81fddc230d"
+  },
+  {
+    "name": "Clicking Olm",
+    "file": "clicking-olm.webp",
+    "status": "ready",
+    "bytes": 10848,
+    "sha256": "8be36772fe8f2f651d6dd03a0638023462dd54915cb5c07c5b40b12584e352bd"
+  },
+  {
+    "name": "Clockwork Bass",
+    "file": "clockwork-bass.webp",
+    "status": "ready",
+    "bytes": 10910,
+    "sha256": "43f4e0253adfc5a99d1004daa17f65ad61fc8b85fb32f46cd7a9ae6536701ac4"
+  },
+  {
+    "name": "Clone Urchin",
+    "file": "clone-urchin.webp",
+    "status": "ready",
+    "bytes": 14212,
+    "sha256": "3bde420eb19f546e11018b6b9bd7c82f170b7f0016a8ceafd39c5a33e5dc1623"
+  },
+  {
+    "name": "Coinscale Sturgeon",
+    "file": "coinscale-sturgeon.webp",
+    "status": "ready",
+    "bytes": 7542,
+    "sha256": "a7c146ddee7d7b6688a1614cfebb5cdd3977d906638639c745f2d52dcaf17123"
+  },
+  {
+    "name": "Compass Herring",
+    "file": "compass-herring.webp",
+    "status": "ready",
+    "bytes": 8960,
+    "sha256": "a050ba58e63794e51a4489af9b0b2fe3221885ec26c66b9b1d06c48faba53a25"
+  },
+  {
+    "name": "Corrupt Squirt",
+    "file": "corrupt-squirt.webp",
+    "status": "ready",
+    "bytes": 7414,
+    "sha256": "4a5a58336fea119fa1fb26a17f4b36e94387debd42d2910d2b5b1ffa6bbc4500"
+  },
+  {
+    "name": "Crabmite",
+    "file": "crabmite.webp",
+    "status": "ready",
+    "bytes": 16902,
+    "sha256": "4bdce273c0f584f5abd8d2344515199c3e5ee9742019552db959aa86ac520564"
+  },
+  {
+    "name": "Crimsonfang Crawfish",
+    "file": "crimsonfang-crawfish.webp",
+    "status": "ready",
+    "bytes": 18638,
+    "sha256": "c1cd3aa883ae877b6478fcc62b38a7b07fd29e5c88d693967cd70f3daa9b9a30"
+  },
+  {
+    "name": "Crocofish",
+    "file": "crocofish.webp",
+    "status": "ready",
+    "bytes": 8666,
+    "sha256": "ba5ae8f998951bfd69239db5954c626be9ff2128d9e0b82f3df0dbe5820742f7"
+  },
+  {
+    "name": "Crystacanth",
+    "file": "crystacanth.webp",
+    "status": "ready",
+    "bytes": 10526,
+    "sha256": "cb2077ed4bc2f6ee4a39cd19212ff8084b99716fdfccd75da72b6950b2034cdb"
+  },
+  {
+    "name": "Dart Lizard",
+    "file": "dart-lizard.webp",
+    "status": "ready",
+    "bytes": 11176,
+    "sha256": "38ca1d4694abbc73357fdfb2097d28670be7d1b722cd0c3b8d572d22d01ab670"
+  },
+  {
+    "name": "Dazzling Carp",
+    "file": "dazzling-carp.webp",
+    "status": "ready",
+    "bytes": 12264,
+    "sha256": "275e2f3c1ebfe5ac43e315affd63863c2037dd51963ce38fcbff56d9ef3ddd74"
+  },
+  {
+    "name": "Deathskull Dace",
+    "file": "deathskull-dace.webp",
+    "status": "ready",
+    "bytes": 8226,
+    "sha256": "c7acedbe34ace87a09bdb340bedae6e01cd505243f7304dadccacc5b69cd2f75"
+  },
+  {
+    "name": "Deepwraith",
+    "file": "deepwraith.webp",
+    "status": "ready",
+    "bytes": 19664,
+    "sha256": "fc318efd71905c7da354dea88e4b0842824b0d60edf976da336cc730387c769b"
+  },
+  {
+    "name": "Diamondback Salmon",
+    "file": "diamondback-salmon.webp",
+    "status": "ready",
+    "bytes": 8258,
+    "sha256": "477e2c936e808f6bff4f73d384eaed5060606b1283435599ff69c6b799cb793c"
+  },
+  {
+    "name": "Dicephalous Arcturus",
+    "file": "dicephalous-arcturus.webp",
+    "status": "ready",
+    "bytes": 9854,
+    "sha256": "307d17e0425235d94682db5b96cf10c66cf93c6df9ef6b53da04767787c6a7eb"
+  },
+  {
+    "name": "Dire Catfish",
+    "file": "dire-catfish.webp",
+    "status": "ready",
+    "bytes": 11540,
+    "sha256": "4e47e2e8b0b07a8bbf1c35305eac8fe1da1eff0cfabe20b9eb7ce8b6f261e191"
+  },
+  {
+    "name": "Dollfish",
+    "file": "dollfish.webp",
+    "status": "ready",
+    "bytes": 8650,
+    "sha256": "e6e4f6106e25c0ecc86bd84eab119aa5eaccca357206cec1dd58c07751a4fe11"
+  },
+  {
+    "name": "Doomsaida",
+    "file": "doomsaida.webp",
+    "status": "ready",
+    "bytes": 9558,
+    "sha256": "7375b007f944ca7acbd4214cf4fb406e19381bed7a88b0ca64b4d888eefacc8b"
+  },
+  {
+    "name": "DöPpelfish",
+    "file": "doppelfish.webp",
+    "status": "ready",
+    "bytes": 11268,
+    "sha256": "da8d4cdfd9c2754b64d92272640b6a833247a6acdbedc68548b9d0ad83aa96db"
+  },
+  {
+    "name": "Dragon Eel",
+    "file": "dragon-eel.webp",
+    "status": "ready",
+    "bytes": 14720,
+    "sha256": "04020267fac086102bafea27d343cf9565d5bf24e5578330e869578b4bd7ff55"
+  },
+  {
+    "name": "Drain Crawler Pleco",
+    "file": "drain-crawler-pleco.webp",
+    "status": "ready",
+    "bytes": 9614,
+    "sha256": "505dd0b1aec0bae9f628fe1e6ee788f2f1732f598b84f3798a30cc5b645c9924"
+  },
+  {
+    "name": "Drain Water Jelly",
+    "file": "drain-water-jelly.webp",
+    "status": "ready",
+    "bytes": 14852,
+    "sha256": "94bcea352dad078c2c27dca76884c72c141b7859e6a0a1b27e1c6ff4c6f41324"
+  },
+  {
+    "name": "Dryad Fish",
+    "file": "dryad-fish.webp",
+    "status": "ready",
+    "bytes": 11768,
+    "sha256": "84cead5233c34d4a30d50a484240d303065814ef389012413c4ab3adee65a853"
+  },
+  {
+    "name": "Emberfin",
+    "file": "emberfin.webp",
+    "status": "ready",
+    "bytes": 9962,
+    "sha256": "5f76be6de3ffd3634f05d629140a65ed5bb78421cab0cb0e5f64c81922b9c5a8"
+  },
+  {
+    "name": "Enterofish",
+    "file": "enterofish.webp",
+    "status": "ready",
+    "bytes": 6836,
+    "sha256": "b7316d3018738e3aece8e21898d103c75bfd71f0fa44ecc20f95302f4daeba32"
+  },
+  {
+    "name": "Ether Tunneler",
+    "file": "ether-tunneler.webp",
+    "status": "ready",
+    "bytes": 5938,
+    "sha256": "c2d34c606ee4e1527d73d9039d62cafd82ef2bcb16490534afba7d5d49629047"
+  },
+  {
+    "name": "False Mudfish",
+    "file": "false-mudfish.webp",
+    "status": "ready",
+    "bytes": 9272,
+    "sha256": "5466926b6cc63dcf429ed7919b6af08832d7e2ce31186e8ebfa0219e00effaa6"
+  },
+  {
+    "name": "False-Spider Lurker",
+    "file": "false-spider-lurker.webp",
+    "status": "ready",
+    "bytes": 10166,
+    "sha256": "4089bc4ca22a063467c7d8d57a194074a55343b176c91fbafef0c56c49b69c72"
+  },
+  {
+    "name": "Fancy Rainbow Carp",
+    "file": "fancy-rainbow-carp.webp",
+    "status": "ready",
+    "bytes": 11828,
+    "sha256": "869d4be902b355e4e4a6e9100dfd9904e5eb3d79c2ed8b931f95fda98cdc101b"
+  },
+  {
+    "name": "Fey-Fire Bass",
+    "file": "fey-fire-bass.webp",
+    "status": "ready",
+    "bytes": 10088,
+    "sha256": "5b7120cdda4df2f70f77787c717d57873f4dc1d4a7cd839aa2942a18ec642b7e"
+  },
+  {
+    "name": "Fiery Remipede",
+    "file": "fiery-remipede.webp",
+    "status": "ready",
+    "bytes": 14140,
+    "sha256": "84dbc2a375567adeb133242ab682ea5b533827246b6551f35d551f19d2d008d4"
+  },
+  {
+    "name": "Fire Flounder",
+    "file": "fire-flounder.webp",
+    "status": "ready",
+    "bytes": 13046,
+    "sha256": "27132bb60e5593e798493cf427d1daf82d4cde6c9f9764ce0e2c6ed46cef3ad6"
+  },
+  {
+    "name": "Firefrilled Monitor",
+    "file": "firefrilled-monitor.webp",
+    "status": "ready",
+    "bytes": 12980,
+    "sha256": "be32ccc04260b48778de04e8290a0e204e8f5285a521a0e227f38752b95396f3"
+  },
+  {
+    "name": "Flesh Blob",
+    "file": "flesh-blob.webp",
+    "status": "ready",
+    "bytes": 9230,
+    "sha256": "da7d2a261dc471c324a11e917964e2ac831b5fe1f65f8548d21b9c6f5168c887"
+  },
+  {
+    "name": "Focusfish",
+    "file": "focusfish.webp",
+    "status": "ready",
+    "bytes": 8716,
+    "sha256": "be940f1482c1ac73b782361667c27c00033be996b5d8ea54e2cc6a97c37cc07e"
+  },
+  {
+    "name": "Forget-Me-Fish",
+    "file": "forget-me-fish.webp",
+    "status": "ready",
+    "bytes": 11100,
+    "sha256": "2ce30207d427bb62827b4bdc449abfc787173c95afb0bc249a48b097a7421687"
+  },
+  {
+    "name": "Fortunefish",
+    "file": "fortunefish.webp",
+    "status": "ready",
+    "bytes": 11062,
+    "sha256": "04387842afd4e3396070671c91895251ac22a4cc3d47c56cc9edab94f119d9c6"
+  },
+  {
+    "name": "Frostfin",
+    "file": "frostfin.webp",
+    "status": "ready",
+    "bytes": 10734,
+    "sha256": "16e96e90793cbe1113ef2c302f3e20bc7b1f1da993631ecad24ff82bc9975e39"
+  },
+  {
+    "name": "Fury Haddock",
+    "file": "fury-haddock.webp",
+    "status": "ready",
+    "bytes": 8742,
+    "sha256": "b8763c6ff238447e615bc14ef95ee3e1f16818937c16ab14dea72db18df97d5b"
+  },
+  {
+    "name": "Gaping Voidfish",
+    "file": "gaping-voidfish.webp",
+    "status": "ready",
+    "bytes": 12340,
+    "sha256": "7dff2bc376e5a8eb811230cd0c12842edbf3ba3829a0adf09187c2a010f03172"
+  },
+  {
+    "name": "Gateway Grayfin",
+    "file": "gateway-grayfin.webp",
+    "status": "ready",
+    "bytes": 7954,
+    "sha256": "b3053afeb4a9033a39964dba671f9a99662fd4499eed1bdc2f8f6933f08cbdf9"
+  },
+  {
+    "name": "Gelatinous Snailfish",
+    "file": "gelatinous-snailfish.webp",
+    "status": "ready",
+    "bytes": 7730,
+    "sha256": "369ce684a84327f0994abf62fe8195ec502ab556dda54297c510c02dae5554af"
+  },
+  {
+    "name": "Geo Guppy",
+    "file": "geo-guppy.webp",
+    "status": "ready",
+    "bytes": 11776,
+    "sha256": "530bbceeaa25b8f14f953b23dfd6175d565c5cd7f631e102f2ccf2b09b432e95"
+  },
+  {
+    "name": "Giantfish",
+    "file": "giantfish.webp",
+    "status": "ready",
+    "bytes": 9220,
+    "sha256": "5fd500ad35d524335b49a81daed95d800ded9d6644791fa2d171d557a4dbe460"
+  },
+  {
+    "name": "Glimmer Carp",
+    "file": "glimmer-carp.webp",
+    "status": "ready",
+    "bytes": 11084,
+    "sha256": "e1f203fa37da3e7d15cb311f0d6a9a8f30abaad8c52f54453a91e9e24b532549"
+  },
+  {
+    "name": "Gravelfin Dace",
+    "file": "gravelfin-dace.webp",
+    "status": "ready",
+    "bytes": 7660,
+    "sha256": "b9fea7b990412d3136e29b29e0191ae966713abae99a76872ebe9dd71ed06f76"
+  },
+  {
+    "name": "Greater Algae Eater",
+    "file": "greater-algae-eater.webp",
+    "status": "ready",
+    "bytes": 9100,
+    "sha256": "7523e5536ea5d2e17e7c818925f9930f309a2143a029711570f4bbd8961967b8"
+  },
+  {
+    "name": "Grimm Oyster",
+    "file": "grimm-oyster.webp",
+    "status": "ready",
+    "bytes": 10646,
+    "sha256": "7f8bdeb807f95d0e93c9980159f26552ef35f5245a32c63e12aac1eda3a7175d"
+  },
+  {
+    "name": "Guardian Trifish",
+    "file": "guardian-trifish.webp",
+    "status": "ready",
+    "bytes": 12350,
+    "sha256": "e899f1b5fcf6913736a78b3f724311df1c6aac9ccee8724215cf62df350ff080"
+  },
+  {
+    "name": "Guillotine Crab",
+    "file": "guillotine-crab.webp",
+    "status": "ready",
+    "bytes": 14768,
+    "sha256": "ec24127dfbfa762ed595835d504e6104c8c276d8e9c09eeeab1599ec1dc87954"
+  },
+  {
+    "name": "Herding Masonfish",
+    "file": "herding-masonfish.webp",
+    "status": "ready",
+    "bytes": 10950,
+    "sha256": "adece6332234f75627469a70506e021b6be60b3d2ff600b17e5be96e1cb16147"
+  },
+  {
+    "name": "Hippocampus",
+    "file": "hippocampus.webp",
+    "status": "ready",
+    "bytes": 12916,
+    "sha256": "97c9e58d93aaa657c60230bf32c9fd8f3788d386d90b82b66d07c65828945266"
+  },
+  {
+    "name": "Hope Minnow",
+    "file": "hope-minnow.webp",
+    "status": "ready",
+    "bytes": 7766,
+    "sha256": "94f912ff3bf7afdccd971a6af7034616ca506ab7927969255150f97371185bd9"
+  },
+  {
+    "name": "Industry Crab",
+    "file": "industry-crab.webp",
+    "status": "ready",
+    "bytes": 15364,
+    "sha256": "5028d434dff8363e72fc6f89f69c493675a7f940bb20af9032eb0306e822099e"
+  },
+  {
+    "name": "Infested Shark",
+    "file": "infested-shark.webp",
+    "status": "ready",
+    "bytes": 5976,
+    "sha256": "bc1399c38e89afde85dd137af4edbad7575ab4f99ceafee123e7aa8924c315f1"
+  },
+  {
+    "name": "Ironside Gar",
+    "file": "ironside-gar.webp",
+    "status": "ready",
+    "bytes": 6648,
+    "sha256": "6c1a26f83ce3ccd7bb1452905834e4f2908f832d698629ae91749114bedc3844"
+  },
+  {
+    "name": "Ironskin Gudgeon",
+    "file": "ironskin-gudgeon.webp",
+    "status": "ready",
+    "bytes": 9746,
+    "sha256": "fb44cd28425d9f80e08fdfcb0bb2f850a23f3cb054a7f740acf64d5d3a0ab205"
+  },
+  {
+    "name": "Jesterfish",
+    "file": "jesterfish.webp",
+    "status": "ready",
+    "bytes": 12558,
+    "sha256": "8e977da8e35af1b36c1b7b4d850ef699c24c5b8b0defd7cd8559c1c651df1ce5"
+  },
+  {
+    "name": "Kingcrab",
+    "file": "kingcrab.webp",
+    "status": "ready",
+    "bytes": 15744,
+    "sha256": "6ab467be822158bdc539366c82b577f7021e62aaf31ebb34a781aecc824f9734"
+  },
+  {
+    "name": "Knifetail Snapjaw",
+    "file": "knifetail-snapjaw.webp",
+    "status": "ready",
+    "bytes": 7900,
+    "sha256": "b127e0523424426dac0d59150ca07d09e96ef9d399cd89c44fdd7a5932542196"
+  },
+  {
+    "name": "Koine",
+    "file": "koine.webp",
+    "status": "ready",
+    "bytes": 10354,
+    "sha256": "360c21780d530a262b9b504e678af30fbc8c4aad2ae04183b9f84712396d72e0"
+  },
+  {
+    "name": "Lelure",
+    "file": "lelure.webp",
+    "status": "ready",
+    "bytes": 9024,
+    "sha256": "c2ef30f7bcc3002360524ac62ff74fdb405292edf768ad020a4ef5e05b196f2f"
+  },
+  {
+    "name": "Lilyhopper",
+    "file": "lilyhopper.webp",
+    "status": "ready",
+    "bytes": 12564,
+    "sha256": "f5eea6de2d5fb04eb6abf88b961648bd8d3e43e125379b7986d94617cb49c182"
+  },
+  {
+    "name": "Limestone Squid",
+    "file": "limestone-squid.webp",
+    "status": "ready",
+    "bytes": 12338,
+    "sha256": "273deecf81b4e2c02506d270374a7bb50af73efd3448ea747884630f5b11b3b3"
+  },
+  {
+    "name": "Living Ink",
+    "file": "living-ink.webp",
+    "status": "ready",
+    "bytes": 13364,
+    "sha256": "6401305f04b2e8288c296ab75dbc964f654a56c228b75a8633621a6ecee09021"
+  },
+  {
+    "name": "Love",
+    "file": "love.webp",
+    "status": "ready",
+    "bytes": 11366,
+    "sha256": "c5638e3847262400a3768653ed45c12b9fd933b615631190848bab1d71b295cc"
+  },
+  {
+    "name": "Lure O’ The Wisp",
+    "file": "lure-o-the-wisp.webp",
+    "status": "ready",
+    "bytes": 9526,
+    "sha256": "9be841b1a4b75136a51240bcd2419428ad6fe6868aaaf73325f387d98c99e172"
+  },
+  {
+    "name": "Mechanofish",
+    "file": "mechanofish.webp",
+    "status": "ready",
+    "bytes": 9748,
+    "sha256": "dc5cf478780caad220d800fcf9d0dbcd2e4be0b2a4cb093977bb01d72aef8ca8"
+  },
+  {
+    "name": "Mirrorscale Minnow",
+    "file": "mirrorscale-minnow.webp",
+    "status": "ready",
+    "bytes": 8320,
+    "sha256": "0890ab6c6a72f9d213c8fc62574252b2f957ca92fe834ed46e66991db331ae67"
+  },
+  {
+    "name": "Molting Wretch",
+    "file": "molting-wretch.webp",
+    "status": "ready",
+    "bytes": 16050,
+    "sha256": "45761357a2e5b07c0c6ecb9593ce2eaca613fafc519c6bd16318a1a65eea060d"
+  },
+  {
+    "name": "Moonray",
+    "file": "moonray.webp",
+    "status": "ready",
+    "bytes": 9938,
+    "sha256": "39bd62c50bd4bf457d15d6b60816d41db8d7377256ae55e7c58c5ec43152474b"
+  },
+  {
+    "name": "Mudminnow",
+    "file": "mudminnow.webp",
+    "status": "ready",
+    "bytes": 7996,
+    "sha256": "76f93aa81a72ea9fc9f707404399bb20ba751640e737d0225b1718344e5087b4"
+  },
+  {
+    "name": "Mudrock Catfish",
+    "file": "mudrock-catfish.webp",
+    "status": "ready",
+    "bytes": 10054,
+    "sha256": "8405577e1c2ab6a905a61c829c060b410850728679600e19f650a2ce23945825"
+  },
+  {
+    "name": "Neurolamprey",
+    "file": "neurolamprey.webp",
+    "status": "ready",
+    "bytes": 14278,
+    "sha256": "4e40b925830616a1ee8436a2789947a987c932b5d6d01f0e5e8700edac17fb7b"
+  },
+  {
+    "name": "Ore Eel",
+    "file": "ore-eel.webp",
+    "status": "ready",
+    "bytes": 12288,
+    "sha256": "f0ef8c1d728f3dbd0797a2e9046012802078305c18039cebf52c8a0afbceb2d0"
+  },
+  {
+    "name": "Ozhalibut",
+    "file": "ozhalibut.webp",
+    "status": "ready",
+    "bytes": 10698,
+    "sha256": "35ba15b4454e2678da407af4faf6de0f03eee64c69975fd8a65127c1f69bc316"
+  },
+  {
+    "name": "Pearlscale Goldfish",
+    "file": "pearlscale-goldfish.webp",
+    "status": "ready",
+    "bytes": 13180,
+    "sha256": "0bf4e28d78343892960d3015b5bee0af93ac631de226c5d0ef1d1233d0f07254"
+  },
+  {
+    "name": "Pebble Penguin",
+    "file": "pebble-penguin.webp",
+    "status": "ready",
+    "bytes": 9998,
+    "sha256": "3e5589e1b43acf113054436d08d708148c540c0dfe89050f2f1adfc84ffcf58b"
+  },
+  {
+    "name": "Pebble Serpent",
+    "file": "pebble-serpent.webp",
+    "status": "ready",
+    "bytes": 14186,
+    "sha256": "4276495cbafffedd0c9484a07090ab1145b593e7c83995328ac44627529c4bb1"
+  },
+  {
+    "name": "Pelagic Orb",
+    "file": "pelagic-orb.webp",
+    "status": "ready",
+    "bytes": 10858,
+    "sha256": "b930dc8b84e33cd1bbedbd5fb295b4457b1282be06b83af68563f6cdb733d51f"
+  },
+  {
+    "name": "Phantom Biter",
+    "file": "phantom-biter.webp",
+    "status": "ready",
+    "bytes": 10196,
+    "sha256": "572bccc74c424420f7b3617873c5c5e9be76c33797a0639a87009c89a83251a0"
+  },
+  {
+    "name": "Phantom Marlin",
+    "file": "phantom-marlin.webp",
+    "status": "ready",
+    "bytes": 7634,
+    "sha256": "c1b035a1bb54e1d39dcc634c2274b9cfef46b238658fc59b895ef7408dd5c5fd"
+  },
+  {
+    "name": "Phobos",
+    "file": "phobos.webp",
+    "status": "ready",
+    "bytes": 9126,
+    "sha256": "4251548a24fd4b73cd8be11982ff11e3a037b554699a350bb009731625ea874c"
+  },
+  {
+    "name": "Plump Chub",
+    "file": "plump-chub.webp",
+    "status": "ready",
+    "bytes": 9588,
+    "sha256": "cb60464b2603a8b8bbf62f2497525553d843624bf04eb6f7825f99741d48f821"
+  },
+  {
+    "name": "Powdered Prawn",
+    "file": "powdered-prawn.webp",
+    "status": "ready",
+    "bytes": 19882,
+    "sha256": "972ed17e316d8326ffbd5a78430558f8c4885b79bede33834d542c1b46f38d01"
+  },
+  {
+    "name": "Primordial Chaosfish",
+    "file": "primordial-chaosfish.webp",
+    "status": "ready",
+    "bytes": 11898,
+    "sha256": "cbc0b11272fc42b127d8ca20e22f418d821cd16c71e90801d7a05b7f1faf3719"
+  },
+  {
+    "name": "Primordial Tardigrade",
+    "file": "primordial-tardigrade.webp",
+    "status": "ready",
+    "bytes": 11370,
+    "sha256": "b92ecf26c55db0cd9c547b746443d4c1e3a0ae48bbe936800be2876bff855ad0"
+  },
+  {
+    "name": "Prismfish",
+    "file": "prismfish.webp",
+    "status": "ready",
+    "bytes": 12614,
+    "sha256": "89f67cf6aafc6f51b02ddfb59ebb537bfd1d7212a42d50d37fa501c2c84ef727"
+  },
+  {
+    "name": "Rattlehydra",
+    "file": "rattlehydra.webp",
+    "status": "ready",
+    "bytes": 15910,
+    "sha256": "5cc0740fa3d9e712c737c92714076c53190d25113f81c135601348047fce417f"
+  },
+  {
+    "name": "Reaper Fish",
+    "file": "reaper-fish.webp",
+    "status": "ready",
+    "bytes": 8140,
+    "sha256": "2385e154e399298c85658c7078725944a96b34ac35897f4f155671231f065fdd"
+  },
+  {
+    "name": "Redfin Artillerist",
+    "file": "redfin-artillerist.webp",
+    "status": "ready",
+    "bytes": 11736,
+    "sha256": "d62b23a3158a5d77e415365648df1f67d3bf58a0bc1173fa4a97d3088b4b1ee6"
+  },
+  {
+    "name": "Reed Watcher Pleco",
+    "file": "reed-watcher-pleco.webp",
+    "status": "ready",
+    "bytes": 10590,
+    "sha256": "6243285c0458317b2af849232715af0b7f4d6840adf197b809a6cc82c892a375"
+  },
+  {
+    "name": "Rift Maw",
+    "file": "rift-maw.webp",
+    "status": "ready",
+    "bytes": 10884,
+    "sha256": "6b3f3666e9080a64aa3203df87adfb0d718c0687a5cb98ac86aa6b639623999a"
+  },
+  {
+    "name": "River Trout",
+    "file": "river-trout.webp",
+    "status": "ready",
+    "bytes": 9078,
+    "sha256": "f1c0b7012ce27a6524dfdd804a6db87589c44c45f978c2fb2b4ec59651480c34"
+  },
+  {
+    "name": "Rock-Belly Trout",
+    "file": "rock-belly-trout.webp",
+    "status": "ready",
+    "bytes": 8854,
+    "sha256": "a5b720aceede93236b3d996829828751f44afaa9df581d02e09bb27718e01672"
+  },
+  {
+    "name": "Rootrasp Carp",
+    "file": "rootrasp-carp.webp",
+    "status": "ready",
+    "bytes": 10058,
+    "sha256": "7de238518825d5c04ad298c13874e0b358c72edda42bae4aea27855be7f69b3a"
+  },
+  {
+    "name": "Rotfish",
+    "file": "rotfish.webp",
+    "status": "ready",
+    "bytes": 9490,
+    "sha256": "77a24944cb5f06bb290ca6ef7fbce0ead93b3b77cf4cf01e8fb0ad3e2d71ce78"
+  },
+  {
+    "name": "Ruddertail Shark",
+    "file": "ruddertail-shark.webp",
+    "status": "ready",
+    "bytes": 6728,
+    "sha256": "33403b8bc075fa2e5fb33ef3f16478ae062b02800b058852890626f51f2af273"
+  },
+  {
+    "name": "Sandspike Fugu",
+    "file": "sandspike-fugu.webp",
+    "status": "ready",
+    "bytes": 13638,
+    "sha256": "e9114f9b1b717d1deec33d31d98664ae545c02997c25bd4a2a34e0f9708bcd4b"
+  },
+  {
+    "name": "Sapphabetta",
+    "file": "sapphabetta.webp",
+    "status": "ready",
+    "bytes": 15560,
+    "sha256": "e6317fd0be3556022eb7ca0be608ddb4e6e6a70e3ead36781cf24ea07916cf99"
+  },
+  {
+    "name": "Sawfish",
+    "file": "sawfish.webp",
+    "status": "ready",
+    "bytes": 7454,
+    "sha256": "e0ba3198929d32cd6b66fa7643152e365a5973cea034a11f4fda0814687bc278"
+  },
+  {
+    "name": "Sea Centaur",
+    "file": "sea-centaur.webp",
+    "status": "ready",
+    "bytes": 16728,
+    "sha256": "d60f0a00dc711fb299e2bc2c05e416b28cfbd7840e23f4d3be4ea21e88741937"
+  },
+  {
+    "name": "Shimmertail Cichild",
+    "file": "shimmertail-cichild.webp",
+    "status": "ready",
+    "bytes": 12310,
+    "sha256": "1050cf3fc2d9a1cdc0126fb93d0d2f0bf4b7a3cb71bba067582e59a912e3de27"
+  },
+  {
+    "name": "Shocking Asp",
+    "file": "shocking-asp.webp",
+    "status": "ready",
+    "bytes": 13138,
+    "sha256": "6fbbdf664b17c9ee09462878e0d572422db2b4928649464f83fbab2ebac442a1"
+  },
+  {
+    "name": "Singing Lionfish",
+    "file": "singing-lionfish.webp",
+    "status": "ready",
+    "bytes": 18116,
+    "sha256": "727d2f0e3f52553482c0bc961850a955ffab27a71b9f891228fa854310ee70ac"
+  },
+  {
+    "name": "Siren Tetra",
+    "file": "siren-tetra.webp",
+    "status": "ready",
+    "bytes": 9838,
+    "sha256": "46e7eb1c089eb68c77f469d2af353f94d7b37d41109809c2aeb203a2090c75fb"
+  },
+  {
+    "name": "Six-Legged Bitterling",
+    "file": "six-legged-bitterling.webp",
+    "status": "ready",
+    "bytes": 11866,
+    "sha256": "72b84764124dd7fb98a82ac01bc722719203336e58268e98f3e60249b1ad684e"
+  },
+  {
+    "name": "Slender Dressfish",
+    "file": "slender-dressfish.webp",
+    "status": "ready",
+    "bytes": 9544,
+    "sha256": "4bd9ef78b3004239d3377abebf1818db1fa68305829cfbcd9f331372117aa879"
+  },
+  {
+    "name": "Sludge-Eater Eel",
+    "file": "sludge-eater-eel.webp",
+    "status": "ready",
+    "bytes": 15172,
+    "sha256": "3f42009bf70049452d17bafc24266994393dd42a8e211d6e909b1b6c6e4e6bb2"
+  },
+  {
+    "name": "Smiler",
+    "file": "smiler.webp",
+    "status": "ready",
+    "bytes": 8848,
+    "sha256": "a7b5f4e6ef71b74b7e93e157b5ce6db4944e2fec63fd67a0e6a2be0429dfbe1d"
+  },
+  {
+    "name": "Snapping Minnow",
+    "file": "snapping-minnow.webp",
+    "status": "ready",
+    "bytes": 8018,
+    "sha256": "bf867406dd13699ca68b7f23aaf8687bb9136d9dc3536414bb93f4fb26024389"
+  },
+  {
+    "name": "Snare-Tooth Gar",
+    "file": "snare-tooth-gar.webp",
+    "status": "ready",
+    "bytes": 7554,
+    "sha256": "1bf2a24a365eb61ed96e7fb84d2289986527d45d1a47f5eb74aa119423f15e27"
+  },
+  {
+    "name": "Snowfish",
+    "file": "snowfish.webp",
+    "status": "ready",
+    "bytes": 10222,
+    "sha256": "0ffc6c19e47583959746beb39c22988effc76b7659c2a457dbc02efd22ed4d08"
+  },
+  {
+    "name": "Solar Snapper",
+    "file": "solar-snapper.webp",
+    "status": "ready",
+    "bytes": 12296,
+    "sha256": "115f35e5510d83767f95f53456a1f7748cf36d8811a9b2fc4dea18c20c15afc5"
+  },
+  {
+    "name": "Sovereign Snake",
+    "file": "sovereign-snake.webp",
+    "status": "ready",
+    "bytes": 16072,
+    "sha256": "bb5f8f9d67efa51486b8a9053d68908251150971b5a2d6e7e162ee3df56944ca"
+  },
+  {
+    "name": "Spearfisher Crab",
+    "file": "spearfisher-crab.webp",
+    "status": "ready",
+    "bytes": 13704,
+    "sha256": "c9b00de4683509ba538c94ab4b54b7596bb0e4f7fe104844f2db528b80646c2f"
+  },
+  {
+    "name": "Spearhead Pike",
+    "file": "spearhead-pike.webp",
+    "status": "ready",
+    "bytes": 8130,
+    "sha256": "7d3de312a429c49edfa23e91ebeef02ef8ef2a81aad2275753e406d37118aa42"
+  },
+  {
+    "name": "Spectrefish",
+    "file": "spectrefish.webp",
+    "status": "ready",
+    "bytes": 10564,
+    "sha256": "79258b6428ec3707fbdd87bc881c9cd45b70cd84cbe838f4c94f54166a522243"
+  },
+  {
+    "name": "Spikefish",
+    "file": "spikefish.webp",
+    "status": "ready",
+    "bytes": 10970,
+    "sha256": "09d32e16b6d64d77f074ca3c75d019e718949aad67696518181b13fdfbc6ff9f"
+  },
+  {
+    "name": "Spring Flower Bead-Eye",
+    "file": "spring-flower-bead-eye.webp",
+    "status": "ready",
+    "bytes": 13084,
+    "sha256": "3508ed12c57b0943590ad4dccfdf2d998292fbc1a0a677e70142d004a8abbc2a"
+  },
+  {
+    "name": "Starry-Eyed Catfish",
+    "file": "starry-eyed-catfish.webp",
+    "status": "ready",
+    "bytes": 8516,
+    "sha256": "a862140789c06f29b671c5947743cc7a2e92edf908a630e0ef9bb8601b796dab"
+  },
+  {
+    "name": "Steamskipper",
+    "file": "steamskipper.webp",
+    "status": "ready",
+    "bytes": 11696,
+    "sha256": "22c20568fbce06f274adbc04c35ce5cc690daf87f2e7426def4928ee78e1445c"
+  },
+  {
+    "name": "Steamturtle",
+    "file": "steamturtle.webp",
+    "status": "ready",
+    "bytes": 10490,
+    "sha256": "06db228a26e0b0db74d8d660c7a60f8a13b8a062eddeedcf80e52231eca614c6"
+  },
+  {
+    "name": "Stoneshell Snapping Turtle",
+    "file": "stoneshell-snapping-turtle.webp",
+    "status": "ready",
+    "bytes": 10876,
+    "sha256": "553a35d2ec54b5fb080adc4bee831306bed189518f183dca193686da63fec322"
+  },
+  {
+    "name": "Sunsquid",
+    "file": "sunsquid.webp",
+    "status": "ready",
+    "bytes": 15454,
+    "sha256": "1ebd8e2c366f852c31ff9eb6fd03f5c76f4342c30fcba0385a045418203dd6e6"
+  },
+  {
+    "name": "Tailorfish",
+    "file": "tailorfish.webp",
+    "status": "ready",
+    "bytes": 10058,
+    "sha256": "101721a7595a1f3db00087c20d5bb1fdb5e5be393d0a52fa9fa8244f10cb6e58"
+  },
+  {
+    "name": "Teratoma",
+    "file": "teratoma.webp",
+    "status": "ready",
+    "bytes": 9988,
+    "sha256": "516ef53a003a8b60332940de69b0bbc4894e5e41f7105bdc6cde2ad14c8914af"
+  },
+  {
+    "name": "The Big One",
+    "file": "the-big-one.webp",
+    "status": "ready",
+    "bytes": 10722,
+    "sha256": "06075e583cbbd55683457f4e6f163624da0cefe3054238744434c8eacde75d7a"
+  },
+  {
+    "name": "Thermarces",
+    "file": "thermarces.webp",
+    "status": "ready",
+    "bytes": 8688,
+    "sha256": "ebd15cf99b57e07a0832f294e9ac62624efd1c33db8adbd44d0a38df3cb8151c"
+  },
+  {
+    "name": "Titan Snapping Turtle",
+    "file": "titan-snapping-turtle.webp",
+    "status": "ready",
+    "bytes": 10846,
+    "sha256": "2b4f7f0c5093dc8b9985d6f54ce397116baedb311479e86205a2b55f09b951e5"
+  },
+  {
+    "name": "Typhoon Shark",
+    "file": "typhoon-shark.webp",
+    "status": "ready",
+    "bytes": 7634,
+    "sha256": "36756f3975d0b907e170b11a82e0ce1e7d97f81bdf96afc024ccbf67a508038d"
+  },
+  {
+    "name": "Vengeance Trawler",
+    "file": "vengeance-trawler.webp",
+    "status": "ready",
+    "bytes": 10294,
+    "sha256": "fe2c77f0a22f5608b1f4c1fbdcaef4326ad0b0639272b3f623e7ff15d1c9f235"
+  },
+  {
+    "name": "Venomserpent",
+    "file": "venomserpent.webp",
+    "status": "ready",
+    "bytes": 15306,
+    "sha256": "35416a630f5c281cfbf8e9eb0d70f78fb6a3cbc4c673f6995c5fb9985e9ec980"
+  },
+  {
+    "name": "Violet Speckled Lobster",
+    "file": "violet-speckled-lobster.webp",
+    "status": "ready",
+    "bytes": 19050,
+    "sha256": "d07aa1d54126695711a58cdd3f5b9bc36713320dcccd686963c1625415503fce"
+  },
+  {
+    "name": "Voidfin",
+    "file": "voidfin.webp",
+    "status": "ready",
+    "bytes": 8100,
+    "sha256": "41ab888c7f0c256a8fa521b0bb99b38093967c68d0f73d6260120b17410b8b4d"
+  },
+  {
+    "name": "Web-Toed Mudhopper",
+    "file": "web-toed-mudhopper.webp",
+    "status": "ready",
+    "bytes": 12334,
+    "sha256": "2b281d47b8d38878614562846b51f116f80dc75ee6b0293d3325a1e4a545e607"
+  },
+  {
+    "name": "Whiskerfish",
+    "file": "whiskerfish.webp",
+    "status": "ready",
+    "bytes": 9214,
+    "sha256": "7113bc8c4b9846324160a2825526c5646367328ef6d729ceabb7f0a3d5a77771"
+  },
+  {
+    "name": "Wispy Brimfish",
+    "file": "wispy-brimfish.webp",
+    "status": "ready",
+    "bytes": 11404,
+    "sha256": "b70edcd08d8583eaabc92f007e8cedf83406ade4847b11fd0597977bdb134b00"
+  },
+  {
+    "name": "World Tree Mite",
+    "file": "world-tree-mite.webp",
+    "status": "ready",
+    "bytes": 11760,
+    "sha256": "e5dd3dcb80f3e83dcad4be1f26ca39defe1a9fb5489a23954e4713a46bb9d306"
+  },
+  {
+    "name": "World Turtle",
+    "file": "world-turtle.webp",
+    "status": "ready",
+    "bytes": 12482,
+    "sha256": "8295daccb79fd31950eb1c5aa66fb8639b7695717999c75981d69e6d1fd4a9bd"
+  },
+  {
+    "name": "Wyvern Shark",
+    "file": "wyvern-shark.webp",
+    "status": "ready",
+    "bytes": 8462,
+    "sha256": "f3cd420224803803a5e8c73341238f8df5884a0e93683ce6da7bd0cfd18bac12"
+  }
+]
