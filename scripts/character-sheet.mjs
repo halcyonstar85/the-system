@@ -418,6 +418,15 @@ async function dropOnCharacter(w,event){
  const a=w.actor;if(!a.isOwner)return;
  const stored=readStorageDrag(event,BANK_DRAG_MIME);
  if(stored){if((!w.root.classList.contains("ts-inventory-window")&&!event.target.closest("[data-potion-belt-drop]"))||stored.actor!==a.uuid)throw Error("Drop the bank item into the inventory of the character accessing the bank.");const target=inventoryDropDestination(w,inventoryView(a),event.target);if(!target)throw Error("Drop onto a prepared or packed bag.");await bankWithdraw(a,stored.key,target);(w.paint??(()=>paint(w)))();return;}
+ // Inventory moves use the explicit local item ID rather than round-tripping a
+ // Foundry drag payload through compendium/document resolution.
+ const local=readStorageDrag(event,INVENTORY_DRAG_MIME);
+ if(local?.actor===a.uuid&&typeof local.key==="string"&&(w.root.classList.contains("ts-inventory-window")||event.target.closest("[data-potion-belt-drop]"))){
+  const item=a.items.get(local.key);if(!item)throw Error("Item unavailable.");
+  if(event.target.closest("[data-bag-equip-slot]")){await equipStorageBag(a,item.id,Number(event.target.closest("[data-bag-equip-slot]").dataset.bagEquipSlot));selectBagInventory(w,item.id);return;}
+  const destination=inventoryDropDestination(w,inventoryView(a),event.target);
+  if(destination){if(destination===POTION_BELT_KEY&&!isPotion(item))throw Error("Only potions can be placed on the potion belt.");await moveInventory(a,item.id,destination,()=>{(w.paint??(()=>paintBag(w)))();},inventorySlotTarget(event.target),event.target.closest("[data-storage-id]")?.dataset.storageId??null);return;}
+ }
  let data=foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
  if(data.type==="TheSystemAction"&&data.native?.type==="Item")data=data.native;
  if(data.type!=="Item")return;

@@ -1,0 +1,16 @@
+name: Validate inventory stack fix
+on:
+  push:
+    branches: [inventory-stack-fix]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check scripts/character-sheet.mjs
+      - run: node --test tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/shop-basket.test.mjs tests/fish-species-icons.test.mjs

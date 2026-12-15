@@ -51,12 +51,34 @@ export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common
 export function stackSize(i){if(isPotion(i)||isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;if(tags.some(t=>["food","fish","bait","edible"].includes(t))||/bait|ration/.test(n)||flag(i,"meal"))return 20;if(i.type==="consumable")return 10;return i.type==="loot"?50:1;}
 // Storage and transfer metadata are not part of an item's identity.
 const stackStable=v=>Array.isArray(v)?v.map(stackStable):v instanceof Set?[...v].sort().map(stackStable):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,stackStable(v[k])])):v;
+// Ignore document provenance, not gameplay data. Pack-generated, crafted and purchased
+// copies of the same material may carry different import and catalog bookkeeping.
+function stackFlags(raw){
+ const flags=Object.fromEntries(Object.entries(raw??{}).map(([scope,value])=>[scope,value&&typeof value==="object"?{...value}:value]));
+ const f=flags[ID]??={};
+ for(const k of [LOC,POSITION,CATCH,BANK_BAG,"guildBankTransfer","craftWriteId","professionPackKey"])delete f[k];
+ for(const [scope,keys] of [["core",["sourceId"]],["dnd5e",["sourceId","itemOrigin","cachedFor"]]]){
+  if(!flags[scope]||typeof flags[scope]!=="object")continue;
+  for(const k of keys)delete flags[scope][k];
+ }
+ for(const scope of Object.keys(flags))if(scope!==ID&&flags[scope]&&typeof flags[scope]==="object"&&!Object.keys(flags[scope]).length)delete flags[scope];
+ return flags;
+}
+function stackPrice(price){
+ const n=Number(typeof price==="number"?price:price?.value??0);
+ if(!Number.isFinite(n)||!n)return null;
+ const denomination=price?.denomination??"gp",rates={cp:1,sp:10,ep:50,gp:100,pp:1000};
+ return Object.hasOwn(rates,denomination)?{copper:n*rates[denomination]}:{value:n,denomination};
+}
 export function inventoryStackKey(item){
  if(!item||stackSize(item)<=1||item.system?.equipped||item.system?.attuned||item.system?.container||item.effects?.length)return null;
- const data=item.toObject?.()??item,s={...data.system},flags={...data.flags},f={...flags[ID]};
- for(const k of [LOC,POSITION,CATCH,BANK_BAG,"guildBankTransfer","craftWriteId"])delete f[k];
- flags[ID]=f;delete s.quantity;
- if(f.material){const definition=f.materialDefinition??{};delete f.materialDefinition;return JSON.stringify(stackStable({type:data.type,name:data.name,rarity:tier(item),material:f.material,origin:definition.origin??null,baseId:definition.baseId??null,potency:definition.potencyTier??null,flags,price:s.price?.value?{value:s.price.value,denomination:s.price.denomination}:null}));}
+ const data=item.toObject?.()??item,s={...data.system},flags=stackFlags(data.flags),f=flags[ID];
+ delete s.quantity;
+ if(f.material){
+  const definition=f.materialDefinition??{};delete f.materialDefinition;
+  // An explicit baseId equal to the material ID is the same as an omitted baseId.
+  return JSON.stringify(stackStable({type:data.type,name:data.name,rarity:tier(item),material:f.material,origin:definition.origin??null,baseId:definition.baseId??f.material,potency:definition.potencyTier??null,masterwork:!!definition.masterwork,preparedFish:preparedFishMeat(item),identified:s.identified!==false,flags,price:stackPrice(s.price)}));
+ }
  return JSON.stringify(stackStable({type:data.type,name:data.name,rarity:tier(item),system:s,flags}));
 }
 export function sameInventoryStack(a,b){const key=inventoryStackKey(a);return !!key&&key===inventoryStackKey(b);}

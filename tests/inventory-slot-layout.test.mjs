@@ -65,3 +65,33 @@ test("stale destination and incompatible swaps are rejected",()=>{
  assert.throws(()=>storageSlotDropPlan(view(zone([a]),zone([b])),a,"packed",4,"missing"),/changed/);
  assert.throws(()=>storageSlotDropPlan(view({...zone([a]),prepared:true},zone([b])),a,"packed",4,"b"),/original bag/);
 });
+
+test("crafted and compendium Fishing Bait stacks of 8 and 7 merge into 15 despite bookkeeping",()=>{
+ const bait=(key,q,position,definition,extra={})=>({...item(key,"Fishing Bait",position),system:{quantity:q,rarity:"common"},flags:{[ID]:{material:"bait",materialDefinition:definition,inventorySlotPosition:position,...extra}}});
+ const a=bait("a",8,1,{name:"Fishing Bait",tags:["bait"]},{craftWriteId:"crafted",inventoryCatchProfession:"fishing"});
+ const b=bait("b",7,4,{name:"Fishing Bait",tags:["bait"],baseId:"bait",img:"new.webp"},{professionPackKey:"material:bait",guildBankTransfer:"receipt"});
+ b.flags.core={sourceId:"Compendium.world.ts-prof-materials.Item.bait"};
+ b.flags.dnd5e={sourceId:"old",itemOrigin:"Compendium.world.ts-prof-materials.Item.bait"};
+ assert.equal(stackSize(a),20);assert.ok(sameInventoryStack(a,b));
+ const p=storageSlotDropPlan(view(zone([a,b]),zone([])),a,"prepared",4,"b");
+ assert.deepEqual(p.deletes,["a"]);assert.equal(p.mergedInto,"b");
+ assert.equal(p.patches.find(x=>x._id==="b")["system.quantity"],15);
+ const cross=storageSlotDropPlan(view(zone([a]),zone([b])),a,"packed",4,"b");
+ assert.equal(cross.patches.find(x=>x._id==="b")["system.quantity"],15);
+ b.system.quantity=17;
+ const partial=storageSlotDropPlan(view(zone([a,b]),zone([])),a,"prepared",4,"b");
+ assert.deepEqual(partial.deletes,[]);
+ assert.equal(partial.patches.find(x=>x._id==="b")["system.quantity"],20);
+ assert.equal(partial.patches.find(x=>x._id==="a")["system.quantity"],5);
+ b.flags[ID].materialDefinition.masterwork=true;assert.equal(sameInventoryStack(a,b),false);
+ b.flags[ID].materialDefinition.masterwork=false;b.system.rarity="rare";assert.equal(sameInventoryStack(a,b),false);
+ b.system.rarity="common";b.flags[ID].materialDefinition.origin="Different creature";assert.equal(sameInventoryStack(a,b),false);
+});
+test("equivalent denominations merge but different unit values or unidentified status do not",()=>{
+ const a=item("a","Fishing Bait",1),b=item("b","Fishing Bait",4);
+ for(const x of [a,b]){x.flags[ID].material="bait";x.flags[ID].materialDefinition={tags:["bait"]};}
+ a.system.price={value:1,denomination:"sp"};b.system.price={value:10,denomination:"cp"};
+ assert.ok(sameInventoryStack(a,b));
+ b.system.price.value=11;assert.equal(sameInventoryStack(a,b),false);
+ b.system.price.value=10;b.system.identified=false;assert.equal(sameInventoryStack(a,b),false);
+});
