@@ -27,14 +27,25 @@
 
 /* Rotate only the artwork around the exact pointing hotspot. The label remains upright. */
 .ts-gesture-art{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:rotate(var(--ts-gesture-angle,0deg)) scaleY(var(--ts-gesture-stretch,1))}
-.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab{transition:opacity 100ms ease-out}
+/* Slide the palm from the resting anchor toward the pointing pose's palm,
+   while blending the finger silhouettes. The shared cursor origin stays fixed. */
+.ts-gesture-hand[data-gesture-style="player"]{--ts-point-palm-x:7.4px;--ts-point-palm-y:37.2px}
+.ts-gesture-hand[data-gesture-style="gauntlet"]{--ts-point-palm-x:8.5px;--ts-point-palm-y:41.65px}
+.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point{transition:opacity 180ms ease-in-out,transform 180ms cubic-bezier(.25,.7,.25,1)}
+.ts-gesture-hand .ts-gesture-grab{transition:opacity 100ms ease-out}
 .ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab{opacity:0}
-.ts-gesture-hand.ts-gesture-pointing .ts-gesture-point,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
-.ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
-@media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab{transition:none}}
-
-/* Idle wrist anchor is the midpoint of the reference cuff (109,14).
-   The 0.6 scale puts it at (65.4,8.4); pointing and grab artwork retain
-   their own contact anchors. The shared spring pivots around the cursor. */
-.ts-gesture-hand[data-gesture-style="player"] svg.ts-gesture-neutral,.ts-gesture-hand[data-gesture-style="gauntlet"] svg.ts-gesture-neutral{width:65.4px;height:68.4px;left:-65.4px;top:-8.4px}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:64px}
+.ts-gesture-hand .ts-gesture-neutral{transform:translate(0,0)}
+.ts-gesture-hand .ts-gesture-point{transform:translate(calc(-1 * var(--ts-point-palm-x,0px)),calc(-1 * var(--ts-point-palm-y,0px)))}
+.ts-gesture-hand.ts-gesture-pointing .ts-gesture-point{opacity:1;transform:translate(0,0)}
+.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
+.ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral{opacity:0;transform:translate(var(--ts-point-palm-x,0px),var(--ts-point-palm-y,0px))}
+.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
+.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-point{transform:translate(0,0)}
+/* On an actual click the visible pointing tip must immediately hit the cursor,
+   even if the idle-to-point transition was still in progress. */
+.ts-gesture-hand.ts-gesture-pressed .ts-gesture-point{transition-property:opacity;transform:translate(0,0)}
+/* Palm center (65,51) in the 109 by 114 reference artwork, scaled by .6. */
+.ts-gesture-hand[data-gesture-style="player"] svg.ts-gesture-neutral,.ts-gesture-hand[data-gesture-style="gauntlet"] svg.ts-gesture-neutral{width:65.4px;height:68.4px;left:-39px;top:-30.6px}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{transition:top 180ms ease-in-out}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:42px}
+@media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab,.ts-gesture-hand .ts-gesture-name{transition:none!important}}
