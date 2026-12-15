@@ -1417,13 +1417,14 @@ export function lookupFishIcon(name,id){
  return byId.get(fishCompendiumId(id)??key)??byName.get(normalize(name))??bySlug.get(slug(name))??(key?bySlug.get(slug(key)):undefined)??null;
 }
 export function genericFishIcon(img){
- return !img||/^(?:systems\/dnd5e\/icons\/svg\/items\/loot\.svg|icons\/svg\/(?:item-bag|mystery-man)\.svg|modules\/the-system\/assets\/illustrated\/material-[a-z0-9-]+\.svg)$/i.test(String(img));
+ return !img||/^(?:systems\/dnd5e\/icons\/svg\/items\/loot\.svg|icons\/svg\/(?:item-bag|mystery-man)\.svg|icons\/commodities\/materials\/feather-white\.webp|modules\/the-system\/assets\/illustrated\/material-[a-z0-9-]+\.svg)$/i.test(String(img));
 }
 export function fishMaterialArtwork(id,m={}){
  const keys=[m.baseId,id].filter(Boolean).map(String),name=String(m.name??"").replace(/^Masterwork\s+/i,"").replace(/\s+Meat$/i,"");
  const knownKey=keys.find(k=>legacyIds.has(k)||k.startsWith("io-fish-"));
  if(!knownKey&&!m.preparedFish&&!(m.tags??[]).includes("fish"))return null;
  const art=lookupFishIcon(name,knownKey);
+ if(!art)return null;
  // Do not replace a deliberately assigned non-placeholder icon.
  if(m.img&&!genericFishIcon(m.img))return m.img;
  return art;
