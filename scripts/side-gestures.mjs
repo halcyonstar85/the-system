@@ -3,11 +3,11 @@ const SEND_MS=65, HEARTBEAT_MS=1000, EXPIRE_MS=3500, PING_MS=700;
 const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
 let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, heldButtons=0;
 const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
-const pendingPulls=new Map();let localPin=null, middleMode=false, middleStartedGesture=false;
+const pendingPulls=new Map();let localPin=null, specialMode=null, specialStartedGesture=false;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 // Approved scanline hologram pose masks. CSS aligns each pose to the cursor.
-const HAND_SPRITES='<span class="ts-gesture-mesh ts-gesture-neutral"></span><span class="ts-gesture-mesh ts-gesture-point"></span><span class="ts-gesture-mesh ts-gesture-grab"></span><span class="ts-gesture-mesh ts-gesture-middle"></span>';
+const HAND_SPRITES='<span class="ts-gesture-mesh ts-gesture-neutral"></span><span class="ts-gesture-mesh ts-gesture-point"></span><span class="ts-gesture-mesh ts-gesture-grab"></span><span class="ts-gesture-mesh ts-gesture-middle"></span><span class="ts-gesture-mesh ts-gesture-drop"></span>';
 export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
 const GM_GESTURES=Object.freeze({
  avatar:'<svg viewBox="0 0 110 110" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.6"><g class="ts-gesture-orbit"><circle cx="55" cy="55" r="49" stroke-dasharray="23 9 4 9" opacity=".7"/><path d="M55 1v9M55 100v9M1 55h9M100 55h9" stroke="#efc16b" stroke-width="2"/></g><path d="M55 13 91 34v42L55 97 19 76V34Z" fill="currentColor" fill-opacity=".12" stroke-width="1.8"/><path d="M55 20 83 37v36L55 90 27 73V37Z" opacity=".4"/><path d="M55 28 76 68 55 58 34 68Z M55 28v30M41 78h28" stroke="#efc16b" stroke-width="3" stroke-linejoin="round"/><circle cx="55" cy="53" r="3.6" fill="#efc16b" stroke="none"/></g></svg>',
@@ -15,6 +15,7 @@ const GM_GESTURES=Object.freeze({
 });
 export function resolveGestureStyle(isGM,configured){return isGM?(Object.hasOwn(GM_GESTURE_STYLES,configured)?configured:"avatar"):"player";}
 export function allowedMiddleGesture(user,requested){return user?.isGM===true&&requested===true;}
+export function allowedDropGesture(user,requested){return user?.isGM===true&&requested===true;}
 function configuredGestureStyle(user,middle=false){return resolveGestureStyle(user?.isGM, user?.isGM?(middle?"gauntlet":game.settings.get(ID,"gmGestureStyle")):null);}
 const sceneKey=()=>canvas.ready&&canvas.scene?{scene:canvas.scene.id,level:canvas.level?.id??null}:null;
 export function sameGestureScene(a,b){return !!a&&!!b&&a.scene===b.scene&&(a.level??null)===(b.level??null);}
@@ -58,14 +59,14 @@ function createHand(user,middle=false){
  paintHand(node,user,middle);makeOverlay().append(node);return node;
 }
 function refreshGestureStyles(){
- for(const [id,hand] of hands){const user=game.users.get(id);if(user){clearTrail(hand);resetMotion(hand);paintHand(hand.node,user,hand.middle);}}
+ for(const [id,hand] of hands){const user=game.users.get(id);if(user){clearTrail(hand);resetMotion(hand);paintHand(hand.node,user,hand.middle||hand.drop);}}
  if(hands.size)wake();
 }
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 const shortestAngle=(a,b)=>((b-a+180)%360+360)%360-180;
 export function gestureDirection(dx,dy){return Math.atan2(dx,-dy)*180/Math.PI;}
 export function gesturePose(held,lastMove,now){return !!held||now-lastMove<POSE_IDLE_MS;}
-export function gestureHandPose(buttons,lastMove,now,middle=false){return middle===true?"middle":buttons&2?"grab":gesturePose(buttons&1,lastMove,now)?"point":"idle";}
+export function gestureHandPose(buttons,lastMove,now,middle=false,drop=false){return drop===true?"drop":middle===true?"middle":buttons&2?"grab":gesturePose(buttons&1,lastMove,now)?"point":"idle";}
 export function gestureButtons(buttons,held=false){return Number.isInteger(buttons)&&buttons>=0&&buttons<=3?buttons:held===true?1:0;}
 // Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
 export function springGesture(value,velocity,target,dt){
@@ -76,7 +77,7 @@ export function springGesture(value,velocity,target,dt){
 }
 function resetMotion(h){
  h.motion=null;
- h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing","ts-gesture-pressed","ts-gesture-middle-active");
+ h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing","ts-gesture-pressed","ts-gesture-middle-active","ts-gesture-drop-active");
  h.node.style.removeProperty("--ts-gesture-angle");
  h.node.style.removeProperty("--ts-gesture-stretch");
 }
@@ -90,12 +91,13 @@ function animateMotion(h,p,now){
  m.time=now;
  if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
  const hand=h.node.dataset.gestureStyle==="player"||h.node.dataset.gestureStyle==="gauntlet";
- const pose=gestureHandPose(h.planted?2:h.buttons??0,m.lastMove,now,h.middle),pointing=pose==="point"||pose==="grab",grabbing=hand&&pose==="grab",middle=hand&&pose==="middle";
+ const pose=gestureHandPose(h.planted?2:h.buttons??0,m.lastMove,now,h.middle,h.drop),pointing=pose==="point"||pose==="grab",grabbing=hand&&pose==="grab",middle=hand&&pose==="middle",dropping=hand&&pose==="drop";
  if(hand){
   const point=pose==="point";
   if(h.node.classList.contains("ts-gesture-pointing")!==point)h.node.classList.toggle("ts-gesture-pointing",point);
   if(h.node.classList.contains("ts-gesture-grabbing")!==grabbing)h.node.classList.toggle("ts-gesture-grabbing",grabbing);
   if(h.node.classList.contains("ts-gesture-middle-active")!==middle)h.node.classList.toggle("ts-gesture-middle-active",middle);
+  if(h.node.classList.contains("ts-gesture-drop-active")!==dropping)h.node.classList.toggle("ts-gesture-drop-active",dropping);
   const pressed=!!(h.buttons&3);
   if(h.node.classList.contains("ts-gesture-pressed")!==pressed)h.node.classList.toggle("ts-gesture-pressed",pressed);
  }
@@ -152,12 +154,13 @@ function emitTrail(h,p,now){
  particle.animation=node.animate([{opacity:.82,transform:"translate(-50%,-50%) rotate(45deg) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) rotate(45deg) scale(.25)"}],{duration:TRAIL_LIFE,easing:"ease-out",fill:"forwards"});
 }
 function removeHand(id){const h=hands.get(id);if(h){clearTrail(h);h.node.remove();}hands.delete(id);}
-function updateHand(user,p,local=false,buttons=0,planted=false,middle=local&&middleMode){
+function updateHand(user,p,local=false,buttons=0,planted=false,middle=local&&specialMode==="middle",drop=local&&specialMode==="drop"){
  if(!validGesturePoint(p))return;
- middle=allowedMiddleGesture(user,middle);
+ drop=allowedDropGesture(user,drop);
+ middle=!drop&&allowedMiddleGesture(user,middle);
  let h=hands.get(user.id);
- if(!h){h={node:createHand(user,middle),x:p.x,y:p.y,tx:p.x,ty:p.y,local,middle:middle===true,seen:performance.now()};hands.set(user.id,h);}
- else if(h.middle!==(middle===true)){h.middle=middle===true;resetMotion(h);paintHand(h.node,user,h.middle);}
+ if(!h){h={node:createHand(user,middle||drop),x:p.x,y:p.y,tx:p.x,ty:p.y,local,middle,drop,seen:performance.now()};hands.set(user.id,h);}
+ else if(h.middle!==middle||h.drop!==drop){h.middle=middle;h.drop=drop;resetMotion(h);paintHand(h.node,user,h.middle||h.drop);}
  h.tx=p.x;h.ty=p.y;h.buttons=gestureButtons(buttons);h.planted=planted===true;h.seen=performance.now();
  if(local||h.planted){h.x=p.x;h.y=p.y;if(draw(h))wake();else if(!local)wake();}
  else wake();
@@ -215,11 +218,11 @@ function flush(verified=false,force=false){
  if(!localPin&&!verified&&lastClient&&!onBoard(lastClient)){hideLocal();return;}
  const now=performance.now();
  if(!force&&shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
- send("hand",{...point,held:heldButtons!==0,buttons:heldButtons,planted:!!localPin,middle:allowedMiddleGesture(game.user,middleMode)});shown=true;dirty=false;lastSent=now;
+ send("hand",{...point,held:heldButtons!==0,buttons:heldButtons,planted:!!localPin,middle:allowedMiddleGesture(game.user,specialMode==="middle"),drop:allowedDropGesture(game.user,specialMode==="drop")});shown=true;dirty=false;lastSent=now;
 }
 function stop(){
  if(!active)return;
- hideLocal();active=false;middleMode=false;middleStartedGesture=false;clearInterval(interval);interval=0;
+ hideLocal();active=false;specialMode=null;specialStartedGesture=false;clearInterval(interval);interval=0;
  board?.classList.remove("ts-gesture-active");localScene=null;
 }
 function toggle(){
@@ -230,22 +233,29 @@ function toggle(){
  if(lastClient&&onBoard(lastClient))updateLocal(lastClient);
  return true;
 }
-// F is a persistent override of the regular hand poses. It can also
-// start a standalone gesture and returns to the previous mode when toggled off.
-function toggleMiddle(){
+// F and G are mutually exclusive persistent overrides. Switching between
+// them preserves whether the normal X gesture was already active.
+export function nextSpecialGesture(active,mode,started,requested){
+ if(!active)return {mode:requested,started:true,stop:false};
+ if(mode===requested)return {mode:null,started:false,stop:!!started};
+ return {mode:requested,started:!!started,stop:false};
+}
+function toggleSpecial(requested){
  if(!game.user.isGM)return false;
+ if(!active&&(!canvas.ready||!canvas.scene||!board))return false;
+ const next=nextSpecialGesture(active,specialMode,specialStartedGesture,requested);
+ if(next.stop){stop();return true;}
+ specialMode=next.mode;specialStartedGesture=next.started;
  if(!active){
-  if(!canvas.ready||!canvas.scene||!board)return false;
-  middleMode=true;middleStartedGesture=true;
-  if(!toggle()){middleMode=false;middleStartedGesture=false;return false;}
+  if(!toggle()){specialMode=null;specialStartedGesture=false;return false;}
   return true;
  }
- if(middleMode&&middleStartedGesture){stop();return true;}
- middleMode=!middleMode;
  if(point){dirty=true;updateHand(game.user,point,true,heldButtons,!!localPin);flush(false,true);}
  else if(lastClient&&onBoard(lastClient))updateLocal(lastClient);
  return true;
 }
+function toggleMiddle(){return toggleSpecial("middle");}
+function toggleDrop(){return toggleSpecial("drop");}
 function allowPull(user){return !!user?.isGM||!!game.settings.get(ID,"gesturePlayerPull");}
 function showPullMarker(user,p){
  const node=document.createElement("div");node.className="ts-gesture-pull";node.style.color=userColor(user);
@@ -268,7 +278,7 @@ function displayPing(user,p,pull){
   const old=pendingPulls.get(user.id);if(old){clearTimeout(old.timer);pendingPulls.delete(user.id);}
   const scene=sceneKey(),pin=user.id===game.user.id?localPin:null;
   const job={scene,pin,timer:0};pendingPulls.set(user.id,job);
-  if(hands.has(user.id))updateHand(user,p,user.id===game.user.id,user.id===game.user.id?heldButtons:2,true,hands.get(user.id).middle);
+  if(hands.has(user.id))updateHand(user,p,user.id===game.user.id,user.id===game.user.id?heldButtons:2,true,hands.get(user.id).middle,hands.get(user.id).drop);
   const reach=motionPreference?.matches?0:PULL_REACH_MS;
   job.timer=setTimeout(()=>{
    if(pendingPulls.get(user.id)!==job||!sameGestureScene(scene,sceneKey())){finishPull(user.id,job);return;}
@@ -289,7 +299,7 @@ function receive(msg){
  if(msg.action==="hide"){removeHand(user.id);return;}
  if(!validGesturePoint(msg))return;
  const p={x:msg.x,y:msg.y};
- if(msg.action==="hand")updateHand(user,p,false,gestureButtons(msg.buttons,msg.held),msg.planted===true,msg.middle===true);
+ if(msg.action==="hand")updateHand(user,p,false,gestureButtons(msg.buttons,msg.held),msg.planted===true,msg.middle===true,msg.drop===true);
  else if(msg.action==="ping"||msg.action==="pull")displayPing(user,p,msg.action==="pull");
 }
 function syncHeld(e){
@@ -329,6 +339,7 @@ Hooks.once("init",()=>{
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
  game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"Left-click to ping; right-click to pull the view. Press again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:()=>toggle()});
  game.keybindings.register(ID,"middleGesture",{name:"Toggle S.I.D.E. middle-finger gesture (GM only)",hint:"Hold the middle-finger pose until pressed again. Works with or without X gesture mode.",editable:[{key:"KeyF"}],restricted:true,repeat:false,onDown:toggleMiddle});
+ game.keybindings.register(ID,"dropGesture",{name:"Toggle S.I.D.E. drop hand (GM only)",hint:"Hold the holographic cube until pressed again. Works with or without X gesture mode.",editable:[{key:"KeyG"}],restricted:true,repeat:false,onDown:toggleDrop});
  // Replace the native chevron texture without replacing the native ping class.
  const chevron=CONFIG.Canvas?.pings?.styles?.chevron?.class;
  if(chevron&&"CHEVRON_PATH" in chevron){try{chevron.CHEVRON_PATH="modules/the-system/assets/side-ping.svg";}catch(e){console.warn(ID,"Native chevron texture could not be replaced",e);}}
@@ -358,4 +369,4 @@ Hooks.on("canvasTearDown",clearScene);
 Hooks.on("canvasPan",()=>{clearTrails();rebaseMotions();if(active&&lastClient&&!localPin)updateLocal(lastClient);if(hands.size||markers.size)wake();});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
-Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user,hand.middle);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
+Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user,hand.middle||hand.drop);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
