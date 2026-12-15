@@ -27,23 +27,22 @@
 
 /* Rotate only the artwork around the exact pointing hotspot. The label remains upright. */
 .ts-gesture-art{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:rotate(var(--ts-gesture-angle,0deg)) scaleY(var(--ts-gesture-stretch,1))}
-/* Offline skeletal renders share origin (36%,21%) of their image.
-   Only the hand masks are tinted; System Avatar and Designator stay vector art. */
-.ts-gesture-hand[data-gesture-style="player"]{--ts-hand-size:104px;--ts-hand-left:-37.44px;--ts-hand-top:-21.84px}
-.ts-gesture-hand[data-gesture-style="gauntlet"]{--ts-hand-size:112px;--ts-hand-left:-40.32px;--ts-hand-top:-23.52px}
-.ts-gesture-hand .ts-gesture-mesh{position:absolute;display:block;width:var(--ts-hand-size);height:var(--ts-hand-size);left:var(--ts-hand-left);top:var(--ts-hand-top);transform-origin:36% 21%;pointer-events:none;transition:opacity 180ms ease-in-out;filter:drop-shadow(0 0 1.5px currentColor)}
-.ts-gesture-mesh::before,.ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-mesh::after{content:"";position:absolute;inset:0;mask-position:center;mask-size:100% 100%;mask-repeat:no-repeat;mask-mode:alpha}
-.ts-gesture-mesh::before{background:currentColor;mask-image:var(--ts-hand-mask)}
-.ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-mesh::after{background:#efc16b;mask-image:var(--ts-hand-gold)}
-.ts-gesture-neutral{--ts-hand-mask:url("../assets/gesture-hands/idle.svg");--ts-hand-gold:url("../assets/gesture-hands/idle-gold.svg")}
-.ts-gesture-point{--ts-hand-mask:url("../assets/gesture-hands/point.svg");--ts-hand-gold:url("../assets/gesture-hands/point-gold.svg")}
-.ts-gesture-grab{--ts-hand-mask:url("../assets/gesture-hands/grab.svg");--ts-hand-gold:url("../assets/gesture-hands/grab-gold.svg")}
+/* Approved scanline hologram artwork, cropped from the accepted pose sheet.
+   Per-pose offsets align the index tip or grab contact with the shared cursor.
+   Baked alpha masks retain the original scanlines and accept any user's color. */
+.ts-gesture-hand[data-gesture-style="player"]{--ts-hand-scale:.85}
+.ts-gesture-hand[data-gesture-style="gauntlet"]{--ts-hand-scale:1}
+.ts-gesture-hand .ts-gesture-mesh{position:absolute;display:block;width:calc(var(--ts-mask-w)*var(--ts-hand-scale));height:calc(var(--ts-mask-h)*var(--ts-hand-scale));left:calc(-1*var(--ts-mask-x)*var(--ts-hand-scale));top:calc(-1*var(--ts-mask-y)*var(--ts-hand-scale));transform-origin:calc(var(--ts-mask-x)*var(--ts-hand-scale)) calc(var(--ts-mask-y)*var(--ts-hand-scale));pointer-events:none;transition:opacity 180ms ease-in-out;background:currentColor;background:color-mix(in srgb,currentColor 80%,#d1efff);mask-image:var(--ts-hand-mask);mask-position:center;mask-size:100% 100%;mask-repeat:no-repeat;mask-mode:alpha}
+.ts-gesture-neutral{--ts-hand-mask:url("../assets/gesture-hands/idle-approved.png");--ts-mask-w:112px;--ts-mask-h:104px;--ts-mask-x:5.91px;--ts-mask-y:10.28px}
+.ts-gesture-point{--ts-hand-mask:url("../assets/gesture-hands/point-approved.png");--ts-mask-w:66px;--ts-mask-h:112px;--ts-mask-x:20.88px;--ts-mask-y:4.56px}
+.ts-gesture-grab{--ts-hand-mask:url("../assets/gesture-hands/grab-approved.png");--ts-mask-w:108px;--ts-mask-h:112px;--ts-mask-x:51.69px;--ts-mask-y:10.98px}
 .ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab{opacity:0}
 .ts-gesture-hand.ts-gesture-pointing .ts-gesture-point,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
 .ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
 .ts-gesture-hand .ts-gesture-grab{transform:scale(1.12,.87);transition:opacity 150ms ease-out,transform 220ms cubic-bezier(.2,.8,.35,1)}
 .ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{transform:scale(1,1)}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{top:81px;transition:top 180ms ease-in-out}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:58px}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-grabbing .ts-gesture-name{top:53px}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{top:calc(107.44px*var(--ts-hand-scale) + 4px);transition:top 180ms ease-in-out}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:calc(93.72px*var(--ts-hand-scale) + 4px)}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-grabbing .ts-gesture-name{top:calc(101.02px*var(--ts-hand-scale) + 4px)}
+.ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-name{color:inherit;color:color-mix(in srgb,currentColor 80%,#d1efff)}
 @media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-mesh,.ts-gesture-hand .ts-gesture-name{transition:none!important}}

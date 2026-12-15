@@ -1,0 +1,1 @@
+Approved scanline hologram artwork: transparent alpha masks extracted from the user-approved three-pose design sheet. These PNGs are the active gesture artwork as of 0.1.375. The previous rig-generated SVGs and their license remain in this directory for reference.

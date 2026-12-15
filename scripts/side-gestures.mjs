@@ -6,8 +6,7 @@ const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
 const pendingPulls=new Map();let localPin=null;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
-// Baked masks rendered from a single articulated hand mesh. The same
-// anatomy and normalized hotspot are preserved for all poses.
+// Approved scanline hologram pose masks. CSS aligns each pose to the cursor.
 const HAND_SPRITES='<span class="ts-gesture-mesh ts-gesture-neutral"></span><span class="ts-gesture-mesh ts-gesture-point"></span><span class="ts-gesture-mesh ts-gesture-grab"></span>';
 export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
 const GM_GESTURES=Object.freeze({
@@ -145,7 +144,7 @@ function emitTrail(h,p,now){
  particle.animation?.cancel();
  const node=particle.node,dx=p.x-previous.x,dy=p.y-previous.y,length=Math.hypot(dx,dy)||1,side=index%2?1:-1;
  const x=previous.x-dy/length*side*4,y=previous.y+dx/length*side*4;
- node.style.color=index%3===0?"#efc16b":h.node.style.color;
+ node.style.color=index%3===0&&h.node.dataset.gestureStyle!=="gauntlet"?"#efc16b":h.node.style.color;
  node.style.left=x+"px";node.style.top=y+"px";
  particle.animation=node.animate([{opacity:.82,transform:"translate(-50%,-50%) rotate(45deg) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) rotate(45deg) scale(.25)"}],{duration:TRAIL_LIFE,easing:"ease-out",fill:"forwards"});
 }
