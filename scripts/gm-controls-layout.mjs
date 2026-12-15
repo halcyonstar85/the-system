@@ -9,7 +9,7 @@ export const GM_GROUPS={
   {title:"GM testing",domain:"testing",actions:[["universalkit","Grant Universal Artisan Kit"]]}
  ],
  encounters:[
-  {title:"Creature placement",domain:"world",actions:[["placecreature","Place Creature"]]},
+  {title:"Creature placement",domain:"world",actions:[["placecreature","Place Creature"],["creatureart","Use Avatar Art on Selected Creatures"]]},
   {title:"Character harvesting",domain:"profession",hint:"Use Foundry’s target marker on the creature. The selected character receives rewards.",actions:[["installharvest","Install Native Harvest"],["harvest","Harvest Target"]]},
   {title:"Creature loot & harvesting",domain:"world",actions:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]]}
  ],
