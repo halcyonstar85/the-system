@@ -63,7 +63,16 @@ function basicFishingBait(i){
  if(flag(i,"artificialFly")||flag(i,"tinkerBait")||flag(i,"caughtBeastBait")||flag(i,"fishingCatch")||flag(i,"craftedRecipe")&&flag(i,"craftedRecipe")!=="fishing-bait")return false;
  return !isPotion(i)&&!isStorageBag(i)&&!flag(i,"meal");
 }
-export function stackSize(i){if(basicFishingBait(i))return 20;if(isPotion(i)||isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;if(tags.some(t=>["food","fish","bait","edible"].includes(t))||/bait|ration/.test(n)||flag(i,"meal"))return 20;if(i.type==="consumable")return 10;return i.type==="loot"?50:1;}
+export const BAIT_STACK_LIMIT=100;
+export function stackSize(i){
+ if(basicFishingBait(i))return BAIT_STACK_LIMIT;
+ if(isPotion(i)||isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;
+ const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();
+ if(tags.includes("bait")||flag(i,"material")==="bait"||flag(i,"materialDefinition")?.baseId==="bait"||flag(i,"artificialFly")||flag(i,"tinkerBait")||/\bbait\b/.test(n))return BAIT_STACK_LIMIT;
+ if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;
+ if(tags.some(t=>["food","fish","edible"].includes(t))||/ration/.test(n)||flag(i,"meal"))return 20;
+ if(i.type==="consumable")return 10;return i.type==="loot"?50:1;
+}
 // Storage and transfer metadata are not part of an item's identity.
 const stackStable=v=>Array.isArray(v)?v.map(stackStable):v instanceof Set?[...v].sort().map(stackStable):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,stackStable(v[k])])):v;
 // Ignore document provenance, not gameplay data. Pack-generated, crafted and purchased

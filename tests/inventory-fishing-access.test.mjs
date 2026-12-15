@@ -56,3 +56,11 @@ test("acquiring basic bait from another source fills an existing stack",()=>{
  assert.equal(p.updates.find(x=>x._id==="a")["system.quantity"],15);assert.deepEqual(p.deletes,["b"]);
  assert.deepEqual(stackNormalizationPlan(actor(rows)).deletes,[]);
 });
+
+test("new bait fills a stack to 100 and creates only the remaining stack",()=>{
+ const existing=item("a","prepared",95,{name:"Fishing Bait",type:"consumable",system:{quantity:95,rarity:"common"},flags:{[ID]:{inventoryLocation:"prepared"}}});
+ const incoming={...existing,_id:"new",system:{...existing.system,quantity:30}};
+ const v=inventoryView(actor([existing]));
+ const p=acquisitionPlan(v,incoming,30,[existing],i=>sameInventoryStack(i,incoming));
+ assert.equal(p.merges[0].quantity,5);assert.deepEqual(p.creates,[{location:"prepared",quantity:25}]);
+});
