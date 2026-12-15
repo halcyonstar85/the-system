@@ -1,5 +1,7 @@
 const ID="the-system", CHANNEL="module."+ID, TYPE="side-gesture-v1";
 const SEND_MS=65, HEARTBEAT_MS=1000, EXPIRE_MS=3500, PING_MS=700;
+const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
+let idleTimer=0, motionPreference=null;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
@@ -52,9 +54,44 @@ function createHand(user){
  paintHand(node,user);makeOverlay().append(node);return node;
 }
 function refreshGestureStyles(){
- for(const [id,hand] of hands){const user=game.users.get(id);if(user)paintHand(hand.node,user);}
+ for(const [id,hand] of hands){const user=game.users.get(id);if(user){clearTrail(hand);paintHand(hand.node,user);}}
 }
-function removeHand(id){hands.get(id)?.node.remove();hands.delete(id);}
+export function trailSample(previous,p,now){
+ if(!previous)return "reset";
+ const dx=p.x-previous.x,dy=p.y-previous.y,d2=dx*dx+dy*dy;
+ if(d2>TRAIL_JUMP*TRAIL_JUMP)return "reset";
+ return now-previous.time>=TRAIL_MS&&d2>=TRAIL_STEP*TRAIL_STEP?"emit":"wait";
+}
+function clearTrail(h){
+ h.trailSample=null;
+ if(!h.particles)return;
+ for(const particle of h.particles){particle.animation?.cancel();particle.node.remove();}
+ h.particles=null;h.particleIndex=0;
+}
+function clearTrails(){for(const h of hands.values())clearTrail(h);}
+function emitTrail(h,p,now){
+ if(h.node.dataset.gestureStyle==="player"||!game.settings.get(ID,"gmGestureTrail")||motionPreference?.matches){if(h.particles||h.trailSample)clearTrail(h);return;}
+ const previous=h.trailSample,decision=trailSample(previous,p,now);
+ if(decision==="wait")return;
+ h.trailSample={x:p.x,y:p.y,time:now};
+ if(decision==="reset"){if(previous){clearTrail(h);h.trailSample={x:p.x,y:p.y,time:now};}return;}
+ // One bounded pool per GM, sampled from the already-rendered cursor path.
+ // No extra socket messages, particle ticker, or canvas-sized render surface.
+ h.particles??=[];const index=(h.particleIndex??0)%TRAIL_LIMIT;h.particleIndex=index+1;
+ let particle=h.particles[index];
+ if(!particle){
+  const node=document.createElement("span");node.className="ts-gesture-particle";
+  if(typeof node.animate!=="function")return;
+  makeOverlay().insertBefore(node,h.node);particle={node,animation:null};h.particles[index]=particle;
+ }
+ particle.animation?.cancel();
+ const node=particle.node,dx=p.x-previous.x,dy=p.y-previous.y,length=Math.hypot(dx,dy)||1,side=index%2?1:-1;
+ const x=previous.x-dy/length*side*4,y=previous.y+dx/length*side*4;
+ node.style.color=index%3===0?"#efc16b":h.node.style.color;
+ node.style.left=x+"px";node.style.top=y+"px";
+ particle.animation=node.animate([{opacity:.82,transform:"translate(-50%,-50%) rotate(45deg) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) rotate(45deg) scale(.25)"}],{duration:TRAIL_LIFE,easing:"ease-out",fill:"forwards"});
+}
+function removeHand(id){const h=hands.get(id);if(h){clearTrail(h);h.node.remove();}hands.delete(id);}
 function updateHand(user,p,local=false){
  if(!validGesturePoint(p))return;
  let h=hands.get(user.id);
@@ -63,27 +100,37 @@ function updateHand(user,p,local=false){
  if(local){h.x=p.x;h.y=p.y;draw(h);}
  wake();
 }
-function draw(h){
+function draw(h,now=performance.now(),trail=true){
  if(!canvas.ready)return;
  const p=canvas.clientCoordinatesFromCanvas({x:h.x,y:h.y});
  if(!validGesturePoint(p))return;
- h.node.style.transform="translate3d("+p.x+"px,"+p.y+"px,0)";
- h.node.hidden=p.x<0||p.y<0||p.x>innerWidth||p.y>innerHeight;
+ const hidden=p.x<0||p.y<0||p.x>innerWidth||p.y>innerHeight;
+ if(h.node.hidden!==hidden)h.node.hidden=hidden;
+ if(h.screenX!==p.x||h.screenY!==p.y){h.screenX=p.x;h.screenY=p.y;h.node.style.transform="translate3d("+p.x+"px,"+p.y+"px,0)";}
+ if(!h.node.classList.contains("ts-gesture-hand"))return;
+ if(hidden){if(h.trailSample||h.particles)clearTrail(h);return;}
+ if(trail)emitTrail(h,p,now);
 }
 function tick(now){
- frame=0;
+ frame=0;let moving=false;
  for(const [id,h] of hands){
   if(!h.local&&(!game.users.get(id)?.active||now-h.seen>EXPIRE_MS)){removeHand(id);continue;}
-  if(!h.local){h.x+=(h.tx-h.x)*.38;h.y+=(h.ty-h.y)*.38;}
-  draw(h);
+  if(!h.local){
+   const dx=h.tx-h.x,dy=h.ty-h.y;
+   if(Math.abs(dx)+Math.abs(dy)>.15){h.x+=dx*.38;h.y+=dy*.38;moving=true;}
+   else{h.x=h.tx;h.y=h.ty;}
+  }
+  draw(h,now);
  }
  for(const m of markers){
   if(now>=m.end){m.node.remove();markers.delete(m);continue;}
-  draw(m);
+  draw(m,now);
  }
- if(hands.size||markers.size)wake();
+ if(moving)wake();
+ else if((markers.size||[...hands.values()].some(h=>!h.local))&&!idleTimer)
+  idleTimer=setTimeout(()=>{idleTimer=0;wake();},250);
 }
-function wake(){if(!frame)frame=requestAnimationFrame(tick);}
+function wake(){if(idleTimer){clearTimeout(idleTimer);idleTimer=0;}if(!frame)frame=requestAnimationFrame(tick);}
 function pointerPoint(e){
  if(!canvas.ready||!canvas.scene)return null;
  const p=canvas.canvasCoordinatesFromClient({x:e.clientX,y:e.clientY});
@@ -101,9 +148,9 @@ function updateLocal(e){
 }
 function flush(){
  if(!active||!point)return;
- if(lastClient&&!onBoard(lastClient)){hideLocal();return;}
  const now=performance.now();
  if(shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
+ if(lastClient&&!onBoard(lastClient)){hideLocal();return;}
  send("hand",point);shown=true;dirty=false;lastSent=now;
 }
 function stop(){
@@ -160,9 +207,10 @@ function capture(e){
 function clearScene(){
  stop();for(const id of [...hands.keys()])removeHand(id);
  for(const m of markers)m.node.remove();markers.clear();lastPing.clear();
- if(frame)cancelAnimationFrame(frame);frame=0;
+ if(frame)cancelAnimationFrame(frame);frame=0;if(idleTimer)clearTimeout(idleTimer);idleTimer=0;
 }
 Hooks.once("init",()=>{
+ game.settings.register(ID,"gmGestureTrail",{name:"S.I.D.E. GM gesture particle trail",hint:"Render a lightweight local particle trail for GM gestures. No additional network traffic; disabled for reduced motion.",scope:"client",config:true,type:Boolean,default:true,onChange:clearTrails});
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
  game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"Left-click to ping; right-click to pull the view. Press again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:()=>toggle()});
@@ -172,6 +220,8 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>{
  game.socket.on(CHANNEL,receive);
+ motionPreference=window.matchMedia?.("(prefers-reduced-motion: reduce)");motionPreference?.addEventListener?.("change",clearTrails);
+ window.addEventListener("resize",()=>{clearTrails();if(hands.size||markers.size)wake();});
  const trackPointer=e=>{lastClient={clientX:e.clientX,clientY:e.clientY};if(active)updateLocal(lastClient);};
  window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
  window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
@@ -184,7 +234,7 @@ Hooks.once("ready",()=>{
 });
 Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
 Hooks.on("canvasTearDown",clearScene);
-Hooks.on("canvasPan",()=>{if(active&&lastClient)updateLocal(lastClient);});
+Hooks.on("canvasPan",()=>{clearTrails();if(active&&lastClient)updateLocal(lastClient);if(hands.size||markers.size)wake();});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
 Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
