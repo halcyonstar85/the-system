@@ -2,14 +2,14 @@ import {installScaleGrip} from "./hud-scale.mjs";
 const ID="the-system";
 const records=new Map();
 let layout={},timer,ready=false,refreshQueued=false;
-const targets={controls:{selector:"#scene-controls, #controls",name:"Scene Controls"},hotbar:{selector:"#hotbar",name:"Hotbar"}};
+const targets={controls:{selector:"#scene-controls, #controls",name:"Scene Controls"},hotbar:{selector:"#hotbar",name:"Hotbar"},players:{selector:"#players, #player-list",name:"Player List"},navigation:{selector:"#navigation, #scene-navigation",name:"Scene / Layer Navigation"}};
 function save(){clearTimeout(timer);timer=setTimeout(()=>game.settings.set(ID,"hudLayout",foundry.utils.deepClone(layout)).catch(console.error),200);}
 function button(title,ico,fn){const b=document.createElement("button");b.type="button";b.title=title;b.setAttribute("aria-label",title);b.innerHTML='<i class="fas fa-'+ico+'"></i>';b.addEventListener("click",fn);return b;}
 export function connectedHUDControl(element,selector,doc=document){
  if(element?.isConnected){if(element.matches?.(selector))return element;const nested=element.querySelector?.(selector);if(nested?.isConnected)return nested;}
  const fallback=doc.querySelector(selector);return fallback?.isConnected?fallback:null;
 }
-function locate(key){const app=key==="hotbar"?ui.hotbar:ui.controls;return connectedHUDControl(app?.element,targets[key].selector);}
+function locate(key){const app=ui[key]??(key==="players"?ui.playerList:key==="navigation"?ui.sceneNavigation:null);return connectedHUDControl(app?.element,targets[key].selector);}
 function applyHUDSkin(){document.body.dataset.ccsSkin="holographic";}
 function syncHUDPreferences(){document.body.classList.toggle("ccs-controls-enabled",!!game.settings.get(ID,"floatingControls"));document.body.classList.toggle("ccs-hotbar-enabled",!!game.settings.get(ID,"themedHotbar"));}
 function scheduleRefresh(){if(!ready||refreshQueued)return;refreshQueued=true;requestAnimationFrame(()=>{refreshQueued=false;for(const key of Object.keys(targets)){try{refresh(key);}catch(e){console.warn(ID,"HUD refresh",key,e);}}});}
@@ -46,12 +46,12 @@ function markMacroList(el){
  }
  }
 }
-function align(r){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;el.classList.toggle("ccs-hud-vertical",root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));if(r.key==="hotbar")markMacroList(el);}
+function align(r){const {root,el}=r;if(!el?.isConnected||!root.isConnected)return;el.classList.toggle("ccs-hud-vertical",(r.key==="controls"||r.key==="hotbar")&&root.classList.contains("vertical"));el.classList.toggle("ccs-hud-hidden",root.classList.contains("collapsed"));if(r.key==="hotbar")markMacroList(el);}
 
 function refresh(key){
  if(!ready)return;
  syncHUDPreferences();
- if(!game.settings.get(ID,key==="hotbar"?"themedHotbar":"floatingControls")){restore(key);return;}
+ if(!game.settings.get(ID,({hotbar:"themedHotbar",controls:"floatingControls",players:"floatingPlayers",navigation:"floatingNavigation"})[key])){restore(key);return;}
  const el=locate(key);if(!el?.isConnected)return;
  let r=records.get(key);
  if(r){if(!r.root.isConnected)document.body.append(r.root);if(r.el!==el){detach(r);attach(r,el);}else if(el.parentNode!==r.root){r.marker?.remove();attach(r,el);}else el.classList.add("ccs-hud-native");align(r);clamp(r);return;}
@@ -62,13 +62,13 @@ function refresh(key){
  r={key,root,el};records.set(key,r);
  const grip=document.createElement("span");grip.className="ccs-hud-grip";grip.title="Move "+targets[key].name;grip.innerHTML='<i class="fas fa-grip"></i>';
  const minimize=button("Minimize / restore",root.classList.contains("collapsed")?"window-maximize":"minus",()=>{root.classList.toggle("collapsed");minimize.innerHTML='<i class="fas fa-'+(root.classList.contains("collapsed")?"window-maximize":"minus")+'"></i>';align(r);remember(r);});
- const handle=document.createElement("div");handle.className="ccs-hud-handle";handle.append(grip,button("Change orientation","arrows-rotate",()=>{root.classList.toggle("vertical");align(r);remember(r);}),minimize);
+ const handle=document.createElement("div");handle.className="ccs-hud-handle";handle.append(grip);if(key==="controls"||key==="hotbar")handle.append(button("Change orientation","arrows-rotate",()=>{root.classList.toggle("vertical");align(r);remember(r);}));handle.append(minimize);
  const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";const lock=button("Lock toolbar","lock-open",()=>{root.classList.toggle("ccs-locked");lock.innerHTML='<i class="fas fa-'+(root.classList.contains("ccs-locked")?"lock":"lock-open")+'"></i>';remember(r);});root.classList.toggle("ccs-locked",!!stored.locked);lock.innerHTML='<i class="fas fa-'+(stored.locked?"lock":"lock-open")+'"></i>';lock.classList.add("ccs-lock");handle.insertBefore(lock,minimize);if(key==="controls"){const led=document.createElement("span");led.className="ccs-projector-led";led.setAttribute("aria-hidden","true");handle.append(led);}root.append(handle,resize);installScaleGrip(root,resize,()=>remember(r));document.body.append(root);attach(r,el);align(r);clamp(r);
- grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;grip.setPointerCapture(e.pointerId);const move=e=>{root.style.left=(e.clientX-dx)/(Number(root.style.zoom)||1)+"px";root.style.top=(e.clientY-dy)/(Number(root.style.zoom)||1)+"px";clamp(r);};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);align(r);remember(r);},{once:true});});
+ grip.addEventListener("pointerdown",e=>{if(e.button!==0||root.classList.contains("ccs-locked"))return;e.preventDefault();const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;grip.setPointerCapture(e.pointerId);const move=e=>{root.style.left=(e.clientX-dx)/(Number(root.style.zoom)||1)+"px";root.style.top=(e.clientY-dy)/(Number(root.style.zoom)||1)+"px";clamp(r);};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);align(r);remember(r);},{once:true});});
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"hudLayout",{scope:"client",config:false,type:Object,default:{}});
- for(const [key,name] of [["floatingControls","System scene controls / toolbar"],["themedHotbar","System hotbar"]])game.settings.register(ID,key,{name,hint:"Uncheck to restore the original Foundry interface.",scope:"client",config:true,type:Boolean,default:true,onChange:()=>{if(ready){syncHUDPreferences();scheduleRefresh();}}});
+ for(const [key,name] of [["floatingControls","System scene controls / toolbar"],["themedHotbar","System hotbar"],["floatingPlayers","Floating player list"],["floatingNavigation","Floating scene / layer navigation"]])game.settings.register(ID,key,{name,hint:"Uncheck to restore the original Foundry interface.",scope:"client",config:true,type:Boolean,default:true,onChange:()=>{if(ready){syncHUDPreferences();scheduleRefresh();}}});
 });
 Hooks.once("init",applyHUDSkin);
 Hooks.once("ready",()=>{
@@ -92,9 +92,9 @@ Hooks.once("ready",()=>{
  observer.observe(document.body,{childList:true,subtree:true});
  window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}});
 });
-for(const event of ["renderSceneControls","renderHotbar","canvasReady"])Hooks.on(event,scheduleRefresh);
+for(const event of ["renderSceneControls","renderHotbar","renderPlayers","renderPlayerList","renderSceneNavigation","renderNavigation","canvasReady"])Hooks.on(event,scheduleRefresh);
 Hooks.on("renderApplicationV2",app=>{
- if(app===ui.hotbar||app===ui.controls||app?.element?.matches?.(targets.hotbar.selector)||app?.element?.matches?.(targets.controls.selector))scheduleRefresh();
+ if(Object.entries(targets).some(([key,target])=>app===ui[key]||app?.element?.matches?.(target.selector)))scheduleRefresh();
 });
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
@@ -104,5 +104,5 @@ Hooks.on("ccsCaptureLayout",snapshot=>{
 Hooks.on("ccsApplyLayout",snapshot=>{
  if(!snapshot.hud)return;
  clearTimeout(timer);for(const key of [...records.keys()])restore(key);
- layout=foundry.utils.deepClone(snapshot.hud);refresh("controls");refresh("hotbar");save();
+ layout=foundry.utils.deepClone(snapshot.hud);for(const key of Object.keys(targets))refresh(key);save();
 });
