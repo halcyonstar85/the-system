@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.Hooks??={once(){},on(){}};
+globalThis.window??={addEventListener(){}};
 const {questRecords,questRecordOrder,questActorName,questActorOrder}=await import("../scripts/quests.mjs");
 test("incomplete quest templates remain editable without crashing sorting or descriptions",()=>{
  const raw={z:{id:"z",type:"dynamic",title:"Z Quest",objectives:[{id:"o",text:"Find it"}]},a:{type:"system"},b:{title:42,objectives:null},bad:null,deleted:false,"-=old":null};
