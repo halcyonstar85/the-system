@@ -57,3 +57,19 @@ test("reduced packed capacity preserves all excess items in overflow",()=>{
  a.system.abilities.str.mod=1;
  assert.equal(inventoryView(a).zones.get("packed").used,25);
 });
+
+test("tackle conversion retains source artwork, descriptions, effects, item type and upgrades",()=>{
+ const original={_id:"ice",name:"Ice Fishing Tackle +2",type:"equipment",img:"modules/io-wsd-fishing/art/ice-tackle.webp",system:{quantity:1,rarity:"rare",attunement:"required",attuned:true,description:{value:"<p>Original ice tackle abilities.</p>"},activities:{ice:{type:"utility"}},uses:{max:3,spent:1}},effects:[{name:"Original bonus"}],flags:{}};
+ const next=tackleBoxData(original);
+ assert.equal(next.img,original.img);assert.equal(next.type,original.type);assert.equal(next.system.attuned,true);
+ assert.deepEqual(next.system.activities,original.system.activities);assert.deepEqual(next.effects,original.effects);
+ assert.match(next.system.description.value,/Original ice tackle abilities/);assert.match(next.system.description.value,/16 inventory slots/);
+ assert.equal(tackleBoxData(next).system.description.value,next.system.description.value);
+ const damaged={...next,img:"modules/the-system/assets/bags/fishing.webp",system:{...next.system,description:{value:"<p>16 inventory slots. Fishing storage for catches and bait. Equip as a profession bag in the inventory to fish. +2 to fishing checks.</p>"}}};
+ const fixed=tackleBoxData(damaged,original);
+ assert.equal(fixed.img,original.img);assert.match(fixed.system.description.value,/Original ice tackle abilities/);
+ assert.equal(bagCapacity(fixed),16);assert.equal(fixed.flags[ID].fishingGear.name,"Ice Fishing Tackle +2");
+ const actor={items:[equipped(damaged,"ice",0)],system:{abilities:{str:{mod:0}}}};
+ const patch=stackNormalizationPlan(actor,{tackleSources:new Map([["ice",original]])}).updates.find(p=>p._id==="ice");
+ assert.equal(patch.img,original.img);assert.match(patch["system.description.value"],/Original ice tackle abilities/);
+});

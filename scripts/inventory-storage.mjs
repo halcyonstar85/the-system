@@ -1,4 +1,4 @@
-import {fishingTackle,fishingBait,tackleBoxData,tackleBoxCapacity,TACKLE_BOX_ART} from "./fishing-equipment.mjs";
+import {fishingTackle,fishingBait,tackleBoxData,tackleBoxCapacity,tackleBoxArtwork,tackleNeedsSource,originalTackleSource} from "./fishing-equipment.mjs";
 import {cookedStackKey} from "./profession-stacking.mjs";
 import {fishArtwork,applyPreparedFishArtwork} from "./fish-artwork.mjs";
 // Slot storage. Embedded item documents stay authoritative; bank entries are
@@ -48,7 +48,7 @@ export const BAG_ART=Object.freeze(Object.fromEntries(["backpack","packed","over
 export function bagArtwork(profession=null){return BAG_ART[profession??"backpack"]??"icons/svg/item-bag.svg";}
 export function storageItemArtwork(item){
  if(!isStorageBag(item))return fishArtwork(item)??"icons/svg/item-bag.svg";
- if(fishingTackle(item))return TACKLE_BOX_ART;
+ if(fishingTackle(item))return tackleBoxArtwork(item);
  const old=item.img;
  // Preserve deliberately customized bag artwork; replace the former default.
  return !old||old==="icons/svg/item-bag.svg"?bagArtwork(flag(item,BAG)?.profession):old;
@@ -328,7 +328,7 @@ export function splitStackWrites(creates,updates,deletes=new Set()){
 }
 // Normalizing an existing inventory never combines established stacks.
  // Only newly acquired documents may contribute quantity to existing stacks.
-export function stackNormalizationPlan(a,{acquiredIds=[]}={}){
+export function stackNormalizationPlan(a,{acquiredIds=[],tackleSources=new Map()}={}){
  const updates=[],creates=[],deletes=[];
  const v=inventoryView(a),quantities=new Map(),incoming=new Set(acquiredIds);
  const selected=a.getFlag?.(ID,"professions")?.fishingEquipment?.bait;
@@ -361,7 +361,8 @@ export function stackNormalizationPlan(a,{acquiredIds=[]}={}){
   if(isStorageBag(item)){
    if(img!==item.img)patch.img=img;
    if(fishingTackle(item)){
-    const box=tackleBoxData(item.toObject?.()??item),f=box.flags[ID];
+    const box=tackleBoxData(item.toObject?.()??item,tackleSources.get(id(item))),f=box.flags[ID];
+    if(box.img!==item.img)patch.img=box.img;else delete patch.img;
     if(box.name!==item.name)patch.name=box.name;
     if(JSON.stringify(f.inventoryBag)!==JSON.stringify(flag(item,BAG)))patch["flags."+ID+"."+BAG]=f.inventoryBag;
     if(JSON.stringify(f.fishingGear)!==JSON.stringify(flag(item,"fishingGear")))patch["flags."+ID+".fishingGear"]=f.fishingGear;
@@ -371,7 +372,7 @@ export function stackNormalizationPlan(a,{acquiredIds=[]}={}){
    const activeSlot=v.slots.indexOf(item);
    if(activeSlot>=0&&flag(item,SLOT)!==activeSlot)patch["flags."+ID+"."+SLOT]=activeSlot;
    const description=item.system?.description?.value;
-   if(typeof description==="string"){
+   if(typeof description==="string"&&!fishingTackle(item)){
     const updated=description.replace(/\b\d+ inventory slots\./,bagCapacity(item)+" inventory slots.");
     if(updated!==description)patch["system.description.value"]=updated;
    }
@@ -412,7 +413,7 @@ export function queueOverflowEffect(a){
 }
 function refreshOverflowEffects(){
  const actors=new Map();for(const a of [...(game.actors??[]),...(canvas?.tokens?.placeables??[]).map(t=>t.actor).filter(Boolean)])if(a?.uuid)actors.set(a.uuid,a);
- for(const a of actors.values()){queueOverflowEffect(a);if(a.type==="character"&&a.isOwner&&!flag(a,"draft")&&(!flag(a,BELT_ISSUED)||!flag(a,"professionSlotMigration"))&&overflowAuthority(a))initializeInventory(a).catch(e=>console.error(ID,"Starter potion belt",e));}
+ for(const a of actors.values()){queueOverflowEffect(a);if(a.type==="character"&&a.isOwner&&!flag(a,"draft")&&(!flag(a,BELT_ISSUED)||!flag(a,"professionSlotMigration")||Array.from(a.items??[]).some(tackleNeedsSource))&&overflowAuthority(a))initializeInventory(a).catch(e=>console.error(ID,"Starter potion belt",e));}
 }
 globalThis.Hooks?.once("ready",refreshOverflowEffects);
 globalThis.Hooks?.on("canvasReady",refreshOverflowEffects);
@@ -429,7 +430,16 @@ export function normalizeInventoryStacks(a){
  const operation=(async()=>{
   const acquiredIds=pendingAcquisitions.get(a.uuid)??new Set();
   pendingAcquisitions.delete(a.uuid);
-  const p=stackNormalizationPlan(a,{acquiredIds});
+  const tackleSources=new Map();
+  // Fetch original compendium artwork only for items overwritten by v0.1.336.
+  const affected=Array.from(a.items??[]).filter(tackleNeedsSource);
+  const sources=new Map();
+  for(const item of affected){
+   const g=fishingTackle(item),key=g.family+":"+g.bonus;
+   if(!sources.has(key))sources.set(key,await originalTackleSource(item));
+   if(sources.get(key))tackleSources.set(id(item),sources.get(key));
+  }
+  const p=stackNormalizationPlan(a,{acquiredIds,tackleSources});
   const writes=new Map(p.updates.map(patch=>{const row=a.items.get(patch._id).toObject();if("system.quantity" in patch)row.system.quantity=patch["system.quantity"];if("img" in patch)row.img=patch.img;if("system.description.value" in patch){row.system.description??={};row.system.description.value=patch["system.description.value"];}if("name" in patch)row.name=patch.name;if("system.equipped" in patch)row.system.equipped=patch["system.equipped"];for(const key of [BAG,SLOT,"fishingGear"]){const path="flags."+ID+"."+key;if(path in patch){row.flags??={};row.flags[ID]??={};row.flags[ID][key]=patch[path];}}return [patch._id,row];}));
   routeInventoryWrites(a,p.creates,writes,new Set(p.deletes));
   if(!writes.size&&!p.creates.length&&!p.deletes.length)return false;

@@ -9,7 +9,7 @@ import {COINS,SETTLEMENTS,GRADES,VENDORS,CATEGORIES,PHYSICAL,walletValue,changeW
 function coloredMoney(cp){return showMoney(cp).replace(/([\d,]+) (gp|sp|cp)\b/g,(_,amount,coin)=>'<span class="ts-coin ts-coin-'+coin+'" style="display:inline;font:inherit;white-space:nowrap;'+(coin==="gp"?'':'color:'+(coin==="sp"?'#c8d0da':'#d99566')+';')+'">'+amount+' '+coin+'</span>');}
 
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
-import {tackleBoxData,fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
+import {tackleBoxData,tackleBoxName,tackleBoxArtwork,originalTackleSource,fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
 import {isExplorerPack,explorerContents} from "./playtest-rewards.mjs";
 import {playerSoldStock,prepareRestockStock,restockShop} from "./shop-restock.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
@@ -199,12 +199,16 @@ async function sellBasket(actor,tile,requester,request,atomic,old,shop){
 async function purchaseSource(row){
  if(ordinaryFishingTackle(row))throw Error("Ordinary Fishing Tackle is not profession equipment. No money was charged; reopen the shop.");
  let source=row.data??await fromUuid(row.uuid);
+ if(source&&fishingGear(source)&&!ordinaryFishingTackle(source)&&namedFishingTackle(source)){
+  const data=source.toObject?.()??source,original=await originalTackleSource(data);
+  source=tackleBoxData(data,original);
+ }
  if(namedFishingTackle(row)&&(!source||ordinaryFishingTackle(source)||!fishingGear(source)))throw Error("This is not usable profession Fishing Tackle. No money was charged; reopen the shop.");
  if(row.category==="fishing"&&(!source||!fishingGear(source)&&!fishingBait(source,""))){
   const pack=game.packs.get("io-wsd-fishing.io-wsd-fishing-equipment");
   const index=pack?await pack.getIndex():[];
   for(const entry of index){
-   if(entry.name!==row.name)continue;
+   if(tackleBoxName(entry.name)!==tackleBoxName(row.name))continue;
    const candidate=await pack.getDocument(entry._id??entry.id);
    if(candidate&&(fishingGear(candidate)||fishingBait(candidate,""))){source=candidate;break;}
   }
@@ -274,7 +278,13 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   // Resolve older rows as well: saved display metadata may not match the source.
   const checked=await Promise.all(shop.stock.map(async row=>{
    if(!namedFishingTackle(row))return row;
-   try{const source=row.data??await fromUuid(row.uuid);return source&&fishingGear(source)&&!ordinaryFishingTackle(source)?row:null;}catch{return null;}
+   try{
+    const source=row.data??await fromUuid(row.uuid);
+    if(!source||!fishingGear(source)||ordinaryFishingTackle(source))return null;
+    const data=source.toObject?.()??source,original=await originalTackleSource({...data,system:{...data.system,quantity:1}});
+    const box=tackleBoxData({...data,system:{...data.system,quantity:1}},original);
+    return {...row,name:tackleBoxName(row.name),img:box.img,...(row.data?{data:box}:{})};
+   }catch{return null;}
   }));
   shop.stock=ensureBasicTackleStock(checked.filter(Boolean),shop,()=>foundry.utils.randomID());
   if(shop.vendor==="fishing"&&!shop.artificialFlyStockVersion){for(const row of artificialFlyStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.artificialFlyStockVersion=1;}

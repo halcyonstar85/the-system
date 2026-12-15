@@ -5,7 +5,29 @@ export const BASIC_KITS=["Fishing Tackle","Ice Fishing Tackle","Gravity Fishing 
 const idOf=i=>i?.id??i?._id;
 const normal=s=>String(s??"").trim().toLowerCase();
 const valid=i=>i&&Number(i.system?.quantity??1)>0&&i.system?.identified!==false;
-export const TACKLE_BOX_ART="modules/the-system/assets/bags/fishing.webp";
+export const TACKLE_BOX_ART="icons/tools/fishing/rod-wood-blue-tan.webp";
+const REPLACED_BAG_ART="modules/the-system/assets/bags/fishing.webp";
+export function tackleBoxArtwork(item,source=null){
+ const old=item?.img,original=source?.img;
+ return old&&old!==REPLACED_BAG_ART&&old!=="icons/svg/item-bag.svg"?old:original&&original!==REPLACED_BAG_ART?original:TACKLE_BOX_ART;
+}
+const replacedDescription=html=>/^<p>\d+ inventory slots\. Fishing storage for catches and bait\. Equip as a profession bag in the inventory to fish\./.test(String(html??""));
+export function tackleNeedsSource(item){
+ return !!fishingTackle(item)&&(item.img===REPLACED_BAG_ART||replacedDescription(item.system?.description?.value));
+}
+export async function originalTackleSource(item){
+ if(!tackleNeedsSource(item))return null;
+ const g=fishingTackle(item);
+ if(!g||g.family==="Desert Fishing Tackle")return null;
+ try{
+  const pack=globalThis.game?.packs?.get(PACK);if(!pack)return null;
+  const index=await pack.getIndex(),name=g.family+(g.bonus?" +"+g.bonus:"");
+  const row=Array.from(index).find(x=>legacyTackleName(x.name).replace(/, (?=\+)/," ")===name);
+  if(!row)return null;
+  const doc=await pack.getDocument(row._id??row.id);
+  return doc?.toObject?.()??doc??null;
+ }catch(e){console.warn(ID,"Original tackle source unavailable",item.name,e);return null;}
+}
 const TACKLE_TIERS=["common","uncommon","rare","veryRare","legendary","artifact"];
 const legacyTackleName=s=>String(s??"").replace(/\bTackle Box\b/i,"Fishing Tackle");
 export function tackleBoxName(s){return String(s??"").replace(/\bFishing Tackle\b/i,"Tackle Box");}
@@ -27,7 +49,7 @@ export function fishingGear(i){
 // Self-contained baseline gear for vendors without a usable compendium source.
 // Converts only functional tackle or the former fishing profession bag.
  // Keep its original type, ID, rarity, price and specialized environment.
-export function tackleBoxData(data){
+export function tackleBoxData(data,source=null){
  const g=fishingTackle(data);if(!g)return data;
  const f=data.flags?.[ID]??{},oldBag=f.inventoryBag?.profession==="fishing",already=!!f.fishingGear&&oldBag;
  const name=already&&!namedFishingTackle(data)&&!/Angler's Tackle Bag/i.test(data.name)?data.name:
@@ -35,9 +57,15 @@ export function tackleBoxData(data){
  const system={...data.system};if("equipped" in system)system.equipped=false;
  const rarity=system.rarities?.first?.()??(system.rarities instanceof Set?[...system.rarities][0]:Array.isArray(system.rarities)?system.rarities[0]:undefined)??system.rarity??f.inventoryBag?.tier??"common";
  const flags={...data.flags,[ID]:{...f,fishingGear:{...f.fishingGear,name:g.family+(g.bonus?" +"+g.bonus:"")},inventoryBag:{...f.inventoryBag,tier:rarity,profession:"fishing"}}};
- const box={...data,name,img:TACKLE_BOX_ART,system,flags};
+ const box={...data,name,img:tackleBoxArtwork(data,source),system,flags};
  const capacity=tackleBoxCapacity(box);
- system.description={...system.description,value:"<p>"+capacity+" inventory slots. Fishing storage for catches and bait. Equip as a profession bag in the inventory to fish. "+(g.bonus?"+"+g.bonus+" to fishing checks. ":"No bonus to fishing checks. ")+(g.family==="Fishing Tackle"?"": "Supports "+tackleBoxName(g.family).replace(" Tackle Box","")+" fishing environments. ")+"</p>"};
+ // Keep the original tackle description and append storage instructions. Only
+ // replace the generic text written by the previous migration.
+ let description=String(system.description?.value??"");
+ if(replacedDescription(description))description=String(source?.system?.description?.value??"");
+ if(!description)description=g.family==="Desert Fishing Tackle"?"<p>Reinforced tackle for fishing in sand and quicksand.</p>":"<p>Fishing tackle with rod, line, hooks and floats. "+(g.bonus?"+"+g.bonus+" to fishing checks. ":"No bonus to fishing checks. ")+(g.family==="Fishing Tackle"?"":"Supports "+tackleBoxName(g.family).replace(" Tackle Box","")+" fishing environments.")+"</p>";
+ description=description.replace(/<p data-ts-tackle-storage="true">[\s\S]*?<\/p>/g,"").replace(/Equip in the Fishing profession Tackle slot to fish\./gi,"").replace(/\b(?:Common|Uncommon|Rare|Epic|Legendary|Mythic)?\s*Angler's Tackle Bag\b/gi,"Tackle Box");
+ system.description={...system.description,value:description+'<p data-ts-tackle-storage="true">'+capacity+' inventory slots for fishing catches and bait. Equip this Tackle Box in an inventory bag slot to use its fishing benefits.</p>'};
  return box;
 }
 export function basicFishingTackleItem(){
@@ -101,7 +129,7 @@ export function fishingGearRecipes(){
   const img="icons/tools/fishing/rod-wood-blue-tan.webp";
   const output=custom?{name,type,img,system:{quantity:1,rarity,description:{value:"<p>Reinforced tackle for fishing in sand and quicksand.</p>"},price:{value:100,denomination:"gp"},weight:{value:5,units:"lb"},type:{value:"trinket"}}}:{name,type,img,system:{rarity}};
   const isBox=name!=="Frost Rod",shown=isBox?tackleBoxName(name):name;
-  recipes[id]={name:shown,rank,profession:"blacksmithing",ingredients,minutes:10+rank*5,output:isBox?{...output,name:shown,img:TACKLE_BOX_ART}:output,fishingGear:true,...(isBox?{inventoryBag:true}:{}),...(custom?{directOutput:true}:{fishingLookup:name}),...(rank>=6?{source:"trainer"}:{})};
+  recipes[id]={name:shown,rank,profession:"blacksmithing",ingredients,minutes:10+rank*5,output:isBox?{...output,name:shown}:output,fishingGear:true,...(isBox?{inventoryBag:true}:{}),...(custom?{directOutput:true}:{fishingLookup:name}),...(rank>=6?{source:"trainer"}:{})};
  };
  for(const [family,rank,base,type] of [
   ["Fishing Tackle",1,{wood:2,metal:1,thread:2}, "container"],
