@@ -595,7 +595,7 @@ async function selectAdventureSources(chapters,{always=false}={}){
  }
  if(!items.length)return chapters;
  if(!always&&items.every(x=>x.preferred))return chapters.map((raw,i)=>{const item=items.find(x=>x.index===i);return item?{...raw,sourceSceneId:item.preferred.scene.id,defaultLevelId:item.preferred.check.defaultLevelId||undefined}:raw;});
- const content="<p>Choose the original Foundry scene for each chapter. Only maps with the required grid dimensions and elevations are shown. Scene names may differ from the adventure export. The original maps will not be modified.</p>"+items.map(({index,input,candidates,preferred})=>field(input.name+" · "+input.layout.width+" × "+input.layout.height+" squares",select("source-"+index,[["","Select original map…"],...candidates.map(({scene,check})=>[scene.id,scene.name+" · "+check.map.width+" × "+check.map.height+" · "+scene.id])],preferred?.scene.id??""))).join("");
+ const content="<p>Choose the original Foundry scene for each chapter. Only maps with the required grid dimensions and elevations are shown. Scene names may differ from the adventure export. The original maps will not be modified.</p>"+(chapters.some(ch=>ch.entry?.fromSourceTokens===true)?"<p><b>Authored arrival:</b> the relevant chapter uses the original map’s visible staged party tokens, rather than a guessed entrance square. Keep the party at the intended approach.</p>":"")+""+items.map(({index,input,candidates,preferred})=>field(input.name+" · "+input.layout.width+" × "+input.layout.height+" squares",select("source-"+index,[["","Select original map…"],...candidates.map(({scene,check})=>[scene.id,scene.name+" · "+check.map.width+" × "+check.map.height+" · "+scene.id])],preferred?.scene.id??""))).join("");
  const selected=await dialog("Match Adventure to Existing Maps",content,[{action:"match",label:"Use Selected Maps",callback:(_e,b)=>items.map(x=>b.form.elements["source-"+x.index].value)}],720);
  if(!selected)return null;
  if(selected.some(id=>!id))throw Error("Select an original map for every chapter and retry.");
@@ -604,7 +604,49 @@ async function selectAdventureSources(chapters,{always=false}={}){
  for(const [i,item] of items.entries()){const match=item.candidates.find(x=>x.scene.id===selected[i]);if(!match)throw Error("Invalid map selection.");mapped[item.index]={...chapters[item.index],sourceSceneId:match.scene.id,defaultLevelId:match.check.defaultLevelId||undefined};}
  return mapped;
 }
+// Existing scenes may contain an intentionally staged party. Resolve that
+// formation at preflight, not from guessed terrain coordinates in an export.
+export function resolveSourceEntry(raw,scene,party){
+ if(raw.entry?.fromSourceTokens!==true)return raw;
+ if(!scene)throw Error("Choose the original map before resolving its party entrance.");
+ const a=JSON.parse(JSON.stringify(raw)),map=mapContext(scene),entry=a.entry,r=a.layout.rooms.find(r=>r.id===entry.room);
+ if(!r)throw Error("Missing authored arrival zone.");
+ const z=r.elevation??0,sz=map.grid.size,points=[];
+ for(const member of party){
+  const matches=[...scene.tokens].filter(t=>t.actorId===member.id&&!t.hidden&&Number(t.elevation??0)===z);
+  if(matches.length!==1)throw Error("Arrival on "+scene.name+": place exactly one visible token for "+member.name+" on the intended northwest entrance, elevation "+z+" ft, then retry. The original map is used only for placement coordinates.");
+  const t=matches[0],x=(t.x-map.grid.x)/sz,y=(t.y-map.grid.y)/sz;
+  if(!Number.isInteger(x)||!Number.isInteger(y)||Number(t.width)!==1||Number(t.height)!==1)throw Error("Arrival tokens must be snapped to distinct one-square grid positions.");
+  if(entry.region==="northwest"&&(x>=Math.ceil(map.width/2)||y>=Math.ceil(map.height/3)))throw Error(member.name+" is not at the northwest approach of "+scene.name+". Stage the original party at the forest road, not the docks.");
+  points.push([x,y]);
+ }
+ if(!points.length||new Set(points.map(p=>p.join(","))).size!==points.length)throw Error("Stage the party on separate entrance squares.");
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+ const other=a.layout.rooms.filter(q=>q.id!==r.id&&(q.elevation??0)===z);
+ const inside=(q,x,y)=>x>=q.x&&x<q.x+q.w&&y>=q.y&&y<q.y+q.h;
+ const collision=(q)=>other.some(o=>q.x<o.x+o.w&&q.x+q.w>o.x&&q.y<o.y+o.h&&q.y+q.h>o.y);
+ if(maxX-minX>8||maxY-minY>8)throw Error("Stage the party together at the entrance, not scattered through town.");
+ const variants=[];
+ for(let padLeft=1;padLeft<=3;padLeft++)for(let padTop=1;padTop<=3;padTop++)for(let padRight=1;padRight<=3;padRight++)for(let padBottom=1;padBottom<=3;padBottom++){
+  const q={...r,x:minX-padLeft,y:minY-padTop,w:maxX-minX+1+padLeft+padRight,h:maxY-minY+1+padTop+padBottom};
+  if(q.x<1||q.y<1||q.w<4||q.h<4||q.x+q.w>=map.width||q.y+q.h>=map.height||collision(q))continue;
+  const spare=[];for(let y=q.y+1;y<q.y+q.h-1;y++)for(let x=q.x+1;x<q.x+q.w-1;x++)if(!points.some(p=>p[0]===x&&p[1]===y))spare.push([x,y]);
+  if(spare.length<(a.followers??[]).filter(f=>f.room===r.id).length)continue;
+  variants.push({q,spare});
+ }
+ variants.sort((a,b)=>a.q.w*a.q.h-b.q.w*b.q.h);
+ if(!variants.length)throw Error("The staged entrance is too near another authored room or scene edge. Stage the party together on the northwest road outside the buildings.");
+ const {q,spare}=variants[0];Object.assign(r,q);
+ entry.point=points[0];entry.points=points;
+ for(const path of a.layout.paths){if(path.a===r.id)path.points[0]=points[0];if(path.b===r.id)path.points[path.points.length-1]=points[0];}
+ for(const marker of a.markers??[])if(marker.room===r.id)marker.point=points[0];
+ const followers=(a.followers??[]).filter(f=>f.room===r.id);
+ spare.sort((u,v)=>Math.hypot(u[0]-points[0][0],u[1]-points[0][1])-Math.hypot(v[0]-points[0][0],v[1]-points[0][1]));
+ for(const [i,f] of followers.entries())f.point=spare[i];
+ return a;
+}
 async function prepareImport(raw,p){
+ raw=resolveSourceEntry(raw,raw.sourceSceneId?game.scenes.get(raw.sourceSceneId):null,p);
  const input=validateAdventure(raw,makeLayout(false,true)),{rows,errors}=await installedCreatures(),warnings=[];
  const source=input.sourceSceneId?game.scenes.get(input.sourceSceneId):null;
  if((input.sourceSceneId||input.sourceSceneName)&&!source)throw Error("Select an existing base scene for "+input.name+".");
@@ -622,7 +664,7 @@ async function prepareImport(raw,p){
   else{if(fishing===null){try{fishing=await ioLocationOptions();}catch{fishing=[];}}const table=n.ioTable&&n.ioTable!=="legacy"?fishing.find(x=>x.id===n.ioTable&&x.environment===n.environment):null;if(n.ioTable&&n.ioTable!=="legacy"&&!table)throw Error("Fishing table not found: "+n.ioTable);if(!table&&!catalog().fishTables[n.environment])throw Error("Invalid fishing environment: "+n.environment);data={name:n.name,environment:n.environment,ioTable:table?.id??"legacy",locationRules:!!table,rank:n.rank??1,dc:n.dc,uses:n.uses,respawnMinutes:0,renew:"once",radiusGrids:2,bait:true,tackle:table?defaultTackle(table.environment,table.name):"",treasure:false,lunker:false,worldfish:false,weather:null};}
   nodes.push({...n,id:uid(),data});
  }
- const threshold=budget(p);if(source)warnings.push("Existing map room zones are approximate; verify all placements against walls and obstacles. Original tokens are excluded from the copy.");for(const room of input.rooms){const hostiles=enemies.filter(e=>e.room===room.id&&e.role!=="npc"),adjusted=Math.round(hostiles.reduce((s,e)=>s+xp(e.cr),0)*multiplier(hostiles.length,p.length));if(adjusted>threshold[3])warnings.push("Room "+room.id+" exceeds deadly XP threshold ("+adjusted+" vs "+threshold[3]+").");}
+ const threshold=budget(p);if(source)warnings.push("Existing map room zones are approximate; verify all placements against walls and obstacles. Original tokens are excluded from the copy.");if(raw.entry?.fromSourceTokens===true)warnings.push("Party arrival copied from the original map’s staged tokens: "+input.entry.points.map(pt=>pt.join(",")).join(" / ")+". The arrival zone is fitted to those actual positions.");for(const room of input.rooms){const hostiles=enemies.filter(e=>e.room===room.id&&e.role!=="npc"),adjusted=Math.round(hostiles.reduce((s,e)=>s+xp(e.cr),0)*multiplier(hostiles.length,p.length));if(adjusted>threshold[3])warnings.push("Room "+room.id+" exceeds deadly XP threshold ("+adjusted+" vs "+threshold[3]+").");}
  return {...input,imported:true,version:1,id:uid(),grid,party:p.map(a=>({uuid:a.uuid,name:a.name,level:level(a)})),threshold,enemies,nodes,errors,warnings,turn:0,awareness:"Unaware",noise:"Normal",log:[],cleared:[],bossId:enemies.find(e=>e.role==="boss").id,objectiveState:{},status:"active"};
 }
 async function importExpeditionBundle(raw,party){
