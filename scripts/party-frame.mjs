@@ -1,3 +1,4 @@
+import {tokenPositionOnly} from "./refresh-scope.mjs";
 import {clampWindowPosition} from "./window-manager.mjs";
 import {partyMemberLayout,movePartyMember} from "./party-layout.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
@@ -121,7 +122,7 @@ for(const event of ["canvasReady","canvasTearDown","createFolder","updateFolder"
 for(const event of ["createActor","deleteActor"])Hooks.on(event,a=>{if(a?.type==="character"||displayedActor(a))schedule();});
 Hooks.on("updateActor",(a,changes)=>{if(displayedActor(a)||a?.type==="character"&&rosterChange(changes))schedule();});
 for(const event of ["createToken","deleteToken"])Hooks.on(event,t=>{if(displayedActor(t?.actor)||frames.has(t?.actorId))schedule();});
-Hooks.on("updateToken",(t,changes)=>{if(displayedActor(t?.actor)||frames.has(t?.actorId)||!changes||Object.hasOwn(changes,"actorId")||Object.hasOwn(changes,"actorLink"))schedule();});
+Hooks.on("updateToken",(t,changes)=>{if(tokenPositionOnly(changes))return;if(displayedActor(t?.actor)||frames.has(t?.actorId)||!changes||Object.hasOwn(changes,"actorId")||Object.hasOwn(changes,"actorLink"))schedule();});
 for(const event of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(event,d=>{
  const parent=d?.parent,actor=parent?.documentName==="Actor"?parent:parent?.parent;
  if(displayedActor(actor))schedule();
