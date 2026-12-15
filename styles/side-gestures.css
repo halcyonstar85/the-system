@@ -24,3 +24,11 @@
 /* Bounded, recycled GM trail motes; browser animates opacity/transform only. */
 .ts-gesture-particle{position:absolute;left:0;top:0;width:5px;height:5px;background:currentColor;box-shadow:0 0 5px currentColor;opacity:0;pointer-events:none;transform:translate(-50%,-50%) rotate(45deg)}
 @media(prefers-reduced-motion:reduce){.ts-gesture-particle{display:none!important}}
+
+/* Rotate only the artwork around the exact pointing hotspot. The label remains upright. */
+.ts-gesture-art{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:rotate(var(--ts-gesture-angle,0deg)) scaleY(var(--ts-gesture-stretch,1))}
+.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point{transition:opacity 100ms ease-out}
+.ts-gesture-hand .ts-gesture-point{opacity:0}
+.ts-gesture-hand.ts-gesture-pointing .ts-gesture-point{opacity:1}
+.ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral{opacity:0}
+@media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point{transition:none}}
