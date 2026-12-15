@@ -12,10 +12,14 @@ test("GM movement stays idle; native token pickup and map pull use distinct pose
  assert.equal(renderedGesturePose(false,0,0,1),"point");
  assert.equal(renderedGesturePose(false,2,0,1),"grab");
 });
-test("GM ping is a stationary left hold, token press grips immediately",()=>{
+test("GM ping persists through movement until release, token press grips immediately",()=>{
  assert.equal(gmHandInput({leftDown:true,elapsed:10}),0);
  assert.equal(gmHandInput({leftDown:true,elapsed:500}),1);
- assert.equal(gmHandInput({leftDown:true,elapsed:700,moved:true}),0);
+ assert.equal(gmHandInput({leftDown:true,elapsed:700,moved:true}),1);
+ assert.equal(gmHandInput({leftDown:true,elapsed:1400,moved:true}),1);
+ assert.equal(gmHandInput({leftDown:false,elapsed:1400,moved:true}),0);
+ assert.equal(gmHandInput({leftDown:true,elapsed:1400,moved:true,token:{}}),3);
+ assert.equal(gmHandInput({leftDown:true,elapsed:1400,moved:true,shift:true}),2);
  assert.equal(gmHandInput({leftDown:true,token:{}}),3);
  assert.equal(gmHandInput({nativeDrag:true}),3);
  assert.equal(gmHandInput({leftDown:true,shift:true,token:{}}),2);

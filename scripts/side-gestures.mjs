@@ -4,7 +4,7 @@ const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
 let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, heldButtons=0;
 const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
 const pendingPulls=new Map();let localPin=null, specialMode=null, specialStartedGesture=false, shiftCapture=false;
-let gmDragToken=null,gmPressedToken=null,gmDragEnded=false,gmPressClient=null,gmPointerGrip=false,gmPressTime=0,gmPressMoved=false,gmLeftDown=false;
+let gmDragToken=null,gmPressedToken=null,gmDragEnded=false,gmPressClient=null,gmPointerGrip=false,gmPressTime=0,gmLeftDown=false;
 const observedTokenPrototypes=new WeakSet();
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
@@ -100,16 +100,17 @@ export function nativeTokenGestureDrag(layer,pressed,observed){
 export function isShiftPullClick(event){
  return event?.button===0&&event.shiftKey===true&&!event.altKey&&!event.ctrlKey&&!event.metaKey;
 }
-export function gmHandInput({leftDown,shift,token,nativeDrag,moved,elapsed,holdMs=500}){
+export function gmHandInput({leftDown,shift,token,nativeDrag,elapsed,holdMs=500}){
  if(shift)return leftDown?2:0;
  if(nativeDrag||leftDown&&token)return 3;
- return leftDown&&!moved&&elapsed>=holdMs?1:0;
+ // Once the hold threshold is reached, keep pointing until release.
+ return leftDown&&elapsed>=holdMs?1:0;
 }
 function localVisualButtons(buttons=heldButtons){
  if(!game.user.isGM)return gestureButtons(buttons);
  const nativeDrag=!gmDragEnded&&nativeTokenGestureDrag(canvas.tokens,gmPressedToken,gmDragToken);
  const hold=globalThis.foundry?.canvas?.interaction?.MouseInteractionManager?.LONG_PRESS_DURATION_MS;
- return gmHandInput({leftDown:gmLeftDown,shift:shiftCapture,token:gmPressedToken||gmPointerGrip,nativeDrag,moved:gmPressMoved,elapsed:performance.now()-gmPressTime,holdMs:Number.isFinite(hold)?hold:500});
+ return gmHandInput({leftDown:gmLeftDown,shift:shiftCapture,token:gmPressedToken||gmPointerGrip,nativeDrag,elapsed:performance.now()-gmPressTime,holdMs:Number.isFinite(hold)?hold:500});
 }
 // Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
 export function springGesture(value,velocity,target,dt){
@@ -395,7 +396,7 @@ function latchTokenGrip(e){
  gmPointerGrip=true;return true;
 }
 function clearTokenGestureDrag(){
- gmDragToken=null;gmPressedToken=null;gmDragEnded=false;gmPressClient=null;gmPointerGrip=false;gmPressTime=0;gmPressMoved=false;gmLeftDown=false;
+ gmDragToken=null;gmPressedToken=null;gmDragEnded=false;gmPressClient=null;gmPointerGrip=false;gmPressTime=0;gmLeftDown=false;
 }
 function publishNativePose(){
  if(!active||!game.user.isGM||!point)return;
@@ -556,7 +557,6 @@ Hooks.once("ready",()=>{
   lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
   if(active){
    if(e.type==="pointermove")syncHeld(e);
-   if(game.user.isGM&&gmLeftDown&&gmPressClient&&e.type==="pointermove"&&Math.hypot(e.clientX-gmPressClient.x,e.clientY-gmPressClient.y)>=4)gmPressMoved=true;
    const latched=latchTokenGrip(e);
    if(releasePlantedCursor(localPin,localVisualButtons(),moved)){localPin=null;dirty=true;}
    updateLocal(lastClient);
