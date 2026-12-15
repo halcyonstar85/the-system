@@ -168,6 +168,7 @@ async function ensureResourceTiles(scene,p,{repair=false}={}){
    if(Number(tile.anchorX)!==0||Number(tile.anchorY)!==0){patch.x=data.x;patch.y=data.y;patch.anchorX=0;patch.anchorY=0;}
    if(Number(tile.elevation)!==data.elevation)patch.elevation=data.elevation;
    if(!tile.texture?.src)patch["texture.src"]=data.texture.src;
+   const artworkSort=Math.max(-1,...[...scene.tiles].filter(t=>!t.getFlag(ID,"expeditionEntity")&&Number(t.elevation)===data.elevation).map(t=>Number(t.sort)||0));if(Number(tile.sort)<=artworkSort)patch.sort=data.sort;
    if(tile.hidden)patch.hidden=false;
    if(Number(tile.alpha)===0)patch.alpha=data.alpha??.45;
    if(Object.keys(patch).length){await tile.update(patch);corrected++;}
