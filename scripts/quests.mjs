@@ -144,7 +144,19 @@ export function openQuestLog(a){
  root.addEventListener("click",async e=>{const b=e.target.closest("[data-q-action]");if(!b||b.disabled)return;try{if(["active","completed"].includes(b.dataset.qAction)){w.tab=b.dataset.qAction;w.selected=null;paintLog(a);}else if(b.dataset.qAction==="select"){w.selected=b.dataset.id;paintLog(a);}else if(b.dataset.qAction==="track"){const id=tracked(a)===w.selected?"":w.selected;await setTracked(a,id);hudActor=a;try{localStorage.setItem(hudActorKey(),a.uuid);}catch{}paintHUD();}}catch(err){catchUI(err);}});
  paintLog(a);
 }
-function preferredActor(){const selected=(canvas?.tokens?.controlled??[]).map(t=>t.actor).find(a=>a?.type==="character"&&a.isOwner);if(selected)return selected;return game.user.character?.isOwner?game.user.character:owned().find(a=>tracked(a));}
+const hasTrackedQuest=a=>!!a?.isOwner&&questStatus(entries(a)[tracked(a)])==="active";
+function preferredActor(){
+ const selected=(canvas?.tokens?.controlled??[]).map(t=>t.actor).find(a=>a?.type==="character"&&a.isOwner);
+ const assigned=game.user.character?.isOwner?game.user.character:null;
+ if(!game.user.isGM)return selected??assigned??owned().find(hasTrackedQuest);
+ return [selected,assigned,hudActor].find(hasTrackedQuest)??owned().find(hasTrackedQuest)??selected??assigned;
+}
+function clampQuestHUD(){
+ if(!hud?.isConnected)return;
+ const b=hud.getBoundingClientRect();
+ hud.style.left=Math.max(0,Math.min(innerWidth-b.width,b.left))+"px";
+ hud.style.top=Math.max(0,Math.min(innerHeight-b.height,b.top))+"px";
+}
 function paintHUD(){
  if(!hudActor?.isOwner)hudActor=preferredActor();const a=hudActor,q=entries(a)[tracked(a)];
  if(!q||questStatus(q)!=="active"){hud?.remove();hud=null;return;}
@@ -156,6 +168,7 @@ function paintHUD(){
  header.title="Drag to move objectives";header.addEventListener("dblclick",()=>openQuestLog(hudActor));
  }
  hud.lastElementChild.innerHTML='<h3>'+esc(q.title)+'</h3>'+(q.summary?'<p>'+esc(q.summary)+'</p>':"")+objectiveHTML(q);
+ clampQuestHUD();
 }
 function refresh(a){if(a?.type!=="character")return;paintLog(a);if(hudActor?.uuid===a.uuid)hudActor=a;else if(!hudActor||!tracked(hudActor))hudActor=preferredActor();paintHUD();scheduleOffers();if(manager?.root.isConnected&&(manager.progressActor===a.uuid||Object.hasOwn(entries(a),manager.id)))paintManager();}
 
@@ -312,12 +325,13 @@ function scanAdvancement(){if(!isGM())return;for(const a of actorList())syncAdva
 Hooks.once("init",()=>game.settings.register(ID,CAT,{scope:"world",config:false,type:Object,default:{},onChange:()=>{if(manager?.root.isConnected)paintManager();if(game.ready)scanAdvancement();}}));
 Hooks.once("ready",async()=>{
  const m=game.modules.get(ID);Object.assign(m.api??={},{openQuestLog,openQuestManager});
- try{const uuid=localStorage.getItem(hudActorKey());hudActor=uuid?await byActor(uuid):null;}catch{}if(!hudActor?.isOwner)hudActor=preferredActor();paintHUD();scheduleOffers();scanAdvancement();
+ try{const uuid=localStorage.getItem(hudActorKey());hudActor=uuid?await byActor(uuid):null;}catch{}if(!hudActor?.isOwner||(game.user.isGM&&!hasTrackedQuest(hudActor)))hudActor=preferredActor();paintHUD();scheduleOffers();scanAdvancement();
+ window.addEventListener("resize",clampQuestHUD);
 });
 Hooks.on("updateActor",a=>{refresh(a);if(isGM())syncAdvancement(a).catch(e=>console.warn(ID,"Profession advancement quest",e));});
 Hooks.on("updateToken",t=>{if(t.actor?.isOwner&&t.actor.type==="character"){refresh(t.actor);if(isGM())syncAdvancement(t.actor).catch(e=>console.warn(ID,"Profession advancement quest",e));}});
-Hooks.on("canvasReady",()=>{if(!hudActor?.isOwner)hudActor=preferredActor();paintHUD();scheduleOffers();scanAdvancement();});
-Hooks.on("controlToken",(t,controlled)=>{if(controlled&&t.actor?.type==="character"&&t.actor.isOwner){hudActor=t.actor;paintHUD();if(game.user.isGM&&manager?.root.isConnected){manager.progressActor=t.actor.uuid;manager.progressId=null;paintManager();}}scheduleOffers();});
+Hooks.on("canvasReady",()=>{if(!hudActor?.isOwner||(game.user.isGM&&!hasTrackedQuest(hudActor)))hudActor=preferredActor();paintHUD();scheduleOffers();scanAdvancement();});
+Hooks.on("controlToken",(t,controlled)=>{if(controlled&&t.actor?.type==="character"&&t.actor.isOwner){if(!game.user.isGM||hasTrackedQuest(t.actor)||!hasTrackedQuest(hudActor))hudActor=game.user.isGM&&!hasTrackedQuest(t.actor)?preferredActor():t.actor;paintHUD();if(game.user.isGM&&manager?.root.isConnected){manager.progressActor=t.actor.uuid;manager.progressId=null;paintManager();}}scheduleOffers();});
 Hooks.on("deleteActor",a=>{logs.get(a.uuid)?.root.remove();logs.delete(a.uuid);if(hudActor?.uuid===a.uuid){hudActor=null;paintHUD();}});
 
 async function updateIssuedQuest(template,actors=actorList(),{includeCompleted=false}={}){for(const a of actors)await serial(a,async()=>{const old=entries(a)[template.id];if(!old||(!includeCompleted&&(!["active","offered"].includes(old.status)||questStatus(old)==="completed")))return;const states=new Map(old.objectives.map(o=>[o.id,o.done]));const next={...old,...template,advancement:old.advancement??null,objectives:template.objectives.map(o=>({...o,done:questStatus(old)==="completed"&&includeCompleted?true:!!states.get(o.id)}))};await a.setFlag(ID,FLAG+"."+template.id,next);});}
