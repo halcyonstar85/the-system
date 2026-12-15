@@ -1,6 +1,6 @@
 // Passive profession specializations; trainer skills are kept in fishing-progression.
 const singleRank=new Set(["readstruggle","resolve","seasoned","capstone"]);
-const node=(id,name,rank,icon,description,requires=[])=>({id,name,rank,icon,description,requires,max:singleRank.has(id)?1:3});
+const node=(id,name,rank,icon,description,requires=[])=>({id,name,rank:({2:2,4:10,6:22,8:35,10:50})[rank]??rank,icon,description,requires,max:singleRank.has(id)?1:3});
 export const FISHING_BRANCHES=[
  {name:"Angling",nodes:[
  node("steady","Steady Cast",2,"bullseye","+1 per rank on the first fishing check."),
@@ -28,7 +28,7 @@ export const FISHING_CAPSTONE=node("capstone","Master of the Waters",10,"crown",
 export const FISHING_NODES=Object.freeze(Object.fromEntries([...FISHING_BRANCHES.flatMap(b=>b.nodes),FISHING_CAPSTONE].map(n=>[n.id,n])));
 export const fishingTalentRank=(talents,key)=>Math.min(FISHING_NODES[key]?.max??0,Math.max(0,Math.floor(Number(talents?.[key])||0)));
 export const fishingPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(FISHING_NODES).reduce((sum,k)=>sum+fishingTalentRank(p.talents,k),0));
-export const fishingTalentRequirement=(n,current)=>current===0?n.rank:current===1?Math.max(n.rank,15):Math.max(n.rank,30);
+export const fishingTalentRequirement=(n,current)=>current===0?n.rank:current===1?Math.min(45,n.rank+10):Math.min(49,n.rank+20);
 export function fishingTalentReady(p,key,rank,points){
  if(!p||points<1)return false;
  const n=FISHING_NODES[key],current=fishingTalentRank(p.talents,key);
