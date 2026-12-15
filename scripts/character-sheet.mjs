@@ -281,6 +281,27 @@ async function chooseBagForSlot(w,index){
  if(chosen){await equipStorageBag(a,chosen,index);selectBagInventory(w,chosen);}
 }
 function toggleBag(a){const w=bags.get(a.uuid);if(w?.root.isConnected){w.root.remove();bags.delete(a.uuid);return;}return openBag(a);}
+export function inventoryHotkeyActor(controlled,assigned,actors){
+ const eligible=a=>a?.type==="character"&&a.isOwner;
+ const selected=(controlled??[]).map(t=>t.actor).find(eligible);
+ if(selected)return selected;
+ if(eligible(assigned))return assigned;
+ const owned=Array.from(actors??[]).filter(eligible);
+ return owned.length===1?owned[0]:null;
+}
+let inventoryHotkeyPending=false;
+Hooks.once("init",()=>game.keybindings.register(ID,"inventory",{
+ name:"Toggle System inventory",hint:"Open or close the selected or assigned character's inventory.",
+ editable:[{key:"KeyB"}],repeat:false,onDown:()=>{
+  const a=inventoryHotkeyActor(canvas?.tokens?.controlled,game.user.character,game.actors);
+  if(!a){ui.notifications.info("Select a character or assign your player character.");return true;}
+  if(inventoryHotkeyPending)return true;
+  inventoryHotkeyPending=true;
+  Promise.resolve().then(()=>toggleBag(a)).catch(e=>{console.error(ID,e);ui.notifications.error(e.message);}).finally(()=>{inventoryHotkeyPending=false;});
+  return true;
+ }
+}));
+
 async function openBag(a,filter="all",storage=null){
  if(!a?.isOwner)return;if(storage==="bank")storage="prepared";
  try{await initializeInventory(a);await migrateOwnedLegacyBank(a);}catch(e){console.error(ID,e);ui.notifications.error(e.message);return;}
