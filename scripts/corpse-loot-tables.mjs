@@ -3,7 +3,7 @@ import {normalizeRarity} from "./item-rarity-frame.mjs";
 import {recipeSource} from "./recipe-knowledge.mjs";
 export const LOOT_TIERS=["common","uncommon","rare","epic","legendary","mythic"];
 export const lootTier=r=>LOOT_TIERS.indexOf(normalizeRarity(r)||"common");
-export const recipeDropTier=r=>LOOT_TIERS[Math.min(4,Math.max(0,Math.ceil((Number(r.rank)||1)/2)-1))];
+export const recipeDropTier=r=>LOOT_TIERS[Math.min(4,Math.max(0,Math.ceil((Number(r.rank)||1)/(r.progressionVersion===1?10:2))-1))];
 export const lootBand=cr=>{const n=Math.max(0,Number(cr)||0);return n>=23?4:n>=15?3:n>=7?2:n>=2?1:0;};
 const row=(name,type,tier="common")=>({name,type,tier});
 const gear=[row("Dagger","weapon"),row("Shortsword","weapon"),row("Spear","weapon"),row("Shield","equipment"),row("Leather Armor","equipment")];
@@ -83,7 +83,7 @@ export function rollLootPlan(info,total,{materials={},recipes={},runes={}}={},rn
  }
  if(chance("mundane"))rows.push({kind:"native",candidates:shuffle(p.items,rng),cap:0,quantity:1});
  if(chance("crafted")){
-  const maxRank=[2,4,6,8,10][band],all=Object.entries(recipes).filter(([id,r])=>!id.startsWith("create-rune-")&&!r.output?.material&&["weapon","equipment","consumable","loot"].includes(r.output?.type)&&r.rank<=maxRank&&lootTier(r.output?.system?.rarity)<=band);
+  const maxRank=[2,4,6,8,10][band],all=Object.entries(recipes).filter(([id,r])=>!id.startsWith("create-rune-")&&!r.output?.material&&["weapon","equipment","consumable","loot"].includes(r.output?.type)&&r.rank<=(r.progressionVersion===1?[10,20,30,40,50][band]:maxRank)&&lootTier(r.output?.system?.rarity)<=band);
   const preferred=all.filter(([id])=>p.recipes.includes(id));rows.push({kind:"crafted",candidates:[...shuffle(preferred,rng),...shuffle(all.filter(([id])=>!p.recipes.includes(id)),rng)].map(([id])=>id),cap:band,quantity:1});
  }
  if(chance("runes")){
