@@ -9,6 +9,7 @@ export function paceRecipe(recipe){
  if(recipe.progressionVersion===1)return recipe;
  const old=Number(recipe.rank)||1;
  return {...recipe,rank:recipe.talent==="capstone"?50:professionRecipeRank(old),constructionRank:old,progressionVersion:1,
+  xp:recipe.xp??10+Math.floor(professionRecipeRank(old)/5)*3,
   source:recipe.source??(old===1&&!recipe.talent&&!recipe.discovery?"starter":recipe.discovery||old>=6?"drop":"trainer")};
 }
 export function characterLevelBand(rank){return Math.max(1,Math.min(20,Math.ceil((Number(rank)||1)*20/50)));}
