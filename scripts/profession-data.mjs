@@ -282,8 +282,9 @@ for(const recipe of Object.values(RECIPES))if(recipe.output?.system?.description
 for(const [id,recipe] of Object.entries(RECIPES))RECIPES[id]=paceRecipe(recipe);
 // Standard equipment must become available before the magical endgame.
 for(const [id,rank] of Object.entries({"armor":3,"shield":3,"hide-armor":4,"chain-shirt":5,"ring-mail":5,"studded-leather":8,"scale-mail-metal":8,"chain-mail":10,"breastplate":12,"splint-armor":14,"half-plate":16,"plate-armor":18})){
- const recipe=RECIPES[id];if(!recipe)continue;recipe.rank=rank;recipe.source="trainer";delete recipe.talent;
+ const recipe=RECIPES[id];if(!recipe)continue;recipe.rank=rank;recipe.xp=10+Math.floor(rank/5)*3;recipe.source="trainer";delete recipe.talent;
 }
+for(const [id,talent] of [["cure-mythic","0-3"],["cut-mythic","2-3"]]){if(RECIPES[id]){RECIPES[id].rank=45;RECIPES[id].talent=talent;}}
 const addProgressionRecipe=(id,recipe)=>{
  if(RECIPES[id])throw Error("Duplicate progression recipe "+id);
  RECIPES[id]={...recipe,progressionVersion:1,output:{...recipe.output,img:recipe.output.material?materialIcon(recipe.output.material,MATERIALS[recipe.output.material]):craftedIcon(recipe,recipe.output)}};
