@@ -1,3 +1,4 @@
+import {paceRecipe,professionRecipeRank,TIER_RANKS} from "./profession-rank-band.mjs";
 import {GIZZARD_BAIT_ID,gizzardBaitMaterial} from "./gizzard-bait.mjs";
 import {FISHING_THRESHOLDS,fishingTitle} from "./fishing-progression.mjs";
 import {immersiveItemDescription} from "./crafted-weapon-rank.mjs";
@@ -21,7 +22,7 @@ export const normalizeProfessionXP=x=>{
 export const rankOf=(x,k)=>Math.max(1,thresholdsFor(k).filter(n=>normalizeProfessionXP(x)>=n).length);
 export const professionTitle=(rank,key)=>harvestTitle(rank);
 export const pointsOf=(p,d)=>d?.name==="Harvesting"?harvestPoints(p,rankOf(p.xp,"harvesting")):d?.name==="Mining"?miningPoints(p,rankOf(p.xp,"mining")):d?.name==="Cooking"?cookingPoints(p,rankOf(p.xp,"cooking")):d?.name==="Fishing"?fishingPoints(p,rankOf(p.xp,"fishing")):Math.max(0,rankOf(p.xp)-1-Object.values(p.talents??{}).filter(Boolean).length);
-const b=(name,...nodes)=>({name,nodes:nodes.map(([name,description],i)=>({name,description,rank:[2,4,6,8][i]}))});
+const b=(name,...nodes)=>({name,nodes:nodes.map(([name,description],i)=>({name,description,rank:[2,10,20,35][i]}))});
 const p=(name,category,icon,capstone,...branches)=>({name,category,icon,capstone,branches});
 export const PROFESSIONS={
  blacksmithing:p("Blacksmithing","craft","hammer","Legendary Forge",
@@ -54,7 +55,7 @@ export const PROFESSIONS={
  b("Restoration",["Fragments","Identify reconstructable artifacts."],["Relic Assembly","Unlock restoration recipes."],["Ancient Devices","Unlock lost mechanisms."],["Master Restorer","Unlock exceptional restoration."]))
 };
 export const talentId=(branch,index)=>branch+"-"+index;
-export const talentReady=(p,d,k)=>{if(d.name==="Fishing")return fishingTalentReady(p,k,rankOf(p.xp,"fishing"),pointsOf(p,d));if(d.name==="Harvesting")return harvestTalentReady(p,k,rankOf(p.xp,"harvesting"));if(d.name==="Mining")return miningTalentReady(p,k,rankOf(p.xp,"mining"));if(d.name==="Cooking")return cookingTalentReady(p,k,rankOf(p.xp,"cooking"));if(p.talents?.[k]||pointsOf(p)<1)return false;if(k==="capstone")return rankOf(p.xp)>=10&&d.branches.some((b,i)=>b.nodes.every((n,j)=>p.talents?.[talentId(i,j)]));const [i,j]=k.split("-").map(Number),n=d.branches[i]?.nodes[j];return !!n&&rankOf(p.xp)>=n.rank&&(j===0||p.talents?.[talentId(i,j-1)]);};
+export const talentReady=(p,d,k)=>{if(d.name==="Fishing")return fishingTalentReady(p,k,rankOf(p.xp,"fishing"),pointsOf(p,d));if(d.name==="Harvesting")return harvestTalentReady(p,k,rankOf(p.xp,"harvesting"));if(d.name==="Mining")return miningTalentReady(p,k,rankOf(p.xp,"mining"));if(d.name==="Cooking")return cookingTalentReady(p,k,rankOf(p.xp,"cooking"));if(p.talents?.[k]||pointsOf(p)<1)return false;if(k==="capstone")return rankOf(p.xp)>=50&&d.branches.some((b,i)=>b.nodes.every((n,j)=>p.talents?.[talentId(i,j)]));const [i,j]=k.split("-").map(Number),n=d.branches[i]?.nodes[j];return !!n&&rankOf(p.xp)>=n.rank&&(j===0||p.talents?.[talentId(i,j-1)]);};
 const m=(name,rarity,tags)=>({name,rarity,tags:tags.split(" "),img:tags.includes("metal")?"icons/commodities/metal/ingot-iron.webp":tags.includes("essence")?"icons/commodities/gems/gem-faceted-round-blue.webp":"icons/commodities/materials/feather-white.webp"});
 export const MATERIALS={...JEWELS,...runeMaterials(),[GIZZARD_BAIT_ID]:gizzardBaitMaterial(),
  iron:m("Iron Ore","common","metal ore"),silver:m("Silver Ore","uncommon","metal ore"),coal:m("Coal","common","fuel"),metal:m("Iron Ingot","common","metal"),alloy:m("Tempered Alloy","uncommon","metal"),herb:m("Medicinal Herb","common","herb reagent"),fungus:m("Cave Mushroom","common","herb reagent"),vial:m("Glass Vial","common","container"),solvent:m("Alchemical Solvent","common","reagent"),hide:m("Raw Hide","common","hide raw-hide organic"),leather:m("Cured Leather","common","hide organic"),bone:m("Bone","common","bone organic"),meat:m("Meat","common","food meat organic"),tooth:m("Fang","common","bone organic"),chitin:m("Chitin","uncommon","hide chitin organic"),silk:m("Spider Silk","uncommon","fiber organic"),venom:m("Venom Sac","uncommon","venom reagent organic"),scale:m("Dragon Scale","rare","hide scale organic"),elemental:m("Elemental Essence","rare","essence reagent"),spectral:m("Spectral Essence","rare","essence reagent"),radiant:m("Radiant Essence","rare","essence reagent"),infernal:m("Infernal Ichor","rare","essence reagent"),psychic:m("Psychic Residue","rare","essence reagent"),fey:m("Glamour Dust","uncommon","essence reagent"),gel:m("Ooze Gel","uncommon","reagent organic"),sap:m("Enchanted Sap","uncommon","reagent herb"),spore:m("Magical Spore","uncommon","herb reagent"),cloth:m("Linen Cloth","common","fiber"),thread:m("Thread","common","fiber"),parchment:m("Parchment","common","paper"),ink:m("Magical Ink","uncommon","reagent"),scrap:m("Mechanical Scrap","common","metal salvage"),gear:m("Precision Gear","uncommon","salvage"),core:m("Power Core","rare","salvage essence"),gem:m("Uncut Amethyst","uncommon","gem uncut-jewel"),crystal:m("Crystallized Magic","rare","gem essence"),relic:m("Relic Fragment","uncommon","relic"),driderchitin:m("Drider Chitin","rare","hide chitin organic"),silkgland:m("Silk Gland","rare","fiber organic"),dridervenom:m("Potent Venom Sac","rare","venom reagent organic"),umbral:m("Umbral Heart","epic","essence boss"),fish:m("River Trout","common","fish food"),cavefish:m("Cave Eel","uncommon","fish food"),icefish:m("Frostfin","uncommon","fish food"),feyfish:m("Glimmer Carp","rare","fish food"),planarfish:m("Voidfin","rare","fish food"),inferfish:m("Emberfin","rare","fish food"),bait:m("Fishing Bait","common","bait"),treasure:m("Waterlogged Treasure","uncommon","relic")
@@ -276,3 +277,69 @@ RECIPES.harpoon.output.system.description.value="<p>A barbed harpoon fitted with
 RECIPES.harpoon.output.img=craftedIcon(RECIPES.harpoon,RECIPES.harpoon.output);
 RECIPES.harpoon.directOutput=true;
 for(const recipe of Object.values(RECIPES))if(recipe.output?.system?.description?.value)recipe.output.system.description.value=immersiveItemDescription(recipe.output.system.description.value);
+
+// Progression catalog v1: existing learned recipe IDs remain valid.
+for(const [id,recipe] of Object.entries(RECIPES))RECIPES[id]=paceRecipe(recipe);
+// Standard equipment must become available before the magical endgame.
+for(const [id,rank] of Object.entries({"armor":3,"shield":3,"hide-armor":4,"chain-shirt":5,"ring-mail":5,"studded-leather":8,"scale-mail-metal":8,"chain-mail":10,"breastplate":12,"splint-armor":14,"half-plate":16,"plate-armor":18})){
+ const recipe=RECIPES[id];if(!recipe)continue;recipe.rank=rank;recipe.source=rank<=5?"trainer":"trainer";delete recipe.talent;
+}
+const addProgressionRecipe=(id,recipe)=>{
+ if(RECIPES[id])throw Error("Duplicate progression recipe "+id);
+ RECIPES[id]={...recipe,progressionVersion:1,output:{...recipe.output,img:recipe.output.material?materialIcon(recipe.output.material,MATERIALS[recipe.output.material]):craftedIcon(recipe,recipe.output)}};
+};
+MATERIALS["leather-uncommon"]={...m("Uncommon Cured Leather","uncommon","hide organic cured-leather"),img:materialIcon("leather-uncommon",m("Uncommon Cured Leather","uncommon","hide organic cured-leather"))};
+addProgressionRecipe("cure-uncommon",r("leatherworking","Cure Uncommon Hide",5,{"tag:raw-hide:uncommon:exact":2},30,mat("leather-uncommon",2),{source:"trainer",fixedMaterialTier:true,talent:"0-0"}));
+// Six material grades provide repeatable equipment upgrades for each combat role.
+// The native base item supplies attack activities, weapon properties and armor requirements.
+const forgeGrades=["common","uncommon","rare","epic","legendary","mythic"];
+const forgeNames=["","Tempered ","Mithral ","Adamantine ","Astral ","Voidmetal "];
+const hideNames=["","Reinforced ","Runewoven ","Exalted ","Sovereign ","Planar "];
+const weaponFamilies=[
+ ["dagger","Dagger","simpleM",2],["mace","Mace","simpleM",3],["spear","Spear","simpleM",3],
+ ["quarterstaff","Quarterstaff","simpleM",2],["handaxe","Handaxe","simpleM",3],["light-hammer","Light Hammer","simpleM",2],
+ ["shortsword","Shortsword","martialM",4],["rapier","Rapier","martialM",4],["longsword","Longsword","martialM",5],
+ ["battleaxe","Battleaxe","martialM",5],["warhammer","Warhammer","martialM",5],["greatsword","Greatsword","martialM",7],
+ ["greataxe","Greataxe","martialM",7],["maul","Maul","martialM",7],["glaive","Glaive","martialM",6],
+ ["shortbow","Shortbow","simpleR",3],["longbow","Longbow","martialR",5],["light-crossbow","Light Crossbow","simpleR",4],["heavy-crossbow","Heavy Crossbow","martialR",6]
+];
+for(const [key,name,category,metal] of weaponFamilies){
+ for(let i=0;i<forgeGrades.length;i++){
+  if(i===0&&key==="dagger")continue;
+  const tier=forgeGrades[i],rank=i===0?(category.startsWith("martial")?3:1):TIER_RANKS[i]+(category.startsWith("martial")?2:0);
+  const label=forgeNames[i]+name,tag="tag:forge-metal:"+tier+":exact",ingredients={[tag]:metal+i};
+  if(category.endsWith("R"))ingredients.thread=2+i;
+  else if(metal>=4)ingredients["armor-straps"]=1;
+  addProgressionRecipe("forge-"+key+"-"+tier,r("blacksmithing",label,rank,ingredients,60+30*i,{lookup:name,name:label,type:"weapon",system:{type:{value:category}}},{source:i>=4?"drop":rank===1?"starter":"trainer",constructionRank:[1,2,4,6,8,10][i],runeStructure:[tag],qualitySetsRarity:true,gearCategory:"weapon",xp:10+i*5}));
+ }
+}
+const armorFamilies=[
+ ["armor","Leather Armor","light","leatherworking"],["studded-leather","Studded Leather Armor","light","leatherworking"],["hide-armor","Hide Armor","medium","leatherworking"],
+ ["padded-armor","Padded Armor","light","tailoring"],["chain-shirt","Chain Shirt","medium","blacksmithing"],["scale-mail-metal","Scale Mail","medium","blacksmithing"],
+ ["breastplate","Breastplate","medium","blacksmithing"],["half-plate","Half Plate Armor","medium","blacksmithing"],["ring-mail","Ring Mail","heavy","blacksmithing"],
+ ["chain-mail","Chain Mail","heavy","blacksmithing"],["splint-armor","Splint Armor","heavy","blacksmithing"],["plate-armor","Plate Armor","heavy","blacksmithing"],["shield","Shield","shield","blacksmithing"]
+];
+for(const [key,name,type,profession] of armorFamilies){
+ const base=RECIPES[key];if(!base)continue;
+ for(let i=1;i<forgeGrades.length;i++){
+  const tier=forgeGrades[i],rank=Math.max(base.rank,TIER_RANKS[i]+(type==="heavy"&&key==="plate-armor"?3:0));
+  const tag=(profession==="blacksmithing"?"tag:forge-metal":profession==="tailoring"?"tag:cloth":"tag:cured-leather")+":"+tier+":exact";
+  const ingredients={...base.ingredients};const primary=Object.keys(ingredients).find(k=>k.startsWith(profession==="blacksmithing"?"tag:forge-metal":profession==="tailoring"?"tag:cloth":"tag:cured-leather"));if(!primary)continue;
+  ingredients[tag]=ingredients[primary]+i;delete ingredients[primary];
+  const label=(profession==="blacksmithing"?forgeNames:hideNames)[i]+name;
+  addProgressionRecipe("upgrade-"+key+"-"+tier,r(profession,label,rank,ingredients,base.minutes+30*i,{lookup:base.output.lookup??name,name:label,type:"equipment",system:{type:{value:type}}},{source:i>=4?"drop":"trainer",armorTrade:true,gearCategory:"armor",runeStructure:[tag],qualitySetsRarity:true,xp:12+i*6}));
+ }
+}
+for(const [id,name,rank,tier,herbs] of [["greater","Potion of Greater Healing",12,"uncommon",3],["superior","Potion of Superior Healing",25,"rare",4],["supreme","Potion of Supreme Healing",38,"epic",5]]){
+ addProgressionRecipe("healing-"+id,r("alchemy",name,rank,{["tag:botanical:"+tier]:herbs,solvent:2,vial:1},30,{lookup:name,type:"consumable"},{source:"trainer",restorative:true,xp:15+Math.floor(rank/2)}));
+}
+for(const [i,tier] of forgeGrades.entries()){
+ if(!i)continue;
+ const rank=TIER_RANKS[i]+2, label=["","Trail","Hunter's","Expedition","Sovereign","Planar"][i]+" Rations";
+ addProgressionRecipe("rations-"+tier,r("cooking",label,rank,{["tag:food:"+tier]:2,herb:1},1,result(label,mealDescription(meal(1,2+i*2)),"consumable",{rarity:["common","uncommon","rare","veryRare","legendary","artifact"][i]}),{source:"trainer",meal:meal(1,2+i*2),primaryIngredient:"tag:food:"+tier,xp:10+i*5}));
+}
+for(const [i,tier] of forgeGrades.entries()){
+ if(!i)continue;
+ const rank=TIER_RANKS[i]+2,label=["","Preserved Curio","Restored Antiquity","Ancient Artifact","Sovereign Relic","Planar Relic"][i];
+ addProgressionRecipe("restore-relic-"+tier,r("archaeology",label,rank,{relic:2+i,["tag:essence:"+tier]:1,solvent:1,cloth:1},30+i*15,result(label,"A carefully restored relic, ready for appraisal and trade.","loot",{rarity:["common","uncommon","rare","veryRare","legendary","artifact"][i]}),{source:"trainer",xp:12+i*6}));
+}
