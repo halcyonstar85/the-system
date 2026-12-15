@@ -1,0 +1,36 @@
+name: Verify polished inventory and clean bag artwork
+on:
+  push:
+    branches: [polished-inventory]
+    paths:
+      - scripts/character-sheet.mjs
+      - scripts/inventory-storage.mjs
+      - styles/character-sheet.css
+      - tests/combined-bag-inventory.test.mjs
+      - tools/clean-bag-matte.py
+      - .github/workflows/polished-inventory.yml
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: polished-inventory
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check scripts/character-sheet.mjs && node --check scripts/inventory-storage.mjs
+      - run: node --test tests/combined-bag-inventory.test.mjs tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/profession-slot-tackle-box.test.mjs tests/fishing-bag-vendor-audit.test.mjs tests/window-manager.test.mjs tests/fishing-transaction.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: python tools/clean-bag-matte.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/bags
+          git diff --cached --quiet || git commit -m "Preserve original bag art with transparent backgrounds"
+          git push origin HEAD:polished-inventory

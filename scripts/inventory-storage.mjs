@@ -893,11 +893,19 @@ export function chooseStorage(w,v){
  if(w.storage==="bag"&&v.extras.some(b=>id(b)===w.bagId))return {key:w.bagId,...v.zones.get(w.bagId)};
  w.storage="prepared";w.bagId=null;return {key:"prepared",...v.zones.get("prepared")};
 }
-// The main backpack view can include active equipped bags, but never packed
+// The main backpack view includes active equipped bags, but never packed
 // storage, potion belt, inactive bags, or overflow. Each zone keeps its slot IDs.
+// Accelerate smoothly towards either edge of the scrollable slot area.
+export function inventoryDragScrollVelocity(y,top,bottom){
+ const height=bottom-top;if(!Number.isFinite(y)||!Number.isFinite(height)||height<=0)return 0;
+ const edge=Math.min(76,height/3);
+ if(y<top+edge)return -Math.round(880*Math.min(1,(top+edge-y)/edge)**1.5);
+ if(y>bottom-edge)return Math.round(880*Math.min(1,(y-bottom+edge)/edge)**1.5);
+ return 0;
+}
 export function displayedInventoryZones(w,v){
  const zone=chooseStorage(w,v);
- if(zone.key!=="prepared"||w.showAll===false)return [zone];
+ if(zone.key!=="prepared")return [zone];
  return [zone,...v.extras.map(b=>({key:id(b),...v.zones.get(id(b))})).filter(z=>v.zones.has(z.key))];
 }
 export function stackRoom(zone,item){return (zone?.items??[]).filter(i=>sameInventoryStack(i,item)).reduce((n,i)=>n+Math.max(0,stackSize(i)-Number(i.system.quantity??1)),0);}
