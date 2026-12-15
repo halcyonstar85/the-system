@@ -1,6 +1,7 @@
 import {installScaleGrip} from "./hud-scale.mjs";
 const ID="the-system";
-const records=new Map();
+const records=new Map(), nativeRecords=new Map();
+const isNativePanel=key=>key==="players"||key==="navigation";
 let layout={},timer,ready=false,refreshQueued=false;
 const targets={controls:{selector:"#scene-controls, #controls",name:"Scene Controls"},hotbar:{selector:"#hotbar",name:"Hotbar"},players:{selector:"#players, #player-list",name:"Player List"},navigation:{selector:"#navigation, #scene-navigation",name:"Scene / Layer Navigation"}};
 function save(){clearTimeout(timer);timer=setTimeout(()=>game.settings.set(ID,"hudLayout",foundry.utils.deepClone(layout)).catch(console.error),200);}
@@ -17,7 +18,56 @@ function clamp(r){const {root}=r,box=root.getBoundingClientRect();const left=Mat
 function remember(r){layout[r.key]={...layout[r.key],...clamp(r),scale:Number(r.root.style.zoom)||1,locked:r.root.classList.contains("ccs-locked"),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};save();}
 function detach(r){if(!r.el)return;r.el.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");for(const node of r.el.querySelectorAll(".ccs-macro-list,.ccs-hotbar-grid,.ccs-hotbar-utility-group,.ccs-hotbar-utility-button,.ccs-macro-wrapper"))node.classList.remove("ccs-macro-list","ccs-hotbar-grid","ccs-hotbar-utility-group","ccs-hotbar-utility-button","ccs-macro-wrapper");if(r.el.parentNode===r.root){if(r.marker?.isConnected)r.marker.replaceWith(r.el);else if(r.originalParent?.isConnected)r.originalParent.append(r.el);}r.marker?.remove();}
 function attach(r,el){r.el=el;r.originalParent=el.parentElement;r.marker=document.createComment("ccs-hud-original-position");el.before(r.marker);r.root.append(el);el.classList.add("ccs-hud-native");}
-function restore(key){const r=records.get(key);if(!r)return;detach(r);r.root.remove();records.delete(key);}
+function restoreNative(key){
+ const r=nativeRecords.get(key);if(!r)return;
+ r.abort.abort();r.el.classList.remove("ccs-native-panel-positioned");
+ r.el.style.removeProperty("--ccs-panel-left");r.el.style.removeProperty("--ccs-panel-top");
+ nativeRecords.delete(key);
+}
+function positionNative(r,left,top){
+ if(!Number.isFinite(left)||!Number.isFinite(top))return;
+ const el=r.el;
+ el.classList.add("ccs-native-panel-positioned");
+ el.style.setProperty("--ccs-panel-left",left+"px");el.style.setProperty("--ccs-panel-top",top+"px");
+ const b=el.getBoundingClientRect();
+ left+=Math.max(0,Math.min(Math.max(0,innerWidth-b.width),b.left))-b.left;
+ top+=Math.max(0,Math.min(Math.max(0,innerHeight-b.height),b.top))-b.top;
+ el.style.setProperty("--ccs-panel-left",left+"px");el.style.setProperty("--ccs-panel-top",top+"px");
+}
+function refreshNative(key,el){
+ let r=nativeRecords.get(key);
+ if(r?.el===el)return;
+ restoreNative(key);
+ const abort=new AbortController();r={el,abort,key};nativeRecords.set(key,r);
+ const stored=layout[key];
+ if(Number.isFinite(stored?.left)&&Number.isFinite(stored?.top))positionNative(r,stored.left,stored.top+(stored.nativePosition?0:28));
+ if(!game.user.isGM)return;
+ let drag=null,suppressClick=false;
+ const opts={capture:true,signal:abort.signal};
+ el.addEventListener("pointerdown",e=>{
+  if(e.button!==0||!e.altKey)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const b=el.getBoundingClientRect();drag={id:e.pointerId,dx:e.clientX-b.left,dy:e.clientY-b.top};
+  suppressClick=true;el.setPointerCapture(e.pointerId);
+ },opts);
+ el.addEventListener("pointermove",e=>{
+  if(drag?.id!==e.pointerId)return;
+  e.preventDefault();e.stopImmediatePropagation();positionNative(r,e.clientX-drag.dx,e.clientY-drag.dy);
+ },opts);
+ function finish(e){
+  if(drag?.id!==e.pointerId)return;
+  drag=null;
+  if(el.classList.contains("ccs-native-panel-positioned")){
+   const b=el.getBoundingClientRect();layout[key]={left:b.left,top:b.top,width:b.width,height:b.height,nativePosition:true};save();
+  }
+  if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
+ }
+ el.addEventListener("pointerup",e=>{if(drag?.id!==e.pointerId)return;e.preventDefault();e.stopImmediatePropagation();finish(e);},opts);
+ el.addEventListener("pointercancel",finish,opts);
+ el.addEventListener("lostpointercapture",finish,opts);
+ el.addEventListener("click",e=>{if(suppressClick&&e.altKey){e.preventDefault();e.stopImmediatePropagation();}suppressClick=false;},opts);
+}
+function restore(key){if(isNativePanel(key)){restoreNative(key);return;}const r=records.get(key);if(!r)return;detach(r);r.root.remove();records.delete(key);}
 function markMacroList(el){
  const candidates=[...el.querySelectorAll("#macro-list,.macro-list,.macro-slots,[data-slot],.macro,.macro-slot,[data-macro-id]")];
  const counts=new Map();
@@ -53,6 +103,7 @@ function refresh(key){
  syncHUDPreferences();
  if(!game.settings.get(ID,({hotbar:"themedHotbar",controls:"floatingControls",players:"floatingPlayers",navigation:"floatingNavigation"})[key])){restore(key);return;}
  const el=locate(key);if(!el?.isConnected)return;
+ if(isNativePanel(key)){refreshNative(key,el);return;}
  let r=records.get(key);
  if(r){if(!r.root.isConnected)document.body.append(r.root);if(r.el!==el){detach(r);attach(r,el);}else if(el.parentNode!==r.root){r.marker?.remove();attach(r,el);}else el.classList.add("ccs-hud-native");align(r);clamp(r);return;}
  const p=el.getBoundingClientRect(),stored=layout[key]??{};
@@ -90,7 +141,7 @@ Hooks.once("ready",()=>{
   }
  });
  observer.observe(document.body,{childList:true,subtree:true});
- window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}});
+ window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}for(const r of nativeRecords.values()){if(r.el.classList.contains("ccs-native-panel-positioned")){const b=r.el.getBoundingClientRect();positionNative(r,b.left,b.top);}}});
 });
 for(const event of ["renderSceneControls","renderHotbar","renderPlayers","renderPlayerList","renderSceneNavigation","renderNavigation","canvasReady"])Hooks.on(event,scheduleRefresh);
 Hooks.on("renderApplicationV2",app=>{
@@ -99,10 +150,11 @@ Hooks.on("renderApplicationV2",app=>{
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
  for(const r of records.values()){const b=r.root.getBoundingClientRect();layout[r.key]={...layout[r.key],left:b.left,top:b.top,width:b.width,height:b.height,scale:Number(r.root.style.zoom)||1,locked:r.root.classList.contains("ccs-locked"),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};}
+ for(const [key,r] of nativeRecords){if(!r.el.isConnected)continue;const b=r.el.getBoundingClientRect();if(b.width&&b.height)layout[key]={left:b.left,top:b.top,width:b.width,height:b.height,nativePosition:true};}
  snapshot.hud=foundry.utils.deepClone(layout);
 });
 Hooks.on("ccsApplyLayout",snapshot=>{
  if(!snapshot.hud)return;
- clearTimeout(timer);for(const key of [...records.keys()])restore(key);
+ clearTimeout(timer);for(const key of [...records.keys(),...nativeRecords.keys()])restore(key);
  layout=foundry.utils.deepClone(snapshot.hud);for(const key of Object.keys(targets))refresh(key);save();
 });
