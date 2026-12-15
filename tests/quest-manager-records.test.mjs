@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.Hooks??={once(){},on(){}};
 globalThis.window??={addEventListener(){}};
-const {questRecords,questRecordOrder,questActorName,questActorOrder,questLogRows,questWorldActors,questDeletionRecipients,questRemovalPatch,questObjectivePatch,objectiveRows,offeredQuestRecipients,questResponsePatch,wireQuestRecipientSelection}=await import("../scripts/quests.mjs");
+const {questRecords,questRecordOrder,questActorName,questActorOrder,questLogRows,questWorldActors,questDeletionRecipients,questRemovalPatch,questObjectivePatch,objectiveRows,offeredQuestRecipients,questResponsePatch,wireQuestRecipientSelection,sharedObjectiveProgress,sharedObjectivePatch}=await import("../scripts/quests.mjs");
 test("incomplete quest templates remain editable without crashing sorting or descriptions",()=>{
  const raw={z:{id:"z",type:"dynamic",title:"Z Quest",objectives:[{id:"o",text:"Find it"}]},a:{type:"system"},b:{title:42,objectives:null},bad:null,deleted:false,"-=old":null};
  const view=questRecords(raw);
@@ -71,4 +71,27 @@ test("Select All toggles eligible recipients and reflects partial selection",()=
  master.checked=true;master.events.change();assert.equal(a.checked,true);assert.equal(b.checked,true);assert.equal(disabled.checked,false);assert.equal(master.indeterminate,false);
  b.checked=false;b.events.change();assert.equal(master.indeterminate,true);assert.equal(master.checked,false);
  master.checked=false;master.events.change();assert.equal(a.checked,false);assert.equal(b.checked,false);assert.equal(master.indeterminate,false);
+});
+
+test("shared objectives aggregate mixed progress across existing recipients, including pending offers",()=>{
+ const rec=(status,done)=>({q:{status,objectives:[{id:"shared",done},{id:"other",done:false}]}});
+ const a=actor("a",rec("active",true)),b=actor("b",rec("active",false)),c=actor("c",rec("offered",false)),d=actor("d",rec("declined",false)),e=actor("e",{q:{status:"active",objectives:[{id:"personal",done:false}]}}),f=actor("f",{});
+ assert.deepEqual(sharedObjectiveProgress([a,b,c,d,e,f],"q","shared"),{total:3,done:1,checked:false,mixed:true});
+ assert.deepEqual(sharedObjectiveProgress([a],"q","shared"),{total:1,done:1,checked:true,mixed:false});
+ assert.deepEqual(sharedObjectiveProgress([d,e,f],"q","shared"),{total:0,done:0,checked:false,mixed:false});
+ const patch=sharedObjectivePatch(b,"q","shared",true);
+ assert.deepEqual(patch["flags.the-system.quests.q.objectives"],[{id:"shared",done:true},{id:"other",done:false}]);
+ assert.equal(patch["flags.the-system.quests.q.status"],"active");
+ for(const x of [a,d,e,f])assert.equal(sharedObjectivePatch(x,"q","shared",true),null);
+ assert.deepEqual(sharedObjectivePatch(c,"q","shared",true),{"flags.the-system.quests.q.objectives":[{id:"shared",done:true},{id:"other",done:false}]});
+});
+test("shared final objective completes accepted quests, clears tracking, and pending offers complete on acceptance",()=>{
+ const a=actor("a",{q:{status:"active",objectives:[{id:"last",done:false}]}},"q");
+ const p=sharedObjectivePatch(a,"q","last",true);
+ assert.equal(p["flags.the-system.quests.q.status"],"completed");
+ assert.equal(p["flags.the-system.trackedQuest"],"");
+ const b=actor("b",{q:{status:"completed",objectives:[{id:"last",done:true}]}});
+ assert.equal(sharedObjectivePatch(b,"q","last",false)["flags.the-system.quests.q.status"],"active");
+ const pending=actor("c",{q:{status:"offered",objectives:[{id:"last",done:true}]}});
+ assert.deepEqual(questResponsePatch(pending,"q",true),{"flags.the-system.quests.q.status":"completed"});
 });
