@@ -27,25 +27,19 @@
 
 /* Rotate only the artwork around the exact pointing hotspot. The label remains upright. */
 .ts-gesture-art{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:rotate(var(--ts-gesture-angle,0deg)) scaleY(var(--ts-gesture-stretch,1))}
-/* Slide the palm from the resting anchor toward the pointing pose's palm,
-   while blending the finger silhouettes. The shared cursor origin stays fixed. */
-.ts-gesture-hand[data-gesture-style="player"]{--ts-point-palm-x:7.4px;--ts-point-palm-y:37.2px}
-.ts-gesture-hand[data-gesture-style="gauntlet"]{--ts-point-palm-x:8.5px;--ts-point-palm-y:41.65px}
-.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point{transition:opacity 180ms ease-in-out,transform 180ms cubic-bezier(.25,.7,.25,1)}
-.ts-gesture-hand .ts-gesture-grab{transition:opacity 100ms ease-out}
+/* All resting and pointing silhouettes use the same index-tip origin.
+   Blend poses in place; no sliding from the palm to the fingertip. */
+.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point{transition:opacity 180ms ease-in-out}
 .ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab{opacity:0}
-.ts-gesture-hand .ts-gesture-neutral{transform:translate(0,0)}
-.ts-gesture-hand .ts-gesture-point{transform:translate(calc(-1 * var(--ts-point-palm-x,0px)),calc(-1 * var(--ts-point-palm-y,0px)))}
-.ts-gesture-hand.ts-gesture-pointing .ts-gesture-point{opacity:1;transform:translate(0,0)}
-.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
-.ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral{opacity:0;transform:translate(var(--ts-point-palm-x,0px),var(--ts-point-palm-y,0px))}
-.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
-.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-point{transform:translate(0,0)}
-/* On an actual click the visible pointing tip must immediately hit the cursor,
-   even if the idle-to-point transition was still in progress. */
-.ts-gesture-hand.ts-gesture-pressed .ts-gesture-point{transition-property:opacity;transform:translate(0,0)}
-/* Palm center (65,51) in the 109 by 114 reference artwork, scaled by .6. */
-.ts-gesture-hand[data-gesture-style="player"] svg.ts-gesture-neutral,.ts-gesture-hand[data-gesture-style="gauntlet"] svg.ts-gesture-neutral{width:65.4px;height:68.4px;left:-39px;top:-30.6px}
+.ts-gesture-hand.ts-gesture-pointing .ts-gesture-point,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
+.ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
+/* Index tip of the angled resting artwork: (5,5), rendered at .56 scale. */
+.ts-gesture-hand[data-gesture-style="player"] svg.ts-gesture-neutral,.ts-gesture-hand[data-gesture-style="gauntlet"] svg.ts-gesture-neutral{width:62.72px;height:71.68px;left:-2.8px;top:-2.8px}
+/* Fingers approach and plant at the grab contact (46,8). The CSS transform
+   pivots around that exact point, matching the parent cursor origin. */
+.ts-gesture-hand[data-gesture-style="player"] svg.ts-gesture-grab,.ts-gesture-hand[data-gesture-style="gauntlet"] svg.ts-gesture-grab{width:67px;height:73.7px;left:-30.82px;top:-5.36px;transform-origin:30.82px 5.36px;transform:scale(1.12,.87);transition:opacity 150ms ease-out,transform 220ms cubic-bezier(.2,.8,.35,1)}
+.ts-gesture-hand.ts-gesture-grabbing svg.ts-gesture-grab{transform:scale(1,1)}
 .ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{transition:top 180ms ease-in-out}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:42px}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:70px}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-grabbing .ts-gesture-name{top:71px}
 @media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab,.ts-gesture-hand .ts-gesture-name{transition:none!important}}
