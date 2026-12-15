@@ -1,3 +1,6 @@
+import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
+import {activityRoll,drawActivity} from "./expedition-activity.mjs";
+import {findExpeditionRoute} from "./expedition-movement.mjs";
 import {SCHEMA,validateAdventure} from "./expedition-import-format.mjs";
 import {partyMembers} from "./party-model.mjs";
 import {catalog,professionState} from "./professions.mjs";
@@ -103,7 +106,12 @@ function blueprint(plan,live=false){
  const lines=l.walls.map(c=>'<path d="M'+c[0]+' '+c[1]+'L'+c[2]+' '+c[3]+'" stroke="#90a8b3" stroke-width=".10"/>').join("");
  const labels=l.rooms.map(r=>'<text x="'+(r.x+r.w/2)+'" y="'+(r.y+1.5)+'" text-anchor="middle" fill="#dceef4" font-size="1.0">'+r.id+'</text>').join("");
  const markers=[...plan.enemies.flatMap(e=>{const t=live?liveToken(plan,e):null;if(live&&!alive(t))return [];return [{point:t?[(t.x-g.x+t.width*g.size/2)/g.size-.5,(t.y-g.y+t.height*g.size/2)/g.size-.5]:e.point,color:e.role==="boss"?"#ed575e":e.role==="npc"?"#c9a4e8":"#e59a83",text:e.role==="boss"?"B":e.role==="npc"?"N":"E"}];}),...plan.nodes.map(n=>({point:n.point,color:n.kind==="mining"?"#e7bf74":n.kind==="fishing"?"#70cde2":"#68c794",text:n.kind==="mining"?"M":n.kind==="fishing"?"F":"H"})),...(plan.imported?(plan.markers??[]).map(m=>({point:m.point,color:"#c9a4e8",text:({portal:"P",trap:"T",objective:"O",npc:"N",loot:"L",secret:"S",safe:"R"})[m.kind]})):[{point:roomPos(l,1,-3,2),color:"#79d5ea",text:"P"},{point:roomPos(l,beat(2),0,2),color:"#c9a4e8",text:"N"},{point:roomPos(l,beat(3),0,2),color:"#edb16a",text:"T"},{point:roomPos(l,beat(4),0,3),color:"#79d5ea",text:"O"},{point:roomPos(l,beat(5),0,1),color:"#f0d56c",text:"L"}]),...(plan.imported&&plan.puzzle?[{point:plan.puzzle.point,color:"#79d5ea",text:"O"}]:[])];
- return '<svg viewBox="0 0 '+width+' '+height+'" style="width:100%;background:#17222b;border:1px solid #47616d">'+rects+lines+labels+markers.map(o=>'<g><circle cx="'+(o.point[0]+.5)+'" cy="'+(o.point[1]+.5)+'" r=".48" fill="'+o.color+'"/><text x="'+(o.point[0]+.5)+'" y="'+(o.point[1]+.76)+'" text-anchor="middle" font-size=".65" fill="#101820">'+o.text+'</text></g>').join("")+'</svg>';
+ const center=id=>{const r=l.rooms.find(r=>r.id===id);return r?[r.x+r.w/2,r.y+r.h/2]:null;};
+ const path=p=>'<polyline points="'+p.points.map(([x,y])=>(x+.5)+","+(y+.5)).join(" ")+'" fill="none" stroke="#58717e" stroke-width=".8" stroke-linejoin="round"/>';
+ const pending=live&&plan.pending,from=pending&&center(pending.from),to=pending&&center(pending.to);
+ const arrow=from&&to?'<path d="M'+from.join(" ")+' L'+to.join(" ")+'" stroke="#e98185" stroke-width=".25" stroke-dasharray=".6 .4" fill="none" marker-end="url(#ts-apex-arrow)"/>':"";
+ const party=live?[...game.scenes.get(plan.sceneId)?.tokens??[]].filter(t=>t.actor?.type==="character"&&!t.hidden).map(t=>{const x=(t.x-g.x+t.width*g.size/2)/g.size,y=(t.y-g.y+t.height*g.size/2)/g.size;return '<circle cx="'+x+'" cy="'+y+'" r=".65" fill="none" stroke="#7ed9ee" stroke-width=".22"/><circle cx="'+x+'" cy="'+y+'" r=".22" fill="#7ed9ee"/>';}).join(""):"";
+ return '<svg viewBox="0 0 '+width+' '+height+'" style="width:100%;background:#17222b;border:1px solid #47616d"><defs><marker id="ts-apex-arrow" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5" fill="none" stroke="#e98185"/></marker></defs>'+(plan.sourceSceneId?l.paths.map(path).join(""):"")+rects+lines+labels+arrow+party+markers.map(o=>'<g><circle cx="'+(o.point[0]+.5)+'" cy="'+(o.point[1]+.5)+'" r=".48" fill="'+o.color+'"/><text x="'+(o.point[0]+.5)+'" y="'+(o.point[1]+.76)+'" text-anchor="middle" font-size=".65" fill="#101820">'+o.text+'</text></g>').join("")+'</svg>';
 }
 async function planAdventure(p,biome,mission,difficulty){
  const b=BIOMES[biome],m=MISSIONS[mission],l=makeLayout(roll(2)===2,roll(2)===2),avg=Math.round(p.reduce((s,a)=>s+level(a),0)/p.length),threshold=budget(p),maxCR=Math.max(...p.map(level))+Math.floor(avg/4);
@@ -168,7 +176,7 @@ async function build(plan){
 function linked(){const scene=canvas?.scene,j=game.journal.get(scene?.getFlag(ID,"expeditionJournal"));return j?.getFlag(ID,FLAG)?j:null;}
 function plans(){return [...game.journal].filter(j=>j.getFlag(ID,FLAG)?.sceneId&&game.scenes.get(j.getFlag(ID,FLAG).sceneId));}
 function positionRoom(p,t){if(!t)return null;const g=geometry(p),x=(t.x-g.x+Number(t.width)*g.size/2)/g.size,y=(t.y-g.y+Number(t.height)*g.size/2)/g.size;return p.layout.rooms.find(r=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)?.id??null;}
-function liveToken(p,e){return game.scenes.get(p.sceneId)?.tokens.get(e.tokenId);}
+function liveToken(p,e){if(!e)return null;const tokens=game.scenes.get(p.sceneId)?.tokens;return tokens?.get(e.tokenId)??[...tokens??[]].find(t=>t.getFlag(ID,"expeditionEntity")===e.id)??null;}
 function alive(t){return !!t?.actor&&Number(t.actor.system?.attributes?.hp?.value)>0;}
 function adjacent(p,r,territory=null){return p.layout.paths.filter(x=>x.a===r||x.b===r).map(x=>x.a===r?x.b:x.a).filter(x=>!territory||territory.includes(x));}
 function nextRoom(p,from,to,territory=null){if(from===to)return from;const q=[[from]],seen=new Set([from]);while(q.length){const path=q.shift();for(const n of adjacent(p,path.at(-1),territory))if(!seen.has(n)){const x=[...path,n];if(n===to)return x[1];seen.add(n);q.push(x);}}return from;}
@@ -178,29 +186,66 @@ function movement(p,e,behavior,disturbance){
  return target===from?null:{entity:e.id,from,to:target};
 }
 async function movePending(j,p){
- const pending=p.pending;if(!pending)return;
+ const pending=p.pending;if(!pending)throw Error("No pending movement.");
  const e=p.enemies.find(e=>e.id===pending.entity),t=liveToken(p,e),scene=game.scenes.get(p.sceneId);
  if(!alive(t)||positionRoom(p,t)!==pending.from)throw Error("Creature moved or died; dismiss the stale movement.");
- if(p.sourceSceneId)throw Error("Existing map: move the creature manually along the actual map route, then dismiss the suggestion.");
  if(!t.hidden)throw Error("Creature is visible. Move it manually along the corridor, then dismiss the suggestion.");
- if(game.combat?.started&&game.combat.scene?.id===scene.id)throw Error("Resolve movement in initiative while combat is active.");
- const r=p.layout.rooms.find(r=>r.id===pending.to),w=Number(t.width),h=Number(t.height),occupied=[...scene.tokens].filter(o=>o.id!==t.id);
- const spots=[];for(let y=r.y+1;y<=r.y+r.h-h-1;y++)for(let x=r.x+1;x<=r.x+r.w-w-1;x++)if(!occupied.some(o=>x*G<o.x+o.width*G&&(x+w)*G>o.x&&y*G<o.y+o.height*G&&(y+h)*G>o.y))spots.push({x:x*G,y:y*G});
- if(!spots.length)throw Error("No open space in destination; move manually.");
- await t.update(spots[Math.floor(spots.length/2)]);p.log.unshift("Moved "+e.name+" from room "+pending.from+" to "+pending.to+".");p.pending=null;await j.setFlag(ID,FLAG,p);
+ if(game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===scene.id))throw Error("Resolve movement in initiative while combat is active.");
+ if(canvas.scene?.id!==scene.id)throw Error("Open the expedition scene before applying movement.");
+ const r=p.layout.rooms.find(r=>r.id===pending.to),g=geometry(p),others=[...scene.tokens].filter(o=>o.id!==t.id);
+ const route=findExpeditionRoute(p.layout,g,t,r,others);
+ if(p.sourceSceneId)throw Error("Completed map: move along the actual route manually. Imported room zones are not a collision mesh.");
+ if(!route?.length)throw Error("No traversable route for this creature's footprint. Move manually or dismiss.");
+ const before={x:t.x,y:t.y},dest=route.at(-1);
+ if(typeof t.move!=="function")throw Error("Foundry token movement API unavailable.");
+ const moved=await t.move(route,{animate:false,pan:false,showRuler:false,constrainOptions:{ignoreCost:true}});
+ const actual=scene.tokens.get(t.id);
+ if(!moved||!actual||positionRoom(p,actual)!==pending.to||actual.x===before.x&&actual.y===before.y){
+  const current=positionRoom(p,actual);
+  p.log.unshift("Movement stopped: "+e.name+" · current location "+(current?"room "+current:"corridor")+".");
+  if(current!==pending.from)p.pending=null;
+  await j.setFlag(ID,FLAG,p);
+  throw Error("Foundry stopped the movement. Current location: "+(current?"room "+current:"corridor")+". Check walls, regions, token size or movement restrictions.");
+ }
+ p.log.unshift("Moved "+(e.label||e.name)+" from room "+pending.from+" to "+pending.to+" · "+actual.x+", "+actual.y+" px.");
+ p.pending=null;await j.setFlag(ID,FLAG,p);ui.notifications.info((e.label||e.name)+" moved to room "+pending.to+".");
 }
+function livingPatrols(p){return p.enemies.filter(e=>e.role!=="boss"&&e.role!=="npc"&&alive(liveToken(p,e)));}
 async function advance(j,p,noise,room,worldClock){
  if(p.status==="closed")throw Error("The expedition clearance window has expired.");
  if(p.pending)throw Error("Resolve or dismiss the existing movement first.");
- if(game.combat?.started&&game.combat.scene?.id===p.sceneId)throw Error("Finish combat before advancing exploration time.");
- const a=roll(),b=noise==="Loud"?roll():null,r=b===null?a:Math.min(a,b),apex=p.enemies.find(e=>e.id===p.bossId);let msg="Turn "+(p.turn+1)+" · d6 "+a+(b?" / "+b:"")+" · ";
- p.turn++;p.noise=noise;p.partyRoom=room;let events=[];
- if(r===1||noise==="Extreme"){const behavior=roll();if(alive(liveToken(p,apex))){events.push("Apex "+["rests","returns toward lair","patrols","investigates disturbance","searches","changes territory"][behavior-1]+" ("+behavior+"). "+p.omen+(behavior===6&&p.bossProfile?.special?" Special: "+p.bossProfile.special:""));p.pending=movement(p,apex,behavior,room);if((noise==="Loud"||noise==="Extreme")&&[4,5].includes(behavior)&&p.awareness==="Unaware")p.awareness="Suspicious";}else events.push("Apex absent or defeated.");}
- if(r===2&&!p.pending){const patrol=pick(p.enemies.filter(e=>e.role!=="boss"&&e.role!=="npc"&&alive(liveToken(p,e))));if(patrol){p.pending=movement(p,patrol,noise==="Loud"?4:3,room);events.push("Patrol activity: "+patrol.name);}else events.push("No living patrols.");}
- if(r===3)events.push(p.event);if(r===4)events.push(p.omen);if(r>=5&&noise!=="Extreme")events.push("Quiet.");
- if(p.pending)events.push("Proposed movement "+p.pending.from+" → "+p.pending.to+".");
+ if(game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===p.sceneId))throw Error("Finish combat before advancing exploration time.");
+ const {a,b,r,apex:apexCheck,kind}=activityRoll(noise),apex=p.enemies.find(e=>e.id===p.bossId);
+ p.turn++;p.noise=noise;p.partyRoom=room;const events=[];let category="Quiet";
+ if(apexCheck){
+  const behavior=roll();category="Apex activity";
+  if(alive(liveToken(p,apex))){
+   const current=positionRoom(p,liveToken(p,apex));
+   let move=movement(p,apex,behavior,room);
+   // A hunting apex seeks a disturbance more consistently; stationary results remain valid.
+   if(!move&&behavior>=3&&current&&current!==room)move=movement(p,apex,3,room);
+   p.pending=move;
+   events.push((apex.label||apex.name)+" "+["rests","returns toward its lair","patrols","investigates a disturbance","searches for intruders","changes territory"][behavior-1]+".");
+   if(behavior===6&&p.bossProfile?.special)events.push(p.bossProfile.special);
+   events.push(drawActivity(p,"omen"));
+   if((noise==="Loud"||noise==="Extreme")&&[4,5].includes(behavior)){
+    const states=["Unaware","Suspicious","Searching","Hunting","Engaged"],i=states.indexOf(p.awareness);
+    if(i>=0&&i<3)p.awareness=states[i+1];
+   }
+  }else{category="Omen";events.push(drawActivity(p,"omen"));}
+ }
+ if(kind==="patrol"&&!p.pending){
+  const patrols=livingPatrols(p),moves=patrols.map(e=>({e,move:movement(p,e,noise==="Loud"||noise==="Extreme"?4:3,room)})).filter(x=>x.move);
+  if(moves.length){const chosen=pick(moves);p.pending=chosen.move;category=apexCheck?category+" / Patrol":"Patrol activity";events.push((chosen.e.label||chosen.e.name)+" changes position.");}
+  else{category=apexCheck?category:"Quiet";events.push(patrols.length?"Nearby patrols hold position.":"No living patrols remain.");}
+ }
+ if(["environment","omen","opportunity"].includes(kind)){category=apexCheck?category+" / "+kind:({environment:"Environmental activity",omen:"Omen",opportunity:"Opportunity"})[kind];events.push(drawActivity(p,kind));}
+ if(kind==="quiet"&&!apexCheck)events.push("Quiet. The party hears no significant new activity.");
+ if(p.pending)events.push("Proposed movement: room "+p.pending.from+" → room "+p.pending.to+".");
  if(p.status==="cleared"&&p.turn>=(p.portalClosesTurn??Infinity)){p.status="closed";events.push("The 24-hour expedition window has expired; close the portal manually.");}
- p.log=[msg+events.join(" "),...p.log].slice(0,100);await j.setFlag(ID,FLAG,p);
+ p.lastActivity={turn:p.turn,dice:[a,...(b===null?[]:[b])],category,description:events.filter(Boolean).join(" ")};
+ p.log=["Turn "+p.turn+" · d6 "+a+(b?" / "+b:"")+" · "+p.lastActivity.description,...p.log].slice(0,100);
+ await j.setFlag(ID,FLAG,p);
  if(worldClock){try{await game.time.advance(600);}catch(e){ui.notifications.warn("Dungeon turn saved; world clock advance failed. Adjust time manually.");}}
 }
 const select=(name,rows)=>'<select name="'+name+'">'+rows.map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join("")+'</select>';
