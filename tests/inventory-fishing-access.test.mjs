@@ -17,12 +17,17 @@ test("identical materials ignore bag provenance, but not rarity or species",()=>
  assert.equal(inventoryStackKey({...a,type:"equipment"}),null);
  assert.equal(inventoryStackKey({...a,type:"consumable",name:"Potion of Healing",system:{type:{value:"potion"},quantity:1}}),null);
 });
-test("partial stacks consolidate only inside their destination bag",()=>{
+test("opening and refreshing inventory leaves deliberately separate stacks alone",()=>{
  const rows=[item("a","packed",20),item("b","packed",10),item("c","prepared",5)];
  const p=stackNormalizationPlan(actor(rows));
- assert.deepEqual(p.deletes,["b"]);
- assert.equal(p.updates.find(x=>x._id==="a")["system.quantity"],30);
- assert.ok(!p.updates.some(x=>x._id==="c"));
+ assert.deepEqual(p.deletes,[]);assert.deepEqual(p.updates,[]);assert.deepEqual(p.creates,[]);
+});
+test("a newly acquired stack fills existing stacks without consolidating them",()=>{
+ const rows=[item("a","prepared",20),item("b","prepared",10),item("new","prepared",5)];
+ const p=stackNormalizationPlan(actor(rows),{acquiredIds:["new"]});
+ assert.deepEqual(p.deletes,["new"]);
+ assert.equal(p.updates.find(x=>x._id==="a")["system.quantity"],25);
+ assert.ok(!p.updates.some(x=>x._id==="b"));
 });
 test("a full bag accepts a transfer when the existing matching stack has room",()=>{
  const i=item("a","prepared",20),j=item("b","packed",10);
@@ -44,9 +49,10 @@ test("all resource nodes reject overflow and obelisk distance does not restrict 
  assert.equal(obeliskInRange({...token,parent:{id:"other"}},tile,{}),false);
 });
 
-test("opening inventory consolidates existing basic bait stacks with different import records",()=>{
+test("acquiring basic bait from another source fills an existing stack",()=>{
  const bait=(key,q,type,flags,price)=>item(key,"prepared",q,{name:"Fishing Bait",type,system:{quantity:q,rarity:"common",price},flags:{[ID]:{inventoryLocation:"prepared",...flags}}});
  const rows=[bait("a",8,"loot",{material:"bait",materialDefinition:{tags:["bait"]},craftWriteId:"a"},undefined),bait("b",7,"consumable",{professionPackKey:"old",craftWriteId:"b"},{value:5,denomination:"cp"})];
- const p=stackNormalizationPlan(actor(rows));
+ const p=stackNormalizationPlan(actor(rows),{acquiredIds:["b"]});
  assert.equal(p.updates.find(x=>x._id==="a")["system.quantity"],15);assert.deepEqual(p.deletes,["b"]);
+ assert.deepEqual(stackNormalizationPlan(actor(rows)).deletes,[]);
 });

@@ -1,4 +1,4 @@
-import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,matchingInventoryStacks,combineInventoryStacks,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
+import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -569,7 +569,6 @@ function installItemContext(w){
  add("Edit","edit",()=>openItemSheet(a,item,true),owned&&accessible&&(game.user.isGM||!item.getFlag(ID,"material")));
  add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),owned&&accessible&&item.canDuplicate!==false);
  if(root.classList.contains("ts-inventory-window")){
-  add("Combine Matching Stacks","layer-group",()=>combineInventoryStacks(a,item.id,()=>paintBag(w)),owned&&matchingInventoryStacks(a,item).length>0,"action");
   add("Send to Guild Bank","landmark",()=>confirmBankDeposit(a,item),owned&&bankDepositAllowed(a,item),"action");
  }
  add("Drop Item","box-open",()=>game.modules.get(ID).api.dropItem(item),owned&&accessible&&!!game.modules.get(ID)?.api?.canDropItem?.(item),"action");
@@ -583,10 +582,9 @@ function installItemContext(w){
  else if(item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))add(rawFoodItem(item)?"Eat Raw":"Use Item","dice-d20",(e)=>useItemOptions(item,e,w),owned&&usable,"action");
  if(owned&&usable&&identified&&preparableFish(item))add("Prepare Fish","fish",()=>game.modules.get(ID).api.prepareFish(item),true,"action");
  if(item.type==="spell"&&!item.getFlag("dnd5e","cachedFor"))add("Create Scroll","scroll",async()=>{const data=await Item.implementation.createScrollFromSpell(item);if(data)await Item.implementation.create(data,{parent:a});},owned,"action");
- if(accessible&&t.quantity>1&&typeof t.split==="function")add("Split Stack","arrows-split-up-and-left",async()=>{
- if(t.quantity===2)return t.split();
- const n=await foundry.applications.api.DialogV2.prompt({window:{title:"Split Stack"},content:'<label>Quantity <input name="quantity" type="number" min="1" max="'+(t.quantity-1)+'" value="1"></label>',ok:{callback:(e,b)=>Number(b.form.elements.quantity.value)}});
- if(Number.isInteger(n)&&n>0&&n<t.quantity)await t.split(n);
+ if(accessible&&t.quantity>1&&stackSize(item)>1)add("Split Stack","arrows-split-up-and-left",async()=>{
+ const n=t.quantity===2?1:await foundry.applications.api.DialogV2.prompt({window:{title:"Split Stack"},content:'<label>Quantity <input name="quantity" type="number" min="1" max="'+(t.quantity-1)+'" value="1"></label>',ok:{callback:(e,b)=>Number(b.form.elements.quantity.value)}});
+ if(Number.isInteger(n)&&n>0&&n<t.quantity)await splitInventoryStack(a,item.id,n,()=>{(w.paint??(()=>paint(w)))();});
  },owned,"action");
  if(a.concentration?.items?.has(item))add("Break Concentration","bolt",()=>a.endConcentration(item),owned,"state");
  if(isStorageBag(item)&&!isEquippedStorageBag(item))add("Equip Bag","bag-shopping",async()=>{const key=await equipStorageBag(a,item.id);if(w.root.classList.contains("ccs-bag"))selectBagInventory(w,key);},owned&&usable,"state");
