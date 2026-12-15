@@ -1,4 +1,4 @@
-import {sideBrand} from "./creator-loading.mjs";
+import {sideBrand,SIDE_EMBLEM} from "./creator-loading.mjs";
 import {gestureColor} from "./side-gestures.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
 const ID="the-system",CHANNEL="module."+ID,TYPE="side-petition-v1",QUEUE="sidePetitions";
@@ -10,6 +10,8 @@ const color=user=>gestureColor(user?.color);
 const HAND='<svg viewBox="0 0 96 108" aria-hidden="true"><path d="M32 99V86Q23 80 17 67L7 49Q4 43 9 39Q14 35 19 40L29 53V19Q29 12 35 12Q41 12 41 19V43V10Q41 3 48 3Q55 3 55 10V43V13Q55 6 61 6Q67 6 67 13V45V25Q67 19 73 19Q79 19 79 25V63Q79 79 66 89V99Z" fill="currentColor" fill-opacity=".20" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="1" opacity=".45"><path d="M30 27h10M42 17h12M56 20h10M68 30h10M30 34h10M42 24h12M56 27h10M68 37h10M30 41h10M42 31h12M56 34h10M30 48h48M25 55h53M17 62h60M21 69h54M26 76h45M32 83h34M33 90h32"/></g><path d="M35 104H63M39 62q11-9 23 0M45 77q-5-8-5-14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".85"/></svg>';
 let queue={},initialized=false,playerPrompt=false,submitting=false,submitTimer=0,gmPrompt=null,write=Promise.resolve(),audioContext=null,ready=false;
 const notices=new Map();
+const PRIORITY="sidePriorityTransmission",PRIORITY_MS=4500;
+let priorityNotice=null,priorityTimer=0,prioritySeen=null,prioritySending=false;
 export function normalizePetitions(raw){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return {};
  return Object.fromEntries(Object.entries(raw).filter(([key,r])=>key&&r&&r.userId===key&&typeof r.id==="string"&&r.id&&Number.isFinite(r.created)).map(([key,r])=>[key,{id:r.id,userId:key,created:r.created}]));
@@ -32,17 +34,17 @@ function unlockAudio(){
  if(audioContext.state==="suspended")void audioContext.resume().catch(()=>{});
  }catch{}
 }
-async function playCue(){
+async function playCue(priority=false){
  const volume=Math.max(0,Math.min(1,Number(game.settings.get(ID,"petitionVolume"))/100));
  if(!volume)return;
- const path=safeShopAudioPath(game.settings.get(ID,"petitionSound"));
+ const path=safeShopAudioPath(game.settings.get(ID,priority?"priorityPetitionSound":"petitionSound"));
  try{
   if(path){const helper=foundry.audio?.AudioHelper??globalThis.AudioHelper;if(helper?.play){await helper.play({src:path,volume,autoplay:true,loop:false},false);return;}
    const a=new Audio(path);a.volume=volume;await a.play();return;}
   unlockAudio();const ctx=audioContext;if(!ctx||ctx.state!=="running")return;
   const start=ctx.currentTime;
-  for(const [i,hz] of [523.25,659.25,783.99].entries()){
-   const t=start+i*.105,osc=ctx.createOscillator(),gain=ctx.createGain();osc.type="sine";osc.frequency.value=hz;
+  for(const [i,hz] of (priority?[440,587.33,880,659.25]:[523.25,659.25,783.99]).entries()){
+   const t=start+i*(priority?.145:.105),osc=ctx.createOscillator(),gain=ctx.createGain();osc.type="sine";osc.frequency.value=hz;
    gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.17*volume,t+.025);gain.gain.exponentialRampToValueAtTime(.0001,t+.34);
    osc.connect(gain);gain.connect(ctx.destination);osc.start(t);osc.stop(t+.35);osc.onended=()=>{osc.disconnect();gain.disconnect();};
   }
@@ -98,6 +100,33 @@ function renderGM(){
  root.querySelector("button").addEventListener("click",e=>{const button=e.currentTarget;button.disabled=true;void serialize(async()=>{if(!isPrimary())return;const current=pending();if(current[row.userId]?.id!==row.id){updateQueue(current);return;}const next=acknowledgePetition(current,row.userId,row.id);await game.settings.set(ID,QUEUE,next);updateQueue(next);}).finally(()=>{if(button.isConnected)button.disabled=false;});});
  document.body.append(root);gmPrompt=root;
 }
+export function validPriorityTransmission(row,user,now=Date.now()){
+ return !!row&&typeof row.id==="string"&&row.id.length>0&&row.userId===user?.id&&user.isGM===true&&Number.isFinite(row.created)&&now-row.created>=-5000&&now-row.created<PRIORITY_MS;
+}
+function showPriority(row){
+ const user=game.users.get(row?.userId);
+ if(!validPriorityTransmission(row,user)||row.id===prioritySeen)return;
+ prioritySeen=row.id;
+ clearTimeout(priorityTimer);priorityNotice?.remove();
+ const node=document.createElement("div");node.className="ts-priority-transmission";node.setAttribute("role","status");node.setAttribute("aria-live","polite");
+ node.innerHTML='<div class="ts-priority-sweep" aria-hidden="true"></div><div class="ts-priority-content"><div class="ts-priority-emblem">'+SIDE_EMBLEM+'</div><div class="ts-priority-text"><small>S.I.D.E. // PRIORITY TRANSMISSION</small><strong>Hold that thought, agents.</strong><span>Command requests the floor for a moment.</span></div><div class="ts-priority-hand">'+HAND+'</div></div>';
+ document.body.append(node);priorityNotice=node;
+ priorityTimer=setTimeout(()=>{node.remove();if(priorityNotice===node)priorityNotice=null;},PRIORITY_MS);
+ void playCue(true);
+}
+async function issuePriority(){
+ if(!game.user.isGM||prioritySending)return;
+ const previous=game.settings.get(ID,PRIORITY);
+ if(validPriorityTransmission(previous,game.users.get(previous?.userId)))return;
+ prioritySending=true;
+ try{
+  const row={id:foundry.utils.randomID(),userId:game.user.id,created:Date.now()};
+  // The world setting is GM-writeable only. Do not accept priority commands over the player request socket.
+  await game.settings.set(ID,PRIORITY,row);
+  showPriority(row);
+ }catch(e){console.error(ID,"Priority transmission",e);ui.notifications.error("Could not issue the S.I.D.E. priority transmission.");}
+ finally{prioritySending=false;}
+}
 function receive(msg){
  if(msg?.type!==TYPE||msg.action!=="request"||!isPrimary())return;
  const user=game.users.get(msg.userId);if(!user?.active||user.isGM)return;
@@ -110,7 +139,7 @@ function receive(msg){
 }
 async function requestPetition(){
  if(playerPrompt||submitting)return;
- if(game.user.isGM){ui.notifications.info("S.I.D.E. petitions are submitted by players.");return;}
+ if(game.user.isGM){await issuePriority();return;}
  if(queue[game.user.id]){ui.notifications.info("S.I.D.E. // Your petition is awaiting acknowledgment.");return;}
  if(!primaryGM()){ui.notifications.warn("S.I.D.E. // No active GM is available to acknowledge your petition.");return;}
  playerPrompt=true;
@@ -124,11 +153,13 @@ async function requestPetition(){
  }catch(e){console.error(ID,"Petition request",e);}finally{playerPrompt=false;}
 }
 Hooks.once("init",()=>{
+ game.settings.register(ID,PRIORITY,{scope:"world",config:false,type:Object,default:{},onChange:v=>{if(ready)showPriority(v);}});
+ game.settings.register(ID,"priorityPetitionSound",{name:"S.I.D.E. GM priority alert sound",hint:"Select a distinct alert audio file; leave blank for the built-in priority chime. Uses the personal petition alert volume.",scope:"world",config:true,type:String,filePicker:"audio",default:""});
  game.settings.register(ID,QUEUE,{scope:"world",config:false,type:Object,default:{},onChange:v=>{if(ready)updateQueue(v);}});
  game.settings.register(ID,"petitionSound",{name:"S.I.D.E. petition alert sound",hint:"Select an audio file; leave blank for the built-in holographic chime.",scope:"world",config:true,type:String,filePicker:"audio",default:""});
  game.settings.register(ID,"petitionVolume",{name:"S.I.D.E. petition alert volume",hint:"Personal alert volume; set to 0 to mute.",scope:"client",config:true,type:Number,range:{min:0,max:100,step:5},default:65});
  game.settings.register(ID,"petitionDuration",{name:"S.I.D.E. raised-hand display duration",hint:"Seconds the raised hand remains visible.",scope:"world",config:true,type:Number,range:{min:2,max:10,step:1},default:3});
- game.keybindings.register(ID,"raiseHand",{name:"Raise hand · S.I.D.E. petition",hint:"Request the floor and notify the group.",editable:[{key:"KeyR"}],repeat:false,onDown:()=>{void requestPetition();return true;}});
+ game.keybindings.register(ID,"raiseHand",{name:"Raise hand · S.I.D.E. petition",hint:"Players submit a petition; GMs issue an immediate S.I.D.E. priority transmission.",editable:[{key:"KeyR"}],repeat:false,onDown:()=>{void requestPetition();return true;}});
 });
 Hooks.once("ready",()=>{
  ready=true;game.socket.on(CHANNEL,receive);updateQueue(pending(),{announceNew:false});
