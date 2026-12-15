@@ -37,7 +37,7 @@ const BIOME={
 export function eventPool(plan,kind){
  const b=BIOME[String(plan.biome??"").toLowerCase()]??{},custom=plan.activityTables?.[kind]??[];
  const legacy=kind==="environment"?plan.event:kind==="omen"?plan.omen:null;
- return [...new Set([...custom,...(legacy?[legacy]:[]),...(b[kind]??[]),...(GENERAL[kind]??[])].filter(s=>typeof s==="string"&&s.trim()))];
+ return [...new Set([...custom,...(legacy?[legacy]:[]),...(plan.exclusiveActivity?[]:b[kind]??[]),...(plan.exclusiveActivity?[]:GENERAL[kind]??[])].filter(s=>typeof s==="string"&&s.trim()))];
 }
 export function drawActivity(plan,kind,rng=Math.random){
  const pool=eventPool(plan,kind);if(!pool.length)return "";
