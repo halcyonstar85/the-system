@@ -3,7 +3,7 @@ const SEND_MS=65, HEARTBEAT_MS=1000, EXPIRE_MS=3500, PING_MS=700;
 const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
 let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, heldButtons=0;
 const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
-const pendingPulls=new Map();let localPin=null, specialMode=null, specialStartedGesture=false;
+const pendingPulls=new Map();let localPin=null, specialMode=null, specialStartedGesture=false, shiftCapture=false;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 // Approved scanline hologram pose masks. CSS aligns each pose to the cursor.
@@ -59,7 +59,7 @@ function createHand(user,middle=false){
  paintHand(node,user,middle);makeOverlay().append(node);return node;
 }
 function refreshGestureStyles(){
- for(const [id,hand] of hands){const user=game.users.get(id);if(user){clearTrail(hand);resetMotion(hand);paintHand(hand.node,user,hand.middle||hand.drop);}}
+ for(const [id,hand] of hands){const user=game.users.get(id);if(user){clearTrail(hand);resetMotion(hand);paintHand(hand.node,user,hand.forceHand);}}
  if(hands.size)wake();
 }
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
@@ -68,6 +68,21 @@ export function gestureDirection(dx,dy){return Math.atan2(dx,-dy)*180/Math.PI;}
 export function gesturePose(held,lastMove,now){return !!held||now-lastMove<POSE_IDLE_MS;}
 export function gestureHandPose(buttons,lastMove,now,middle=false,drop=false){return drop===true?"drop":middle===true?"middle":buttons&2?"grab":gesturePose(buttons&1,lastMove,now)?"point":"idle";}
 export function gestureButtons(buttons,held=false){return Number.isInteger(buttons)&&buttons>=0&&buttons<=3?buttons:held===true?1:0;}
+// GM pointer state is visual only: a native left drag uses the grab pose,
+// but ordinary native clicks and right-button camera movement are untouched.
+export function gmGestureButtons(buttons,shiftPull,tokenDrag){
+ const left=gestureButtons(buttons)&1;
+ return left?(shiftPull?2:tokenDrag?3:1):0;
+}
+export function isShiftPullClick(event){
+ return event?.button===0&&event.shiftKey===true&&!event.altKey&&!event.ctrlKey&&!event.metaKey;
+}
+function localVisualButtons(buttons=heldButtons){
+ if(!game.user.isGM)return gestureButtons(buttons);
+ // V14 TokenLayer tracks the actual token drag workflow, not merely hover
+ // or selection. Check only while the left button is physically down.
+ return gmGestureButtons(buttons,shiftCapture,!!(buttons&1)&&!!canvas.tokens?._draggedToken);
+}
 // Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
 export function springGesture(value,velocity,target,dt){
  const d=clamp(dt,0,.25),x=value-target,k=14,w=12,e=Math.exp(-k*d),c=Math.cos(w*d),n=Math.sin(w*d);
@@ -158,10 +173,12 @@ function updateHand(user,p,local=false,buttons=0,planted=false,middle=local&&spe
  if(!validGesturePoint(p))return;
  drop=allowedDropGesture(user,drop);
  middle=!drop&&allowedMiddleGesture(user,middle);
+ const visual=local?localVisualButtons(buttons):gestureButtons(buttons);
+ const forceHand=middle||drop||!!user.isGM&&(planted===true||!!(visual&2));
  let h=hands.get(user.id);
- if(!h){h={node:createHand(user,middle||drop),x:p.x,y:p.y,tx:p.x,ty:p.y,local,middle,drop,seen:performance.now()};hands.set(user.id,h);}
- else if(h.middle!==middle||h.drop!==drop){h.middle=middle;h.drop=drop;resetMotion(h);paintHand(h.node,user,h.middle||h.drop);}
- h.tx=p.x;h.ty=p.y;h.buttons=gestureButtons(buttons);h.planted=planted===true;h.seen=performance.now();
+ if(!h){h={node:createHand(user,forceHand),x:p.x,y:p.y,tx:p.x,ty:p.y,local,middle,drop,forceHand,seen:performance.now()};hands.set(user.id,h);}
+ else if(h.middle!==middle||h.drop!==drop||h.forceHand!==forceHand){h.middle=middle;h.drop=drop;h.forceHand=forceHand;resetMotion(h);paintHand(h.node,user,forceHand);}
+ h.tx=p.x;h.ty=p.y;h.buttons=visual;h.planted=planted===true;h.seen=performance.now();
  if(local||h.planted){h.x=p.x;h.y=p.y;if(draw(h))wake();else if(!local)wake();}
  else wake();
 }
@@ -216,13 +233,19 @@ function updateLocal(e){
 function flush(verified=false,force=false){
  if(!active||!point)return;
  if(!localPin&&!verified&&lastClient&&!onBoard(lastClient)){hideLocal();return;}
+ const visual=localVisualButtons();
+ // Foundry can enter/leave a token drag after our capture-phase mouse event.
+ // The existing heartbeat checks its actual state and immediately publishes
+ // a changed pose, even if the pointer is momentarily stationary.
+ const h=hands.get(game.user.id);
+ if(h&&h.buttons!==visual){updateHand(game.user,point,true,heldButtons,!!localPin);force=true;}
  const now=performance.now();
  if(!force&&shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
- send("hand",{...point,held:heldButtons!==0,buttons:heldButtons,planted:!!localPin,middle:allowedMiddleGesture(game.user,specialMode==="middle"),drop:allowedDropGesture(game.user,specialMode==="drop")});shown=true;dirty=false;lastSent=now;
+ send("hand",{...point,held:visual!==0,buttons:visual,planted:!!localPin,middle:allowedMiddleGesture(game.user,specialMode==="middle"),drop:allowedDropGesture(game.user,specialMode==="drop")});shown=true;dirty=false;lastSent=now;
 }
 function stop(){
  if(!active)return;
- hideLocal();active=false;specialMode=null;specialStartedGesture=false;clearInterval(interval);interval=0;
+ hideLocal();active=false;specialMode=null;specialStartedGesture=false;shiftCapture=false;clearInterval(interval);interval=0;
  board?.classList.remove("ts-gesture-active");localScene=null;
 }
 function toggle(){
@@ -308,23 +331,50 @@ function syncHeld(e){
  heldButtons=next;
  if(point){updateHand(game.user,point,true,next,!!localPin);flush(false,true);}
 }
-function capture(e){
- if(!active||![0,2].includes(e.button))return;
- // Release even over HUD controls, without consuming their input.
- if(e.type==="pointerup"||e.type==="mouseup")syncHeld(e);
- if(!onBoard(e))return;
- e.preventDefault();e.stopImmediatePropagation();
- if(e.type!=="pointerdown")return;
- const p=localPin?.point??pointerPoint(e);if(!p)return;
+function consumeGestureEvent(e){e.preventDefault();e.stopImmediatePropagation();}
+function gestureClick(e,p,pull){
  heldButtons|=e.button===0?1:2;
  lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
- const pull=e.button===2&&allowPull(game.user);
  const readyPing=performance.now()-(lastPing.get(game.user.id)??-Infinity)>=PING_MS&&!pendingPulls.has(game.user.id);
  if(pull&&readyPing)localPin={point:{x:p.x,y:p.y},busy:true};
  else if(e.button===0&&!localPin?.busy)localPin=null;
  point=p;dirty=true;updateHand(game.user,p,true,heldButtons,!!localPin);flush(true,true);
  if(!readyPing)return;
  send(pull?"pull":"ping",p);displayPing(game.user,p,pull);
+}
+function captureGM(e){
+ // Only a deliberate Shift+left-click is intercepted. Native Foundry
+ // clicks, long presses, drags, double clicks and right clicks pass through.
+ if(e.type==="pointerup"||e.type==="mouseup")syncHeld(e);
+ if(e.type!=="pointerdown"){
+  // Swallow the rest of the custom Shift-click sequence even if Shift is
+  // released first, so Foundry never receives a second/native pull.
+  if(shiftCapture&&e.button===0)consumeGestureEvent(e);
+  return;
+ }
+ if(e.button===0)shiftCapture=false;
+ if(!onBoard(e))return;
+ const p=pointerPoint(e);if(!p)return;
+ if(isShiftPullClick(e)){
+  shiftCapture=true;consumeGestureEvent(e);gestureClick(e,p,true);return;
+ }
+ // An ordinary native click always targets the real mouse position,
+ // including after a previously planted camera pull.
+ localPin=null;
+ heldButtons|=e.button===0?1:2;
+ lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
+ point=p;dirty=true;updateHand(game.user,p,true,heldButtons);flush(true,true);
+}
+function capture(e){
+ if(!active||![0,2].includes(e.button))return;
+ if(game.user.isGM){captureGM(e);return;}
+ // Players keep the existing dedicated ping and right-click pull controls.
+ if(e.type==="pointerup"||e.type==="mouseup")syncHeld(e);
+ if(!onBoard(e))return;
+ consumeGestureEvent(e);
+ if(e.type!=="pointerdown")return;
+ const p=localPin?.point??pointerPoint(e);if(!p)return;
+ gestureClick(e,p,e.button===2&&allowPull(game.user));
 }
 function clearScene(){
  stop();for(const job of pendingPulls.values())clearTimeout(job.timer);pendingPulls.clear();
@@ -337,7 +387,7 @@ Hooks.once("init",()=>{
  game.settings.register(ID,"gmGestureTrail",{name:"S.I.D.E. GM gesture particle trail",hint:"Render a lightweight local particle trail for GM gestures. No additional network traffic; disabled for reduced motion.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{trailEnabled=!!value;clearTrails();}});
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
- game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"Left-click to ping; right-click to pull the view. Press again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:()=>toggle()});
+ game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"GM: normal Foundry mouse controls, Shift-click to pull the view. Players: left-click to ping, right-click to pull. Press X again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:()=>toggle()});
  game.keybindings.register(ID,"middleGesture",{name:"Toggle S.I.D.E. middle-finger gesture (GM only)",hint:"Hold the middle-finger pose until pressed again. Works with or without X gesture mode.",editable:[{key:"KeyF"}],restricted:true,repeat:false,onDown:toggleMiddle});
  game.keybindings.register(ID,"dropGesture",{name:"Toggle S.I.D.E. drop hand (GM only)",hint:"Hold the holographic cube until pressed again. Works with or without X gesture mode.",editable:[{key:"KeyG"}],restricted:true,repeat:false,onDown:toggleDrop});
  // Replace the native chevron texture without replacing the native ping class.
@@ -352,12 +402,12 @@ Hooks.once("ready",()=>{
  const trackPointer=e=>{
   const moved=e.type==="pointermove"&&!!lastClient&&(e.clientX!==lastClient.clientX||e.clientY!==lastClient.clientY);
   lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
-  if(active){syncHeld(e);if(releasePlantedCursor(localPin,heldButtons,moved)){localPin=null;dirty=true;}updateLocal(lastClient);}
+  if(active){syncHeld(e);if(releasePlantedCursor(localPin,localVisualButtons(),moved)){localPin=null;dirty=true;}updateLocal(lastClient);}
  };
  window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
  window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
  for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","dblclick","contextmenu"])window.addEventListener(type,capture,true);
- window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;if(point){updateHand(game.user,point,true,0,!!localPin);flush(false,true);}}},true);
+ window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;shiftCapture=false;if(point){updateHand(game.user,point,true,0,!!localPin);flush(false,true);}}},true);
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
  window.addEventListener("pointerout",e=>{if(!e.relatedTarget){lastClient=null;if(active)hideLocal();}},true);
@@ -369,4 +419,4 @@ Hooks.on("canvasTearDown",clearScene);
 Hooks.on("canvasPan",()=>{clearTrails();rebaseMotions();if(active&&lastClient&&!localPin)updateLocal(lastClient);if(hands.size||markers.size)wake();});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
-Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user,hand.middle||hand.drop);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
+Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user,hand.forceHand);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
