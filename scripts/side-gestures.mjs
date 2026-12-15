@@ -6,32 +6,12 @@ const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
 const pendingPulls=new Map();let localPin=null;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
-const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
-// Idle and pointing use the index fingertip as the shared origin.
- // The resting pose is viewed from above and slightly behind the hand,
- // with the wrist to the lower right and relaxed, staggered curled fingers.
-function referenceIdleHand(armored){
- const outline="M108 104Q97 91 90 78Q84 65 77 54Q69 42 58 35L33 18 14 6Q7 1 4 5Q1 9 8 16L27 34 30 40Q23 36 19 40Q15 44 20 49L36 58Q28 55 25 59Q22 64 29 68L44 74Q39 76 34 73L25 65Q17 58 13 65Q8 72 15 81L36 99Q47 108 61 112L88 126 110 111Z";
- const shade='<path d="M30 40Q43 45 51 57L60 74Q72 88 88 94L105 108 88 124 61 112Q44 107 36 99L15 81Q10 75 13 67Q21 73 34 82Q42 86 47 82L44 74Q51 72 52 67L36 58Q42 56 42 51Z" fill="currentColor" fill-opacity=".13" stroke="none"/>';
- const lines='<path d="M27 34Q37 38 41 44M30 40Q38 42 42 51M36 58Q43 59 48 64M44 74Q50 73 53 78M60 54Q74 67 81 86M50 84Q63 94 79 98" fill="none" stroke-width="1.15" stroke-linecap="round" opacity=".67"/>';
- const cuff=armored?'<path d="M82 118L102 96 110 111 88 126Z" fill="currentColor" fill-opacity=".24"/><path d="M85 119L105 100M89 123L108 105M53 55L74 66 83 85 65 91 49 76Z" fill="none" stroke="#efc16b" stroke-width="1.8"/><path d="M60 65L76 78 67 77 63 85Z" fill="none" stroke="#efc16b" stroke-width="2"/>':'<path d="M82 118L102 96" fill="none" opacity=".62" stroke-width="1.8"/>';
- return '<svg class="ts-gesture-neutral" viewBox="0 0 112 128" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="'+outline+'" fill="currentColor" fill-opacity=".27"/>'+shade+lines+cuff+'</g></svg>';
-}
- // Dorsal surface-grab pose: spread knuckles, hooked fingertips and a
- // lowered thumb. Contact marks are baked into the same anchored SVG.
-function relaxedHand(armored,grab=false){
- if(!grab)return referenceIdleHand(armored);
- const outline="M32 93Q30 82 24 76L9 64Q3 59 4 51L5 43Q7 39 12 44L17 55Q21 60 26 57L25 42 19 22Q17 15 22 11Q28 7 33 13L39 31 39 12Q39 4 46 3Q54 2 56 10L56 32 62 18Q65 11 72 13Q80 15 78 23L73 44 80 32Q84 25 91 29Q98 33 95 41L87 64Q83 75 71 83L68 96Z";
- const folds='<path d="M20 22Q23 16 29 17L33 27M39 12Q45 7 52 12L53 23M62 21Q68 16 75 21L72 32M81 36Q87 31 93 36L88 47M39 31L42 48M56 32L54 48M73 44L66 57M26 57Q36 59 39 67M32 80L40 63M47 85L48 55M61 82L65 62" fill="none" stroke-width="1.4" stroke-linecap="round" opacity=".78"/>';
- const shade='<path d="M24 16Q28 12 33 18L36 28 29 24ZM42 8Q48 5 53 11L53 21 46 17ZM65 17Q70 14 75 21L72 31 66 27ZM83 33Q89 29 94 36L89 46 83 42ZM28 76Q40 71 48 61Q58 71 71 63L78 69Q73 78 66 85L64 94 33 91Z" fill="currentColor" fill-opacity=".16" stroke="none"/>';
- const cuff=armored?'<path d="M32 93L68 96 66 108 32 105Z" fill="currentColor" fill-opacity=".26"/><path d="M35 99L65 101M46 52L57 71 47 66 37 70Z M46 52L47 66" fill="none" stroke="#efc16b" stroke-width="2"/><path d="M32 57L45 48 62 52 75 65 64 82 38 79Z" fill="none" opacity=".72"/>':'<path d="M32 93L68 96M35 99L65 101" fill="none" stroke-width="2"/>';
- const contact='<g fill="none" stroke="currentColor" stroke-width="1.15" opacity=".7"><path d="M13 15l-5-3M22 5V0M35 9l3-5M43 1l-1-5M55 2l4-5M65 8l3-5M78 14l5-2M88 23l4-5M98 33l5-2"/><ellipse cx="46" cy="8" rx="13" ry="4" opacity=".55"/></g>';
- return '<svg class="ts-gesture-grab" viewBox="0 0 100 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">'+contact+'<path d="'+outline+'" fill="currentColor" fill-opacity=".29"/>'+shade+folds+cuff+'</g></svg>';
-}
+// Baked masks rendered from a single articulated hand mesh. The same
+// anatomy and normalized hotspot are preserved for all poses.
+const HAND_SPRITES='<span class="ts-gesture-mesh ts-gesture-neutral"></span><span class="ts-gesture-mesh ts-gesture-point"></span><span class="ts-gesture-mesh ts-gesture-grab"></span>';
 export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
 const GM_GESTURES=Object.freeze({
  avatar:'<svg viewBox="0 0 110 110" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.6"><g class="ts-gesture-orbit"><circle cx="55" cy="55" r="49" stroke-dasharray="23 9 4 9" opacity=".7"/><path d="M55 1v9M55 100v9M1 55h9M100 55h9" stroke="#efc16b" stroke-width="2"/></g><path d="M55 13 91 34v42L55 97 19 76V34Z" fill="currentColor" fill-opacity=".12" stroke-width="1.8"/><path d="M55 20 83 37v36L55 90 27 73V37Z" opacity=".4"/><path d="M55 28 76 68 55 58 34 68Z M55 28v30M41 78h28" stroke="#efc16b" stroke-width="3" stroke-linejoin="round"/><circle cx="55" cy="53" r="3.6" fill="#efc16b" stroke="none"/></g></svg>',
- gauntlet:'<svg viewBox="0 0 70 96" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M27 77 25 65 11 49Q7 44 11 40L16 37 27 47V13L30 7H36L39 13V36L42 26H47L50 32V39L53 31H58L62 40V46L66 43 68 46V55Q68 62 61 70L57 77Z" fill="currentColor" fill-opacity=".23"/><path d="M27 77h30v12H27Z" fill="currentColor" fill-opacity=".26"/><path d="M29 19h8M29 28h8M29 37h8M41 33h8M52 39h8M60 48h7M14 44l6 8M27 49l8-7 15 3 12 10-7 17H33L24 59Z" fill="none" opacity=".8"/><path d="M31 81h22M31 85h22M29 14h8M31 9h4" stroke="#efc16b" fill="none"/><path d="M43 49 52 66 43 61 34 66Z M43 49v12" stroke="#efc16b" stroke-width="2.2" fill="#efc16b" fill-opacity=".12"/><circle cx="33" cy="7" r="3" fill="#efc16b" stroke="none"/></g></svg>',
  designator:'<svg viewBox="0 0 110 110" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.8"><g class="ts-gesture-orbit ts-gesture-orbit-reverse"><circle cx="55" cy="55" r="38" stroke-dasharray="44 15"/><path d="M55 13v12M55 85v12M13 55h12M85 55h12" stroke="#efc16b"/></g><circle cx="55" cy="55" r="27" opacity=".5"/><path d="M55 26v10M55 74v10M26 55h10M74 55h10M16 28V16h12M82 16h12v12M94 82v12H82M28 94H16V82" opacity=".8"/><path d="M55 36 68 63 55 57 42 63Z M55 36v21" stroke="#efc16b" stroke-width="2.5" fill="currentColor" fill-opacity=".18" stroke-linejoin="round"/><circle cx="55" cy="55" r="2.7" fill="#efc16b" stroke="none"/></g></svg>'
 });
 export function resolveGestureStyle(isGM,configured){return isGM?(Object.hasOwn(GM_GESTURE_STYLES,configured)?configured:"avatar"):"player";}
@@ -67,8 +47,7 @@ function paintHand(node,user){
  if(node.dataset.gestureStyle!==style){
   node.dataset.gestureStyle=style;
   const handStyle=style==="player"||style==="gauntlet";
-  const image=style==="player"?HAND.replaceAll("hand-fill","ts-hand-"+user.id):GM_GESTURES[style];
-  node.innerHTML=handStyle?'<div class="ts-gesture-art">'+relaxedHand(style==="gauntlet")+relaxedHand(style==="gauntlet",true)+image.replace("<svg ","<svg class=\"ts-gesture-point\" ")+"</div>":'<div class="ts-gesture-art">'+image+"</div>";
+  node.innerHTML='<div class="ts-gesture-art">'+(handStyle?HAND_SPRITES:GM_GESTURES[style])+'</div>';
   const name=document.createElement("span");name.className="ts-gesture-name";node.append(name);
  }
  const name=node.querySelector(".ts-gesture-name"),label=style==="player"?user.name:"// THE SYSTEM";
