@@ -1,4 +1,4 @@
-import {fishArtwork} from "./fish-artwork.mjs";
+import {FISH_MEAT_ICON} from "./fish-species-icons.mjs";
 import {isSmallFishingBeast} from "./caught-beast-bait.mjs";
 import {itemRarity} from "./item-rarity-frame.mjs";
 const ID="the-system";
@@ -21,5 +21,5 @@ export function fishPreparation(item){
  return {weight,level,dc,id:"io-fish-"+(sourceId||species)};
 }
 export function fishMaterialReward(item,details,success){
- return {id:details.id,definition:{name:item.name+" Meat",rarity:itemRarity(item)||"common",tags:["fish","food","meat"],preparedFish:true,img:fishArtwork(item),description:"Meat prepared from a whole fish."},quantity:Math.max(1,Math.min(12,Math.ceil(details.weight/5*(success?1:.5))))};
+ return {id:details.id,definition:{name:item.name+" Meat",rarity:itemRarity(item)||"common",tags:["fish","food","meat"],preparedFish:true,img:FISH_MEAT_ICON,description:"Meat prepared from a whole fish."},quantity:Math.max(1,Math.min(12,Math.ceil(details.weight/5*(success?1:.5))))};
 }

@@ -1,4 +1,4 @@
-import {GENERIC_FISH_ICON,fishCompendiumId,fishMaterialArtwork,genericFishIcon,lookupFishIcon} from "./fish-species-icons.mjs";
+import {GENERIC_FISH_ICON,FISH_MEAT_ICON,isPreparedFishMaterial,fishCompendiumId,fishMaterialArtwork,genericFishIcon,lookupFishIcon} from "./fish-species-icons.mjs";
 const ID="the-system";
 function sourceId(item){
  return [item?.uuid,item?.flags?.[ID]?.fishingCatch?.source,item?._stats?.compendiumSource,item?.flags?.core?.sourceId].map(fishCompendiumId).find(Boolean);
@@ -9,7 +9,19 @@ export function isWholeFish(item){
  return !!sourceId(item)||!!item.flags?.[ID]?.fishingCatch||(/fish-description/i.test(html)&&/class=["'][^"']*\bweight\b/i.test(html)&&/class=["'][^"']*\blevel\b/i.test(html));
 }
 export function defaultFishArtwork(img){return genericFishIcon(img);}
+export function isPreparedFishItem(item){
+ const f=item?.flags?.[ID];
+ return item?.type==="loot"&&!!f?.material&&isPreparedFishMaterial(f.material,f.materialDefinition??{});
+}
+// Normalize a copied bank item without changing its identity, quantity or storage metadata.
+export function applyPreparedFishArtwork(data){
+ if(!isPreparedFishItem(data))return data;
+ data.img=FISH_MEAT_ICON;
+ const m=data.flags[ID].materialDefinition;if(m)m.img=FISH_MEAT_ICON;
+ return data;
+}
 export function fishArtwork(item){
+ if(isPreparedFishItem(item))return FISH_MEAT_ICON;
  if(!item||item.type!=="loot"||!defaultFishArtwork(item.img))return item?.img;
  const f=item.flags?.[ID];
  if(f?.material){
@@ -24,7 +36,7 @@ function artworkUpdate(item){
  const f=item.flags?.[ID],m=f?.materialDefinition;
  const patch={_id:item.id};
  if(img&&img!==item.img)patch.img=img;
- if(m&&f.material&&genericFishIcon(m.img)){
+ if(m&&f.material&&(isPreparedFishItem(item)||genericFishIcon(m.img))){
   const materialArt=fishMaterialArtwork(f.material,{...m,name:m.name??item.name,img:undefined});
   if(materialArt&&m.img!==materialArt)patch["flags."+ID+".materialDefinition.img"]=materialArt;
  }

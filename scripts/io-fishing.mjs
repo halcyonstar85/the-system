@@ -5,6 +5,7 @@ import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 import {fishingFX,fishingBiteCue,finishFishingRetrieval} from "./fishing-fx.mjs";
 import {gatheringSound} from "./gathering-ui.mjs";
 import {fishArtwork} from "./fish-artwork.mjs";
+import {FISH_MEAT_ICON} from "./fish-species-icons.mjs";
 import {priceFishingJunk} from "./fishing-salvage.mjs";
 import {fishKnowledge,fishingCheckPresentation} from "./fishing-knowledge.mjs";
 import {ENCHANTED_STYLES,enchantedStyle} from "./enchanted-fishing-style.mjs";
@@ -220,5 +221,5 @@ export function caughtItem(result){
 }
 export function catchMaterial(result){
  const item=result.item,tier=itemRarity(item)||"common";
- return {id:"io-fish-"+item.id,definition:{name:item.name+" Meat",rarity:tier,tags:["fish","food","meat"],img:fishArtwork(item),description:"Fish harvested from a successful fishing encounter."},quantity:Math.max(1,Math.min(12,Math.ceil(result.weight/5*(result.carveSuccess?1:.5))))};
+ return {id:"io-fish-"+item.id,definition:{name:item.name+" Meat",rarity:tier,tags:["fish","food","meat"],preparedFish:true,img:FISH_MEAT_ICON,description:"Fish harvested from a successful fishing encounter."},quantity:Math.max(1,Math.min(12,Math.ceil(result.weight/5*(result.carveSuccess?1:.5))))};
 }

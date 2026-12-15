@@ -1,4 +1,4 @@
-import {fishArtwork} from "./fish-artwork.mjs";
+import {fishArtwork,applyPreparedFishArtwork} from "./fish-artwork.mjs";
 // Slot storage. Embedded item documents stay authoritative; bank entries are
 // stored separately and transferred in the actor's bulk update.
 const ID="the-system",LOC="inventoryLocation",BAG="inventoryBag",EQUIP="inventoryBagEquipped",INIT="inventoryInitialized",BANK="inventoryVault",BASE="inventoryBaseBackpack",SLOT="inventoryBagSlot",CATCH="inventoryCatchProfession",ENCUMBERED="inventoryOverencumbered";
@@ -572,7 +572,7 @@ export async function toggleStorageBag(a,itemId){
   await i.update({["flags."+ID+"."+EQUIP]:false,["flags."+ID+".-="+SLOT]:null,["flags."+ID+"."+LOC]:"prepared"});return null;
  }finally{busy.delete(a.uuid);}
 }
-function cleanData(i){const d=clone(i.toObject());for(const k of ["_id","_stats","sort","folder","ownership"])delete d[k];d.system??={};if("equipped" in d.system)d.system.equipped=false;delete d.system.container;d.flags??={};d.flags[ID]??={};delete d.flags[ID][LOC];delete d.flags[ID][POSITION];delete d.flags[ID][EQUIP];delete d.flags[ID][SLOT];delete d.flags[ID][BANK_BAG];delete d.flags[ID].guildBankTransfer;delete d.flags[ID].gearSlot;return d;}
+function cleanData(i){const d=clone(i.toObject());for(const k of ["_id","_stats","sort","folder","ownership"])delete d[k];d.system??={};if("equipped" in d.system)d.system.equipped=false;delete d.system.container;d.flags??={};d.flags[ID]??={};delete d.flags[ID][LOC];delete d.flags[ID][POSITION];delete d.flags[ID][EQUIP];delete d.flags[ID][SLOT];delete d.flags[ID][BANK_BAG];delete d.flags[ID].guildBankTransfer;delete d.flags[ID].gearSlot;return applyPreparedFishArtwork(d);}
 // One world-wide bank, with one authoritative GM writer. The pending journal
 // bridges the actor update and bank update; recovery never grants both copies.
 function sharedBankState(){
@@ -581,7 +581,7 @@ function sharedBankState(){
 }
 export function validBankBag(value){return Number.isInteger(value)&&value>=0&&value<=GUILD_BAG_COUNT;}
 export function bankBagOf(item){const n=flag(item,BANK_BAG);return validBankBag(n)?n:0;}
-export function guildBankView(){const state=sharedBankState(),bags=[{key:0,name:"Main Vault",items:[],used:0},...state.bagNames.map((name,i)=>({key:i+1,name,items:[],used:0}))];for(const [key,row] of Object.entries(state.entries)){const b=bags[bankBagOf(row)];b.items.push({...row,_id:key});b.used+=slotCost(row);}return {bags,used:bags.reduce((sum,b)=>sum+b.used,0),pending:!!state.pending};}
+export function guildBankView(){const state=sharedBankState(),bags=[{key:0,name:"Main Vault",items:[],used:0},...state.bagNames.map((name,i)=>({key:i+1,name,items:[],used:0}))];for(const [key,row] of Object.entries(state.entries)){const b=bags[bankBagOf(row)];const img=fishArtwork(row);b.items.push({...row,_id:key,...(img&&img!==row.img?{img}:{})});b.used+=slotCost(row);}return {bags,used:bags.reduce((sum,b)=>sum+b.used,0),pending:!!state.pending};}
 export function organizeBankState(state,op,args){const next=clone(state);if(next.pending)throw Error("Bank transfer pending.");if(!validBankBag(args.bag))throw Error("Invalid bank bag.");if(op==="organize"){const row=next.entries[args.key];if(!row)throw Error("Bank item no longer available.");row.flags??={};row.flags[ID]??={};row.flags[ID][BANK_BAG]=args.bag;}else if(op==="rename"){if(args.bag===0)throw Error("The main vault cannot be renamed.");const name=String(args.name??"").trim().slice(0,32);if(!name)throw Error("Enter a bag name.");next.bagNames[args.bag-1]=name;}else throw Error("Invalid bank organization operation.");return next;}
 const bankGM=()=>game.users?.activeGM??Array.from(game.users??[]).find(u=>u.active&&u.isGM);
 let bankQueue=Promise.resolve();
@@ -649,7 +649,7 @@ async function executeBankRequest(req){
    const source=state.entries[req.key];if(!source)throw Error("Bank item unavailable.");
    const destination=req.destination==null||req.destination==="auto"?bankWithdrawalDestination(v,source):req.destination,zone=v.zones.get(destination);if(!zone)throw Error("No compatible inventory space available. The item remains in the guild bank.");
    if(!storageFits(zone,source))throw Error("That inventory cannot accept this item.");
-   const item=clone(source);item.flags??={};item.flags[ID]??={};delete item.flags[ID][BANK_BAG];item.flags[ID][LOC]=destination;item.flags[ID].guildBankTransfer=transfer;
+   const item=applyPreparedFishArtwork(clone(source));item.flags??={};item.flags[ID]??={};delete item.flags[ID][BANK_BAG];item.flags[ID][LOC]=destination;item.flags[ID].guildBankTransfer=transfer;
    const pending={id:transfer,kind:"withdraw",actor:a.uuid,key:req.key};
    await writeBank({...state,pending});
    try{

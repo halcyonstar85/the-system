@@ -1,0 +1,16 @@
+name: Validate prepared fish meat artwork
+on:
+  push:
+    branches: [fish-meat-artwork-staging]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/fish-species-icons.test.mjs tests/fish-artwork.test.mjs tests/fish-preparation.test.mjs tests/fish-catalog-export.test.mjs tests/io-fishing.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/inventory-slot-layout.test.mjs
