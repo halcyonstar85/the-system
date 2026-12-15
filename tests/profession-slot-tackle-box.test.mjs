@@ -12,11 +12,11 @@ test("minimum extra slot is profession-only, additional strength slots accept ge
  assert.deepEqual(equippedBagSlots([general],1).inactive,[general]);
  assert.deepEqual(equippedBagSlots([general],2).slots,[null,general]);
 });
-test("legacy tackle and angler bags become capacity-scaled tackle boxes, preserving IDs",()=>{
+test("legacy angler bags remain storage-only, preserving IDs and capacities",()=>{
  const box=basicFishingTackleItem();assert.equal(box.name,"Tackle Box");assert.equal(bagCapacity(box),12);
  for(const [n,rarity] of ["common","uncommon","rare","veryRare","legendary","artifact"].entries()){
   const old={_id:"old",name:"Angler's Tackle Bag",type:"loot",system:{quantity:1,rarity},flags:{[ID]:{inventoryBag:{profession:"fishing",tier:rarity}}}};
-  const next=tackleBoxData(old);assert.equal(next._id,"old");assert.equal(bagCapacity(next),12+n*2);assert.equal(next.flags[ID].inventoryBag.profession,"fishing");
+  const next=tackleBoxData(old);assert.equal(next._id,"old");assert.equal(bagCapacity(next),12+n*2);assert.equal(next.flags[ID].inventoryBag.profession,"fishing");assert.equal(next.flags[ID].fishingGear,undefined);assert.match(next.name,/Angler's Tackle Bag/);
  }
  const ice=tackleBoxData({name:"Ice Fishing Tackle +2",type:"equipment",system:{quantity:1,rarity:"rare"},flags:{}});
  assert.equal(ice.name,"Ice Tackle Box +2");assert.equal(bagCapacity(ice),16);

@@ -216,7 +216,7 @@ for(const [id,m] of Object.entries(MATERIALS))m.img=materialIcon(id,m);
 for(const r of Object.values(RECIPES))if(r.output)r.output.img=r.output.material?materialIcon(r.output.material,MATERIALS[r.output.material]):craftedIcon(r,r.output);
 
 // Tailoring storage recipes require matching cloth rarity.
-for(const [i,tier] of BAG_TIERS.entries())for(const profession of [null,...Object.keys(SPECIAL_BAGS).filter(p=>p!=="fishing")]){
+for(const [i,tier] of BAG_TIERS.entries())for(const profession of [null,...Object.keys(SPECIAL_BAGS)]){
  const output=bagData(i,profession),materialTier=CLOTH_TIERS[i],rank=textileRank(materialTier),clothKey="tag:cloth:"+materialTier+":exact",ingredients={[clothKey]:3+i*2,thread:2+i};
  if(i>=1)ingredients.silk=i+1;if(i>=2)ingredients["tag:cured-leather:"+["common","common","uncommon","rare","epic","legendary"][i]]=i+1;
  if(i>=4)ingredients["tag:essence:"+ (i===4?"rare":"epic")]=i-2;

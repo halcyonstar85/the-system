@@ -8,7 +8,8 @@ export function validateSaleBasket(entries,items,price,quote,physical,availableG
   seen.add(entry.id);
   const item=items.find(i=>(i.id??i._id)===entry.id),q=entry.quantity;
   if(!item||!physical.includes(item.type)||!Number.isSafeInteger(q)||q<1||q>10000||q>Number(item.system.quantity))throw Error("Item or quantity unavailable.");
-  if(items.some(i=>i.system?.container===entry.id))throw Error("Empty containers before selling them.");
+  if(items.some(i=>i.system?.container===entry.id||i.flags?.["the-system"]?.inventoryLocation===entry.id))throw Error("Empty containers before selling them.");
+  if(item.flags?.["the-system"]?.inventoryBagEquipped||item.flags?.["the-system"]?.inventoryBaseBackpack)throw Error("Unequip the bag before selling it.");
   const base=price(item),unit=quote(base);
   if(!Number.isSafeInteger(unit)||unit<0||unit!==entry.unit)throw Error("Price changed. Reopen the offer.");
   total+=unit*q;if(!Number.isSafeInteger(total))throw Error("Invalid sale total.");
