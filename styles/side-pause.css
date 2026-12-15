@@ -1,0 +1,19 @@
+/* Pause is a single visual stripe. No change to input handling or game state. */
+body.ts-side-paused #pause,body.ts-side-paused .ts-native-pause{visibility:hidden!important}
+#ts-side-pause-banner{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);z-index:80;pointer-events:none;overflow:hidden;box-sizing:border-box;min-height:94px;display:flex;align-items:center;justify-content:center;padding:12px 20px;color:#a9eaff;background:linear-gradient(90deg,#12364b88,#0c2d43e8 28%,#0c2d43e8 72%,#12364b88);border-top:1px solid #76d8ffb3;border-bottom:1px solid #76d8ffb3;box-shadow:0 0 20px #48bbff35,inset 0 0 20px #48bbff18;font-family:system-ui,sans-serif;isolation:isolate}
+#ts-side-pause-banner::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 3px,#6ed8ff0b 3px 4px);pointer-events:none;z-index:-1}
+.ts-pause-scan{position:absolute;inset:0;z-index:-1;overflow:hidden}
+.ts-pause-scan::after{content:"";position:absolute;inset:0;width:24%;background:linear-gradient(90deg,transparent,#79d9ff1a,transparent);animation:ts-pause-sweep 4s linear infinite}
+.ts-pause-content{display:flex;align-items:center;justify-content:center;gap:clamp(12px,2.2vw,30px);max-width:100%}
+.ts-pause-emblem{width:64px;height:64px;flex:none;filter:drop-shadow(0 0 6px #65cfff80)}
+.ts-pause-emblem svg{display:block;width:100%;height:100%}
+.ts-pause-copy{display:flex;flex-direction:column;gap:4px;min-width:0;text-align:left}
+.ts-pause-brand{font-size:11px;font-weight:700;letter-spacing:4px;color:#94d7f1}
+.ts-pause-copy strong{font-size:clamp(15px,2.5vw,26px);font-weight:600;line-height:1.2;letter-spacing:clamp(1px,.25vw,3px);text-transform:uppercase;color:#d6f6ff;text-shadow:0 0 10px #5cc8ff60}
+.ts-pause-activity{display:flex;align-items:center;gap:5px;flex:none}
+.ts-pause-activity i{width:6px;height:6px;background:#8ceaff;box-shadow:0 0 5px #75dfff;animation:ts-pause-dot 1.6s ease-in-out infinite}
+.ts-pause-activity i:nth-child(2){animation-delay:.2s}.ts-pause-activity i:nth-child(3){animation-delay:.4s}
+@keyframes ts-pause-sweep{from{transform:translateX(-100%)}to{transform:translateX(520%)}}
+@keyframes ts-pause-dot{0%,70%,100%{opacity:.25}30%{opacity:1}}
+@media(max-width:500px){#ts-side-pause-banner{min-height:74px;padding:9px 12px}.ts-pause-emblem{width:44px;height:44px}.ts-pause-activity{display:none}.ts-pause-brand{letter-spacing:2px}}
+@media(prefers-reduced-motion:reduce){.ts-pause-scan::after,.ts-pause-activity i{animation:none}}
