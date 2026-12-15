@@ -9,7 +9,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const poses={
  idle:{curl:[[15,25,14],[5,22,18],[22,43,27],[29,48,27],[36,48,28]],spread:[-10,-3,0,4,10],eye:[.48,.85,.20],roll:-34},
  point:{curl:[[25,30,15],[0,0,0],[62,91,48],[68,94,55],[72,95,55]],spread:[-12,0,0,0,0],eye:[.27,.95,.15],roll:0},
- grab:{curl:[[9,24,15],[13,48,52],[9,50,58],[16,53,55],[22,55,49]],spread:[-24,10,2,-9,-18],eye:[.16,.93,-.32],roll:0}
+ grab:{curl:[[9,24,15],[13,48,52],[9,50,58],[16,53,55],[22,55,49]],spread:[24,10,2,-9,-18],eye:[.16,.93,-.32],roll:0}
 };
 function decode(mesh){
  const vertices=Array.from({length:mesh.vertices.length/3},(_,i)=>mesh.vertices.slice(i*3,i*3+3)),normals=Array.from({length:mesh.normals.length/3},(_,i)=>mesh.normals.slice(i*3,i*3+3)),tri=[];
@@ -57,6 +57,20 @@ function projectFrame(mesh,which,armored=false,size=192){
  const anchor=which==="grab"?mul(add(add(pos[8],pos[12]),pos[16]),1/3):pos[8];
  const r=rad(pose.roll),cs=Math.cos(r),sn=Math.sin(r),scale=size/14.5,origin=[size*.36,size*.21];
  const screen=skinV.map(v=>{const a=sub(v,anchor),x=dot(a,right),y=-dot(a,up);return [origin[0]+scale*(x*cs-y*sn),origin[1]+scale*(x*sn+y*cs),dot(a,eye)];});
+ // The skeletal tip lies slightly inside the mesh. Align the actual distal
+ // surface of the index finger, not the hidden joint, to the cursor.
+ if(which!=="grab"){
+  const d=sub(pos[8],pos[7]),x=dot(d,right),y=-dot(d,up),dir=norm([x*cs-y*sn,x*sn+y*cs,0]);
+  const k=mesh.influencesPerVertex||2;
+  let best=-Infinity,tip=null;
+  for(let i=0;i<screen.length;i++){
+   let weight=0;for(let j=0;j<k;j++)if([7,8].includes(mesh.skinIndices[i*k+j]))weight+=mesh.skinWeights[i*k+j];
+   if(weight<.5)continue;
+   const q=dot([screen[i][0],screen[i][1],0],dir);
+   if(q>best){best=q;tip=screen[i];}
+  }
+  if(tip){const dx=origin[0]-tip[0],dy=origin[1]-tip[1];for(const v of screen){v[0]+=dx;v[1]+=dy;}}
+ }
  const depth=new Float64Array(size*size).fill(-Infinity),rgba=new Uint8Array(size*size*4),shade=new Float64Array(size*size),armor=new Uint8Array(size*size);
  const light=norm(add(eye,add(mul(up,.50),mul(right,-.40))));
  for(const t of tri){
@@ -112,4 +126,18 @@ function preview(frame,color=[90,210,242]){
  }
  return {...frame,rgba};
 }
-export {projectFrame,png,base64,preview};
+// Indexed PNG: one byte per pixel; the palette encodes opacity. Rendering
+ // is offline, and all clients reuse the same small, local image assets.
+function maskPng(frame,goldOnly=false){
+ const {rgba,size}=frame,raw=new Uint8Array(size*(size+1));
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4;
+  raw[y*(size+1)+x+1]=goldOnly&&!(rgba[i]===239&&rgba[i+1]===193)?0:rgba[i+3];
+ }
+ let a=1,b=0;for(const v of raw){a=(a+v)%65521;b=(b+a)%65521;}
+ const z=[0x78,0x01];for(let i=0;i<raw.length;i+=65535){const n=Math.min(65535,raw.length-i);z.push(i+n===raw.length?1:0,n&255,n>>>8,(~n)&255,((~n)>>>8)&255);for(let j=0;j<n;j++)z.push(raw[i+j]);}z.push(...bytes((b<<16)|a));
+ const out=[137,80,78,71,13,10,26,10];
+ function chunk(type,data){const k=[...type].map(x=>x.charCodeAt(0)),d=k.concat(Array.from(data));out.push(...bytes(data.length));for(const v of d)out.push(v);out.push(...bytes(crc32(d)));}
+ chunk("IHDR",[...bytes(size),...bytes(size),8,3,0,0,0]);chunk("PLTE",new Uint8Array(256*3).fill(255));chunk("tRNS",Uint8Array.from({length:256},(_,i)=>i));chunk("IDAT",z);chunk("IEND",[]);return new Uint8Array(out);
+}
+export {projectFrame,png,base64,preview,maskPng};
