@@ -117,7 +117,7 @@ export function openGMControls(){
    else if(action==="puzzle")await configurePuzzle();
    else if(action==="quests")openQuestManager(actor);
    else if(action==="generateexpedition")await openExpeditionGenerator();
-   else if(action==="expeditiontracker")await openExpeditionTracker();
+   else if(action==="expeditiontracker")void openExpeditionTracker().catch(error=>{console.error(ID,"Expedition tracker",error);ui.notifications.error(error.message);});
    else if(action==="buildall")await buildAllCompendiums();
    else if(action==="buildprofessions")await rebuildProfessionCompendiums();
    else if(action==="publishlayout")await api().publishGMLayout();
