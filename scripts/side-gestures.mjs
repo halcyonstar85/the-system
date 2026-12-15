@@ -2,39 +2,31 @@ const ID="the-system", CHANNEL="module."+ID, TYPE="side-gesture-v1";
 const SEND_MS=65, HEARTBEAT_MS=1000, EXPIRE_MS=3500, PING_MS=700;
 const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
 let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, heldButtons=0;
-const POSE_IDLE_MS=150;
+const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
+const pendingPulls=new Map();let localPin=null;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
-// Three-quarter dorsal view, with the wrist trailing the hand and the
-// curved finger tips foreshortened toward the map. The grab contact is (33,6/7).
-// Resting pose traced from the supplied side-on reference: wrist at upper
-// right, back of hand visible, index droops left and other fingers hang behind.
+// Idle and pointing use the index fingertip as the shared origin.
+ // The resting pose is viewed from above and slightly behind the hand,
+ // with the wrist to the lower right and relaxed, staggered curled fingers.
 function referenceIdleHand(armored){
- const far='<path d="M32 72Q38 72 44 78L46 81Q47 85 44 86Q42 86 39 83L34 79Z" fill="currentColor" fill-opacity=".12" opacity=".66"/><path d="M24 77Q29 75 34 78L39 90Q43 98 39 100Q36 102 32 96L24 86Z" fill="currentColor" fill-opacity=".16" opacity=".78"/><path d="M17 81Q22 78 26 84L30 99Q35 107 31 109Q27 111 24 105L20 96Z" fill="currentColor" fill-opacity=".20" opacity=".85"/>';
- const outline='M109 2Q99 2 88 7Q75 13 64 23Q50 35 39 46Q31 54 27 65Q24 69 18 74Q13 78 10 85L1 98Q-1 102 3 103Q6 103 10 98L19 89Q26 83 33 79Q42 76 50 73Q59 69 68 70Q75 70 76 77Q77 82 75 91Q71 104 76 107Q81 111 85 105Q88 101 89 92L92 75Q95 66 95 53Q95 41 99 33Q102 28 109 26Z';
- const planes='<path d="M96 11Q75 21 60 39Q44 58 35 70Q52 61 65 58Q83 56 89 67Q92 51 94 39Q96 30 103 25L109 22V4Z" fill="currentColor" fill-opacity=".10" stroke="none"/><path d="M33 79Q45 72 56 69Q72 65 77 75Q78 83 75 95L75 103Q77 108 82 106Q86 103 87 96L90 77Q91 70 89 65Q85 60 78 61Q61 61 48 70Z" fill="currentColor" fill-opacity=".15" stroke="none"/><path d="M25 72Q35 63 39 54M46 56Q58 43 71 34M79 86Q77 96 78 101" fill="none" opacity=".42" stroke-width="1.1" stroke-linecap="round"/>';
- const detail=armored?'<path d="M92 5Q98 2 109 2V26Q103 28 99 33L86 17Z" fill="currentColor" fill-opacity=".24"/><path d="M91 9L103 28M95 6L107 25" fill="none" stroke="#efc16b" stroke-width="1.8"/><path d="M42 53L61 32 80 22 88 39 80 57 62 63Z" fill="none" opacity=".75"/><path d="M59 44L77 38 70 54 67 47Z M59 44L67 47" fill="none" stroke="#efc16b" stroke-width="2.2" stroke-linejoin="round"/>':'<path d="M92 8L103 27" fill="none" stroke-width="1.8" opacity=".7"/>';
- return '<svg class="ts-gesture-neutral" viewBox="0 0 109 114" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+far+'<path d="'+outline+'" fill="currentColor" fill-opacity=".26"/>'+planes+detail+'</g></svg>';
+ const outline="M108 104Q97 91 90 78Q84 65 77 54Q69 42 58 35L33 18 14 6Q7 1 4 5Q1 9 8 16L27 34 30 40Q23 36 19 40Q15 44 20 49L36 58Q28 55 25 59Q22 64 29 68L44 74Q39 76 34 73L25 65Q17 58 13 65Q8 72 15 81L36 99Q47 108 61 112L88 126 110 111Z";
+ const shade='<path d="M30 40Q43 45 51 57L60 74Q72 88 88 94L105 108 88 124 61 112Q44 107 36 99L15 81Q10 75 13 67Q21 73 34 82Q42 86 47 82L44 74Q51 72 52 67L36 58Q42 56 42 51Z" fill="currentColor" fill-opacity=".13" stroke="none"/>';
+ const lines='<path d="M27 34Q37 38 41 44M30 40Q38 42 42 51M36 58Q43 59 48 64M44 74Q50 73 53 78M60 54Q74 67 81 86M50 84Q63 94 79 98" fill="none" stroke-width="1.15" stroke-linecap="round" opacity=".67"/>';
+ const cuff=armored?'<path d="M82 118L102 96 110 111 88 126Z" fill="currentColor" fill-opacity=".24"/><path d="M85 119L105 100M89 123L108 105M53 55L74 66 83 85 65 91 49 76Z" fill="none" stroke="#efc16b" stroke-width="1.8"/><path d="M60 65L76 78 67 77 63 85Z" fill="none" stroke="#efc16b" stroke-width="2"/>':'<path d="M82 118L102 96" fill="none" opacity=".62" stroke-width="1.8"/>';
+ return '<svg class="ts-gesture-neutral" viewBox="0 0 112 128" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="'+outline+'" fill="currentColor" fill-opacity=".27"/>'+shade+lines+cuff+'</g></svg>';
 }
+ // Dorsal surface-grab pose: spread knuckles, hooked fingertips and a
+ // lowered thumb. Contact marks are baked into the same anchored SVG.
 function relaxedHand(armored,grab=false){
  if(!grab)return referenceIdleHand(armored);
- const view=armored?"0 0 70 96":"0 0 70 86";
- const shift=armored?1:0;
- const shell=grab
- ? "M30 72Q25 62 22 53L12 43Q7 38 10 33Q13 30 19 33L24 38L23 23Q22 14 28 9Q32 5 38 7Q44 9 45 17L46 22Q50 13 56 17Q61 20 59 30Q65 25 68 30Q70 35 65 44Q68 44 68 49Q64 60 55 67L53 77Z"
- : "M30 73Q27 65 23 59L12 49Q8 45 12 40Q16 37 21 42L27 48L25 34Q23 26 29 22Q35 19 40 23L42 27Q47 22 52 27Q56 30 55 36Q60 32 64 37Q67 40 63 46Q67 46 66 51Q64 61 55 67L53 77Z";
- // Separate curled digit contours, darker side planes, and tapered dorsal
- // tendons suggest depth without flattening the hand into a palm silhouette.
- const fingers=grab
- ? '<path d="M23 23Q25 14 33 12Q39 11 40 19L40 32Q39 39 34 41Q29 42 28 37L29 26M45 23Q50 20 53 25L51 38Q49 43 45 43M58 31Q61 29 63 34L58 44Q55 49 52 47M64 46Q65 47 63 52L58 57M24 38Q29 43 26 50" fill="none" stroke-linecap="round" stroke-width="1.4"/><path d="M29 26Q30 31 28 37Q29 42 34 41L38 38 36 29ZM45 30L45 43Q50 44 51 38L51 29ZM58 39L52 47Q55 49 58 44L61 39Z" fill="currentColor" fill-opacity=".12" stroke="none"/>'
- : '<path d="M25 34Q28 25 34 26Q40 27 40 34L39 42Q37 47 33 45Q30 43 32 36M42 29Q48 26 50 32L49 43Q47 49 43 47M55 36Q59 35 60 40L56 49Q54 52 50 51M63 47Q64 49 62 53L57 58M27 48Q31 47 34 53" fill="none" stroke-linecap="round" stroke-width="1.4"/><path d="M32 36Q30 43 33 45Q37 47 39 42L39 36ZM43 39L43 47Q47 49 49 43L49 38ZM56 43L50 51Q54 53 56 49L59 44Z" fill="currentColor" fill-opacity=".12" stroke="none"/>';
- const planes='<path d="M29 69Q34 59 35 52Q41 55 43 49Q47 55 51 51L58 56Q55 64 50 68L49 75Z" fill="currentColor" fill-opacity=".10" stroke="none"/><path d="M30 72L37 57M40 73L46 57M50 68L55 57M23 54L30 59" fill="none" stroke-width=".9" opacity=".46"/>';
- const details=armored?'<path d="M30 72L53 77 51 88 28 84Z" fill="currentColor" fill-opacity=".26"/><path d="M31 78L51 82M30 82L50 86M42 49L50 65 41 60 33 63Z M42 49L41 60" fill="none" stroke="#efc16b" stroke-width="1.8"/><path d="M29 54L38 48 51 52 59 59 52 69 34 66Z" fill="none" opacity=".65"/>':'<path d="M30 73L53 77M30 79L50 83" fill="none" stroke-width="2.1"/><path d="M29 60L54 66M32 65L51 70" fill="none" opacity=".35" stroke-width=".8"/>';
- const contact=grab?'<g transform="translate(33 6)" fill="none" stroke="currentColor"><ellipse rx="16" ry="6" stroke-width="1.2" opacity=".7"/><path d="M-21 0h5M16 0h5M0-10v4M0 6v4" stroke-width="1.1" opacity=".55"/></g>':'';
- // Idle fingers hang loosely; only the grab shows a map contact indicator.
- const offset=grab?shift:shift-13;
- return '<svg class="ts-gesture-'+(grab?"grab":"neutral")+'" viewBox="'+view+'" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g transform="translate(0 '+offset+')" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">'+contact+'<path d="'+shell+'" fill="currentColor" fill-opacity=".25"/>'+planes+fingers+details+'</g></svg>';
+ const outline="M32 93Q30 82 24 76L9 64Q3 59 4 51L5 43Q7 39 12 44L17 55Q21 60 26 57L25 42 19 22Q17 15 22 11Q28 7 33 13L39 31 39 12Q39 4 46 3Q54 2 56 10L56 32 62 18Q65 11 72 13Q80 15 78 23L73 44 80 32Q84 25 91 29Q98 33 95 41L87 64Q83 75 71 83L68 96Z";
+ const folds='<path d="M20 22Q23 16 29 17L33 27M39 12Q45 7 52 12L53 23M62 21Q68 16 75 21L72 32M81 36Q87 31 93 36L88 47M39 31L42 48M56 32L54 48M73 44L66 57M26 57Q36 59 39 67M32 80L40 63M47 85L48 55M61 82L65 62" fill="none" stroke-width="1.4" stroke-linecap="round" opacity=".78"/>';
+ const shade='<path d="M24 16Q28 12 33 18L36 28 29 24ZM42 8Q48 5 53 11L53 21 46 17ZM65 17Q70 14 75 21L72 31 66 27ZM83 33Q89 29 94 36L89 46 83 42ZM28 76Q40 71 48 61Q58 71 71 63L78 69Q73 78 66 85L64 94 33 91Z" fill="currentColor" fill-opacity=".16" stroke="none"/>';
+ const cuff=armored?'<path d="M32 93L68 96 66 108 32 105Z" fill="currentColor" fill-opacity=".26"/><path d="M35 99L65 101M46 52L57 71 47 66 37 70Z M46 52L47 66" fill="none" stroke="#efc16b" stroke-width="2"/><path d="M32 57L45 48 62 52 75 65 64 82 38 79Z" fill="none" opacity=".72"/>':'<path d="M32 93L68 96M35 99L65 101" fill="none" stroke-width="2"/>';
+ const contact='<g fill="none" stroke="currentColor" stroke-width="1.15" opacity=".7"><path d="M13 15l-5-3M22 5V0M35 9l3-5M43 1l-1-5M55 2l4-5M65 8l3-5M78 14l5-2M88 23l4-5M98 33l5-2"/><ellipse cx="46" cy="8" rx="13" ry="4" opacity=".55"/></g>';
+ return '<svg class="ts-gesture-grab" viewBox="0 0 100 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">'+contact+'<path d="'+outline+'" fill="currentColor" fill-opacity=".29"/>'+shade+folds+cuff+'</g></svg>';
 }
 export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
 const GM_GESTURES=Object.freeze({
@@ -118,7 +110,7 @@ function animateMotion(h,p,now){
  m.time=now;
  if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
  const hand=h.node.dataset.gestureStyle==="player"||h.node.dataset.gestureStyle==="gauntlet";
- const pose=gestureHandPose(h.buttons??0,m.lastMove,now),pointing=pose!=="idle",grabbing=hand&&pose==="grab";
+ const pose=h.planted?"grab":gestureHandPose(h.buttons??0,m.lastMove,now),pointing=pose!=="idle",grabbing=hand&&pose==="grab";
  if(hand){
   const point=pose==="point";
   if(h.node.classList.contains("ts-gesture-pointing")!==point)h.node.classList.toggle("ts-gesture-pointing",point);
@@ -179,12 +171,12 @@ function emitTrail(h,p,now){
  particle.animation=node.animate([{opacity:.82,transform:"translate(-50%,-50%) rotate(45deg) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) rotate(45deg) scale(.25)"}],{duration:TRAIL_LIFE,easing:"ease-out",fill:"forwards"});
 }
 function removeHand(id){const h=hands.get(id);if(h){clearTrail(h);h.node.remove();}hands.delete(id);}
-function updateHand(user,p,local=false,buttons=0){
+function updateHand(user,p,local=false,buttons=0,planted=false){
  if(!validGesturePoint(p))return;
  let h=hands.get(user.id);
  if(!h){h={node:createHand(user),x:p.x,y:p.y,tx:p.x,ty:p.y,local,seen:performance.now()};hands.set(user.id,h);}
- h.tx=p.x;h.ty=p.y;h.buttons=gestureButtons(buttons);h.seen=performance.now();
- if(local){h.x=p.x;h.y=p.y;if(draw(h))wake();}
+ h.tx=p.x;h.ty=p.y;h.buttons=gestureButtons(buttons);h.planted=planted===true;h.seen=performance.now();
+ if(local||h.planted){h.x=p.x;h.y=p.y;if(draw(h))wake();else if(!local)wake();}
  else wake();
 }
 function draw(h,now=performance.now(),trail=true){
@@ -196,7 +188,7 @@ function draw(h,now=performance.now(),trail=true){
  if(h.screenX!==p.x||h.screenY!==p.y){h.screenX=p.x;h.screenY=p.y;h.node.style.transform="translate3d("+p.x+"px,"+p.y+"px,0)";}
  if(!h.node.classList.contains("ts-gesture-hand"))return;
  if(hidden){if(h.trailSample||h.particles)clearTrail(h);resetMotion(h);return false;}
- if(trail)emitTrail(h,p,now);
+ if(trail&&!h.planted)emitTrail(h,p,now);
  return animateMotion(h,p,now);
 }
 function tick(now){
@@ -225,21 +217,22 @@ function pointerPoint(e){
  return validGesturePoint(p)?{x:p.x,y:p.y}:null;
 }
 function hideLocal(){
- point=null;dirty=false;heldButtons=0;removeHand(game.user.id);
+ point=null;dirty=false;heldButtons=0;localPin=null;removeHand(game.user.id);
  if(shown){shown=false;send("hide");}
 }
 function updateLocal(e){
  if(!active)return;
+ if(localPin){point=localPin.point;updateHand(game.user,point,true,heldButtons,true);flush(true);return;}
  if(!onBoard(e)){hideLocal();return;}
  const p=pointerPoint(e);if(!p)return;
  point=p;dirty=true;updateHand(game.user,p,true,heldButtons);flush(true);
 }
 function flush(verified=false,force=false){
  if(!active||!point)return;
- if(!verified&&lastClient&&!onBoard(lastClient)){hideLocal();return;}
+ if(!localPin&&!verified&&lastClient&&!onBoard(lastClient)){hideLocal();return;}
  const now=performance.now();
  if(!force&&shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
- send("hand",{...point,held:heldButtons!==0,buttons:heldButtons});shown=true;dirty=false;lastSent=now;
+ send("hand",{...point,held:heldButtons!==0,buttons:heldButtons,planted:!!localPin});shown=true;dirty=false;lastSent=now;
 }
 function stop(){
  if(!active)return;
@@ -260,13 +253,30 @@ function showPullMarker(user,p){
  const img=document.createElement("span");img.className="ts-gesture-pull-symbol";node.append(img);makeOverlay().append(node);
  const marker={node,userId:user.id,x:p.x,y:p.y,end:performance.now()+2400};markers.add(marker);draw(marker);wake();
 }
+export function releasePlantedCursor(pin,buttons,moved){return !!pin&&!pin.busy&&!(buttons&2)&&!!moved;}
+function finishPull(id,job){
+ if(pendingPulls.get(id)!==job)return;
+ pendingPulls.delete(id);
+ if(job.pin&&localPin===job.pin)localPin.busy=false;
+}
 function displayPing(user,p,pull){
  const now=performance.now(),previous=lastPing.get(user.id)??-Infinity;
  if(now-previous<PING_MS)return;lastPing.set(user.id,now);
  const wantsPull=pull&&allowPull(user);
  if(wantsPull){
-  showPullMarker(user,p);
-  Promise.resolve(canvas.animatePan({x:p.x,y:p.y,duration:550})).catch(e=>console.warn(ID,"Gesture pan",e));
+  // Plant the hand before moving the view. Each client projects the same
+  // world point through its own changing camera, rather than reading the mouse.
+  const old=pendingPulls.get(user.id);if(old){clearTimeout(old.timer);pendingPulls.delete(user.id);}
+  const scene=sceneKey(),pin=user.id===game.user.id?localPin:null;
+  const job={scene,pin,timer:0};pendingPulls.set(user.id,job);
+  if(hands.has(user.id))updateHand(user,p,user.id===game.user.id,user.id===game.user.id?heldButtons:2,true);
+  const reach=motionPreference?.matches?0:PULL_REACH_MS;
+  job.timer=setTimeout(()=>{
+   if(pendingPulls.get(user.id)!==job||!sameGestureScene(scene,sceneKey())){finishPull(user.id,job);return;}
+   showPullMarker(user,p);
+   // Camera animation is still the original Foundry pan, just staged after contact.
+   Promise.resolve().then(()=>canvas.animatePan({x:p.x,y:p.y,duration:PULL_PAN_MS})).catch(e=>console.warn(ID,"Gesture pan",e)).finally(()=>finishPull(user.id,job));
+  },reach);
  }else{
   const color=userColor(user),options={style:"pulse",color,color2:color};
   const controls=canvas.controls;
@@ -280,14 +290,14 @@ function receive(msg){
  if(msg.action==="hide"){removeHand(user.id);return;}
  if(!validGesturePoint(msg))return;
  const p={x:msg.x,y:msg.y};
- if(msg.action==="hand")updateHand(user,p,false,gestureButtons(msg.buttons,msg.held));
+ if(msg.action==="hand")updateHand(user,p,false,gestureButtons(msg.buttons,msg.held),msg.planted===true);
  else if(msg.action==="ping"||msg.action==="pull")displayPing(user,p,msg.action==="pull");
 }
 function syncHeld(e){
  const next=heldButtons&Number(e.buttons??0)&3;
  if(next===heldButtons)return;
  heldButtons=next;
- if(point){updateHand(game.user,point,true,next);flush(false,true);}
+ if(point){updateHand(game.user,point,true,next,!!localPin);flush(false,true);}
 }
 function capture(e){
  if(!active||![0,2].includes(e.button))return;
@@ -296,16 +306,20 @@ function capture(e){
  if(!onBoard(e))return;
  e.preventDefault();e.stopImmediatePropagation();
  if(e.type!=="pointerdown")return;
- const p=pointerPoint(e);if(!p)return;
+ const p=localPin?.point??pointerPoint(e);if(!p)return;
  heldButtons|=e.button===0?1:2;
  lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
- point=p;dirty=true;updateHand(game.user,p,true,heldButtons);flush(true,true);
  const pull=e.button===2&&allowPull(game.user);
- if(performance.now()-(lastPing.get(game.user.id)??-Infinity)<PING_MS)return;
+ const readyPing=performance.now()-(lastPing.get(game.user.id)??-Infinity)>=PING_MS&&!pendingPulls.has(game.user.id);
+ if(pull&&readyPing)localPin={point:{x:p.x,y:p.y},busy:true};
+ else if(e.button===0&&!localPin?.busy)localPin=null;
+ point=p;dirty=true;updateHand(game.user,p,true,heldButtons,!!localPin);flush(true,true);
+ if(!readyPing)return;
  send(pull?"pull":"ping",p);displayPing(game.user,p,pull);
 }
 function clearScene(){
- stop();for(const id of [...hands.keys()])removeHand(id);
+ stop();for(const job of pendingPulls.values())clearTimeout(job.timer);pendingPulls.clear();
+ for(const id of [...hands.keys()])removeHand(id);
  for(const m of markers)m.node.remove();markers.clear();lastPing.clear();
  if(frame)cancelAnimationFrame(frame);frame=0;if(idleTimer)clearTimeout(idleTimer);idleTimer=0;
 }
@@ -324,11 +338,15 @@ Hooks.once("ready",()=>{
  trailEnabled=!!game.settings.get(ID,"gmGestureTrail");swayEnabled=!!game.settings.get(ID,"gestureSway");
  motionPreference=window.matchMedia?.("(prefers-reduced-motion: reduce)");motionPreference?.addEventListener?.("change",()=>{clearTrails();resetMotions();if(hands.size)wake();});
  window.addEventListener("resize",()=>{clearTrails();resetMotions();if(hands.size||markers.size)wake();});
- const trackPointer=e=>{lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;if(active){syncHeld(e);updateLocal(lastClient);}};
+ const trackPointer=e=>{
+  const moved=e.type==="pointermove"&&!!lastClient&&(e.clientX!==lastClient.clientX||e.clientY!==lastClient.clientY);
+  lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
+  if(active){syncHeld(e);if(releasePlantedCursor(localPin,heldButtons,moved)){localPin=null;dirty=true;}updateLocal(lastClient);}
+ };
  window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
  window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
  for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","dblclick","contextmenu"])window.addEventListener(type,capture,true);
- window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;if(point){updateHand(game.user,point,true,0);flush(false,true);}}},true);
+ window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;if(point){updateHand(game.user,point,true,0,!!localPin);flush(false,true);}}},true);
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
  window.addEventListener("pointerout",e=>{if(!e.relatedTarget){lastClient=null;if(active)hideLocal();}},true);
@@ -337,7 +355,7 @@ Hooks.once("ready",()=>{
 });
 Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
 Hooks.on("canvasTearDown",clearScene);
-Hooks.on("canvasPan",()=>{clearTrails();rebaseMotions();if(active&&lastClient)updateLocal(lastClient);if(hands.size||markers.size)wake();});
+Hooks.on("canvasPan",()=>{clearTrails();rebaseMotions();if(active&&lastClient&&!localPin)updateLocal(lastClient);if(hands.size||markers.size)wake();});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
 Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
