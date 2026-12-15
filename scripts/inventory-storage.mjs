@@ -1,3 +1,4 @@
+import {fishArtwork} from "./fish-artwork.mjs";
 // Slot storage. Embedded item documents stay authoritative; bank entries are
 // stored separately and transferred in the actor's bulk update.
 const ID="the-system",LOC="inventoryLocation",BAG="inventoryBag",EQUIP="inventoryBagEquipped",INIT="inventoryInitialized",BANK="inventoryVault",BASE="inventoryBaseBackpack",SLOT="inventoryBagSlot",CATCH="inventoryCatchProfession",ENCUMBERED="inventoryOverencumbered";
@@ -41,7 +42,7 @@ const BAG_ART_ROOT="modules/the-system/assets/bags/";
 export const BAG_ART=Object.freeze(Object.fromEntries(["backpack","packed","overflow","coin-purse","fishing","harvesting","cooking","alchemy","blacksmithing","enchanting"].map(k=>[k,BAG_ART_ROOT+k+".webp"])));
 export function bagArtwork(profession=null){return BAG_ART[profession??"backpack"]??"icons/svg/item-bag.svg";}
 export function storageItemArtwork(item){
- if(!isStorageBag(item))return item?.img??"icons/svg/item-bag.svg";
+ if(!isStorageBag(item))return fishArtwork(item)??"icons/svg/item-bag.svg";
  const old=item.img;
  // Preserve deliberately customized bag artwork; replace the former default.
  return !old||old==="icons/svg/item-bag.svg"?bagArtwork(flag(item,BAG)?.profession):old;

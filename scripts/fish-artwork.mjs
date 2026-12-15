@@ -1,16 +1,34 @@
-import {materialIcon} from "./item-icons.mjs";
+import {GENERIC_FISH_ICON,fishCompendiumId,fishMaterialArtwork,genericFishIcon,lookupFishIcon} from "./fish-species-icons.mjs";
 const ID="the-system";
+function sourceId(item){
+ return [item?.uuid,item?.flags?.[ID]?.fishingCatch?.source,item?._stats?.compendiumSource,item?.flags?.core?.sourceId].map(fishCompendiumId).find(Boolean);
+}
 export function isWholeFish(item){
  if(item?.type!=="loot"||item.flags?.[ID]?.material)return false;
  const html=String(item.system?.description?.value??"");
- return !!item.flags?.[ID]?.fishingCatch||(/fish-description/i.test(html)&&/class=["'][^"']*\bweight\b/i.test(html)&&/class=["'][^"']*\blevel\b/i.test(html));
+ return !!sourceId(item)||!!item.flags?.[ID]?.fishingCatch||(/fish-description/i.test(html)&&/class=["'][^"']*\bweight\b/i.test(html)&&/class=["'][^"']*\blevel\b/i.test(html));
 }
-export function defaultFishArtwork(img){
- return !img||/^(?:systems\/dnd5e\/icons\/svg\/items\/loot\.svg|icons\/svg\/(?:item-bag|mystery-man)\.svg)$/i.test(img);
-}
+export function defaultFishArtwork(img){return genericFishIcon(img);}
 export function fishArtwork(item){
- if(!isWholeFish(item)||!defaultFishArtwork(item.img))return item?.img;
- return materialIcon("fish");
+ if(!item||item.type!=="loot"||!defaultFishArtwork(item.img))return item?.img;
+ const f=item.flags?.[ID];
+ if(f?.material){
+  const definition=f.materialDefinition??{};
+  return fishMaterialArtwork(f.material,{...definition,name:definition.name??item.name})??item.img;
+ }
+ if(!isWholeFish(item))return item.img;
+ return lookupFishIcon(item.name,sourceId(item))??GENERIC_FISH_ICON;
+}
+function artworkUpdate(item){
+ const img=fishArtwork(item);
+ const f=item.flags?.[ID],m=f?.materialDefinition;
+ const patch={_id:item.id};
+ if(img&&img!==item.img)patch.img=img;
+ if(m&&f.material&&genericFishIcon(m.img)){
+  const materialArt=fishMaterialArtwork(f.material,{...m,name:m.name??item.name,img:undefined});
+  if(materialArt&&m.img!==materialArt)patch["flags."+ID+".materialDefinition.img"]=materialArt;
+ }
+ return Object.keys(patch).length>1?patch:null;
 }
 export async function repairFishArtwork(){
  if(!game.user.isGM||game.user.id!==(game.users.activeGM??game.users.find(u=>u.active&&u.isGM))?.id)return 0;
@@ -18,9 +36,12 @@ export async function repairFishArtwork(){
  for(const scene of game.scenes??[])for(const token of scene.tokens??[])if(!token.actorLink&&token.actor)actors.set(token.actor.uuid,token.actor);
  let count=0;
  for(const actor of actors.values()){
-  const updates=[];
-  for(const item of actor.items??[]){const img=fishArtwork(item);if(img&&img!==item.img)updates.push({_id:item.id,img});}
+  const updates=Array.from(actor.items??[],artworkUpdate).filter(Boolean);
   if(updates.length)try{await actor.updateEmbeddedDocuments("Item",updates);count+=updates.length;}catch(e){console.warn(ID,"Fish artwork repair",actor.uuid,e);}
+ }
+ for(const item of game.items??[]){
+  const patch=artworkUpdate(item);if(!patch)continue;delete patch._id;
+  try{await item.update(patch);count++;}catch(e){console.warn(ID,"World fish artwork repair",item.uuid,e);}
  }
  return count;
 }
