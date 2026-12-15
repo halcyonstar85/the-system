@@ -49,8 +49,10 @@ export const cookingPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(p.talents??{}
 export const tierSpent=(p,t)=>[0,1,2].reduce((n,b)=>n+cookingRank(p,b+"-"+t),0);
 export function cookingTalentReady(p,k,rank){
  if(!p||cookingPoints(p,rank)<1)return false;
- if(k==="capstone")return rank>=13&&!cookingRank(p,k)&&tierSpent(p,2)>=1;
+ if(k==="capstone")return rank>=50&&!cookingRank(p,k)&&tierSpent(p,2)>=1;
  const [b,t]=k.split("-").map(Number),node=COOKING_BRANCHES[b]?.nodes[t];if(!node||cookingRank(p,k)>=node.max)return false;
+ const current=cookingRank(p,k),required=[2,15,32][t]+current*5;
+ if(rank<required)return false;
  return t===0||cookingRank(p,b+"-"+(t-1))>0&&tierSpent(p,t-1)>=5;
 }
 export function migrateCooking(state){
