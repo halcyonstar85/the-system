@@ -122,7 +122,7 @@ async function planAdventure(p,biome,mission,difficulty){
 }
 function detail(plan,r){
  const e=plan.enemies.filter(e=>e.room===r.id),n=plan.nodes.filter(n=>n.room===r.id);
- return '<h2>'+esc(r.name)+'</h2><p><b>Read aloud:</b> '+esc(r.text)+'</p><p><b>GM:</b> '+esc(r.gm)+'</p><p><b>Initial creatures:</b> '+esc(e.map(e=>e.name+(e.role==="boss"?" (apex, may move)":"")).join(", ")||"None")+'</p><p><b>Resources:</b> '+esc(n.map(n=>n.name+" (rank "+n.data.rank+")").join(", ")||"None")+'</p>';
+ return '<h2>'+esc(r.name)+'</h2><p><b>Read aloud:</b> '+esc(r.text)+'</p><p><b>GM:</b> '+esc(r.gm)+'</p><p><b>Initial creatures:</b> '+esc(e.map(e=>(e.label??e.name)+(e.role==="boss"?" (apex, may move)":e.role==="npc"?" (NPC)":"")).join(", ")||"None")+'</p><p><b>Resources:</b> '+esc(n.map(n=>n.name+" (rank "+n.data.rank+")").join(", ")||"None")+'</p>';
 }
 async function build(plan){
  gm();const createdActors=[];let scene,journal,questCreated=false;
@@ -222,7 +222,7 @@ export async function openExpeditionTracker(){
  const result=await dialog("S.I.D.E. · Dungeon Turn Tracker",'<h2>'+esc(p.name)+'</h2>'+controls+blueprint(p,true)+roomRows+'<h3>Activity log</h3><ol>'+log+'</ol>',[
  {action:"turn",label:"Advance Turn",callback:(_e,b)=>({type:"turn",room:Number(b.form.elements.room.value),noise:b.form.elements.noise.value,clock:b.form.elements.clock.checked,awareness:b.form.elements.awareness.value})},
  {action:"room",label:"Run Room",callback:(_e,b)=>({type:"room",room:Number(b.form.elements.room.value)})},
- ...(p.pending?[action("move","Apply Hidden Move",{type:"move"}),action("dismiss","Dismiss Move",{type:"dismiss"})]:[]),
+ ...(p.pending?[...(!p.sourceSceneId?[action("move","Apply Hidden Move",{type:"move"})]:[]),action("dismiss",p.sourceSceneId?"Confirm Manual Move / Dismiss":"Dismiss Move",{type:"dismiss"})]:[]),
  action("journal","Open GM Journal",{type:"journal"}),action("art","Remove GM Blueprint",{type:"art"}),action("issue","Issue Quest",{type:"issue"}),action("objective","Objectives / Clearance",{type:"objective"})
  ],760);
  if(!result)break;try{
@@ -241,7 +241,7 @@ export async function openExpeditionTracker(){
 }
 
 function mapContext(scene){
- if(!scene||scene.grid.type!==CONST.GRID_TYPES.SQUARE)throw Error("Existing map import currently requires a square grid.");
+ if(!scene||scene.grid.type!==CONST.GRID_TYPES.SQUARE)throw Error("Existing map import currently requires a square grid.");if((scene.levels?.size??scene.levels?.length??1)>1)throw Error("Existing map import currently supports one elevation level at a time.");
  const size=Number(scene.grid.size),d=scene.dimensions;
  if(!size||!d||!Number.isFinite(d.sceneX)||!Number.isFinite(d.sceneY))throw Error("Cannot read scene grid dimensions.");
  const width=Math.floor(scene.width/size),height=Math.floor(scene.height/size);
@@ -290,7 +290,7 @@ async function prepareImport(raw,p){
   else{if(fishing===null){try{fishing=await ioLocationOptions();}catch{fishing=[];}}const table=n.ioTable&&n.ioTable!=="legacy"?fishing.find(x=>x.id===n.ioTable&&x.environment===n.environment):null;if(n.ioTable&&n.ioTable!=="legacy"&&!table)throw Error("Fishing table not found: "+n.ioTable);if(!table&&!catalog().fishTables[n.environment])throw Error("Invalid fishing environment: "+n.environment);data={name:n.name,environment:n.environment,ioTable:table?.id??"legacy",locationRules:!!table,rank:n.rank??1,dc:n.dc,uses:n.uses,respawnMinutes:0,renew:"once",radiusGrids:2,bait:true,tackle:table?defaultTackle(table.environment,table.name):"",treasure:false,lunker:false,worldfish:false,weather:null};}
   nodes.push({...n,id:uid(),data});
  }
- const threshold=budget(p);for(const room of input.rooms){const hostiles=enemies.filter(e=>e.room===room.id&&e.role!=="npc"),adjusted=Math.round(hostiles.reduce((s,e)=>s+xp(e.cr),0)*multiplier(hostiles.length,p.length));if(adjusted>threshold[3])warnings.push("Room "+room.id+" exceeds deadly XP threshold ("+adjusted+" vs "+threshold[3]+").");}
+ const threshold=budget(p);if(source)warnings.push("Existing map room zones are approximate; verify all placements against walls and obstacles. Original tokens are excluded from the copy.");for(const room of input.rooms){const hostiles=enemies.filter(e=>e.room===room.id&&e.role!=="npc"),adjusted=Math.round(hostiles.reduce((s,e)=>s+xp(e.cr),0)*multiplier(hostiles.length,p.length));if(adjusted>threshold[3])warnings.push("Room "+room.id+" exceeds deadly XP threshold ("+adjusted+" vs "+threshold[3]+").");}
  return {...input,imported:true,version:1,id:uid(),grid,party:p.map(a=>({uuid:a.uuid,name:a.name,level:level(a)})),threshold,enemies,nodes,errors,warnings,turn:0,awareness:"Unaware",noise:"Normal",log:[],cleared:[],bossId:enemies.find(e=>e.role==="boss").id,objectiveState:{},status:"active"};
 }
 export async function openExpeditionImporter(){
