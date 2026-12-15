@@ -1,4 +1,4 @@
-import {paceRecipe,professionRecipeRank,TIER_RANKS} from "./profession-rank-band.mjs";
+import {paceRecipe,TIER_RANKS} from "./profession-rank-band.mjs";
 import {GIZZARD_BAIT_ID,gizzardBaitMaterial} from "./gizzard-bait.mjs";
 import {FISHING_THRESHOLDS,fishingTitle} from "./fishing-progression.mjs";
 import {immersiveItemDescription} from "./crafted-weapon-rank.mjs";
@@ -282,7 +282,7 @@ for(const recipe of Object.values(RECIPES))if(recipe.output?.system?.description
 for(const [id,recipe] of Object.entries(RECIPES))RECIPES[id]=paceRecipe(recipe);
 // Standard equipment must become available before the magical endgame.
 for(const [id,rank] of Object.entries({"armor":3,"shield":3,"hide-armor":4,"chain-shirt":5,"ring-mail":5,"studded-leather":8,"scale-mail-metal":8,"chain-mail":10,"breastplate":12,"splint-armor":14,"half-plate":16,"plate-armor":18})){
- const recipe=RECIPES[id];if(!recipe)continue;recipe.rank=rank;recipe.source=rank<=5?"trainer":"trainer";delete recipe.talent;
+ const recipe=RECIPES[id];if(!recipe)continue;recipe.rank=rank;recipe.source="trainer";delete recipe.talent;
 }
 const addProgressionRecipe=(id,recipe)=>{
  if(RECIPES[id])throw Error("Duplicate progression recipe "+id);
@@ -308,7 +308,7 @@ for(const [key,name,category,metal] of weaponFamilies){
   if(i===0&&key==="dagger")continue;
   const tier=forgeGrades[i],rank=i===0?(category.startsWith("martial")?3:1):TIER_RANKS[i]+(category.startsWith("martial")?2:0);
   const label=forgeNames[i]+name,tag="tag:forge-metal:"+tier+":exact",ingredients={[tag]:metal+i};
-  if(category.endsWith("R"))ingredients.thread=2+i;
+  if(category.endsWith("R")){ingredients.thread=2+i;ingredients.wood=3+i;}
   else if(metal>=4)ingredients["armor-straps"]=1;
   addProgressionRecipe("forge-"+key+"-"+tier,r("blacksmithing",label,rank,ingredients,60+30*i,{lookup:name,name:label,type:"weapon",system:{type:{value:category}}},{source:i>=4?"drop":rank===1?"starter":"trainer",constructionRank:[1,2,4,6,8,10][i],runeStructure:[tag],qualitySetsRarity:true,gearCategory:"weapon",xp:10+i*5}));
  }
@@ -322,7 +322,7 @@ const armorFamilies=[
 for(const [key,name,type,profession] of armorFamilies){
  const base=RECIPES[key];if(!base)continue;
  for(let i=1;i<forgeGrades.length;i++){
-  const tier=forgeGrades[i],rank=Math.max(base.rank,TIER_RANKS[i]+(type==="heavy"&&key==="plate-armor"?3:0));
+  const tier=forgeGrades[i],rank=Math.max(base.rank,TIER_RANKS[i]+(type==="heavy"&&key==="plate-armor"?3:0));if(i===1&&base.rank>10)continue;
   const tag=(profession==="blacksmithing"?"tag:forge-metal":profession==="tailoring"?"tag:cloth":"tag:cured-leather")+":"+tier+":exact";
   const ingredients={...base.ingredients};const primary=Object.keys(ingredients).find(k=>k.startsWith(profession==="blacksmithing"?"tag:forge-metal":profession==="tailoring"?"tag:cloth":"tag:cured-leather"));if(!primary)continue;
   ingredients[tag]=ingredients[primary]+i;delete ingredients[primary];
