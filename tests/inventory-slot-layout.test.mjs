@@ -88,10 +88,22 @@ test("crafted and compendium Fishing Bait stacks of 8 and 7 merge into 15 despit
  b.system.rarity="common";b.flags[ID].materialDefinition.origin="Different creature";assert.equal(sameInventoryStack(a,b),false);
 });
 test("equivalent denominations merge but different unit values or unidentified status do not",()=>{
- const a=item("a","Fishing Bait",1),b=item("b","Fishing Bait",4);
- for(const x of [a,b]){x.flags[ID].material="bait";x.flags[ID].materialDefinition={tags:["bait"]};}
+ const a=item("a","Iron Ore",1),b=item("b","Iron Ore",4);
+ for(const x of [a,b]){x.flags[ID].material="iron";x.flags[ID].materialDefinition={tags:["ore"]};}
  a.system.price={value:1,denomination:"sp"};b.system.price={value:10,denomination:"cp"};
  assert.ok(sameInventoryStack(a,b));
  b.system.price.value=11;assert.equal(sameInventoryStack(a,b),false);
  b.system.price.value=10;b.system.identified=false;assert.equal(sameInventoryStack(a,b),false);
+});
+
+test("basic crafted and native purchased bait merge despite type, price and source differences",()=>{
+ const crafted={...item("a","Fishing Bait",1),system:{quantity:8,rarity:"common"},flags:{[ID]:{material:"bait",materialDefinition:{tags:["bait"],level:0},[POS]:1,craftedRecipe:"fishing-bait"}}};
+ const purchased={...item("b","Fishing Bait",4),type:"consumable",system:{quantity:7,rarity:"common",price:{value:5,denomination:"cp"},description:{value:"Original vendor description"},uses:{max:"1",spent:0}},flags:{[ID]:{[POS]:4,professionPackKey:"material:bait"},ddbimporter:{id:123},core:{sourceId:"Compendium.io.Item.bait"}}};
+ assert.ok(sameInventoryStack(crafted,purchased));
+ assert.equal(stackSize(crafted),20);assert.equal(stackSize(purchased),20);
+ const p=storageSlotDropPlan(view(zone([crafted,purchased]),zone([])),crafted,"prepared",4,"b");
+ assert.equal(p.patches.find(x=>x._id==="b")["system.quantity"],15);assert.deepEqual(p.deletes,["a"]);
+ purchased.flags[ID].artificialFly="fly";assert.equal(sameInventoryStack(crafted,purchased),false);delete purchased.flags[ID].artificialFly;
+ purchased.name="Desert Fishing Bait";assert.equal(sameInventoryStack(crafted,purchased),false);
+ purchased.name="Fishing Bait";purchased.system.rarity="rare";assert.equal(sameInventoryStack(crafted,purchased),false);
 });

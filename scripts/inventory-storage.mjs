@@ -48,7 +48,16 @@ export function storageItemArtwork(item){
  return !old||old==="icons/svg/item-bag.svg"?bagArtwork(flag(item,BAG)?.profession):old;
 }
 export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=tierBagCapacity(rank,profession);return {name,type:"loot",img:bagArtwork(profession),system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for all Harvesting rewards, including creature parts, plants and rare harvest loot. Equip in an additional bag slot.":profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession}}}};}
-export function stackSize(i){if(isPotion(i)||isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;if(tags.some(t=>["food","fish","bait","edible"].includes(t))||/bait|ration/.test(n)||flag(i,"meal"))return 20;if(i.type==="consumable")return 10;return i.type==="loot"?50:1;}
+// Plain bait has one fishing function regardless of whether it was crafted as a
+// material or imported as the native fishing module's consumable.
+function basicFishingBait(i){
+ if(!i||!["loot","consumable"].includes(i.type)||String(i.name??"").trim().toLowerCase()!=="fishing bait")return false;
+ const material=flag(i,"material"),m=flag(i,"materialDefinition")??{};
+ if(material&&material!=="bait"&&m.baseId!=="bait")return false;
+ if(flag(i,"artificialFly")||flag(i,"tinkerBait")||flag(i,"caughtBeastBait")||flag(i,"fishingCatch")||flag(i,"craftedRecipe")&&flag(i,"craftedRecipe")!=="fishing-bait")return false;
+ return !isPotion(i)&&!isStorageBag(i)&&!flag(i,"meal");
+}
+export function stackSize(i){if(basicFishingBait(i))return 20;if(isPotion(i)||isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();if(/ammunition|arrow|bolt/.test(n)||i.system?.type?.value==="ammo")return 50;if(tags.some(t=>["food","fish","bait","edible"].includes(t))||/bait|ration/.test(n)||flag(i,"meal"))return 20;if(i.type==="consumable")return 10;return i.type==="loot"?50:1;}
 // Storage and transfer metadata are not part of an item's identity.
 const stackStable=v=>Array.isArray(v)?v.map(stackStable):v instanceof Set?[...v].sort().map(stackStable):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,stackStable(v[k])])):v;
 // Ignore document provenance, not gameplay data. Pack-generated, crafted and purchased
@@ -74,6 +83,14 @@ export function inventoryStackKey(item){
  if(!item||stackSize(item)<=1||item.system?.equipped||item.system?.attuned||item.system?.container||item.effects?.length)return null;
  const data=item.toObject?.()??item,s={...data.system},flags=stackFlags(data.flags),f=flags[ID];
  delete s.quantity;
+ if(basicFishingBait(item)){
+  const m=f.materialDefinition??{},rawTier=tier(item)||m.rarity||"common";
+  // Use the actual fishing behavior, not the item document type, provenance,
+  // displayed description, or vendor/source price. Special bait stays separate.
+  return JSON.stringify(stackStable({kind:"basic-fishing-bait",rarity:rawTier,identified:s.identified!==false,
+   masterwork:!!m.masterwork,origin:m.origin??null,potency:m.potencyTier??null,
+   level:Number(m.level??0)||0,uses:Number(s.uses?.max??0)>1?s.uses:null}));
+ }
  if(f.material){
   const definition=f.materialDefinition??{};delete f.materialDefinition;
   // An explicit baseId equal to the material ID is the same as an omitted baseId.
@@ -535,6 +552,13 @@ function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(
 export async function moveInventory(a,itemId,destination,refresh=()=>{},slot=null,targetId=null){
  ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid)||game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");
  const view=inventoryView(a),from=view.where.get(itemId);
+ // An occupied cell carries its stable document ID even if a filtered or
+ // re-rendered inventory omits the visual slot number.
+ if(targetId!==null){
+  const actual=storageSlotLayout(view.zones.get(destination)).positions.get(targetId);
+  if(!Number.isInteger(actual))throw Error("That inventory stack changed. Try again.");
+  slot=actual;
+ }
  if(slot!==null){
   if(from===PACKED_KEY||destination===PACKED_KEY)requirePackedTransferAccess(a);
   if(inventoryJob(a))throw Error("Wait until the bag timer finishes.");
@@ -563,6 +587,30 @@ export async function moveInventory(a,itemId,destination,refresh=()=>{},slot=nul
   if(remaining){const row=item.toObject();row.system.quantity=remaining;row.flags??={};row.flags[ID]??={};row.flags[ID][LOC]=destination;row.flags[ID][POSITION]=null;updates.push(row);}
   await a.performBulkUpdate({actor,create:[],item:updates,delete:remaining?[]:[itemId]},{updateOptions:{diff:false,recursive:false,tsStackNormalization:true}});
  }finally{busy.delete(a.uuid);queueOverflowEffect(a);refresh();}
+}
+// Explicit non-drag alternative for the selected stack, using the same checked
+// slot-transfer transaction and keeping its document ID and equipped bait reference.
+export function matchingInventoryStacks(a,item,v=inventoryView(a)){
+ const zone=v.zones.get(v.where.get(id(item)));
+ if(!zone||Number(item.system?.quantity??1)>=stackSize(item))return [];
+ return zone.items.filter(other=>id(other)!==id(item)&&sameInventoryStack(item,other)&&Number(other.system?.quantity??1)>0);
+}
+export async function combineInventoryStacks(a,itemId,refresh=()=>{}){
+ ensure(a);
+ if(normalizing.has(a.uuid))await normalizing.get(a.uuid);
+ let item=a.items.get(itemId);
+ if(!item)throw Error("Item unavailable.");
+ let count=0;
+ for(const other of matchingInventoryStacks(a,item)){
+  item=a.items.get(itemId);
+  if(!item||Number(item.system.quantity??1)>=stackSize(item))break;
+  const current=a.items.get(id(other));if(!current||!sameInventoryStack(item,current))continue;
+  const v=inventoryView(a),destination=v.where.get(itemId);
+  if(v.where.get(id(current))!==destination)continue;
+  await moveInventory(a,id(current),destination,()=>{},null,itemId);
+  count++;
+ }
+ refresh();return count;
 }
 export function availableStorageBags(a,v=inventoryView(a)){
  return Array.from(a.items??[]).filter(i=>isStorageBag(i)&&!isEquippedStorageBag(i)&&isPreparedLocation(v,v.where.get(id(i)))&&Number(i.system?.quantity??1)===1);
