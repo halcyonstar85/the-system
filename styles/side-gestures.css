@@ -32,3 +32,8 @@
 .ts-gesture-hand.ts-gesture-pointing .ts-gesture-point,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
 .ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
 @media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-neutral,.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab{transition:none}}
+
+/* Side-on relaxed pose follows the reference silhouette. Its lowest index
+   fingertip is the anchor; the wrist extends up and to the right. */
+.ts-gesture-hand[data-gesture-style="player"] svg.ts-gesture-neutral,.ts-gesture-hand[data-gesture-style="gauntlet"] svg.ts-gesture-neutral{width:65.4px;height:68.4px;left:-1.8px;top:-60.6px}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:10px}
