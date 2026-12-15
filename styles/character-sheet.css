@@ -1275,3 +1275,11 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-compact-navigation :is(.scene,.scene-nav,.scene-name,.level,.level-name,[data-action="viewScene"],[data-action="viewLevel"],button):is(:hover,:focus-visible,.active,.selected,.view,[aria-current="true"],[aria-pressed="true"]){background:var(--ccs-tone-79,#28516a);color:var(--ccs-tone-84,#e2f6ff);border-color:var(--ccs-tone-11,#7cdbff);box-shadow:0 0 6px var(--ccs-tone-12,#54c5ff55)}
 .ccs-compact-navigation :is(.scene,.level,[data-action="viewScene"],[data-action="viewLevel"]) :is(a,span,i){color:inherit}
 .ccs-compact-navigation :is(.scene-list,.level-list,.levels,ol,ul){scrollbar-color:var(--ccs-tone-78,#47718b) transparent}
+
+/* Scene navigation is frameless: empty layout space must not intercept map input.
+   Keep native buttons and actual scene/level rows interactive, including Alt-drag. */
+.ccs-compact-navigation{height:fit-content!important;min-height:0!important;align-self:start!important;pointer-events:none!important}
+.ccs-compact-navigation *{pointer-events:none!important}
+.ccs-compact-navigation :is(button,a,input,select,[role="button"],[data-action],.scene-name,.level-name,li.scene,li.level):not(:has(ol,ul,.level-list,.scene-list)){pointer-events:auto!important}
+/* Lists with nested level rows remain transparent; the controls in them receive events. */
+.ccs-compact-navigation :is(button,a,input,select,[role="button"]){pointer-events:auto!important}
