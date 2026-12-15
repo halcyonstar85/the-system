@@ -29,3 +29,21 @@
 .ts-petition-notice.portrait .ts-petition-notice-caption{display:none}
 @keyframes ts-petition-rise{from{opacity:0;transform:translateY(12px) scale(.78)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.ts-petition-notice-hand{animation:none}}
+
+/* GM priority transmission: a distinct amber command accent on the blue hologram. */
+.ts-priority-transmission{position:fixed;left:0;right:0;top:42%;transform:translateY(-50%);z-index:10011;pointer-events:none;overflow:hidden;isolation:isolate;box-sizing:border-box;background:linear-gradient(90deg,#0b203599,#102b40f2 22%,#102b40f2 78%,#0b203599);border-block:1px solid #efc16bc9;box-shadow:0 0 24px #efc16b35,inset 0 0 18px #61cfff16;color:#f0c77d;font-family:system-ui,sans-serif;animation:ts-priority-entrance .28s ease-out both}
+.ts-priority-transmission::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(0deg,transparent 0 3px,#87dcff0b 3px 4px)}
+.ts-priority-sweep{position:absolute;inset:0;z-index:-1;overflow:hidden}
+.ts-priority-sweep::after{content:"";position:absolute;inset:0;width:25%;background:linear-gradient(90deg,transparent,#efc16b25,transparent);animation:ts-priority-scan 2.4s linear infinite}
+.ts-priority-content{display:flex;align-items:center;justify-content:center;gap:clamp(12px,3vw,36px);padding:22px 18px;max-width:100%;text-align:left}
+.ts-priority-emblem,.ts-priority-hand{width:clamp(44px,8vw,82px);flex:none;filter:drop-shadow(0 0 9px #efc16b88)}
+.ts-priority-hand{width:clamp(40px,6vw,62px);opacity:.85}
+.ts-priority-emblem svg,.ts-priority-hand svg{display:block;width:100%;height:auto}
+.ts-priority-text{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ts-priority-text small{font-size:clamp(9px,1.25vw,12px);letter-spacing:1.8px;font-weight:700;color:#efc16b}
+.ts-priority-text strong{font-size:clamp(19px,3.3vw,35px);line-height:1.2;color:#ecf9ff;text-shadow:0 0 10px #70d6ff66;font-weight:650}
+.ts-priority-text span{font-size:clamp(11px,1.8vw,16px);color:#b6daeb}
+@keyframes ts-priority-entrance{from{opacity:0;transform:translateY(-50%) scaleY(.75)}to{opacity:1;transform:translateY(-50%) scaleY(1)}}
+@keyframes ts-priority-scan{from{transform:translateX(-100%)}to{transform:translateX(420%)}}
+@media(max-width:500px){.ts-priority-content{padding:15px 12px}.ts-priority-hand{display:none}.ts-priority-text small{letter-spacing:.7px}}
+@media(prefers-reduced-motion:reduce){.ts-priority-transmission,.ts-priority-sweep::after{animation:none}}
