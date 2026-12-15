@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.Hooks??={once(){},on(){}};
 globalThis.window??={addEventListener(){}};
-const {questRecords,questRecordOrder,questActorName,questActorOrder}=await import("../scripts/quests.mjs");
+const {questRecords,questRecordOrder,questActorName,questActorOrder,questLogRows,questWorldActors,questDeletionRecipients,questRemovalPatch,objectiveRows}=await import("../scripts/quests.mjs");
 test("incomplete quest templates remain editable without crashing sorting or descriptions",()=>{
  const raw={z:{id:"z",type:"dynamic",title:"Z Quest",objectives:[{id:"o",text:"Find it"}]},a:{type:"system"},b:{title:42,objectives:null},bad:null,deleted:false,"-=old":null};
  const view=questRecords(raw);
@@ -20,4 +20,24 @@ test("unnamed characters sort safely without changing actor documents",()=>{
  assert.deepEqual(actors.slice().sort(questActorOrder).map(a=>a.uuid),["Actor.a","Actor.b","Actor.z"]);
  assert.equal(questActorName(actors[1]),"Unnamed Character (a)");
  assert.equal(actors[1].name,undefined);
+});
+
+const actor=(id,records={},tracked="")=>({uuid:id,type:"character",name:id,getFlag:(_m,k)=>k==="quests"?records:k==="trackedQuest"?tracked:undefined});
+test("active and completed quest tabs separate objective-complete and explicit-complete quests",()=>{
+ const raw={a:{status:"active",title:"A",objectives:[{done:false}]},b:{status:"active",title:"B",objectives:[{done:true}]},c:{status:"completed",title:"C",objectives:[]},d:{status:"offered"},e:{status:"declined"}};
+ assert.deepEqual(questLogRows(raw,"active").map(q=>q.id),["a"]);
+ assert.deepEqual(questLogRows(raw,"completed").map(q=>q.id),["b","c"]);
+});
+test("global deletion targets off-scene unlinked characters and stale trackers, clearing the record and tracker",()=>{
+ const a=actor("Actor.a",{q:{type:"system",status:"active"}},"q"),b=actor("Scene.s.Token.b.Actor.b",{q:{type:"system",status:"completed"}}),c=actor("Actor.c",{},"q"),d=actor("Actor.d");
+ const actors=questWorldActors([a,c,d],[{tokens:[{actor:a,actorLink:true},{actor:b,actorLink:false}]}]);
+ assert.deepEqual(questDeletionRecipients(actors,"q").map(x=>x.uuid),[a.uuid,c.uuid,b.uuid]);
+ assert.deepEqual(questRemovalPatch(a,"q"),{"flags.the-system.quests.-=q":null,"flags.the-system.trackedQuest":""});
+ assert.deepEqual(questRemovalPatch(b,"q"),{"flags.the-system.quests.-=q":null});
+ const completed=actor("Actor.e",{q:{type:"profession",status:"completed",advancement:{profession:"fishing",rank:20}}});
+ assert.equal(questRemovalPatch(completed,"q",{preserveAdvancement:true})["flags.the-system.questAdvancementHistory.fishing-20"].status,"completed");
+});
+test("editing repeated objective text never creates duplicate IDs",()=>{
+ let n=0;const rows=objectiveRows([{id:"old",text:"Find it"}],["Find it","Find it"],()=>String(++n));
+ assert.deepEqual(rows.map(x=>x.id),["old","1"]);
 });
