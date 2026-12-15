@@ -1268,3 +1268,10 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-compact-navigation :is([data-action="viewScene"],[data-action="viewLevel"]){min-width:0!important;max-width:100%!important}
 .ccs-compact-navigation:not(.ccs-levels-expanded) :is([data-action="viewLevel"],[data-level-id]:not([data-action="viewScene"])){display:none!important}
 .ccs-compact-navigation:not(.ccs-levels-expanded) :is(ol,ul):has([data-action="viewLevel"]):not(:has([data-action="viewScene"])){display:none!important}
+
+/* Holographic accents on existing navigation entries only, never an outer frame. */
+.ccs-compact-navigation{background:none!important;border:0!important;box-shadow:none!important;color:var(--ccs-tone-77,#a5d4ed)}
+.ccs-compact-navigation :is(.scene,.scene-nav,.scene-name,.level,.level-name,[data-action="viewScene"],[data-action="viewLevel"],button){background:var(--ccs-tone-86,#0b2034cc);color:var(--ccs-tone-77,#a5d4ed);border-color:var(--ccs-tone-78,#47718b);text-shadow:none}
+.ccs-compact-navigation :is(.scene,.scene-nav,.scene-name,.level,.level-name,[data-action="viewScene"],[data-action="viewLevel"],button):is(:hover,:focus-visible,.active,.selected,.view,[aria-current="true"],[aria-pressed="true"]){background:var(--ccs-tone-79,#28516a);color:var(--ccs-tone-84,#e2f6ff);border-color:var(--ccs-tone-11,#7cdbff);box-shadow:0 0 6px var(--ccs-tone-12,#54c5ff55)}
+.ccs-compact-navigation :is(.scene,.level,[data-action="viewScene"],[data-action="viewLevel"]) :is(a,span,i){color:inherit}
+.ccs-compact-navigation :is(.scene-list,.level-list,.levels,ol,ul){scrollbar-color:var(--ccs-tone-78,#47718b) transparent}
