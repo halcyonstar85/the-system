@@ -18,9 +18,18 @@ function clamp(r){const {root}=r,box=root.getBoundingClientRect();const left=Mat
 function remember(r){layout[r.key]={...layout[r.key],...clamp(r),scale:Number(r.root.style.zoom)||1,locked:r.root.classList.contains("ccs-locked"),vertical:r.root.classList.contains("vertical"),collapsed:r.root.classList.contains("collapsed")};save();}
 function detach(r){if(!r.el)return;r.el.classList.remove("ccs-hud-native","ccs-hud-vertical","ccs-hud-hidden");for(const node of r.el.querySelectorAll(".ccs-macro-list,.ccs-hotbar-grid,.ccs-hotbar-utility-group,.ccs-hotbar-utility-button,.ccs-macro-wrapper"))node.classList.remove("ccs-macro-list","ccs-hotbar-grid","ccs-hotbar-utility-group","ccs-hotbar-utility-button","ccs-macro-wrapper");if(r.el.parentNode===r.root){if(r.marker?.isConnected)r.marker.replaceWith(r.el);else if(r.originalParent?.isConnected)r.originalParent.append(r.el);}r.marker?.remove();}
 function attach(r,el){r.el=el;r.originalParent=el.parentElement;r.marker=document.createComment("ccs-hud-original-position");el.before(r.marker);r.root.append(el);el.classList.add("ccs-hud-native");}
+// Only hide rows already rendered by Foundry; never generate or reveal restricted levels.
+const levelSelector='[data-action="viewLevel"],[data-level-id]';
+const sceneSelector='[data-action="viewScene"]';
+let expandedLevelScene=null;
+function syncNavigation(el){
+ el.classList.add("ccs-compact-navigation");
+ const sceneId=canvas.scene?.id??game.scenes.viewed?.id;
+ el.classList.toggle("ccs-levels-expanded",!!sceneId&&expandedLevelScene===sceneId);
+}
 function restoreNative(key){
  const r=nativeRecords.get(key);if(!r)return;
- r.abort.abort();r.el.classList.remove("ccs-native-panel-positioned");
+ r.abort.abort();r.el.classList.remove("ccs-native-panel-positioned","ccs-compact-navigation","ccs-levels-expanded");
  r.el.style.removeProperty("--ccs-panel-left");r.el.style.removeProperty("--ccs-panel-top");
  nativeRecords.delete(key);
 }
@@ -36,9 +45,23 @@ function positionNative(r,left,top){
 }
 function refreshNative(key,el){
  let r=nativeRecords.get(key);
- if(r?.el===el)return;
+ if(r?.el===el){if(key==="navigation")syncNavigation(el);return;}
  restoreNative(key);
  const abort=new AbortController();r={el,abort,key};nativeRecords.set(key,r);
+ if(key==="navigation"){
+  syncNavigation(el);
+  el.addEventListener("click",e=>{
+   if(e.altKey||e.button!==0||e.target.closest(levelSelector)||e.target.closest('[data-action="cycleLevel"],[data-action="toggleExpand"]'))return;
+   const row=e.target.closest(sceneSelector);
+   if(!row||!el.contains(row))return;
+   const id=row.dataset.sceneId??row.closest("[data-scene-id]")?.dataset.sceneId??row.dataset.documentId;
+   const current=canvas.scene?.id??game.scenes.viewed?.id;
+   if(!current||id!==current)return;
+   if(!el.querySelector('[data-action="viewLevel"]'))return;
+   e.preventDefault();e.stopImmediatePropagation();
+   expandedLevelScene=expandedLevelScene===current?null:current;syncNavigation(el);
+  },{capture:true,signal:abort.signal});
+ }
  const stored=layout[key];
  if(Number.isFinite(stored?.left)&&Number.isFinite(stored?.top))positionNative(r,stored.left,stored.top+(stored.nativePosition?0:28));
  if(!game.user.isGM)return;
@@ -143,6 +166,7 @@ Hooks.once("ready",()=>{
  observer.observe(document.body,{childList:true,subtree:true});
  window.addEventListener("resize",()=>{for(const r of records.values()){clamp(r);align(r);}for(const r of nativeRecords.values()){if(r.el.classList.contains("ccs-native-panel-positioned")){const b=r.el.getBoundingClientRect();positionNative(r,b.left,b.top);}}});
 });
+Hooks.on("canvasReady",()=>{if(expandedLevelScene!==canvas.scene?.id)expandedLevelScene=null;});
 for(const event of ["renderSceneControls","renderHotbar","renderPlayers","renderPlayerList","renderSceneNavigation","renderNavigation","canvasReady"])Hooks.on(event,scheduleRefresh);
 Hooks.on("renderApplicationV2",app=>{
  if(Object.entries(targets).some(([key,target])=>app===ui[key]||app?.element?.matches?.(target.selector)))scheduleRefresh();
