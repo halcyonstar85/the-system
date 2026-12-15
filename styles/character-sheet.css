@@ -1261,3 +1261,10 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 
 /* Move the original native panels without adding any visible chrome. */
 .ccs-native-panel-positioned{position:fixed!important;inset:auto!important;left:var(--ccs-panel-left)!important;top:var(--ccs-panel-top)!important;right:auto!important;bottom:auto!important;transform:none!important;translate:none!important;margin:0!important;width:max-content;max-width:100vw;pointer-events:auto}
+
+/* Compact navigation stays frameless, with native level entries collapsed. */
+.ccs-compact-navigation{width:184px!important;min-width:0!important;max-width:calc(100vw - 12px)!important;flex:0 0 auto!important}
+.ccs-compact-navigation :is(ol,ul,.scene-list,.levels,.level-list){min-width:0!important;max-width:100%!important}
+.ccs-compact-navigation :is([data-action="viewScene"],[data-action="viewLevel"]){min-width:0!important;max-width:100%!important}
+.ccs-compact-navigation:not(.ccs-levels-expanded) :is([data-action="viewLevel"],[data-level-id]:not([data-action="viewScene"])){display:none!important}
+.ccs-compact-navigation:not(.ccs-levels-expanded) :is(ol,ul):has([data-action="viewLevel"]):not(:has([data-action="viewScene"])){display:none!important}
