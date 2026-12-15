@@ -1,8 +1,9 @@
+import {professionRecipeRank} from "./profession-rank-band.mjs";
 import {HARVEST_THRESHOLDS,harvestTitle} from "./harvesting-talents.mjs";
 import {fishingTalentRank} from "./fishing-talents.mjs";
 // Campaign-specific progression; manual techniques retain their source rules.
-const style=(id,name,rank,cost,ability,environment="",requirement="",manual=false)=>({id,name,rank,cost,ability,environment,requirement,manual,kind:"style",max:1});
-const technique=(id,name,rank,environment,requirement="",manual=true,max=3)=>({id,name,rank,environment,requirement,manual,kind:"technique",max,cost:50+Math.max(0,rank-2)*15});
+const style=(id,name,rank,cost,ability,environment="",requirement="",manual=false)=>({id,name,rank:rank<=3?rank:professionRecipeRank(rank),cost,ability,environment,requirement,manual,kind:"style",max:1});
+const technique=(id,name,rank,environment,requirement="",manual=true,max=3)=>({id,name,rank:rank<=3?rank:professionRecipeRank(rank),environment,requirement,manual,kind:"technique",max,cost:50+Math.max(0,rank-2)*15});
 export const FISHING_TRAINING=[
  style("still","Still Fishing",1,0,"wis"),style("noodling","Noodling",2,25,"str"),style("fly","Fly Fishing",2,25,"dex"),style("tinker","Tinker Fishing",3,50,"int"),style("enchanted","Enchanted Fishing",3,50,"cha"),
  style("stilt","Stilt Fishing",3,100,"dex","Plains","Fishing Stilts",true),style("vine","Vine Fishing",3,100,"str","Forest","Vines or Vine Tackle",true),style("trawl","Net Trawling",4,125,"str","Urban","Net Fishing; net and helper or vehicle",true),style("surf","Surf Fishing",5,150,"wis","Coasts","Surf Fishing Tackle",true),style("trap","Trap Fishing",5,150,"wis","Mountains","Fishing Trap",true),style("bomb","Bomb Fishing",6,200,null,"Wetlands","150 gp bomb; local laws and Fishing Ordeals",true),style("fracture","Fracture Fishing",7,250,null,"Desert","Fracturing equipment; see source rules",true),style("bubble","Bubble Netting",7,250,"cha","Underground","Spellcaster class",true),
@@ -37,7 +38,7 @@ export function trainingRank(state,entry,items=[]){
  return Math.max(Math.min(entry.max,Math.max(0,Math.floor(Number(state?.fishingTraining?.[entry.id])||0))),[...items].some(i=>i.type==="feat"&&i.name===entry.name)?1:0);
 }
 export function trainingOffer(state,entry,items=[]){
- const known=trainingRank(state,entry,items),next=known+1,rank=Math.min(10,entry.rank+(next-1)*2),cost=entry.cost*(next===1?1:next===2?3:7);
+ const known=trainingRank(state,entry,items),next=known+1,rank=Math.min(48,entry.rank+(next-1)*12),cost=entry.cost*(next===1?1:next===2?3:7);
  const prereq=entry.requirement.match(/^(Noodling|Enchanted Fishing|Net Fishing)(?:;|$)/)?.[1],prior=FISHING_TRAINING.find(x=>x.name===prereq);
  const reason=!state?.learned?.fishing?"Learn Fishing first.":known>=entry.max?"Fully trained":fishingRank(state.learned.fishing.xp)<rank?"Requires Fishing rank "+rank:prior&&!trainingRank(state,prior,items)?"Learn "+prior.name+" first.":"";
  return {known,next,rank,cost,reason};
