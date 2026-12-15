@@ -32,16 +32,21 @@
    Baked alpha masks retain the original scanlines and accept any user's color. */
 .ts-gesture-hand[data-gesture-style="player"]{--ts-hand-scale:.85}
 .ts-gesture-hand[data-gesture-style="gauntlet"]{--ts-hand-scale:1}
-.ts-gesture-hand .ts-gesture-mesh{position:absolute;display:block;width:calc(var(--ts-mask-w)*var(--ts-hand-scale));height:calc(var(--ts-mask-h)*var(--ts-hand-scale));left:calc(-1*var(--ts-mask-x)*var(--ts-hand-scale));top:calc(-1*var(--ts-mask-y)*var(--ts-hand-scale));transform-origin:calc(var(--ts-mask-x)*var(--ts-hand-scale)) calc(var(--ts-mask-y)*var(--ts-hand-scale));pointer-events:none;transition:opacity 180ms ease-in-out;background:currentColor;background:color-mix(in srgb,currentColor 80%,#d1efff);mask-image:var(--ts-hand-mask);mask-position:center;mask-size:100% 100%;mask-repeat:no-repeat;mask-mode:alpha}
+.ts-gesture-hand .ts-gesture-mesh{position:absolute;display:block;width:calc(var(--ts-mask-w)*var(--ts-hand-scale));height:calc(var(--ts-mask-h)*var(--ts-hand-scale));left:calc(-1*var(--ts-mask-x)*var(--ts-hand-scale));top:calc(-1*var(--ts-mask-y)*var(--ts-hand-scale));transform-origin:calc(var(--ts-mask-x)*var(--ts-hand-scale)) calc(var(--ts-mask-y)*var(--ts-hand-scale));pointer-events:none;transition:opacity 180ms ease-in-out}
+ /* A second, partially transparent copy of the baked mask increases the actual
+    interior alpha without adding glow, filling transparent areas, or losing scanlines.
+    Both layers share the existing parent pose animation. */
+.ts-gesture-hand .ts-gesture-mesh::before,.ts-gesture-hand .ts-gesture-mesh::after{content:"";position:absolute;inset:0;pointer-events:none;background:currentColor;background:color-mix(in srgb,currentColor 80%,#d1efff);mask-image:var(--ts-hand-mask);mask-position:center;mask-size:100% 100%;mask-repeat:no-repeat;mask-mode:alpha}
+.ts-gesture-hand .ts-gesture-mesh::after{opacity:.4}
 .ts-gesture-neutral{--ts-hand-mask:url("../assets/gesture-hands/idle-approved.png");--ts-mask-w:112px;--ts-mask-h:104px;--ts-mask-x:5.91px;--ts-mask-y:10.28px}
-.ts-gesture-point{--ts-hand-mask:url("../assets/gesture-hands/point-approved.png");--ts-mask-w:66px;--ts-mask-h:112px;--ts-mask-x:20.88px;--ts-mask-y:4.56px}
+.ts-gesture-point{--ts-hand-mask:url("../assets/gesture-hands/point-approved.png");--ts-mask-w:73.92px;--ts-mask-h:125.44px;--ts-mask-x:23.3856px;--ts-mask-y:5.1072px}
 .ts-gesture-grab{--ts-hand-mask:url("../assets/gesture-hands/grab-approved.png");--ts-mask-w:108px;--ts-mask-h:112px;--ts-mask-x:51.69px;--ts-mask-y:10.98px}
 .ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab{opacity:0}
 .ts-gesture-hand.ts-gesture-pointing .ts-gesture-point,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
 .ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
 .ts-gesture-hand .ts-gesture-grab{transform:scale(1.12,.87);transition:opacity 150ms ease-out,transform 220ms cubic-bezier(.2,.8,.35,1)}
 .ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{transform:scale(1,1)}
-.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{top:calc(107.44px*var(--ts-hand-scale) + 4px);transition:top 180ms ease-in-out}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{top:calc(120.3328px*var(--ts-hand-scale) + 4px);transition:top 180ms ease-in-out}
 .ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:calc(93.72px*var(--ts-hand-scale) + 4px)}
 .ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-grabbing .ts-gesture-name{top:calc(101.02px*var(--ts-hand-scale) + 4px)}
 .ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-name{color:inherit;color:color-mix(in srgb,currentColor 80%,#d1efff)}
