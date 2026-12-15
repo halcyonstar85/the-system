@@ -144,13 +144,13 @@ function updateLocal(e){
  if(!active)return;
  if(!onBoard(e)){hideLocal();return;}
  const p=pointerPoint(e);if(!p)return;
- point=p;dirty=true;updateHand(game.user,p,true);flush();
+ point=p;dirty=true;updateHand(game.user,p,true);flush(true);
 }
-function flush(){
+function flush(verified=false){
  if(!active||!point)return;
+ if(!verified&&lastClient&&!onBoard(lastClient)){hideLocal();return;}
  const now=performance.now();
  if(shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
- if(lastClient&&!onBoard(lastClient)){hideLocal();return;}
  send("hand",point);shown=true;dirty=false;lastSent=now;
 }
 function stop(){
@@ -228,7 +228,7 @@ Hooks.once("ready",()=>{
  for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","dblclick","contextmenu"])window.addEventListener(type,capture,true);
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
- window.addEventListener("pointerout",e=>{if(active&&!e.relatedTarget)hideLocal();},true);
+ window.addEventListener("pointerout",e=>{if(!e.relatedTarget){lastClient=null;if(active)hideLocal();}},true);
  window.addEventListener("keydown",e=>{if(active&&e.code==="Escape"){e.preventDefault();e.stopImmediatePropagation();stop();}},true);
  board=document.getElementById("board");
 });
