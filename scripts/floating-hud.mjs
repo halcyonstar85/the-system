@@ -23,9 +23,10 @@ function attach(r,el){r.el=el;r.originalParent=el.parentElement;r.marker=documen
 const compactNav=new WeakMap();
 export function compactLevelRows(scene){
  const all=Array.from(scene?.levels??[]).sort((a,b)=>Number(a.elevation?.bottom??0)-Number(b.elevation?.bottom??0));
- const available=Array.from(scene?.availableLevels??[]),ids=new Set(available.map(l=>l.id));
- return all.filter(l=>ids.has(l.id)).map((l,i)=>{const match=String(l.name??"").match(/(?:layer|level|floor)[_\s-]*(\d+)$/i);
- return {id:l.id,label:match?String(Number(match[1])):String(all.indexOf(l)),name:l.name??"Level "+i,elevation:l.elevation?.bottom};});
+ const ids=new Set(Array.from(scene?.availableLevels??[]).map(l=>l.id)),numbers=new Map(),used=new Set();
+ for(const l of all){const m=String(l.name??"").match(/(?:layer|level|floor)[_\s-]*(\d+)$/i);if(m&&!used.has(String(Number(m[1])))){const n=String(Number(m[1]));numbers.set(l.id,n);used.add(n);}}
+ for(const [i,l] of all.entries()){if(numbers.has(l.id))continue;let n=i;while(used.has(String(n)))n++;numbers.set(l.id,String(n));used.add(String(n));}
+ return all.filter(l=>ids.has(l.id)).map(l=>({id:l.id,label:numbers.get(l.id),name:l.name??"Level "+numbers.get(l.id),elevation:l.elevation?.bottom}));
 }
 function clearCompactNav(el){
  const state=compactNav.get(el);if(!state)return;
