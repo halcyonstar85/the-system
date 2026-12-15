@@ -569,14 +569,46 @@ export async function exportExpeditionContext(){
 async function placeExpeditionParty(p){
  const scene=game.scenes.get(p.sceneId),entry=p.entry;if(!scene||!entry)throw Error("No configured party entry.");const g=geometry(p),r=p.layout.rooms.find(r=>r.id===entry.room),z=elevationOf(p,entry,scene);const occupied=[...scene.tokens].filter(t=>Number(t.elevation??0)===z);for(const [index,member] of p.party.entries()){const a=await fromUuid(member.uuid);if(a?.type!=="character"||[...scene.tokens].some(t=>t.actorId===a.id))continue;const doc=await a.getTokenDocument({actorLink:true,hidden:false},{parent:scene}),data=doc.toObject();delete data._id;const spots=[];for(let y=r.y+1;y<r.y+r.h-1;y++)for(let x=r.x+1;x<r.x+r.w-1;x++){const px=g.x+x*g.size,py=g.y+y*g.size;if(!occupied.some(t=>px<t.x+t.width*g.size&&px+data.width*g.size>t.x&&py<t.y+t.height*g.size&&py+data.height*g.size>t.y))spots.push({x,y});}spots.sort((a,b)=>Math.hypot(a.x-entry.point[0],a.y-entry.point[1])-Math.hypot(b.x-entry.point[0],b.y-entry.point[1]));const preferred=entry.points?.[index];const spot=preferred?spots.find(s=>s.x===preferred[0]&&s.y===preferred[1]):spots[0];if(!spot)throw Error("Party entry square is occupied or unavailable for "+member.name+".");data.x=g.x+spot.x*g.size;data.y=g.y+spot.y*g.size;setTokenFloor(data,scene,z);data.hidden=false;data.actorLink=true;const [t]=await scene.createEmbeddedDocuments("Token",[data]);occupied.push(t);}
 }
+// Map identity can change when imported from Dungeon Alchemist or renamed.
+export function checkSourceMap(scene,input){
+ if(scene.getFlag(ID,"expeditionJournal"))return {ok:false,reason:"Already an expedition copy."};
+ let map;try{map=mapContext(scene);}catch(e){return {ok:false,reason:e.message};}
+ if(map.width!==input.layout.width||map.height!==input.layout.height)return {ok:false,reason:"Grid is "+map.width+" × "+map.height+"; expected "+input.layout.width+" × "+input.layout.height+"."};
+ const floors=[...scene.levels??[]],elevations=[...new Set(input.layout.rooms.map(r=>r.elevation).filter(z=>z!=null))];
+ for(const z of elevations)if(!floors.some(l=>Number(l.elevation?.bottom)===z)&&!(floors.length===0&&z===0))return {ok:false,reason:"Missing required floor at "+z+" ft."};
+ const expected=input.layout.rooms.find(r=>r.id===input.entry?.room)?.elevation??input.layout.rooms.find(r=>r.id===1)?.elevation;
+ let level=floors.find(l=>l.id===input.defaultLevelId&&(expected==null||Number(l.elevation?.bottom)===expected));
+ if(!level&&expected!=null){const matches=floors.filter(l=>Number(l.elevation?.bottom)===expected);if(matches.length===1)level=matches[0];}
+ if(!level&&floors.length===1&&expected==null)level=floors[0];
+ if(!level&&(floors.length>1||input.defaultLevelId))return {ok:false,reason:"Cannot uniquely identify the required starting floor."};
+ return {ok:true,map,defaultLevelId:level?.id??"",remapped:!!input.defaultLevelId&&level?.id!==input.defaultLevelId};
+}
+async function selectAdventureSources(chapters,{always=false}={}){
+ const items=[];
+ for(const [index,raw] of chapters.entries()){
+  const input=validateAdventure(raw,makeLayout(false,true));
+  if(!input.sourceSceneId&&!input.sourceSceneName)continue;
+  const candidates=[...game.scenes].map(scene=>({scene,check:checkSourceMap(scene,input)})).filter(x=>x.check.ok);
+  if(!candidates.length)throw Error("No compatible base scene for "+input.name+". Expected "+input.layout.width+" × "+input.layout.height+" five-foot squares"+(input.layout.rooms.some(r=>r.elevation!=null)?"; floors "+[...new Set(input.layout.rooms.map(r=>r.elevation).filter(z=>z!=null))].join(", ")+" ft":"")+". Import the original map into the world before retrying.");
+  const byId=candidates.find(x=>x.scene.id===input.sourceSceneId),byName=candidates.filter(x=>x.scene.name===input.sourceSceneName),preferred=byId??(byName.length===1?byName[0]:null);
+  items.push({index,input,candidates,preferred});
+ }
+ if(!items.length)return chapters;
+ if(!always&&items.every(x=>x.preferred))return chapters.map((raw,i)=>{const item=items.find(x=>x.index===i);return item?{...raw,sourceSceneId:item.preferred.scene.id,defaultLevelId:item.preferred.check.defaultLevelId||undefined}:raw;});
+ const content="<p>Choose the original Foundry scene for each chapter. Only maps with the required grid dimensions and elevations are shown. Scene names may differ from the adventure export. The original maps will not be modified.</p>"+items.map(({index,input,candidates,preferred})=>field(input.name+" · "+input.layout.width+" × "+input.layout.height+" squares",select("source-"+index,[["","Select original map…"],...candidates.map(({scene,check})=>[scene.id,scene.name+" · "+check.map.width+" × "+check.map.height+" · "+scene.id])],preferred?.scene.id??""))).join("");
+ const selected=await dialog("Match Adventure to Existing Maps",content,[{action:"match",label:"Use Selected Maps",callback:(_e,b)=>items.map(x=>b.form.elements["source-"+x.index].value)}],720);
+ if(!selected)return null;
+ if(selected.some(id=>!id))throw Error("Select an original map for every chapter and retry.");
+ if(new Set(selected).size!==selected.length)throw Error("Each chapter needs a distinct original map.");
+ const mapped=chapters.slice();
+ for(const [i,item] of items.entries()){const match=item.candidates.find(x=>x.scene.id===selected[i]);if(!match)throw Error("Invalid map selection.");mapped[item.index]={...chapters[item.index],sourceSceneId:match.scene.id,defaultLevelId:match.check.defaultLevelId||undefined};}
+ return mapped;
+}
 async function prepareImport(raw,p){
  const input=validateAdventure(raw,makeLayout(false,true)),{rows,errors}=await installedCreatures(),warnings=[];
- let source=input.sourceSceneId?game.scenes.get(input.sourceSceneId):null;
- if(!source&&input.sourceSceneName){const found=[...game.scenes].filter(s=>s.name===input.sourceSceneName&&!s.getFlag(ID,"expeditionJournal"));if(found.length!==1)throw Error("Expected exactly one base scene named "+input.sourceSceneName+". Import or rename the intended base map first.");source=found[0];}
- if((input.sourceSceneId||input.sourceSceneName)&&!source)throw Error("Source scene not found. Export context from the intended map.");
- if(source){input.sourceSceneId=source.id;const floors=[...source.levels??[]];if(floors.length>1&&!input.defaultLevelId)throw Error("Multilevel imports need a default level ID.");if(input.defaultLevelId&&!floors.some(l=>l.id===input.defaultLevelId))throw Error("Default level is missing from the source map.");for(const r of input.layout.rooms){if(r.elevation!=null&&!floors.some(l=>Number(l.elevation.bottom)===r.elevation))throw Error("Room "+r.id+" references an unavailable elevation "+r.elevation);}}
-
- let grid=null;if(source){if(source.getFlag(ID,"expeditionJournal"))throw Error("Choose a completed base map, not an existing expedition.");const map=mapContext(source);if(map.width!==input.layout.width||map.height!==input.layout.height)throw Error("Imported layout dimensions must match source map grid.");grid=map.grid;}
+ const source=input.sourceSceneId?game.scenes.get(input.sourceSceneId):null;
+ if((input.sourceSceneId||input.sourceSceneName)&&!source)throw Error("Select an existing base scene for "+input.name+".");
+ let grid=null;if(source){const compatible=checkSourceMap(source,input);if(!compatible.ok)throw Error(source.name+": "+compatible.reason);input.sourceSceneId=source.id;input.defaultLevelId=compatible.defaultLevelId;grid=compatible.map.grid;if(compatible.remapped)warnings.push("Default elevation matched on the chosen map using its actual level ID.");}
  const enemies=[];
  for(const e of input.enemies){const name=e.name.toLowerCase(),matches=rows.filter(r=>r.name.toLowerCase()===name&&(e.cr==null||r.cr===e.cr)),match=e.uuid?rows.find(r=>r.uuid===e.uuid):matches[0];if(!match||match.name.toLowerCase()!==name||(e.cr!=null&&e.cr!==match.cr))throw Error("Cannot resolve monster "+e.name+" from installed compendiums. Correct name, UUID or CR and retry.");
   if(!e.uuid&&matches.length>1)warnings.push(e.name+" matched multiple entries; selected "+match.pack+". Specify UUID to disambiguate.");
@@ -595,9 +627,9 @@ async function prepareImport(raw,p){
 }
 async function importExpeditionBundle(raw,party){
  if(!Array.isArray(raw.chapters)||raw.chapters.length<2||raw.chapters.length>4)throw Error("A linked expedition requires 2–4 chapters.");
- const plans=[];for(const ch of raw.chapters)plans.push(await prepareImport(ch,party));
+ const selected=await selectAdventureSources(raw.chapters,{always:true});if(!selected)return;const plans=[];for(const ch of selected)plans.push(await prepareImport(ch,party));
  if(plans.some(p=>!p.sourceSceneId||!p.entry)||new Set(plans.map(p=>p.sourceSceneId)).size!==plans.length)throw Error("Linked chapters need distinct existing maps and party entry positions.");for(let i=1;i<plans.length;i++)for(const f of plans[i].followers??[]){if(!plans[i-1].enemies.some(e=>e.role==="npc"&&e.label===f.label))throw Error("Follower not found in preceding chapter: "+f.label);}
- const approved=await dialog("Linked Adventure Preview",plans.map((p,i)=>"<h2>"+esc((i+1)+". "+p.name)+"</h2><p>"+esc(p.brief)+"</p>"+blueprint(p,false,p.rooms[0].id)+"<p>"+p.enemies.length+" creatures · "+p.nodes.length+" resource nodes · "+p.rooms.length+" journal areas</p><p>"+esc([...p.warnings,...p.errors].join(" • "))+"</p>"+p.rooms.map(r=>detail(p,r)).join("")).join("")+"<p>Creates copies of both maps and linked chapter journals. Existing maps and tokens stay unchanged. Party tokens are placed on the forest copy. Existing-map monster movement remains guided by arrows and must follow the actual walls.</p>",[action("import","Create Linked Adventure",true)],760);
+ const approved=await dialog("Linked Adventure Preview",plans.map((p,i)=>"<h2>"+esc((i+1)+". "+p.name)+"</h2><p>Source: "+esc(game.scenes.get(p.sourceSceneId)?.name)+"</p><p>"+esc(p.brief)+"</p>"+blueprint(p,false,p.rooms[0].id)+"<p>"+p.enemies.length+" creatures · "+p.nodes.length+" resource nodes · "+p.rooms.length+" journal areas</p><p>"+esc([...p.warnings,...p.errors].join(" • "))+"</p>"+p.rooms.map(r=>detail(p,r)).join("")).join("")+"<p>Creates copies of both maps and linked chapter journals. Existing maps and tokens stay unchanged. Party tokens are placed on the forest copy. Existing-map monster movement remains guided by arrows and must follow the actual walls.</p>",[action("import","Create Linked Adventure",true)],760);
  if(!approved)return;const created=[];
  try{for(const p of plans){created.push(await build(p));}
  for(let i=0;i<created.length;i++){const j=created[i].journal,p=foundry.utils.deepClone(j.getFlag(ID,FLAG));p.nextJournalId=created[i+1]?.journal.id??null;p.previousJournalId=created[i-1]?.journal.id??null;await j.setFlag(ID,FLAG,p);}
@@ -610,8 +642,8 @@ export async function openExpeditionImporter(){
  const choice=await dialog("S.I.D.E. · Import Adventure",'<p>Choose a Tower Saga adventure JSON file or paste the JSON. New map adventures create a scene; existing map adventures duplicate the referenced scene, preserving the original artwork and walls.</p><input type="file" name="file" accept=".json,application/json"><textarea name="json" rows="7" placeholder="Paste adventure JSON"></textarea>'+list.map(a=>'<label style="display:block"><input type="checkbox" checked name="party" value="'+esc(a.uuid)+'"> '+esc(a.name)+' · Level '+level(a)+'</label>').join(""),[{action:"preview",label:"Validate & Preview",callback:(_e,b)=>({file:b.form.elements.file.files[0],json:b.form.elements.json.value,party:[...b.form.querySelectorAll("[name=party]:checked")].map(x=>x.value)})}]);if(!choice)return;
  const p=list.filter(a=>choice.party.includes(a.uuid));if(!p.length)throw Error("Select at least one character.");
  if(choice.file&&choice.file.size>2000000)throw Error("Adventure file exceeds 2 MB.");const raw=choice.file?await choice.file.text():choice.json;if(raw.length>2000000)throw Error("Adventure JSON exceeds 2 MB.");
- const parsed=JSON.parse(raw);if(parsed.schema==="tower-saga-expedition-bundle-v1"){await importExpeditionBundle(parsed,p);return;}
- const plan=await prepareImport(parsed,p);
+ if(raw.startsWith("PK\u0003\u0004"))throw Error("This is a ZIP archive. Extract it and select the adventure JSON file.");const parsed=JSON.parse(raw);if(parsed.schema==="tower-saga-expedition-bundle-v1"){await importExpeditionBundle(parsed,p);return;}
+ const selected=await selectAdventureSources([parsed]);if(!selected)return;const plan=await prepareImport(selected[0],p);
  const source=plan.sourceSceneId?game.scenes.get(plan.sourceSceneId):null;
  const approved=await dialog("Import Preview",'<h2>'+esc(plan.name)+'</h2><p>'+esc(source?"Duplicate existing map: "+source.name:"Create new map")+'</p>'+blueprint(plan)+'<p>'+esc(plan.brief)+'</p><p>Party XP thresholds: '+plan.threshold.join(" / ")+'</p>'+plan.rooms.map(r=>detail(plan,r)).join("")+'<p><b>Warnings:</b> '+esc([...plan.warnings,...plan.errors.map(e=>"Unreadable pack: "+e)].join(" • ")||"None")+'</p><p>Review approximate room zones, placements, encounter difficulty and rewards. Existing maps preserve geometry; hidden movement on them is manual. No automatic loot awards or trap execution.</p>',[action("import","Create Expedition",true)],760);
  if(!approved)return;const {scene}=await build(plan);ui.notifications.info("Adventure imported.");await scene.view();
