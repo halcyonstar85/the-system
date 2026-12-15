@@ -1,0 +1,16 @@
+name: Validate profession bag and tackle box
+on:
+  push:
+    branches: [profession-slot-tackle-box]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: for f in scripts/{inventory-storage,fishing-equipment,character-sheet,professions,profession-data,io-fishing,shops,shop-economy}.mjs; do node --check "$f" || exit 1; done
+      - run: node --test tests/profession-slot-tackle-box.test.mjs tests/fishing-equipment.test.mjs tests/fishing-vendor-stock.test.mjs tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/shop-basket.test.mjs tests/shop-economy.test.mjs tests/shop-restock.test.mjs tests/io-fishing.test.mjs

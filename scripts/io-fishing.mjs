@@ -14,7 +14,7 @@ import {combatCatchUuid} from "./fishing-combat.mjs";
 import {poolCombatChance,pickCombatRow} from "./leviathan-pools.mjs";
 import {locationEnvironment,environmentLabel,nodeWeather,fishingDice,hasRequiredTackle} from "./fishing-location.mjs";
 import {markCaughtBeast} from "./caught-beast-bait.mjs";
-import {fishingBait,fishingLoadout,resolveFishingLoadout} from "./fishing-equipment.mjs";
+import {tackleBoxName,fishingBait,fishingLoadout,resolveFishingLoadout} from "./fishing-equipment.mjs";
 import {FISHING_TRAINING,learnedBasicStyles,trainingRank,fishingTalentBonus,fishingTableBonus,dailyTechnique,spendTechnique,fishingStyleIcon,fishingTrainingDescription} from "./fishing-progression.mjs";
 export const IO="io-wsd-fishing",TABLES=IO+"."+IO+"-tables",OPTIONS=IO+"."+IO+"-character-options";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -67,7 +67,7 @@ export function availableStyles(a,state={}){return learnedBasicStyles(state,fish
 export async function fishingPrompt(a,spot,preferred={},state={},equipBait=null){
  const t=await ioTable(spot),loadout=fishingLoadout(fishingInventory(a),preferred),styles=availableStyles(a,state);
  const allowed=ability=>{try{if(t||ability!=="wis")resolveFishingLoadout(fishingInventory(a),loadout,ability,spot.tackle);return true;}catch{return false;}};
- if(!styles.some(([ability])=>allowed(ability)))throw Error(spot.tackle?"Equip "+spot.tackle+" in the Fishing profession.":"Equip fishing tackle in the Fishing profession (or learn Noodling).");
+ if(!styles.some(([ability])=>allowed(ability)))throw Error(spot.tackle?"Equip "+tackleBoxName(spot.tackle)+" in the inventory.":"Equip a Tackle Box in the inventory (or learn Noodling).");
  let ability=styles.some(([k])=>k===preferred.style&&allowed(k))?preferred.style:styles.find(([k])=>allowed(k))[0],baitId=loadout.bait,magicStyle=enchantedStyle(preferred.enchantedStyle);
  const describe=b=>b?.artificial?b.durability+"/"+b.maxDurability+" durability · Fly Fishing only":b?.tinker?"Tinker Fishing only · "+(b.tinker==="blast"?"Charge":"Automaton"):b?.caughtBeast?"+"+b.check+" fishing checks · +"+(b.rewardChance*100).toFixed(1)+"% progression reward chance":b?[(b.check?"+"+b.check+" fishing checks":""),(b.table?"+"+b.table+" fishing table":"")].filter(Boolean).join(" · ")||"Ordinary bait":"No bait selected";
  while(true){
