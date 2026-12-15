@@ -1,0 +1,19 @@
+name: Quest objectives, GM organization and packed bag layout
+on:
+  push:
+    branches: [gm-panel-inventory-layout]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check scripts/gm-controls.mjs && node --check scripts/quests.mjs
+      - run: node --test tests/gm-controls-layout.test.mjs tests/gm-selection.test.mjs tests/quest-manager-records.test.mjs tests/profession-advancement.test.mjs tests/window-manager.test.mjs tests/combined-bag-inventory.test.mjs tests/inventory-slot-layout.test.mjs
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install chromium
+      - run: node tests/packed-bag-layout.browser.mjs
