@@ -15,7 +15,15 @@ export function gestureColor(value){
 }
 function userColor(user){return gestureColor(user?.color);}
 function send(action,extra={}){const scene=action==="hide"?(localScene??sceneKey()):(sceneKey()??localScene);if(!scene)return;game.socket.emit(CHANNEL,{type:TYPE,action,user:game.user.id,...scene,...extra});}
-function onBoard(e){return !!board&&!!e?.target&&(e.target===board||(e.target instanceof Node&&board.contains(e.target)));}
+export function gestureHitsBoard(board,target){
+ return !!board&&!!target&&(target===board||board.contains(target));
+}
+function onBoard(e){
+ if(!board?.isConnected||!e||!Number.isFinite(e.clientX)||!Number.isFinite(e.clientY))return false;
+ // Re-check the actual hit target: the UI can move or rerender without a mouse move.
+ const target=document.elementFromPoint(e.clientX,e.clientY);
+ return gestureHitsBoard(board,target);
+}
 function makeOverlay(){
  if(overlay?.isConnected)return overlay;
  overlay=document.createElement("div");overlay.className="ts-gesture-overlay";overlay.setAttribute("aria-hidden","true");document.body.append(overlay);return overlay;
@@ -73,6 +81,7 @@ function updateLocal(e){
 }
 function flush(){
  if(!active||!point)return;
+ if(lastClient&&!onBoard(lastClient)){hideLocal();return;}
  const now=performance.now();
  if(shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
  send("hand",point);shown=true;dirty=false;lastSent=now;
@@ -142,7 +151,9 @@ Hooks.once("init",()=>{
 });
 Hooks.once("ready",()=>{
  game.socket.on(CHANNEL,receive);
- window.addEventListener("pointermove",e=>{lastClient=e;if(active)updateLocal(e);},{capture:true,passive:true});
+ const trackPointer=e=>{lastClient={clientX:e.clientX,clientY:e.clientY};if(active)updateLocal(lastClient);};
+ window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
+ window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
  for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","dblclick","contextmenu"])window.addEventListener(type,capture,true);
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
@@ -152,7 +163,7 @@ Hooks.once("ready",()=>{
 });
 Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
 Hooks.on("canvasTearDown",clearScene);
-Hooks.on("canvasPan",()=>{if(active&&lastClient&&onBoard(lastClient))updateLocal(lastClient);});
+Hooks.on("canvasPan",()=>{if(active&&lastClient)updateLocal(lastClient);});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
 Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)hand.node.style.color=color;for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
