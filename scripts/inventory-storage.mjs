@@ -896,6 +896,21 @@ export function chooseStorage(w,v){
 // The main backpack view includes active equipped bags, but never packed
 // storage, potion belt, inactive bags, or overflow. Each zone keeps its slot IDs.
 // Accelerate smoothly towards either edge of the scrollable slot area.
+export function highlightInventoryDragSlot(root,target,previous=null){
+ const candidate=target?.closest?.(".ts-inv-card,.ts-inv-empty-slot");
+ const next=candidate&&root.contains(candidate)?candidate:null;
+ if(previous!==next){previous?.classList.remove("ts-inv-drag-target");next?.classList.add("ts-inv-drag-target");}
+ return next;
+}
+// Work in the inventory window's own coordinate system, not screen coordinates.
+export function inventoryActionPosition(anchor,popup,bounds){
+ const margin=6, gap=5;
+ const clamp=(v,min,max)=>Math.max(min,Math.min(Math.max(min,max),v));
+ const x=clamp((anchor.left+anchor.right-popup.width)/2,bounds.left+margin,bounds.right-popup.width-margin);
+ const above=anchor.top-popup.height-gap,below=anchor.bottom+gap;
+ const y=clamp(above>=bounds.top+margin?above:below,bounds.top+margin,bounds.bottom-popup.height-margin);
+ return {left:x,top:y};
+}
 export function inventoryDragScrollVelocity(y,top,bottom){
  const height=bottom-top;if(!Number.isFinite(y)||!Number.isFinite(height)||height<=0)return 0;
  const edge=Math.min(76,height/3);

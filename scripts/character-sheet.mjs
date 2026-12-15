@@ -1,4 +1,4 @@
-import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,displayedInventoryZones,inventoryDragScrollVelocity,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
+import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,displayedInventoryZones,inventoryDragScrollVelocity,highlightInventoryDragSlot,inventoryActionPosition,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -187,6 +187,25 @@ function purseHTML(a){
 export function inventorySlotHTML({key,name,img,quantity=1,rarity="",selected=false,slot=null}){
  return '<div class="ccs-bag-card ts-inv-card'+(selected?" selected":"")+'" data-storage-id="'+esc(key)+'"'+(Number.isInteger(slot)?' data-inventory-slot="'+slot+'"':'')+'>'+btn("item:"+key,name,'<img draggable="false"'+rarityAttribute(rarity)+' src="'+esc(img||"icons/svg/item-bag.svg")+'" alt=""><span class="ts-inv-item-name">'+esc(name)+'</span>'+(Number(quantity)>1?'<small class="ts-inv-stack-count">'+esc(quantity)+'</small>':""),'aria-pressed="'+selected+'"')+'</div>';
 }
+function dismissInventoryActions(w){
+ w.selectedItem=null;
+ const detail=w.root.querySelector(".ts-inv-selection");
+ if(detail)detail.hidden=true;
+ for(const card of w.root.querySelectorAll(".ts-inv-card.selected")){
+  card.classList.remove("selected");card.querySelector("button")?.setAttribute("aria-pressed","false");
+ }
+}
+function positionInventoryActions(w){
+ const root=w.root,detail=root.querySelector(".ts-inv-selection"),grid=root.querySelector(".ccs-cs-main > .ccs-bag-grid");
+ const card=grid?.querySelector(".ts-inv-card.selected");
+ if(!detail||detail.hidden||!card||!grid)return;
+ const r=root.getBoundingClientRect(),c=card.getBoundingClientRect(),g=grid.getBoundingClientRect();
+ if(c.bottom<=g.top||c.top>=g.bottom){dismissInventoryActions(w);return;}
+ const sx=r.width/(root.offsetWidth||r.width)||1,sy=r.height/(root.offsetHeight||r.height)||1;
+ const anchor={left:(c.left-r.left)/sx,right:(c.right-r.left)/sx,top:(Math.max(c.top,g.top)-r.top)/sy,bottom:(Math.min(c.bottom,g.bottom)-r.top)/sy};
+ const p=inventoryActionPosition(anchor,{width:detail.offsetWidth,height:detail.offsetHeight},{left:0,top:root.querySelector("header").offsetHeight,right:root.clientWidth,bottom:root.clientHeight});
+ detail.style.left=p.left+"px";detail.style.top=p.top+"px";
+}
 function paintBag(w){
  const a=w.actor,v=inventoryView(a),query=w.search.toLowerCase();
  if(w.storage==="overflow"&&!v.overflow.length&&!v.inactive.length)w.storage="prepared";
@@ -223,6 +242,7 @@ function paintBag(w){
  const controls=overflow&&!inactive?"":(prepared?("quantity" in t?'<input data-quantity="'+esc(k)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+(!bag&&"equipped" in t?btn("equip:"+k,t.equipped?"Unequip":"Equip",icon("shirt")):"")+(!bag&&t.attunement&&identified?btn("attune:"+k,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+(!bag&&(t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+k,"Use "+n,icon("dice-d20")):""):"")+(bag?btn("togglebag:"+k,inactive?"Remove bag":"Equip bag",icon(inactive?"minus":"bag-shopping"),!inactive&&(!prepared||v.extras.length>=v.maxBags)?"disabled":""):"")+(!inactive&&!overflow?btn("deposit:"+k,"Deposit in guild bank",icon("landmark"),bankDepositAllowed(a,i,v)?"":"disabled"):"")+(!inactive&&!overflow?btn("dropinventory:"+k,"Drop "+n,icon("box-open"),!access||job?"disabled":""):"");
 
  detail.innerHTML='<div class="ts-inv-selected-title"><b>'+esc(n)+'</b><small>×'+esc(t.quantity??1)+(bag?" · "+bagCapacity(i)+" capacity":isPotionBelt(i)?" · "+potionBeltCapacity(i)+" potion slots":"")+'</small>'+btn("clearselection","Clear selection",icon("xmark"))+'</div><div class="ts-inv-selected-actions">'+(!overflow?btn("viewitem:"+k,"View Item",icon("book-open")):"")+(prepared&&identified&&preparableFish(i)?btn("preparefish:"+k,"Prepare Fish",icon("fish")):"")+controls+'</div>'+move;
+ positionInventoryActions(w);
 }
 async function equipToSlot(a,item,key){
  requirePrepared(item);if(isStorageBag(item))throw Error("Equip bags in the inventory bag slots.");
@@ -266,11 +286,17 @@ async function openBag(a,filter="all",storage=null){
  try{await initializeInventory(a);await migrateOwnedLegacyBank(a);}catch(e){console.error(ID,e);ui.notifications.error(e.message);return;}
  const packedWindow=storage===PACKED_KEY,registry=packedWindow?packedBags:bags;
  let w=registry.get(a.uuid);if(w?.root.isConnected){w.filter=filter;if(storage){w.storage=storage;w.bagId=null;w.search="";w.selectedItem=null;const input=w.root.querySelector("input[type=search]");if(input)input.value="";}raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
- const root=document.createElement("section");root.className="ccs-cs ccs-bag ts-inventory-window"+(packedWindow?" ts-packed-window":"");root.innerHTML='<header><span>◆ '+(packedWindow?"PACKED BAG":"INVENTORY")+' · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ts-inv-navigation"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div><div class="ts-inv-purse" hidden></div><div class="ts-inv-selection" hidden></div></div>';document.body.append(root);w={actor:a,root,filter,storage:storage??"prepared",packedWindow,search:"",selectedItem:null,paint:()=>paintBag(w)};registry.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,packedWindow?"packed-inventory":"inventory",{actor:a});
+ const root=document.createElement("section");root.className="ccs-cs ccs-bag ts-inventory-window"+(packedWindow?" ts-packed-window":"");root.innerHTML='<header><span>◆ '+(packedWindow?"PACKED BAG":"INVENTORY")+' · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ts-inv-navigation"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div><div class="ts-inv-purse" hidden></div></div><div class="ts-inv-selection" role="group" aria-label="Item actions" hidden></div>';document.body.append(root);w={actor:a,root,filter,storage:storage??"prepared",packedWindow,search:"",selectedItem:null,paint:()=>paintBag(w)};registry.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,packedWindow?"packed-inventory":"inventory",{actor:a});
  if(packedWindow){const main=bags.get(a.uuid)?.root;if(main?.isConnected){const r=main.getBoundingClientRect(),viewport=windowViewport(root);root.style.left=Math.max(0,Math.min(viewport.innerWidth-root.offsetWidth,r.right+12))+"px";root.style.top=Math.max(0,Math.min(viewport.innerHeight-35,r.top+22))+"px";}}
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
+ root.querySelector(".ccs-cs-main > .ccs-bag-grid").addEventListener("scroll",()=>positionInventoryActions(w),{passive:true});
+ root.addEventListener("pointerdown",e=>{if(w.selectedItem&&!e.target.closest(".ts-inv-selection,.ts-inv-card"))dismissInventoryActions(w);},true);
+ root.addEventListener("keydown",e=>{if(e.key==="Escape"&&w.selectedItem){dismissInventoryActions(w);e.stopPropagation();}});
+ root.addEventListener("dragstart",()=>dismissInventoryActions(w),true);
+ const resize=new ResizeObserver(()=>{if(root.isConnected)positionInventoryActions(w);else resize.disconnect();});resize.observe(root);
+ const dispose=new MutationObserver(()=>{if(!root.isConnected){resize.disconnect();dispose.disconnect();}});dispose.observe(root.ownerDocument.body,{childList:true});
  root.addEventListener("dblclick",e=>{const b=e.target.closest(".ts-inv-card button[data-do]");if(!b)return;const i=a.items.get(b.dataset.do.split(":")[1]);if(i&&!overflowItem(i))Promise.resolve(showItemDescription(a,i)).catch(err=>ui.notifications.error(err.message));});
- root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":registry.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "packmode":await startBagPhase(a);paintBag(w);break;case "dropinventory":if(i&&packedItemAccess(i))await game.modules.get(ID).api.dropItem(i);break;case "storage":w.storage=k;w.bagId=null;w.selectedItem=null;w.filter="all";w.search="";root.querySelector("input[type=search]").value="";paintBag(w);break;case "storagebag":if(inventoryView(a).zones.has(k))await selectBagInventory(w,k);break;case "refillpotions":await selectBagInventory(w,PACKED_KEY);break;case "viewpotionbelt":selectBagInventory(w,POTION_BELT_KEY);break;case "equipbagslot":await chooseBagForSlot(w,Number(k));break;case "togglebag":{const equipped=await toggleStorageBag(a,k);if(equipped)selectBagInventory(w,equipped);else paintBag(w);break;}case "transfer":{const dest=b.closest(".ts-inv-selection")?.querySelector(".ts-inv-target")?.value;if(dest)await moveInventory(a,k,dest,()=>{if(root.isConnected)paintBag(w);});break;}case "deposit":{if(i)await confirmBankDeposit(a,i);paintBag(w);break;}case "newitem":await createInventoryItem(a);break;case "item":w.selectedItem=w.selectedItem===k?null:k;paintBag(w);break;case "clearselection":w.selectedItem=null;paintBag(w);break;case "viewitem":if(i&&!overflowItem(i))await showItemDescription(a,i);break;case "preparefish":if(i&&inventoryAvailable(i)&&preparableFish(i))await game.modules.get(ID).api.prepareFish(i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
+ root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":registry.delete(a.uuid);root.remove();break;case "minimize":dismissInventoryActions(w);root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "packmode":await startBagPhase(a);paintBag(w);break;case "dropinventory":if(i&&packedItemAccess(i))await game.modules.get(ID).api.dropItem(i);break;case "storage":w.storage=k;w.bagId=null;w.selectedItem=null;w.filter="all";w.search="";root.querySelector("input[type=search]").value="";paintBag(w);break;case "storagebag":if(inventoryView(a).zones.has(k))await selectBagInventory(w,k);break;case "refillpotions":await selectBagInventory(w,PACKED_KEY);break;case "viewpotionbelt":selectBagInventory(w,POTION_BELT_KEY);break;case "equipbagslot":await chooseBagForSlot(w,Number(k));break;case "togglebag":{const equipped=await toggleStorageBag(a,k);if(equipped)selectBagInventory(w,equipped);else paintBag(w);break;}case "transfer":{const dest=b.closest(".ts-inv-selection")?.querySelector(".ts-inv-target")?.value;if(dest)await moveInventory(a,k,dest,()=>{if(root.isConnected)paintBag(w);});break;}case "deposit":{if(i)await confirmBankDeposit(a,i);paintBag(w);break;}case "newitem":await createInventoryItem(a);break;case "item":w.selectedItem=w.selectedItem===k?null:k;paintBag(w);break;case "clearselection":w.selectedItem=null;paintBag(w);break;case "viewitem":if(i&&!overflowItem(i))await showItemDescription(a,i);break;case "preparefish":if(i&&inventoryAvailable(i)&&preparableFish(i))await game.modules.get(ID).api.prepareFish(i);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
 async function confirmBankDeposit(a,item){
  if(!bankDepositAllowed(a,item))throw Error("This item cannot be deposited.");
@@ -632,33 +658,53 @@ function installItemContext(w){
 // stop on leave, drop, dragend, window blur or stale drag input.
 function installInventoryDragScroll(w){
  const root=w.root;if(!root.classList.contains("ts-inventory-window"))return;
- let frame=null,viewport=null,lastEvent=0,lastFrame=0,velocity=0,grid=null;
- const stop=()=>{if(frame!==null)viewport?.cancelAnimationFrame(frame);frame=null;lastFrame=0;velocity=0;grid=null;};
+ let frame=null,viewport=null,lastEvent=0,lastFrame=0,velocity=0,grid=null,hovered=null,point=null,cleanup=null;
+ const highlight=target=>{hovered=highlightInventoryDragSlot(root,target,hovered);};
+ const stop=()=>{
+  if(frame!==null)viewport?.cancelAnimationFrame(frame);
+  frame=null;lastFrame=0;velocity=0;grid=null;point=null;highlight(null);
+  cleanup?.abort();cleanup=null;root.classList.remove("ccs-cs-drop");
+ };
  const step=now=>{
   frame=null;
-  if(!root.isConnected||!grid?.isConnected||!velocity||Date.now()-lastEvent>800){stop();return;}
+  if(!root.isConnected||!grid?.isConnected||Date.now()-lastEvent>1000){stop();return;}
   const elapsed=lastFrame?Math.min(50,now-lastFrame):16;lastFrame=now;
-  const next=Math.max(0,Math.min(grid.scrollHeight-grid.clientHeight,grid.scrollTop+velocity*elapsed/1000));
-  grid.scrollTop=next;
+  if(velocity){
+   const before=grid.scrollTop,next=Math.max(0,Math.min(grid.scrollHeight-grid.clientHeight,before+velocity*elapsed/1000));
+   grid.scrollTop=next;
+   if(grid.scrollTop!==before&&point)highlight(root.ownerDocument.elementFromPoint(point.x,point.y));
+  }
+  if(point&&!hovered?.isConnected)highlight(root.ownerDocument.elementFromPoint(point.x,point.y));
   frame=viewport.requestAnimationFrame(step);
  };
  root.addEventListener("dragover",e=>{
   const types=Array.from(e.dataTransfer?.types??[]);
   if(!types.includes(INVENTORY_DRAG_MIME)&&!types.includes(BANK_DRAG_MIME)){stop();return;}
   const target=root.querySelector(".ccs-cs-main > .ccs-bag-grid");
-  if(!target||target.hidden||target.scrollHeight<=target.clientHeight){stop();return;}
-  const r=target.getBoundingClientRect(),bounds=root.getBoundingClientRect();
-  // Only scroll when the pointer is above/below the visible inventory area,
-  // not while hovering over distant controls outside the window.
+  if(!target||target.hidden){stop();return;}
+  const bounds=root.getBoundingClientRect();
   if(e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom){stop();return;}
-  const speed=inventoryDragScrollVelocity(e.clientY,r.top,r.bottom);
-  if(!speed){stop();return;}
-  grid=target;velocity=speed;lastEvent=Date.now();viewport=windowViewport(root);
+  if(w.selectedItem)dismissInventoryActions(w);
+  grid=target;point={x:e.clientX,y:e.clientY};lastEvent=Date.now();viewport=windowViewport(root);
+  highlight(e.target);
+  const r=target.getBoundingClientRect();
+  velocity=target.scrollHeight>target.clientHeight?inventoryDragScrollVelocity(e.clientY,r.top,r.bottom):0;
+  if(!cleanup){
+   cleanup=new AbortController();
+   const options={capture:true,signal:cleanup.signal};
+   root.ownerDocument.addEventListener("drop",stop,options);
+   root.ownerDocument.addEventListener("dragend",stop,options);
+   viewport.addEventListener("blur",stop,{signal:cleanup.signal});
+  }
   if(frame===null)frame=viewport.requestAnimationFrame(step);
  });
- root.addEventListener("dragleave",e=>{if(!root.contains(e.relatedTarget)){const r=root.getBoundingClientRect();if(e.clientX<=r.left||e.clientX>=r.right||e.clientY<=r.top||e.clientY>=r.bottom)stop();}});
+ root.addEventListener("dragleave",e=>{
+  if(!root.contains(e.relatedTarget)){
+   const r=root.getBoundingClientRect();
+   if(e.relatedTarget||e.clientX<=r.left||e.clientX>=r.right||e.clientY<=r.top||e.clientY>=r.bottom)stop();
+  }
+ });
  root.addEventListener("drop",stop,true);root.addEventListener("dragend",stop,true);
- // Dragend is dispatched on the source, not necessarily this window.
  root.addEventListener("pointerdown",stop,true);
 }
 function installDragDrop(w){

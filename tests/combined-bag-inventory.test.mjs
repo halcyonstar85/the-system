@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {inventoryView,bagData,displayedInventoryZones,inventoryDragScrollVelocity,inventoryDropDestination,storageSlotDropPlan,PACKED_KEY,POTION_BELT_KEY} from "../scripts/inventory-storage.mjs";
+import {inventoryView,bagData,displayedInventoryZones,inventoryDragScrollVelocity,highlightInventoryDragSlot,inventoryActionPosition,inventoryDropDestination,storageSlotDropPlan,PACKED_KEY,POTION_BELT_KEY} from "../scripts/inventory-storage.mjs";
 const ID="the-system",equip=(id,p,slot)=>({...bagData(0,p),_id:id,flags:{[ID]:{...bagData(0,p).flags[ID],inventoryBagEquipped:true,inventoryBagSlot:slot}}});
 const row=(id,loc,quantity=1)=>({_id:id,name:"Fishing Bait",type:"consumable",system:{quantity,rarity:"common"},flags:{[ID]:{inventoryLocation:loc,inventorySlotPosition:0}}});
 const a={items:[equip("fish","fishing",0),equip("general",null,1),row("back","prepared",30),row("extra","fish",20),row("packed",PACKED_KEY,10)],system:{abilities:{str:{mod:2}}}};
@@ -33,4 +33,19 @@ test("drag edge scrolling accelerates, reverses and stops in the central area",(
  assert.equal(inventoryDragScrollVelocity(99,100,400),-880);
  assert.equal(inventoryDragScrollVelocity(401,100,400),880);
  assert.equal(inventoryDragScrollVelocity(100,100,100),0);
+});
+
+test("only one hovered slot is highlighted, including empty or occupied tiles",()=>{
+ const square=()=>{const classes=new Set();return {classes,classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)}};};
+ const occupied=square(),empty=square(),other=square(),root={contains:x=>x===occupied||x===empty},target=x=>({closest:()=>x});
+ let previous=highlightInventoryDragSlot(root,target(occupied));assert.equal(previous,occupied);assert.ok(occupied.classes.has("ts-inv-drag-target"));
+ previous=highlightInventoryDragSlot(root,target(empty),previous);assert.equal(previous,empty);assert.equal(occupied.classes.size,0);
+ previous=highlightInventoryDragSlot(root,target(other),previous);assert.equal(previous,null);assert.equal(empty.classes.size,0);
+ previous=highlightInventoryDragSlot(root,target(occupied),previous);assert.equal(highlightInventoryDragSlot(root,null,previous),null);assert.equal(occupied.classes.size,0);
+});
+test("compact actions anchor above the item, flip below near top, and stay in bounds",()=>{
+ const b={left:0,top:25,right:400,bottom:500},p={width:180,height:80};
+ assert.deepEqual(inventoryActionPosition({left:120,right:200,top:240,bottom:320},p,b),{left:70,top:155});
+ assert.deepEqual(inventoryActionPosition({left:0,right:80,top:40,bottom:120},p,b),{left:6,top:125});
+ assert.equal(inventoryActionPosition({left:340,right:420,top:450,bottom:530},p,b).left,214);
 });
