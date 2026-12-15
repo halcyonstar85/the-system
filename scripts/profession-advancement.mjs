@@ -45,3 +45,10 @@ export function pendingAdvancementOffers(state,quests={},templates={}){
  }
  return result;
 }
+
+ // Deleted completed advancement quests retain credit independently of the visible log.
+export function advancementQuestRecords(actor){
+ const records={...(actor?.getFlag("the-system","quests")??{})};
+ for(const [key,row] of Object.entries(actor?.getFlag("the-system","questAdvancementHistory")??{}))records["history:"+key]=row;
+ return records;
+}
