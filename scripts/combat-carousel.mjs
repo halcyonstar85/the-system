@@ -1,3 +1,4 @@
+import {tokenPositionOnly} from "./refresh-scope.mjs";
 // Holographic view of the native Foundry combat encounter.
 const ID="the-system",SOURCE="carouselImageSource",FRAME="carouselFrame";
 const FRAMES={none:"None",arcane:"Arcane (ornate)",ally:"Ally (green)",enemy:"Enemy (red)",boss:"Boss (red and gold)"};
@@ -38,4 +39,4 @@ Hooks.once("init",()=>{game.settings.register(ID,"combatCarousel",{name:"Combat 
 Hooks.once("ready",()=>{load();schedule();window.addEventListener("resize",clamp);document.addEventListener("pointerdown",e=>{if(menu&&!menu.contains(e.target))closeMenu();},true);document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu();});});
 for(const hook of ["createCombat","updateCombat","deleteCombat","createCombatant","updateCombatant","deleteCombatant","canvasReady","canvasTearDown","combatStart","combatTurn","combatRound"])Hooks.on(hook,schedule);
 Hooks.on("updateActor",a=>{if(all(encounter()).some(c=>c.actor?.uuid===a.uuid))schedule();});
-Hooks.on("updateToken",t=>{if(all(encounter()).some(c=>c.token?.uuid===t.uuid))schedule();});
+Hooks.on("updateToken",(t,changes)=>{if(!tokenPositionOnly(changes)&&all(encounter()).some(c=>c.token?.uuid===t.uuid))schedule();});
