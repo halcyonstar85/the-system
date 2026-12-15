@@ -216,3 +216,9 @@
 .ts-fishing-fork .ts-prof-talent-art i{font-size:20px}
 .ts-fishing-foundation:after,.ts-fishing-root:after,.ts-fishing-mastery:before,.ts-fishing-capstone:before{content:"";position:absolute;left:50%;height:10px;border-left:1px solid var(--fish-rail)}
 .ts-fishing-foundation:after,.ts-fishing-root:after{top:100%}.ts-fishing-mastery:before,.ts-fishing-capstone:before{bottom:100%}
+
+.ts-prof-advancement-lock{display:flex;align-items:center;gap:9px;margin:5px 0 8px;padding:8px 10px;border:1px solid #c69a51;border-radius:5px;background:#9d6d241c;color:#efd39b}
+.ts-prof-advancement-lock>i{font-size:18px;flex:none}
+.ts-prof-advancement-lock>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ts-prof-advancement-lock b{font-size:12px}
+.ts-prof-advancement-lock span,.ts-prof-advancement-lock small{font-size:11px;overflow-wrap:anywhere}
