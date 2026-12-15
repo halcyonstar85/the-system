@@ -4,7 +4,7 @@ import {fishArtwork,applyPreparedFishArtwork} from "./fish-artwork.mjs";
 // Slot storage. Embedded item documents stay authoritative; bank entries are
 // stored separately and transferred in the actor's bulk update.
 const ID="the-system",LOC="inventoryLocation",BAG="inventoryBag",EQUIP="inventoryBagEquipped",INIT="inventoryInitialized",BANK="inventoryVault",BASE="inventoryBaseBackpack",SLOT="inventoryBagSlot",CATCH="inventoryCatchProfession",ENCUMBERED="inventoryOverencumbered";
-export const PACKED_KEY="packed",PACKED_CAPACITY=100,OBELISK_FLAG="guildObelisk",POTION_BELT_KEY="potion-belt";
+export const PACKED_KEY="packed",PACKED_CAPACITY=20,OBELISK_FLAG="guildObelisk",POTION_BELT_KEY="potion-belt";
 const BELT="potionBelt",BELT_ISSUED="potionBeltIssued",POSITION="inventorySlotPosition";
 const GUILD_BANK="sharedGuildBank",BANK_RECEIPT="guildBankReceipt",BANK_BAG="guildBankBag";
 export const GUILD_BAG_COUNT=10;
@@ -18,7 +18,9 @@ const id=i=>i?.id??i?._id;
 const clone=x=>foundry.utils.deepClone(x);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const setting=(k,fallback)=>{try{return game.settings.get(ID,k)??fallback;}catch{return fallback;}};
-export function bagSlots(a){const s=a?.system?.abilities?.str??{},n=Number(s.mod??Math.floor((Number(s.value??10)-10)/2));return Math.max(1,Math.min(20,Number.isFinite(n)?Math.floor(n):1));}
+function strengthModifier(a){const s=a?.system?.abilities?.str??{},n=Number(s.mod??Math.floor((Number(s.value??10)-10)/2));return Number.isFinite(n)?Math.floor(n):0;}
+export function bagSlots(a){return Math.max(1,Math.min(20,strengthModifier(a)));}
+export function packedBagCapacity(a){return PACKED_CAPACITY+10*Math.max(0,strengthModifier(a));}
 export function isStorageBag(i){return !!flag(i,BAG)||!!fishingTackle(i);}
 export function isBaseBackpack(i){return isStorageBag(i)&&flag(i,BASE)===true;}
 export function isProfessionBag(i){return isStorageBag(i)&&!!(flag(i,BAG)?.profession||fishingTackle(i));}
@@ -174,7 +176,7 @@ export function inventoryView(a,options={}){
  const items=Array.from(a?.items??[]).filter(isInventoryItem),bags=items.filter(isStorageBag),base=bags.find(isBaseBackpack),equipped=bags.filter(i=>i!==base&&flag(i,EQUIP)).sort((a,b)=>String(id(a)).localeCompare(String(id(b))));
  const {slots,inactive}=equippedBagSlots(equipped,bagSlots(a)),extras=slots.filter(Boolean),active=[...(base?[base]:[]),...extras];
  const belt=equippedPotionBelt(items);
- const zones=new Map([["prepared",{name:"Base Backpack",capacity:cap,used:0,items:[],prepared:true}],...extras.map(i=>[id(i),{name:i.name,bag:i,capacity:bagCapacity(i),used:0,items:[],prepared:true}]),...(belt?[[POTION_BELT_KEY,{name:belt.name,capacity:potionBeltCapacity(belt),used:0,items:[],prepared:true,potionBelt:true}]]:[]),[PACKED_KEY,{name:"Packed Bag",capacity:PACKED_CAPACITY,used:0,items:[],prepared:false}]]),where=new Map(),overflow=[];
+ const zones=new Map([["prepared",{name:"Base Backpack",capacity:cap,used:0,items:[],prepared:true}],...extras.map(i=>[id(i),{name:i.name,bag:i,capacity:bagCapacity(i),used:0,items:[],prepared:true}]),...(belt?[[POTION_BELT_KEY,{name:belt.name,capacity:potionBeltCapacity(belt),used:0,items:[],prepared:true,potionBelt:true}]]:[]),[PACKED_KEY,{name:"Packed Bag",capacity:packedBagCapacity(a),used:0,items:[],prepared:false}]]),where=new Map(),overflow=[];
  const place=(i,key)=>{const z=zones.get(key),n=slotCost(i);if(!zoneAccepts(z,i,options.api)||z.used+n>z.capacity)return false;z.items.push(i);z.used+=n;where.set(id(i),key);return true;};
  const spill=i=>{overflow.push(i);where.set(id(i),"overflow");};
  const pending=[];

@@ -705,7 +705,7 @@ export async function gather(a,id,k,{direct=false}={}){
  return result.quantity;
 }
 function pick(xs){return xs[Math.floor(Math.random()*xs.length)];}
-async function resolveFishingReward(a,scene,id,requester,requestId,period,options={}){const {spot}=checkSpot(a,id,"fishing",scene,requester);const table=await ioTable(spot);if(table)return resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options);let roll;const result=await atomic(a,async tx=>{tx.catchProfession="fishing";const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const selected=fishingLoadout(tx.items,s.fishingEquipment),ability=options.ability??"wis",baitId=options.baitId??selected.bait,bait=tx.items.find(i=>i._id===baitId&&fishingBait(i,spot.environment,ability));if((spot.bait!==false||baitId)&&!bait)throw Error("Equip compatible bait in the Fishing profession.");if(ability!=="wis"&&!availableStyles(a,s).some(([k])=>k===ability))throw Error("Fishing style not learned.");if(ability!=="wis")resolveFishingLoadout(tx.items,{tackle:options.tackleId??selected.tackle,rod:options.rodId??selected.rod},ability,spot.tackle);s.fishingEquipment={...selected,bait:bait?._id??"",style:ability,enchantedStyle:enchantedStyle(options.enchantedStyle??s.fishingEquipment?.enchantedStyle)};
+async function resolveFishingReward(a,scene,id,requester,requestId,period,options={}){const {spot}=checkSpot(a,id,"fishing",scene,requester);const table=await ioTable(spot);if(table)return resolvePurchasedFishing(a,scene,id,requester,requestId,period,table,options);let roll;const result=await atomic(a,async tx=>{tx.catchProfession="fishing";const s=tx.s,p=s.learned.fishing,{spot,centers}=checkSpot(a,id,"fishing",scene,requester);const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");const selected=fishingLoadout(fishingInventory(a),s.fishingEquipment),ability=options.ability??"wis",baitId=options.baitId??selected.bait,bait=tx.items.find(i=>i._id===baitId&&fishingBait(i,spot.environment,ability));if((spot.bait!==false||baitId)&&!bait)throw Error("Equip compatible bait in the Fishing profession.");if(ability!=="wis"&&!availableStyles(a,s).some(([k])=>k===ability))throw Error("Fishing style not learned.");resolveFishingLoadout(fishingInventory(a),{tackle:options.tackleId??selected.tackle,rod:options.rodId??selected.rod},ability,spot.tackle);s.fishingEquipment={...selected,bait:bait?._id??"",style:ability,enchantedStyle:enchantedStyle(options.enchantedStyle??s.fishingEquipment?.enchantedStyle)};
  const mod=Number(a.system.abilities[ability]?.mod??0)+fishingTalentBonus(p.talents,{attempt:0,lunker:false,known:false})+(fishingBait(bait,spot.environment,ability)?.check??0);roll=await evaluateFishingRoll("1d20 + @mod",{mod});let success=roll.total>=Number(spot.dc??10);
  const reroll="fish-reroll:"+day();if(!success&&has(s,"fishing","capstone")&&!s.claims[reroll]){s.claims[reroll]=true;roll=await evaluateFishingRoll("1d20 + @mod",{mod});success=roll.total>=Number(spot.dc??10);}
  verifyReservedResource(a,scene,id,"fishing",requester,requestId,period,spot);s.claims[receiptKey(scene,spot)]={id:requestId,spent:true};
@@ -730,7 +730,7 @@ export async function fish(a,id){
  try{
   const anchor=gatheringRewardAnchor(a,spot),preferred=professionState(a).fishingEquipment??{};
   const options=await fishingPrompt(a,spot,preferred,professionState(a),async(baitId,style,magicStyle)=>atomic(a,tx=>{
-   const saved=fishingLoadout(tx.items,tx.s.fishingEquipment);
+   const saved=fishingLoadout(fishingInventory(a),tx.s.fishingEquipment);
    if(baitId&&!tx.items.some(i=>i._id===baitId&&fishingBait(i,spot.environment)))throw Error("Selected bait is unavailable.");
    tx.s.fishingEquipment={...saved,bait:baitId,style,enchantedStyle:enchantedStyle(magicStyle)};
   },{fishing:true}));if(!options||session.reset)return null;
@@ -851,7 +851,7 @@ async function chooseFishingSlot(a,slot){
  if(picked===null)return;
  if(fishingActors.has(a.uuid))throw Error("Finish your current cast before changing fishing equipment.");
  await atomic(a,tx=>{
-  const saved=fishingLoadout(tx.items,tx.s.fishingEquipment);
+  const saved=fishingLoadout(fishingInventory(a),tx.s.fishingEquipment);
   if(picked){const item=tx.items.find(i=>i._id===picked),entry=fishingSlotEntry(item,slot);if(!entry?.available)throw Error("Fishing equipment unavailable or not attuned.");}
   tx.s.fishingEquipment={...saved,style:tx.s.fishingEquipment?.style??"wis",enchantedStyle:enchantedStyle(tx.s.fishingEquipment?.enchantedStyle),[slot]:picked};
  },{fishing:true});
@@ -1295,9 +1295,9 @@ async function resolvePurchasedFishing(a,scene,id,requester,requestId,period,tab
   const allowed=gatheringAccess(spot,gatheringContext(a,s,"fishing",spot,centers,scene,true));if(!p||!allowed.allowed)throw Error(allowed.reason||"Fishing is not learned.");
   const bait=options.baitId?tx.items.find(i=>i._id===options.baitId&&fishingBait(i,spot.environment,options.ability??"wis")):options.baitId===""?null:tx.items.find(i=>fishingBait(i,spot.environment,options.ability??"wis"));
   if((spot.bait!==false||options.baitId)&&!bait)throw Error("Selected fishing bait is unavailable.");
-  const saved=fishingLoadout(tx.items,s.fishingEquipment),legacy=options.gearId?fishingLoadout(tx.items,{gear:options.gearId}):null;
+  const saved=fishingLoadout(fishingInventory(a),s.fishingEquipment),legacy=options.gearId?fishingLoadout(fishingInventory(a),{gear:options.gearId}):null;
   const selection={tackle:options.tackleId??legacy?.tackle??saved.tackle,rod:options.rodId??legacy?.rod??saved.rod};
-  const equipment=resolveFishingLoadout(tx.items,selection,options.ability??"wis",spot.tackle);
+  const equipment=resolveFishingLoadout(fishingInventory(a),selection,options.ability??"wis",spot.tackle);
   const baitInfo=fishingBait(bait,spot.environment,options.ability??"wis");
   s.fishingEquipment={...(options.ability==="str"?saved:selection),bait:bait?._id??"",style:options.ability??"wis",enchantedStyle:enchantedStyle(options.enchantedStyle??s.fishingEquipment?.enchantedStyle)};
   catchSpot={...spot};

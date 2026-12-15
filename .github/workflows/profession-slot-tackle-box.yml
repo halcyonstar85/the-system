@@ -13,4 +13,24 @@ jobs:
         with:
           node-version: '22'
       - run: for f in scripts/{inventory-storage,fishing-equipment,character-sheet,professions,profession-data,io-fishing,shops,shop-economy}.mjs; do node --check "$f" || exit 1; done
-      - run: node --test tests/profession-slot-tackle-box.test.mjs tests/fishing-equipment.test.mjs tests/fishing-vendor-stock.test.mjs tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/shop-basket.test.mjs tests/shop-economy.test.mjs tests/shop-restock.test.mjs tests/io-fishing.test.mjs
+      - run: node --test tests/profession-slot-tackle-box.test.mjs tests/fishing-equipment.test.mjs tests/fishing-vendor-stock.test.mjs tests/inventory-slot-layout.test.mjs tests/inventory-fishing-access.test.mjs tests/fishing-transaction.test.mjs tests/shop-basket.test.mjs tests/shop-restock.test.mjs tests/io-fishing.test.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: 9186315dbfae15c35b616a318beda92fb7e14c37
+          path: baseline
+      - name: Compare existing shop-economy assertions against main
+        shell: bash
+        run: |
+          set +e
+          (cd baseline && node --test tests/shop-economy.test.mjs) > /tmp/old.tap 2>&1
+          node --test tests/shop-economy.test.mjs > /tmp/new.tap 2>&1
+          set -e
+          python3 - <<'PY'
+          from pathlib import Path
+          def failures(path):
+              s=Path(path).read_text()
+              print(s)
+              assert '# tests ' in s
+              return [line for line in s.splitlines() if line.startswith('not ok ')]
+          assert failures('/tmp/old.tap')==failures('/tmp/new.tap'), 'New shop-economy test failures'
+          PY

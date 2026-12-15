@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {bagData,bagSlotAccepts,equippedBagSlots,bagCapacity,inventoryView,compatible,fishingInventory,stackNormalizationPlan} from "../scripts/inventory-storage.mjs";
+import {bagData,bagSlotAccepts,packedBagCapacity,equippedBagSlots,bagCapacity,inventoryView,compatible,fishingInventory,stackNormalizationPlan} from "../scripts/inventory-storage.mjs";
 import {basicFishingTackleItem,tackleBoxData,fishingLoadout,resolveFishingLoadout,fishingGearRecipes} from "../scripts/fishing-equipment.mjs";
 const ID="the-system";
 const equipped=(row,id,slot)=>({...row,_id:id,flags:{[ID]:{...row.flags[ID],inventoryBagEquipped:true,inventoryBagSlot:slot}}});
@@ -37,4 +37,23 @@ test("only equipped inventory tackle grants capability, catches and bait are val
 test("recipe IDs remain stable while tackle boxes replace the old fishing gear outputs",()=>{
  const r=fishingGearRecipes()["fishing-gear-fishing-tackle"];
  assert.equal(r.name,"Tackle Box");assert.equal(r.inventoryBag,true);assert.equal(r.fishingLookup,"Fishing Tackle");
+});
+
+test("packed capacity scales from 20 by ten per positive Strength modifier",()=>{
+ for(const [value,slots] of [[6,20],[8,20],[10,20],[12,30],[14,40],[16,50],[18,60],[20,70],[22,80],[30,120]]){
+  const a={items:[],system:{abilities:{str:{value}}}};
+  assert.equal(packedBagCapacity(a),slots);
+  assert.equal(inventoryView(a).zones.get("packed").capacity,slots);
+ }
+ assert.equal(packedBagCapacity({system:{abilities:{str:{value:10,mod:3}}}}),50);
+});
+test("reduced packed capacity preserves all excess items in overflow",()=>{
+ const items=Array.from({length:25},(_,n)=>({_id:"row"+n,name:"Item "+n,type:"loot",system:{quantity:1},flags:{[ID]:{inventoryLocation:"packed"}}}));
+ const a={items,system:{abilities:{str:{mod:0}}}};
+ const v=inventoryView(a);
+ assert.equal(v.zones.get("packed").used,20);
+ assert.equal(v.overflow.length,5);
+ assert.equal(v.zones.get("packed").items.length+v.overflow.length,25);
+ a.system.abilities.str.mod=1;
+ assert.equal(inventoryView(a).zones.get("packed").used,25);
 });
