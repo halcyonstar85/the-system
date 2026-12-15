@@ -102,7 +102,7 @@ const has=(s,k,t)=>!!s.learned[k]?.talents?.[t];
 const positive=(x,max=10000)=>{const n=Number(x);if(!Number.isSafeInteger(n)||n<1||n>max)throw Error("Enter a positive whole number (maximum "+max+").");return n;};
 function ensure(a){if(!a?.isOwner||a.type!=="character")throw Error("An owned character is required.");}
 function gm(){if(!game.user.isGM)throw Error("GM only.");}
-function earned(s,k,n,level){const p=s.learned[k];if(!p)return 0;p.xp=normalizeProfessionXP(p.xp);if(level!=null&&rankOf(p.xp,k)-level>=3)return 0;return advancementXP(s,k,backgroundXP(s,k,n));}
+function earned(s,k,n,level){const p=s.learned[k];if(!p)return 0;p.xp=normalizeProfessionXP(p.xp);if(level!=null){const gap=Math.max(0,rankOf(p.xp,k)-Number(level));n=Math.max(1,Math.round(n/(1+gap/8)));}return advancementXP(s,k,backgroundXP(s,k,n));}
 function announcement(a,title,detail){return ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<h3>"+esc(title)+"</h3><p>"+esc(detail)+"</p>"});}
 async function atomic(a,fn,{fishing=false}={}){ensure(a);if(inventoryStackBusy(a))throw Error("Inventory stacks are being organized. Retry in a moment.");if(locks.has(a.uuid))throw Error("A profession operation is already running.");locks.add(a.uuid);try{
  const locations=inventoryView(a);
@@ -719,7 +719,7 @@ async function resolveFishingReward(a,scene,id,requester,requestId,period,option
  const chance=fishingTableBonus(p.talents)/100;
  if(spot.treasure&&Math.random()<chance){grantMaterial(tx,"treasure",1);rewards.push(rewardRow("treasure",catalog().materials.treasure,1,materialIcon("treasure",catalog().materials.treasure)));message+="; Waterlogged Treasure";}
  if(spot.lunker&&Math.random()<Number(spot.lunkerChance??.05)){message+="; Lunker caught!";s.claims["lunker:"+scene.id+":"+spot.id]=true;}
- if(spot.worldfish&&rankOf(p.xp,"fishing")>=8&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
+ if(spot.worldfish&&rankOf(p.xp,"fishing")>=35&&!s.claims["worldfish-crystal"]&&Math.random()<.01){const crystal=crystalData("warlock");tx.add(crystal,1);rewards.push(rewardRow("worldfish-crystal",{name:crystal.name,rarity:"legendary"},1,crystal.img));s.claims["worldfish-crystal"]=true;message+="; The Worldfish Ascension Crystal!";}
  if(baitWear)message+=" · "+baitWear;message+=await caughtBaitReward(tx,baitInfo,rewards);return {message,success,rewards};},{fishing:true});try{await postFishingRoll(a,roll,"Fishing");await announcement(a,"Fishing",result.message);}catch(e){console.warn(ID,"Fishing completed but chat failed",e);}return result;}
 const fishingActors=new Map();
 function canCancelFishing(a,node){const s=fishingActors.get(a.uuid);return s?.phase==="waiting"&&s.node===node.id&&s.scene===canvas.scene?.id;}
@@ -1196,9 +1196,9 @@ function renderHarvestTree(p,d){
  const row=(className,render)=>'<div class="ts-harvest-tier '+className+'">'+branches.map((b,i)=>'<div class="ts-harvest-slot">'+render(b,i)+'</div>').join("")+'</div>';
  const heads=row("ts-harvest-heads",b=>'<h4>'+esc(b.name)+'</h4>');
  const first=row("ts-harvest-first",(b,i)=>card(i+"-0",b.nodes[0],"Requires "+d.name+" rank 2."));
- const forks=row("ts-harvest-forks",(b,i)=>'<div class="ts-harvest-fork">'+card(i+"-1",b.nodes[1],"Requires rank 3 and "+b.nodes[0].name+".")+card(i+"-2",b.nodes[2],"Requires rank 3 and "+b.nodes[0].name+".")+'</div><small class="ts-harvest-fork-spent">'+Math.min(5,spent(p,i))+'/5 fork points</small>');
- const masters=row("ts-harvest-masters",(b,i)=>card(i+"-3",b.nodes[3],"Requires rank 8 and 5 total points in either fork talent."));
- const general=Object.entries(neutrals).sort(([,a],[,b])=>a.rank-b.rank).map(([key,n])=>'<div class="ts-harvest-general-slot"><small>Rank '+n.rank+'</small>'+card(key,n,"Requires "+d.name+" rank "+n.rank+". No specialization prerequisite.")+'</div>').join("");
+ const forks=row("ts-harvest-forks",(b,i)=>'<div class="ts-harvest-fork">'+card(i+"-1",b.nodes[1],"Requires rank "+(b.nodes[1].rank+rankTalent(p.talents,i+"-1")*5)+" and "+b.nodes[0].name+".")+card(i+"-2",b.nodes[2],"Requires rank "+(b.nodes[2].rank+rankTalent(p.talents,i+"-2")*5)+" and "+b.nodes[0].name+".")+'</div><small class="ts-harvest-fork-spent">'+Math.min(5,spent(p,i))+'/5 fork points</small>');
+ const masters=row("ts-harvest-masters",(b,i)=>card(i+"-3",b.nodes[3],"Requires rank 35 and 5 total points in either fork talent."));
+ const general=Object.entries(neutrals).sort(([,a],[,b])=>a.rank-b.rank).map(([key,n])=>'<div class="ts-harvest-general-slot"><small>Rank '+n.rank+'</small>'+card(key,n,"Requires "+d.name+" rank "+(n.rank+rankTalent(p.talents,key)*5)+". No specialization prerequisite.")+'</div>').join("");
  const prime=talentCard({name:d.name,n:1,max:1,ready:false,description:"Basic "+d.name.toLowerCase()+" training.",icon:mining?"pickaxe":"knife",foundation:true});
  return '<div class="ts-prof-tree ts-prof-icon-tree ts-harvest-tree ts-harvest-clean"><div class="ts-harvest-layout"><div class="ts-harvest-main"><div class="ts-harvest-foundation-wrap">'+prime+'</div><div class="ts-harvest-rail ts-harvest-rail-top"></div>'+heads+first+forks+masters+'<div class="ts-harvest-rail ts-harvest-rail-bottom"></div><div class="ts-harvest-capstone-wrap">'+card("capstone",capstone,"Requires rank 50 and any master specialization talent.")+'</div></div><div class="ts-harvest-side"><h4>General</h4><div class="ts-harvest-general-column">'+general+'</div></div></div></div>';
 }
