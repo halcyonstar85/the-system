@@ -291,12 +291,31 @@ async function movePending(j,p){
  p.pending=null;await j.setFlag(ID,FLAG,p);ui.notifications.info((e.label||e.name)+" moved to room "+pending.to+".");
 }
 function livingPatrols(p){return p.enemies.filter(e=>e.role!=="boss"&&e.role!=="npc"&&alive(liveToken(p,e)));}
+// Activated stabilizer draws surviving hostiles; use real tokens, not random waves.
+export function defenseActivity(p,hostiles,position,step){
+ const d=p.defense;if(!d?.active)return null;
+ if(d.progress>=d.turns)throw Error("Defense timer complete. Confirm clearance or reset if interrupted.");
+ const live=hostiles.map(e=>({e,room:position(e)})),atDevice=live.filter(x=>x.room===d.room);
+ const approaching=live.filter(x=>x.room!=null&&x.room!==d.room).map(({e})=>({e,move:step(e,d.room)})).filter(x=>x.move);
+ const chosen=approaching[0];d.progress++;
+ const events=["Stabilizer operating: "+d.progress+" / "+d.turns+" turns ("+(d.progress*10)+" min)."];
+ if(atDevice.length)events.push(atDevice.map(x=>x.e.label||x.e.name).join(", ")+" threatens the device. Resolve its attack or the party's defense in initiative; the timer is valid only if the device remains operating.");
+ if(chosen){p.pending=chosen.move;events.push((chosen.e.label||chosen.e.name)+" approaches the stabilizer: room "+chosen.move.from+" → room "+chosen.move.to+".");}
+ else if(!live.length)events.push("All planned threats have been eliminated; let the device continue draining safely.");
+ else if(!atDevice.length)events.push("Surviving creatures are obstructed or in a corridor. Adjudicate their movement on the actual map.");
+ if(d.progress===d.turns)events.push("Thirty minutes elapsed. Verify the device stayed intact and uninterrupted before confirming the objective.");
+ return events;
+}
 async function advance(j,p,noise,room,worldClock){
  if(p.status==="closed")throw Error("The expedition clearance window has expired.");
  if(p.pending)throw Error("Resolve or dismiss the existing movement first.");
+ if(p.defense?.active&&p.defense.progress>=p.defense.turns)throw Error("Defense timer complete. Confirm clearance or reset the interrupted device.");
  if(game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===p.sceneId))throw Error("Finish combat before advancing exploration time.");
  const {a,b,r,apex:apexCheck,kind}=activityRoll(noise),apex=p.enemies.find(e=>e.id===p.bossId);
  p.turn++;p.noise=noise;p.partyRoom=room;const events=[];let category="Quiet";
+ if(p.defense?.active){
+  category="Stabilizer defense";const threats=p.enemies.filter(e=>e.role!=="npc"&&alive(liveToken(p,e)));events.push(...defenseActivity(p,threats,e=>positionRoom(p,liveToken(p,e)),(e,target)=>{const from=positionRoom(p,liveToken(p,e)),to=nextRoom(p,from,target);return to!==from?{entity:e.id,from,to}:null;}));
+ }else{
  if(apexCheck){
   const behavior=roll();category="Apex activity";
   if(alive(liveToken(p,apex))){
@@ -321,6 +340,7 @@ async function advance(j,p,noise,room,worldClock){
  }
  if(["environment","omen","opportunity"].includes(kind)){category=apexCheck?category+" / "+kind:({environment:"Environmental activity",omen:"Omen",opportunity:"Opportunity"})[kind];events.push(drawActivity(p,kind));}
  if(kind==="quiet"&&!apexCheck)events.push("Quiet. The party hears no significant new activity.");
+ }
  if(p.pending)events.push("Proposed movement: room "+p.pending.from+" → room "+p.pending.to+".");
  if(p.status==="cleared"&&p.turn>=(p.portalClosesTurn??Infinity)){p.status="closed";events.push("The 24-hour expedition window has expired; close the portal manually.");}
  p.lastActivity={turn:p.turn,dice:[a,...(b===null?[]:[b])],category,description:events.filter(Boolean).join(" ")};
@@ -379,7 +399,8 @@ function paintTracker(){
  '<div class="ts-exp-map">'+blueprint(p,true)+'</div><div class="ts-exp-legend"><span><i class="fas fa-circle" style="color:#e98185"></i> Apex</span><span><i class="fas fa-circle" style="color:#e59a83"></i> Enemy</span><span><i class="fas fa-circle-dot" style="color:#7ed9ee"></i> Party</span><span><i class="fas fa-diamond" style="color:#e7bf74"></i> Resource</span></div>'+
  '<div class="ts-exp-field"><label>Party / disturbance room</label><select data-exp-field="room">'+choices(p.rooms.map(r=>[r.id,r.id+" · "+r.name]),w.room)+'</select></div>'+
  '<div class="ts-exp-field"><label>Noise level</label><div class="ts-exp-noise">'+["Quiet","Normal","Loud","Extreme"].map(n=>tb("noise-"+n,n,'aria-pressed="'+(w.noise===n)+'" class="'+(w.noise===n?"selected":"")+'"')).join("")+'</div></div>'+
- tb("turn","Advance Dungeon Turn",'class="ts-exp-primary" '+(move||p.status==="closed"?"disabled":""))+
+ (p.defense?'<div class="ts-exp-event"><strong>STABILIZER DEFENSE</strong><p>'+esc(p.defense.completed?"Complete":p.defense.active?p.defense.progress+" / "+p.defense.turns+" turns · "+p.defense.progress*10+" minutes":"Inactive — prepare defenses or clear threats first.")+'</p><div class="ts-exp-actions">'+(!p.defense.active&&!p.defense.completed&&p.status==="active"?tb("defense-start","Start Defense"):"")+(p.defense.active?tb("defense-reset","Interrupt / Reset Device"):"")+'</div></div>':"")+
+ tb("turn","Advance Dungeon Turn",'class="ts-exp-primary" '+(move||p.status==="closed"||p.defense?.active&&p.defense.progress>=p.defense.turns?"disabled":""))+
  activity+
  (move?'<div class="ts-exp-pending"><b>'+esc(entity?.label||entity?.name||"Creature")+'</b><small>Proposed movement: Room '+move.from+' → Room '+move.to+'</small><div class="ts-exp-actions">'+(!p.sourceSceneId&&mt?.hidden?tb("move","Apply Hidden Move"):"")+tb("dismiss",p.sourceSceneId||!mt?.hidden?"Confirm Manual Move / Dismiss":"Dismiss Move")+'</div></div>':"")+
  '<div class="ts-exp-actions">'+tb("run-room","Run Room "+w.room)+tb("objective","Objectives / Clearance")+tb("journal","GM Journal")+tb("issue","Issue Quest")+'</div>'+
@@ -398,7 +419,17 @@ async function trackerAction(w,actionId){
  w.working=true;w.root.querySelector("[data-exp-state]").textContent="WORKING";
  for(const b of w.root.querySelectorAll("[data-expedition-action]"))b.disabled=true;
  try{
-  if(actionId==="turn"){p.awareness=w.awareness??p.awareness;await advance(j,p,w.noise,w.room,w.clock);w.awareness=null;}
+  if(actionId==="defense-start"){
+   if(!p.defense||p.defense.active||p.defense.completed||p.status!=="active")throw Error("Defense cannot be started.");
+   if(p.pending)throw Error("Resolve pending movement first.");
+   if(w.room!==p.defense.room)throw Error("Select the stabilizer room before activation.");
+   if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Activate stabilizer"},content:"<p>Start the 30-minute defense timer? Surviving hostile creatures will approach the device on defense turns. Prepare the party first.</p>",rejectClose:false}))return;
+   p.defense.active=true;p.defense.progress=0;p.objectiveState.start=true;p.log.unshift("Stabilizer activated; surviving threats are drawn toward Room "+p.defense.room+".");await updateExpeditionObjective(p.id,"start",true);await j.setFlag(ID,FLAG,p);
+  }else if(actionId==="defense-reset"){
+   if(!p.defense?.active)throw Error("Defense is not active.");
+   if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Interrupt defense"},content:"<p>Reset the interrupted timer to zero? Repair the device or restore its operation before restarting.</p>",rejectClose:false}))return;
+   p.defense.active=false;p.defense.progress=0;p.defense.completed=false;p.objectiveState.start=false;p.log.unshift("Stabilizer interrupted; timer reset.");await updateExpeditionObjective(p.id,"start",false);await j.setFlag(ID,FLAG,p);
+  }else if(actionId==="turn"){p.awareness=w.awareness??p.awareness;await advance(j,p,w.noise,w.room,w.clock);w.awareness=null;}
   else if(actionId==="move")await movePending(j,p);
   else if(actionId==="dismiss"){const e=p.enemies.find(e=>e.id===p.pending?.entity),t=liveToken(p,e);p.log.unshift("Movement "+(positionRoom(p,t)===p.pending?.to?"confirmed":"dismissed")+" · "+(e?.label||e?.name||"Creature"));p.pending=null;await j.setFlag(ID,FLAG,p);}
   else {
@@ -407,7 +438,7 @@ if(result.type==="art"){if(await foundry.applications.api.DialogV2.confirm({wind
  else if(result.type==="issue"){await issueExpeditionQuest(p);}
  else if(result.type==="room"){const r=p.rooms.find(r=>r.id===result.room),living=p.enemies.map(e=>({e,t:liveToken(p,e)})).filter(({t})=>alive(t)&&positionRoom(p,t)===r.id);
  const choice=await dialog("Run Room "+r.id,detail(p,r,{live:true})+'<p>Currently present: '+esc(living.map(({e,t})=>e.name+(t.hidden?" (hidden)":"")).join(", ")||"None")+'</p>',[action("reveal","Reveal Living Creatures","reveal"),action("resolved","Mark Room Resolved","resolved")]);if(choice==="reveal"&&living.length)await scene.updateEmbeddedDocuments("Token",living.map(({t})=>({_id:t.id,hidden:false})));if(choice==="resolved"){p.cleared=[...new Set([...p.cleared,r.id])];await j.setFlag(ID,FLAG,p);}}
- else if(result.type==="objective"){const choice=await dialog("Expedition Objectives",p.objectives.map(o=>'<label style="display:block"><input type="checkbox" name="objective" value="'+esc(o.id)+'" '+(p.objectiveState[o.id]?"checked":"")+'> '+esc(o.text)+'</label>').join("")+'<p>Clearance starts the campaign’s 24-hour portal window. Loot and quest rewards remain GM-awarded.</p>',[{action:"save",label:"Save Objectives",callback:(_e,b)=>[...b.form.querySelectorAll("[name=objective]:checked")].map(x=>x.value)}]);if(choice){for(const o of p.objectives){const done=choice.includes(o.id);await updateExpeditionObjective(p.id,o.id,done);p.objectiveState[o.id]=done;}if(p.objectiveState.resolve&&p.status!=="cleared"){p.status="cleared";p.clearedAt=game.time.worldTime;p.portalClosesAt=p.clearedAt+86400;p.portalClosesTurn=p.turn+144;p.log.unshift("Anomaly cleared. Portal remains open for 24 in-game hours (GM-managed).");}else if(!p.objectiveState.resolve&&p.status==="cleared"){p.status="active";p.clearedAt=null;p.portalClosesAt=null;p.portalClosesTurn=null;}await j.setFlag(ID,FLAG,p);}}
+ else if(result.type==="objective"){const choice=await dialog("Expedition Objectives",p.objectives.map(o=>'<label style="display:block"><input type="checkbox" name="objective" value="'+esc(o.id)+'" '+(p.objectiveState[o.id]?"checked":"")+'> '+esc(o.text)+'</label>').join("")+'<p>Clearance starts the campaign’s 24-hour portal window. Loot and quest rewards remain GM-awarded.</p>',[{action:"save",label:"Save Objectives",callback:(_e,b)=>[...b.form.querySelectorAll("[name=objective]:checked")].map(x=>x.value)}]);if(choice){if(p.defense&&choice.includes("resolve")&&!p.defense.completed){if(!p.defense.active||p.defense.progress<p.defense.turns||p.pending)throw Error("Finish the uninterrupted defense countdown and resolve any pending creature movement first.");if(!choice.includes("start"))throw Error("The stabilizer activation objective must also be checked.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Confirm stabilizer survived"},content:"<p>Did the stabilizer remain operating for all three turns, with any attacks and damage resolved? Confirm only if the crystal was successfully drained.</p>",rejectClose:false}))return;p.defense.active=false;p.defense.completed=true;}if(p.defense?.completed&&!choice.includes("resolve")){p.defense.completed=false;p.defense.active=false;p.defense.progress=0;}for(const o of p.objectives){const done=choice.includes(o.id);await updateExpeditionObjective(p.id,o.id,done);p.objectiveState[o.id]=done;}if(p.objectiveState.resolve&&p.status!=="cleared"){p.status="cleared";p.clearedAt=game.time.worldTime;p.portalClosesAt=p.clearedAt+86400;p.portalClosesTurn=p.turn+144;p.log.unshift("Anomaly cleared. Portal remains open for 24 in-game hours (GM-managed).");}else if(!p.objectiveState.resolve&&p.status==="cleared"){p.status="active";p.clearedAt=null;p.portalClosesAt=null;p.portalClosesTurn=null;}await j.setFlag(ID,FLAG,p);}}
 
   }
  }finally{w.working=false;if(w===tracker&&w.root.isConnected)paintTracker();}
