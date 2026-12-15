@@ -2,7 +2,7 @@
   "id": "the-system",
   "title": "The System",
   "description": "Tower Saga character creator, skill-line progression, professions, crafting, harvesting and holographic HUD.",
-  "version": "0.1.389",
+  "version": "0.1.390",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -21,6 +21,13 @@
           "minimum": "6.0.6",
           "verified": "6.0.6"
         }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "lib-wrapper",
+        "type": "module",
+        "manifest": "https://github.com/ruipin/fvtt-lib-wrapper/releases/latest/download/module.json"
       }
     ]
   },

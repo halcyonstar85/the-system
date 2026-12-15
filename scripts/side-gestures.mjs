@@ -5,7 +5,7 @@ let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, hel
 const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
 const pendingPulls=new Map();let localPin=null, specialMode=null, specialStartedGesture=false, shiftCapture=false;
 let gmDragToken=null,gmPressedToken=null,gmDragEnded=false,gmPressClient=null,gmPointerGrip=false,gmPressTime=0,gmLeftDown=false;
-const observedTokenPrototypes=new WeakSet(),observedPlaceableMethods=new WeakSet();
+const registeredGestureLibraries=new WeakSet();
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 // Approved scanline hologram pose masks. CSS aligns each pose to the cursor.
@@ -89,7 +89,7 @@ export function gmGestureButtons(buttons,shiftPull,tokenDrag){
 // Native token dragging must take precedence even when a synthetic pointer
 // event has no buttons mask, or Foundry has grabbed the pointer itself.
 export function nativePlaceableGestureDrag(layer,pressed,observed){
- if(!layer)return false;
+ if(!isGestureLayer(layer))return false;
  if(layer._draggedToken)return true;
  if(observed)return true;
  if(pressed?.isDragged===true||pressed?.mouseInteractionManager?.isDragging===true)return true;
@@ -392,9 +392,18 @@ function syncHeld(e){
 }
 // Hit-test only the active editing layer on mouse-down. Prefer native
 // hover targets; bounds are a fallback for rectangular tokens and tiles.
-function activeGestureLayer(){return canvas?.activeLayer??canvas?.tokens??null;}
+export function isGestureLayer(layer){
+ // Do not touch legacy template-layer collections: in V14 those access
+ // deprecated Scene#templates. Regions are the native replacement.
+ if(!layer||layer.active===false||/^(Measured)?TemplateLayer$/.test(layer.constructor?.name??""))return false;
+ return layer.documentName!=="MeasuredTemplate";
+}
+function activeGestureLayer(){
+ const layer=canvas?.activeLayer??canvas?.tokens??null;
+ return isGestureLayer(layer)?layer:null;
+}
 export function placeableAtGesturePress(layer,p){
- if(!layer||layer.active===false||!validGesturePoint(p))return null;
+ if(!isGestureLayer(layer)||!validGesturePoint(p))return null;
  const eligible=t=>!!t&&t.isPreview!==true&&t.isVisible!==false&&t.visible!==false&&t.isInteractable!==false&&t.isFilteredOut!==true&&!t.destroyed;
  const contains=t=>{
   if(!eligible(t))return false;
@@ -452,75 +461,48 @@ function finishGivePose(){
  publishNativePose();
  return true;
 }
-// Observe the actual v14 Token lifecycle, without replacing permissions,
-// movement, click behavior, return values, or native token sheet handling.
-export function installTokenGestureObservers(proto){
- if(!proto||observedTokenPrototypes.has(proto))return false;
- observedTokenPrototypes.add(proto);
- const observe=(key,fn)=>{
-  const original=proto[key];if(typeof original!=="function"||observedPlaceableMethods.has(original))return;
-  try{
-   const wrapped=function(...args){
-    const result=original.apply(this,args);
-    if(result!==false){try{fn(this);}catch(e){console.warn(ID,"Token gesture observer",key,e);}}
-    return result;
-   };
-   proto[key]=wrapped;observedPlaceableMethods.add(wrapped);
-  }catch(e){console.warn(ID,"Placeable gesture observer could not attach",key,e);}
- };
- for(const key of ["_initializeDragLeft","_onDragLeftStart","_onDragLeftMove"])observe(key,observeTokenDrag);
- for(const key of ["_finalizeDragLeft","_onDragLeftCancel","_onDragLeftDrop","_onDragEnd"])observe(key,observeTokenDragEnd);
- observe("_onClickLeft",token=>{if(active&&game.user.isGM&&gmLeftDown&&!shiftCapture){gmPressedToken=token;publishNativePose();}});
- observe("_onClickLeft2",object=>{if(object?.document?.documentName==="Token")finishGivePose();});
- return true;
-}
-const observedManagers=new WeakSet(),observedManagerCallbacks=new WeakSet();
+// Only observe the shared manager through libWrapper. Never replace any
+// PlaceableObject or MouseInteractionManager prototype methods directly.
+// Without libWrapper the pointer/hover/preview fallback remains active.
 function gesturePlaceable(target){
  const Base=globalThis.foundry?.canvas?.placeables?.PlaceableObject;
  const layer=activeGestureLayer();
+ if(!layer)return null;
  for(let object=target;object;object=object.parent){
-  if((Base&&object instanceof Base)||(object.document?.documentName&&object.layer&&object.layer===layer))return object;
+  if((Base&&object instanceof Base)||(object.document?.documentName&&object.layer===layer)){
+   if(object.layer&&object.layer!==layer)return null;
+   return object;
+  }
  }
  return null;
 }
-export function installGestureManagerObserver(proto){
- if(!proto||observedManagers.has(proto)||typeof proto.callback!=="function"||observedManagerCallbacks.has(proto.callback))return false;
- const original=proto.callback;
- proto.callback=function(action,event,...args){
-  const result=original.call(this,action,event,...args);
-  try{
-   if(active&&game.user.isGM&&!shiftCapture&&result!==false){
-    // A manager target may be a placeable, control icon or shape handle.
-    const token=gesturePlaceable(this.target)??gesturePlaceable(event?.target);
-    if(token){
-     if(action==="dragLeftStart"||action==="dragLeftMove")observeTokenDrag(token);
-     else if(action==="dragLeftDrop"||action==="dragLeftCancel")observeTokenDragEnd(token);
-     else if(action==="clickLeft2"&&token.document?.documentName==="Token")finishGivePose();
-    }
-   }
-  }catch(e){console.warn(ID,"Gesture manager observer",e);}
+function observeGestureManagerAction(manager,action,event){
+ if(!active||!game.user.isGM||shiftCapture)return;
+ if(!["clickLeft","clickLeft2","dragLeftStart","dragLeftMove","dragLeftDrop","dragLeftCancel"].includes(action))return;
+ const object=gesturePlaceable(manager.target)??gesturePlaceable(event?.target);
+ if(!object)return;
+ if(action==="dragLeftStart"||action==="dragLeftMove")observeTokenDrag(object);
+ else if(action==="dragLeftDrop"||action==="dragLeftCancel")observeTokenDragEnd(object);
+ else if(action==="clickLeft2"&&object.document?.documentName==="Token")finishGivePose();
+ else if(action==="clickLeft"&&gmLeftDown){gmPressedToken=object;publishNativePose();}
+}
+export function registerGestureObserver(library,observer=observeGestureManagerAction){
+ if(!library||typeof library.register!=="function"||registeredGestureLibraries.has(library))return false;
+ library.register(ID,"foundry.canvas.interaction.MouseInteractionManager.prototype.callback",function(wrapped,action,event,...args){
+  const result=wrapped(action,event,...args);
+  if(result!==false){
+   try{observer(this,action,event);}catch(e){console.warn(ID,"Gesture interaction observer",e);}
+  }
   return result;
- };
- observedManagers.add(proto);observedManagerCallbacks.add(proto.callback);return true;
+ },"WRAPPER");
+ registeredGestureLibraries.add(library);
+ return true;
 }
 function setupTokenGestureObservers(){
- if(!game.user?.isGM)return;
- const placeables=globalThis.foundry?.canvas?.placeables;
- installTokenGestureObservers(placeables?.PlaceableObject?.prototype);
- const layers=canvas?.layers??[];
- const list=Array.isArray(layers)?layers:Object.values(layers);
- for(const layer of new Set([...list,activeGestureLayer(),canvas?.tokens].filter(Boolean))){
-  const cls=layer.placeableClass??globalThis.CONFIG?.[layer.documentName]?.objectClass;
-  if(cls)installTokenGestureObservers(cls.prototype);
-  const first=layer.placeables?.[0];
-  if(first){
-   installTokenGestureObservers(Object.getPrototypeOf(first));
-   const manager=first.mouseInteractionManager;
-   if(manager)installGestureManagerObserver(Object.getPrototypeOf(manager));
-  }
- }
- installTokenGestureObservers(globalThis.CONFIG?.Token?.objectClass?.prototype??placeables?.Token?.prototype);
- installGestureManagerObserver(globalThis.foundry?.canvas?.interaction?.MouseInteractionManager?.prototype);
+ if(!game.user?.isGM||!game.modules?.get("lib-wrapper")?.active)return;
+ const library=globalThis.libWrapper;
+ try{registerGestureObserver(library);}
+ catch(e){console.warn(ID,"Gesture libWrapper registration unavailable; using passive drag detection.",e);}
 }
 function consumeGestureEvent(e){e.preventDefault();e.stopImmediatePropagation();}
 function gestureClick(e,p,pull){
@@ -540,7 +522,7 @@ function captureGM(e){
  if(e.type!=="pointerdown"){
   // Fallback for systems dispatching a DOM double-click instead of the
   // native Token callback. Never cancel the actual native interaction.
-  if(e.type==="dblclick"&&e.button===0&&!shiftCapture&&specialMode==="drop"&&onBoard(e)&&activeGestureLayer()===canvas.tokens&&canvas.tokens?.hover)finishGivePose();
+  if(e.type==="dblclick"&&e.button===0&&!shiftCapture&&specialMode==="drop"&&onBoard(e)&&activeGestureLayer()===canvas.tokens&&placeableAtGesturePress(canvas.tokens,pointerPoint(e)))finishGivePose();
   // Swallow the rest of the custom Shift-click sequence even if Shift is
   // released first, so Foundry never receives a second/native pull.
   if(shiftCapture&&e.button===0)consumeGestureEvent(e);
@@ -556,11 +538,6 @@ function captureGM(e){
  if(e.button===0){
   gmPressClient={x:e.clientX,y:e.clientY};
   gmPressedToken=placeableAtGesturePress(activeGestureLayer(),p);
-  if(gmPressedToken){
-   installTokenGestureObservers(Object.getPrototypeOf(gmPressedToken));
-   const manager=gmPressedToken.mouseInteractionManager;
-   if(manager)installGestureManagerObserver(Object.getPrototypeOf(manager));
-  }
  }
  // An ordinary native click always targets the real mouse position,
  // including after a previously planted camera pull.
@@ -587,7 +564,6 @@ function clearScene(){
  if(frame)cancelAnimationFrame(frame);frame=0;if(idleTimer)clearTimeout(idleTimer);idleTimer=0;
 }
 Hooks.once("init",()=>{
- setupTokenGestureObservers();
  game.settings.register(ID,"gestureSway",{name:"S.I.D.E. gesture movement physics",hint:"Add spring-damped sway to holographic gestures. Disabling removes the spring animation. Pointing gestures still follow their movement direction.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{swayEnabled=!!value;resetMotions();if(hands.size)wake();}});
  game.settings.register(ID,"gmGestureTrail",{name:"S.I.D.E. GM gesture particle trail",hint:"Render a lightweight local particle trail for GM gestures. No additional network traffic; disabled for reduced motion.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{trailEnabled=!!value;clearTrails();}});
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
@@ -626,7 +602,7 @@ Hooks.once("ready",()=>{
  window.addEventListener("keydown",e=>{if(active&&e.code==="Escape"){e.preventDefault();e.stopImmediatePropagation();stop();}},true);
  board=document.getElementById("board");
 });
-Hooks.on("canvasReady",()=>{setupTokenGestureObservers();clearScene();board=document.getElementById("board");lastClient=null;});
+Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
 Hooks.on("canvasTearDown",clearScene);
 Hooks.on("canvasPan",()=>{clearTrails();rebaseMotions();if(active&&lastClient&&!localPin)updateLocal(lastClient);if(hands.size||markers.size)wake();});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});

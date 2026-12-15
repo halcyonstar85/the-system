@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 globalThis.Hooks??={once(){},on(){}};
 const {placeableAtGesturePress,nativePlaceableGestureDrag,gmHandInput,renderedGesturePose}=await import("../scripts/side-gestures.mjs");
 test("active layer placeables use the same pinch pose as tokens",()=>{
- for(const type of ["Token","Tile","Drawing","Wall","AmbientLight","AmbientSound","Note","Region","MeasuredTemplate"]){
+ for(const type of ["Token","Tile","Drawing","Wall","AmbientLight","AmbientSound","Note","Region"]){
   const object={document:{documentName:type},bounds:{x:0,y:0,width:100,height:100}};
   assert.equal(placeableAtGesturePress({active:true,hover:object},{x:50,y:50}),object);
   assert.equal(nativePlaceableGestureDrag({preview:{children:[{_original:object}]}},null,null),true);
