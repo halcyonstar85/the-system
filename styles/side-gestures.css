@@ -9,3 +9,14 @@
 .ts-gesture-pull-symbol{position:absolute;display:block;left:-27px;top:-27px;width:54px;height:54px;background:currentColor;mask:url("../assets/side-ping.svg") center/contain no-repeat;animation:ts-gesture-pulse 2.4s ease-out both}
 @keyframes ts-gesture-pulse{0%{opacity:0;transform:scale(.65)}12%{opacity:1;transform:scale(1.13)}30%{transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:scale(1.12)}}
 @media(prefers-reduced-motion:reduce){.ts-gesture-pull-symbol{animation:ts-gesture-fade 2.4s linear both}@keyframes ts-gesture-fade{0%,80%{opacity:1}100%{opacity:0}}}
+
+/* GM cursors use the user color for the projection and System gold for authority details. */
+.ts-gesture-hand[data-gesture-style="avatar"] svg,.ts-gesture-hand[data-gesture-style="designator"] svg{width:72px;height:72px;left:-36px;top:-36px}
+.ts-gesture-hand[data-gesture-style="gauntlet"] svg{width:59.5px;height:81.6px;left:-28.05px;top:-5.95px}
+.ts-gesture-hand[data-gesture-style="avatar"] .ts-gesture-name,.ts-gesture-hand[data-gesture-style="designator"] .ts-gesture-name{top:40px}
+.ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-name{top:79px}
+.ts-gesture-hand:not([data-gesture-style="player"]) .ts-gesture-name{color:#efc16b;font-size:10px;letter-spacing:1.2px}
+.ts-gesture-orbit{transform-origin:55px 55px;animation:ts-gesture-orbit 12s linear infinite}
+.ts-gesture-orbit-reverse{animation-direction:reverse;animation-duration:9s}
+@keyframes ts-gesture-orbit{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ts-gesture-orbit{animation:none}}
