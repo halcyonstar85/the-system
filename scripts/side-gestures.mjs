@@ -8,10 +8,15 @@ let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null
 const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
 // Both poses share the same exact fingertip anchor (33,6 or 33,7).
 function neutralHand(armored){
- const tip=armored?7:6,view=armored?"0 0 70 96":"0 0 70 86";
- const outline="M27 77L25 65 10 50Q6 46 10 42Q14 38 18 42L26 50 18 24Q16 18 21 16Q26 15 28 21L31 32 28 14Q27 "+tip+" 33 "+tip+"Q39 "+tip+" 39 14L40 32 43 15Q44 9 49 10Q54 11 53 18L51 35 56 24Q59 18 64 21Q68 24 66 29L60 49Q65 49 65 55L63 64 57 77Z";
- const armor=armored?'<path d="M27 77h30v12H27Z" fill="currentColor" fill-opacity=".26"/><path d="M31 81h22M31 85h22M43 49 52 66 43 61 34 66Z M43 49v12" fill="none" stroke="#efc16b" stroke-width="2"/><path d="M29 20h10M44 20h8M56 31l8 3M27 49l8-7 15 3 12 10-7 17H33L24 59Z" fill="none" opacity=".65"/>':'<path d="M27 77h30M31 82h22" fill="none" stroke-width="2.5"/><path d="M28 22h11M31 29h9M43 23h9M56 32l8 3M24 51h38M28 58h31M31 65h25M33 71h23" fill="none" opacity=".4" stroke-width=".8"/>';
- return '<svg class="ts-gesture-neutral" viewBox="'+view+'" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+outline+'" fill="currentColor" fill-opacity=".24"/>'+armor+'</g></svg>';
+ const view=armored?"0 0 70 96":"0 0 70 86";
+ // Relaxed, partially flexed fingers: short rounded knuckles, curved
+ // fingertips and a loose thumb. No straight, splayed fingers or closed fist.
+ const outline="M27 77Q27 70 23 63L14 52Q9 47 13 43Q17 39 22 44L27 49Q24 40 23 32Q22 25 27 23Q32 21 35 26L37 34Q35 27 37 22Q39 17 44 19Q49 20 49 27L48 36Q50 26 55 27Q60 28 60 34L57 43Q60 37 64 39Q68 41 66 47L63 59Q61 68 57 77Z";
+ const folds='<path d="M25 32Q29 28 33 33L36 42M38 28Q43 25 47 30L46 40M50 36Q54 33 58 38L55 46M58 47Q61 43 65 45M27 49Q33 46 36 53" fill="none" opacity=".72" stroke-width="1.15" stroke-linecap="round"/>';
+ const armor=armored?'<path d="M27 77h30v12H27Z" fill="currentColor" fill-opacity=".26"/><path d="M31 81h22M31 85h22M43 49 52 66 43 61 34 66Z M43 49v12" fill="none" stroke="#efc16b" stroke-width="2"/><path d="M27 36l7-2M39 32l7-2M50 40l7-2M29 54l8-7 13 2 11 9-7 14H34L26 62Z" fill="none" opacity=".6"/>':'<path d="M27 77h30M31 82h22" fill="none" stroke-width="2.5"/><path d="M28 58h31M31 65h25M33 71h23" fill="none" opacity=".4" stroke-width=".8"/>';
+ // Shift the shorter resting silhouette up near the cursor, without changing
+ // the exact fingertip hotspot of the moving/held pointing pose.
+ return '<svg class="ts-gesture-neutral" viewBox="'+view+'" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g transform="translate(0 '+(armored?-13:-14)+')" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+outline+'" fill="currentColor" fill-opacity=".24"/>'+folds+armor+'</g></svg>';
 }
 export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
 const GM_GESTURES=Object.freeze({
