@@ -120,6 +120,17 @@ export function springGesture(value,velocity,target,dt){
  const speed=e*(velocity*c-(k*velocity+(k*k+w*w)*x)*n/w);
  return Math.abs(next-target)<.08&&Math.abs(speed)<.7?{value:target,velocity:0}:{value:next,velocity:speed};
 }
+// The wrist trails slightly behind the fixed contact point. Project
+// screen-space velocity across the resting silhouette's long axis;
+// the pinch is more constrained than the relaxed hand.
+export function weightedHandSway(pose,dx,dy,dt){
+ if(pose!=="idle"&&pose!=="pinch")return 0;
+ const interval=clamp(dt,1/120,.1);
+ const speedX=dx/interval,speedY=dy/interval;
+ return pose==="idle"
+  ?clamp((speedX*.45-speedY*.89)*.014,-7,7)
+  :clamp((speedX*.22-speedY*.98)*.011,-5,5);
+}
 function resetMotion(h){
  h.motion=null;
  h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing","ts-gesture-pressed","ts-gesture-middle-active","ts-gesture-drop-active","ts-gesture-pinching");
@@ -130,8 +141,8 @@ function resetMotions(){for(const h of hands.values())resetMotion(h);}
 function rebaseMotions(){for(const h of hands.values())if(h.motion)h.motion.rebase=true;}
 function animateMotion(h,p,now){
  let m=h.motion;
- if(!m){m=h.motion={x:p.x,y:p.y,time:now,lastMove:-Infinity,direction:0,angle:0,velocity:0,stretch:0,stretchVelocity:0,energy:0};}
- if(m.rebase||h.planted){m.x=p.x;m.y=p.y;m.rebase=false;if(h.planted)m.energy=0;}
+ if(!m){m=h.motion={x:p.x,y:p.y,time:now,lastMove:-Infinity,direction:0,angle:0,velocity:0,stretch:0,stretchVelocity:0,energy:0,weightedSway:0,weightedPose:null};}
+ if(m.rebase||h.planted){m.x=p.x;m.y=p.y;m.rebase=false;m.weightedSway=0;if(h.planted)m.energy=0;}
  const dx=p.x-m.x,dy=p.y-m.y,d2=dx*dx+dy*dy,dt=Math.max(0,(now-m.time)/1000);
  m.time=now;
  if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
@@ -151,6 +162,16 @@ function animateMotion(h,p,now){
  // The fingertip is always fixed to the actual cursor; only the artwork rotates.
  const restingAngle=grabbing&&!h.planted?-8:0;
  let target=hand?(pose==="point"?m.direction:restingAngle):0;
+ // Idle and pinch retain their pose while the existing spring absorbs
+ // the motion impulse. The parent cursor and fingertip/contact stay fixed.
+ const weighted=effects&&hand&&h.isGM&&!h.planted&&(pose==="idle"||pinching);
+ if(weighted){
+  if(m.weightedPose!==pose){m.weightedPose=pose;m.weightedSway=0;}
+  if(d2>=1.5*1.5)m.weightedSway=weightedHandSway(pose,dx,dy,dt);
+  else m.weightedSway*=Math.exp(-12*Math.min(dt,.25));
+  if(Math.abs(m.weightedSway)<.08)m.weightedSway=0;
+  target=m.weightedSway;
+ }else{m.weightedSway=0;m.weightedPose=null;}
  if(effects&&!hand&&pointing)target=clamp(dx*-.42,-9,9);
  target=m.angle+shortestAngle(m.angle,target);
  if(effects){
@@ -162,7 +183,7 @@ function animateMotion(h,p,now){
  if(h.node.style.getPropertyValue("--ts-gesture-angle")!==angle)h.node.style.setProperty("--ts-gesture-angle",angle);
  if(h.node.style.getPropertyValue("--ts-gesture-stretch")!==stretch)h.node.style.setProperty("--ts-gesture-stretch",stretch);
  m.energy*=Math.exp(-15*Math.min(dt,.25));if(m.energy<.0002)m.energy=0;
- return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,hand?(pose==="point"?m.direction:restingAngle):0))>.1||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch-(effects&&grabbing?-2:0))>.08||m.energy>0;
+ return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,weighted?m.weightedSway:hand?(pose==="point"?m.direction:restingAngle):0))>.1||Math.abs(m.weightedSway)>.08||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch-(effects&&grabbing?-2:0))>.08||m.energy>0;
 }
 export function trailSample(previous,p,now){
  if(!previous)return "reset";
