@@ -8,7 +8,17 @@ let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null
 const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
 // Three-quarter dorsal view, with the wrist trailing the hand and the
 // curved finger tips foreshortened toward the map. The grab contact is (33,6/7).
+// Resting pose traced from the supplied side-on reference: wrist at upper
+// right, back of hand visible, index droops left and other fingers hang behind.
+function referenceIdleHand(armored){
+ const far='<path d="M32 72Q38 72 44 78L46 81Q47 85 44 86Q42 86 39 83L34 79Z" fill="currentColor" fill-opacity=".12" opacity=".66"/><path d="M24 77Q29 75 34 78L39 90Q43 98 39 100Q36 102 32 96L24 86Z" fill="currentColor" fill-opacity=".16" opacity=".78"/><path d="M17 81Q22 78 26 84L30 99Q35 107 31 109Q27 111 24 105L20 96Z" fill="currentColor" fill-opacity=".20" opacity=".85"/>';
+ const outline='M109 2Q99 2 88 7Q75 13 64 23Q50 35 39 46Q31 54 27 65Q24 69 18 74Q13 78 10 85L1 98Q-1 102 3 103Q6 103 10 98L19 89Q26 83 33 79Q42 76 50 73Q59 69 68 70Q75 70 76 77Q77 82 75 91Q71 104 76 107Q81 111 85 105Q88 101 89 92L92 75Q95 66 95 53Q95 41 99 33Q102 28 109 26Z';
+ const planes='<path d="M96 11Q75 21 60 39Q44 58 35 70Q52 61 65 58Q83 56 89 67Q92 51 94 39Q96 30 103 25L109 22V4Z" fill="currentColor" fill-opacity=".10" stroke="none"/><path d="M33 79Q45 72 56 69Q72 65 77 75Q78 83 75 95L75 103Q77 108 82 106Q86 103 87 96L90 77Q91 70 89 65Q85 60 78 61Q61 61 48 70Z" fill="currentColor" fill-opacity=".15" stroke="none"/><path d="M25 72Q35 63 39 54M46 56Q58 43 71 34M79 86Q77 96 78 101" fill="none" opacity=".42" stroke-width="1.1" stroke-linecap="round"/>';
+ const detail=armored?'<path d="M92 5Q98 2 109 2V26Q103 28 99 33L86 17Z" fill="currentColor" fill-opacity=".24"/><path d="M91 9L103 28M95 6L107 25" fill="none" stroke="#efc16b" stroke-width="1.8"/><path d="M42 53L61 32 80 22 88 39 80 57 62 63Z" fill="none" opacity=".75"/><path d="M59 44L77 38 70 54 67 47Z M59 44L67 47" fill="none" stroke="#efc16b" stroke-width="2.2" stroke-linejoin="round"/>':'<path d="M92 8L103 27" fill="none" stroke-width="1.8" opacity=".7"/>';
+ return '<svg class="ts-gesture-neutral" viewBox="0 0 109 114" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+far+'<path d="'+outline+'" fill="currentColor" fill-opacity=".26"/>'+planes+detail+'</g></svg>';
+}
 function relaxedHand(armored,grab=false){
+ if(!grab)return referenceIdleHand(armored);
  const view=armored?"0 0 70 96":"0 0 70 86";
  const shift=armored?1:0;
  const shell=grab
