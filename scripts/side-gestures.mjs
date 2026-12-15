@@ -6,17 +6,25 @@ const POSE_IDLE_MS=150;
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 const HAND='<svg viewBox="0 0 70 86" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="hand-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="currentColor" stop-opacity=".50"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/></linearGradient></defs><path d="M27 77 25 65 11 49Q7 44 11 40Q15 36 20 40L27 47 27 13Q27 6 33 6Q39 6 39 13V36L40 28Q42 24 47 26Q50 27 50 32V39L52 32Q55 29 59 32Q62 34 62 40V46Q65 42 68 46L68 55Q68 62 61 70L57 77Z" fill="url(#hand-fill)" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><g stroke="currentColor" stroke-width=".8" opacity=".45"><path d="M28 19h10M28 24h10M28 29h10M28 34h10M28 39h10M21 45h46M16 50h51M21 55h45M26 60h39M29 65h33M28 70h30"/></g><path d="M27 77h30M31 82h22" stroke="currentColor" stroke-width="2.5" fill="none"/><circle cx="33" cy="6" r="3" fill="currentColor" stroke="currentColor" stroke-width="1"/></svg>';
-// Both poses share the same exact fingertip anchor (33,6 or 33,7).
-function neutralHand(armored){
+// Three-quarter dorsal view, with the wrist trailing the hand and the
+// curved finger tips foreshortened toward the map. The grab contact is (33,6/7).
+function relaxedHand(armored,grab=false){
  const view=armored?"0 0 70 96":"0 0 70 86";
- // Relaxed, partially flexed fingers: short rounded knuckles, curved
- // fingertips and a loose thumb. No straight, splayed fingers or closed fist.
- const outline="M27 77Q27 70 23 63L14 52Q9 47 13 43Q17 39 22 44L27 49Q24 40 23 32Q22 25 27 23Q32 21 35 26L37 34Q35 27 37 22Q39 17 44 19Q49 20 49 27L48 36Q50 26 55 27Q60 28 60 34L57 43Q60 37 64 39Q68 41 66 47L63 59Q61 68 57 77Z";
- const folds='<path d="M25 32Q29 28 33 33L36 42M38 28Q43 25 47 30L46 40M50 36Q54 33 58 38L55 46M58 47Q61 43 65 45M27 49Q33 46 36 53" fill="none" opacity=".72" stroke-width="1.15" stroke-linecap="round"/>';
- const armor=armored?'<path d="M27 77h30v12H27Z" fill="currentColor" fill-opacity=".26"/><path d="M31 81h22M31 85h22M43 49 52 66 43 61 34 66Z M43 49v12" fill="none" stroke="#efc16b" stroke-width="2"/><path d="M27 36l7-2M39 32l7-2M50 40l7-2M29 54l8-7 13 2 11 9-7 14H34L26 62Z" fill="none" opacity=".6"/>':'<path d="M27 77h30M31 82h22" fill="none" stroke-width="2.5"/><path d="M28 58h31M31 65h25M33 71h23" fill="none" opacity=".4" stroke-width=".8"/>';
- // Shift the shorter resting silhouette up near the cursor, without changing
- // the exact fingertip hotspot of the moving/held pointing pose.
- return '<svg class="ts-gesture-neutral" viewBox="'+view+'" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g transform="translate(0 '+(armored?-13:-14)+')" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+outline+'" fill="currentColor" fill-opacity=".24"/>'+folds+armor+'</g></svg>';
+ const shift=armored?1:0;
+ const shell=grab
+ ? "M30 72Q25 62 22 53L12 43Q7 38 10 33Q13 30 19 33L24 38L23 23Q22 14 28 9Q32 5 38 7Q44 9 45 17L46 22Q50 13 56 17Q61 20 59 30Q65 25 68 30Q70 35 65 44Q68 44 68 49Q64 60 55 67L53 77Z"
+ : "M30 73Q27 65 23 59L12 49Q8 45 12 40Q16 37 21 42L27 48L25 34Q23 26 29 22Q35 19 40 23L42 27Q47 22 52 27Q56 30 55 36Q60 32 64 37Q67 40 63 46Q67 46 66 51Q64 61 55 67L53 77Z";
+ // Separate curled digit contours, darker side planes, and tapered dorsal
+ // tendons suggest depth without flattening the hand into a palm silhouette.
+ const fingers=grab
+ ? '<path d="M23 23Q25 14 33 12Q39 11 40 19L40 32Q39 39 34 41Q29 42 28 37L29 26M45 23Q50 20 53 25L51 38Q49 43 45 43M58 31Q61 29 63 34L58 44Q55 49 52 47M64 46Q65 47 63 52L58 57M24 38Q29 43 26 50" fill="none" stroke-linecap="round" stroke-width="1.4"/><path d="M29 26Q30 31 28 37Q29 42 34 41L38 38 36 29ZM45 30L45 43Q50 44 51 38L51 29ZM58 39L52 47Q55 49 58 44L61 39Z" fill="currentColor" fill-opacity=".12" stroke="none"/>'
+ : '<path d="M25 34Q28 25 34 26Q40 27 40 34L39 42Q37 47 33 45Q30 43 32 36M42 29Q48 26 50 32L49 43Q47 49 43 47M55 36Q59 35 60 40L56 49Q54 52 50 51M63 47Q64 49 62 53L57 58M27 48Q31 47 34 53" fill="none" stroke-linecap="round" stroke-width="1.4"/><path d="M32 36Q30 43 33 45Q37 47 39 42L39 36ZM43 39L43 47Q47 49 49 43L49 38ZM56 43L50 51Q54 53 56 49L59 44Z" fill="currentColor" fill-opacity=".12" stroke="none"/>';
+ const planes='<path d="M29 69Q34 59 35 52Q41 55 43 49Q47 55 51 51L58 56Q55 64 50 68L49 75Z" fill="currentColor" fill-opacity=".10" stroke="none"/><path d="M30 72L37 57M40 73L46 57M50 68L55 57M23 54L30 59" fill="none" stroke-width=".9" opacity=".46"/>';
+ const details=armored?'<path d="M30 72L53 77 51 88 28 84Z" fill="currentColor" fill-opacity=".26"/><path d="M31 78L51 82M30 82L50 86M42 49L50 65 41 60 33 63Z M42 49L41 60" fill="none" stroke="#efc16b" stroke-width="1.8"/><path d="M29 54L38 48 51 52 59 59 52 69 34 66Z" fill="none" opacity=".65"/>':'<path d="M30 73L53 77M30 79L50 83" fill="none" stroke-width="2.1"/><path d="M29 60L54 66M32 65L51 70" fill="none" opacity=".35" stroke-width=".8"/>';
+ const contact=grab?'<g transform="translate(33 6)" fill="none" stroke="currentColor"><ellipse rx="16" ry="6" stroke-width="1.2" opacity=".7"/><path d="M-21 0h5M16 0h5M0-10v4M0 6v4" stroke-width="1.1" opacity=".55"/></g>':'';
+ // Idle fingers hang loosely; only the grab shows a map contact indicator.
+ const offset=grab?shift:shift-13;
+ return '<svg class="ts-gesture-'+(grab?"grab":"neutral")+'" viewBox="'+view+'" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g transform="translate(0 '+offset+')" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">'+contact+'<path d="'+shell+'" fill="currentColor" fill-opacity=".25"/>'+planes+fingers+details+'</g></svg>';
 }
 export const GM_GESTURE_STYLES=Object.freeze({avatar:"System Avatar",gauntlet:"Authority Gauntlet",designator:"Tactical Designator"});
 const GM_GESTURES=Object.freeze({
@@ -58,7 +66,7 @@ function paintHand(node,user){
   node.dataset.gestureStyle=style;
   const handStyle=style==="player"||style==="gauntlet";
   const image=style==="player"?HAND.replaceAll("hand-fill","ts-hand-"+user.id):GM_GESTURES[style];
-  node.innerHTML=handStyle?'<div class="ts-gesture-art">'+neutralHand(style==="gauntlet")+image.replace("<svg ","<svg class=\"ts-gesture-point\" ")+"</div>":'<div class="ts-gesture-art">'+image+"</div>";
+  node.innerHTML=handStyle?'<div class="ts-gesture-art">'+relaxedHand(style==="gauntlet")+relaxedHand(style==="gauntlet",true)+image.replace("<svg ","<svg class=\"ts-gesture-point\" ")+"</div>":'<div class="ts-gesture-art">'+image+"</div>";
   const name=document.createElement("span");name.className="ts-gesture-name";node.append(name);
  }
  const name=node.querySelector(".ts-gesture-name"),label=style==="player"?user.name:"// THE SYSTEM";
@@ -75,6 +83,8 @@ const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 const shortestAngle=(a,b)=>((b-a+180)%360+360)%360-180;
 export function gestureDirection(dx,dy){return Math.atan2(dx,-dy)*180/Math.PI;}
 export function gesturePose(held,lastMove,now){return !!held||now-lastMove<POSE_IDLE_MS;}
+export function gestureHandPose(buttons,lastMove,now){return buttons&2?"grab":gesturePose(buttons&1,lastMove,now)?"point":"idle";}
+export function gestureButtons(buttons,held=false){return Number.isInteger(buttons)&&buttons>=0&&buttons<=3?buttons:held===true?1:0;}
 // Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
 export function springGesture(value,velocity,target,dt){
  const d=clamp(dt,0,.25),x=value-target,k=14,w=12,e=Math.exp(-k*d),c=Math.cos(w*d),n=Math.sin(w*d);
@@ -84,7 +94,7 @@ export function springGesture(value,velocity,target,dt){
 }
 function resetMotion(h){
  h.motion=null;
- h.node.classList.remove("ts-gesture-pointing");
+ h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing");
  h.node.style.removeProperty("--ts-gesture-angle");
  h.node.style.removeProperty("--ts-gesture-stretch");
 }
@@ -98,23 +108,28 @@ function animateMotion(h,p,now){
  m.time=now;
  if(d2>=1.5*1.5){m.x=p.x;m.y=p.y;m.direction=gestureDirection(dx,dy);m.lastMove=now;m.energy=clamp(Math.sqrt(d2)*.003,0,.045);}
  const hand=h.node.dataset.gestureStyle==="player"||h.node.dataset.gestureStyle==="gauntlet";
- const pointing=gesturePose(h.held,m.lastMove,now);
- if(hand&&h.node.classList.contains("ts-gesture-pointing")!==pointing)h.node.classList.toggle("ts-gesture-pointing",pointing);
+ const pose=gestureHandPose(h.buttons??0,m.lastMove,now),pointing=pose!=="idle",grabbing=hand&&pose==="grab";
+ if(hand){
+  const point=pose==="point";
+  if(h.node.classList.contains("ts-gesture-pointing")!==point)h.node.classList.toggle("ts-gesture-pointing",point);
+  if(h.node.classList.contains("ts-gesture-grabbing")!==grabbing)h.node.classList.toggle("ts-gesture-grabbing",grabbing);
+ }
  const effects=swayEnabled&&!motionPreference?.matches;
  // The fingertip is always fixed to the actual cursor; only the artwork rotates.
- let target=hand?(pointing?m.direction:0):0;
+ const restingAngle=grabbing?-8:0;
+ let target=hand?(pose==="point"?m.direction:restingAngle):0;
  if(effects&&!hand&&pointing)target=clamp(dx*-.42,-9,9);
  target=m.angle+shortestAngle(m.angle,target);
  if(effects){
   const a=springGesture(m.angle,m.velocity,target,dt);m.angle=a.value;m.velocity=a.velocity;
-  const b=springGesture(m.stretch,m.stretchVelocity,pointing?m.energy*100:0,dt);m.stretch=b.value;m.stretchVelocity=b.velocity;
+  const b=springGesture(m.stretch,m.stretchVelocity,grabbing?-2:pointing?m.energy*100:0,dt);m.stretch=b.value;m.stretchVelocity=b.velocity;
  }else{m.angle=target;m.velocity=m.stretch=m.stretchVelocity=m.energy=0;}
  // Avoid style mutations when the quantized transform is unchanged.
  const angle=(Math.round(m.angle*10)/10)+"deg",stretch=(1+clamp(m.stretch/100,-.025,.055)).toFixed(3);
  if(h.node.style.getPropertyValue("--ts-gesture-angle")!==angle)h.node.style.setProperty("--ts-gesture-angle",angle);
  if(h.node.style.getPropertyValue("--ts-gesture-stretch")!==stretch)h.node.style.setProperty("--ts-gesture-stretch",stretch);
  m.energy*=Math.exp(-15*Math.min(dt,.25));if(m.energy<.0002)m.energy=0;
- return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,hand&&pointing?m.direction:0))>.1||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch)>.08||m.energy>0;
+ return now-m.lastMove<POSE_IDLE_MS||Math.abs(m.velocity)>.7||Math.abs(shortestAngle(m.angle,hand?(pose==="point"?m.direction:restingAngle):0))>.1||Math.abs(m.stretchVelocity)>.7||Math.abs(m.stretch-(effects&&grabbing?-2:0))>.08||m.energy>0;
 }
 export function trailSample(previous,p,now){
  if(!previous)return "reset";
@@ -152,11 +167,11 @@ function emitTrail(h,p,now){
  particle.animation=node.animate([{opacity:.82,transform:"translate(-50%,-50%) rotate(45deg) scale(1)"},{opacity:0,transform:"translate(-50%,-50%) rotate(45deg) scale(.25)"}],{duration:TRAIL_LIFE,easing:"ease-out",fill:"forwards"});
 }
 function removeHand(id){const h=hands.get(id);if(h){clearTrail(h);h.node.remove();}hands.delete(id);}
-function updateHand(user,p,local=false,held=false){
+function updateHand(user,p,local=false,buttons=0){
  if(!validGesturePoint(p))return;
  let h=hands.get(user.id);
  if(!h){h={node:createHand(user),x:p.x,y:p.y,tx:p.x,ty:p.y,local,seen:performance.now()};hands.set(user.id,h);}
- h.tx=p.x;h.ty=p.y;h.held=!!held;h.seen=performance.now();
+ h.tx=p.x;h.ty=p.y;h.buttons=gestureButtons(buttons);h.seen=performance.now();
  if(local){h.x=p.x;h.y=p.y;if(draw(h))wake();}
  else wake();
 }
@@ -205,14 +220,14 @@ function updateLocal(e){
  if(!active)return;
  if(!onBoard(e)){hideLocal();return;}
  const p=pointerPoint(e);if(!p)return;
- point=p;dirty=true;updateHand(game.user,p,true,heldButtons!==0);flush(true);
+ point=p;dirty=true;updateHand(game.user,p,true,heldButtons);flush(true);
 }
 function flush(verified=false,force=false){
  if(!active||!point)return;
  if(!verified&&lastClient&&!onBoard(lastClient)){hideLocal();return;}
  const now=performance.now();
  if(!force&&shown&&(!dirty||now-lastSent<SEND_MS)&&now-lastSent<HEARTBEAT_MS)return;
- send("hand",{...point,held:heldButtons!==0});shown=true;dirty=false;lastSent=now;
+ send("hand",{...point,held:heldButtons!==0,buttons:heldButtons});shown=true;dirty=false;lastSent=now;
 }
 function stop(){
  if(!active)return;
@@ -253,14 +268,14 @@ function receive(msg){
  if(msg.action==="hide"){removeHand(user.id);return;}
  if(!validGesturePoint(msg))return;
  const p={x:msg.x,y:msg.y};
- if(msg.action==="hand")updateHand(user,p,false,msg.held===true);
+ if(msg.action==="hand")updateHand(user,p,false,gestureButtons(msg.buttons,msg.held));
  else if(msg.action==="ping"||msg.action==="pull")displayPing(user,p,msg.action==="pull");
 }
 function syncHeld(e){
  const next=heldButtons&Number(e.buttons??0)&3;
  if(next===heldButtons)return;
  heldButtons=next;
- if(point){updateHand(game.user,point,true,next!==0);flush(false,true);}
+ if(point){updateHand(game.user,point,true,next);flush(false,true);}
 }
 function capture(e){
  if(!active||![0,2].includes(e.button))return;
@@ -272,7 +287,7 @@ function capture(e){
  const p=pointerPoint(e);if(!p)return;
  heldButtons|=e.button===0?1:2;
  lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
- point=p;dirty=true;updateHand(game.user,p,true,true);flush(true,true);
+ point=p;dirty=true;updateHand(game.user,p,true,heldButtons);flush(true,true);
  const pull=e.button===2&&allowPull(game.user);
  if(performance.now()-(lastPing.get(game.user.id)??-Infinity)<PING_MS)return;
  send(pull?"pull":"ping",p);displayPing(game.user,p,pull);
@@ -301,7 +316,7 @@ Hooks.once("ready",()=>{
  window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
  window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
  for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","dblclick","contextmenu"])window.addEventListener(type,capture,true);
- window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;if(point){updateHand(game.user,point,true,false);flush(false,true);}}},true);
+ window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;if(point){updateHand(game.user,point,true,0);flush(false,true);}}},true);
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
  window.addEventListener("pointerout",e=>{if(!e.relatedTarget){lastClient=null;if(active)hideLocal();}},true);
