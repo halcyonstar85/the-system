@@ -4,6 +4,8 @@ const TRAIL_LIMIT=12, TRAIL_MS=50, TRAIL_LIFE=600, TRAIL_STEP=8, TRAIL_JUMP=180;
 let idleTimer=0, motionPreference=null, trailEnabled=true, swayEnabled=true, heldButtons=0;
 const POSE_IDLE_MS=150, PULL_REACH_MS=240, PULL_PAN_MS=550;
 const pendingPulls=new Map();let localPin=null, specialMode=null, specialStartedGesture=false, shiftCapture=false;
+let gmDragToken=null,gmPressedToken=null,gmDragEnded=false;
+const observedTokenPrototypes=new WeakSet();
 const hands=new Map(),markers=new Set(),lastPing=new Map();
 let active=false, board=null, overlay=null, frame=0, interval=0, lastClient=null, point=null, shown=false, lastSent=0, dirty=false, localScene=null;
 // Approved scanline hologram pose masks. CSS aligns each pose to the cursor.
@@ -79,9 +81,10 @@ export function isShiftPullClick(event){
 }
 function localVisualButtons(buttons=heldButtons){
  if(!game.user.isGM)return gestureButtons(buttons);
- // V14 TokenLayer tracks the actual token drag workflow, not merely hover
- // or selection. Check only while the left button is physically down.
- return gmGestureButtons(buttons,shiftCapture,!!(buttons&1)&&!!canvas.tokens?._draggedToken);
+ // Prefer the native token callbacks; layer and mouse manager state are
+ // fallbacks for modules which customize Foundry's drag workflow.
+ const dragging=!!(buttons&1)&&!gmDragEnded&&!!(gmDragToken||canvas.tokens?._draggedToken||gmPressedToken?.mouseInteractionManager?.isDragging);
+ return gmGestureButtons(buttons,shiftCapture,dragging);
 }
 // Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
 export function springGesture(value,velocity,target,dt){
@@ -220,7 +223,7 @@ function pointerPoint(e){
  return validGesturePoint(p)?{x:p.x,y:p.y}:null;
 }
 function hideLocal(){
- point=null;dirty=false;heldButtons=0;localPin=null;removeHand(game.user.id);
+ clearTokenGestureDrag();point=null;dirty=false;heldButtons=0;localPin=null;removeHand(game.user.id);
  if(shown){shown=false;send("hide");}
 }
 function updateLocal(e){
@@ -329,7 +332,61 @@ function syncHeld(e){
  const next=heldButtons&Number(e.buttons??0)&3;
  if(next===heldButtons)return;
  heldButtons=next;
+ if(!(next&1))clearTokenGestureDrag();
  if(point){updateHand(game.user,point,true,next,!!localPin);flush(false,true);}
+}
+function clearTokenGestureDrag(){
+ gmDragToken=null;gmPressedToken=null;gmDragEnded=false;
+}
+function publishNativePose(){
+ if(!active||!game.user.isGM||!point)return;
+ dirty=true;
+ updateHand(game.user,point,true,heldButtons,!!localPin);
+ flush(true,true);
+}
+function observeTokenDrag(token){
+ if(!active||!game.user.isGM||shiftCapture||!(heldButtons&1))return;
+ if(gmDragToken===token&&!gmDragEnded)return;
+ gmDragToken=token;gmDragEnded=false;publishNativePose();
+}
+function observeTokenDragEnd(token){
+ if(!active||!game.user.isGM||!gmDragToken||gmDragToken!==token)return;
+ gmDragToken=null;gmDragEnded=true;publishNativePose();
+}
+function finishGivePose(){
+ if(!active||!game.user.isGM||specialMode!=="drop")return false;
+ // Completing the visual handoff must keep the shared cursor active,
+ // including when G originally activated it without X.
+ specialMode=null;specialStartedGesture=false;
+ localPin=null;heldButtons&=~1;clearTokenGestureDrag();
+ const h=hands.get(game.user.id);if(h)resetMotion(h);
+ publishNativePose();
+ return true;
+}
+// Observe the actual v14 Token lifecycle, without replacing permissions,
+// movement, click behavior, return values, or native token sheet handling.
+export function installTokenGestureObservers(proto){
+ if(!proto||observedTokenPrototypes.has(proto))return false;
+ observedTokenPrototypes.add(proto);
+ const observe=(key,fn)=>{
+  const original=proto[key];if(typeof original!=="function")return;
+  try{
+   proto[key]=function(...args){
+    const result=original.apply(this,args);
+    if(result!==false){try{fn(this);}catch(e){console.warn(ID,"Token gesture observer",key,e);}}
+    return result;
+   };
+  }catch(e){console.warn(ID,"Token gesture observer could not attach",key,e);}
+ };
+ for(const key of ["_initializeDragLeft","_onDragLeftStart","_onDragLeftMove"])observe(key,observeTokenDrag);
+ for(const key of ["_finalizeDragLeft","_onDragLeftCancel","_onDragLeftDrop","_onDragEnd"])observe(key,observeTokenDragEnd);
+ observe("_onClickLeft",token=>{if(active&&game.user.isGM&&(heldButtons&1)&&!shiftCapture)gmPressedToken=token;});
+ observe("_onClickLeft2",()=>finishGivePose());
+ return true;
+}
+function setupTokenGestureObservers(){
+ const proto=(globalThis.CONFIG?.Token?.objectClass??globalThis.foundry?.canvas?.placeables?.Token)?.prototype;
+ installTokenGestureObservers(proto);
 }
 function consumeGestureEvent(e){e.preventDefault();e.stopImmediatePropagation();}
 function gestureClick(e,p,pull){
@@ -347,17 +404,21 @@ function captureGM(e){
  // clicks, long presses, drags, double clicks and right clicks pass through.
  if(e.type==="pointerup"||e.type==="mouseup")syncHeld(e);
  if(e.type!=="pointerdown"){
+  // Fallback for systems dispatching a DOM double-click instead of the
+  // native Token callback. Never cancel the actual native interaction.
+  if(e.type==="dblclick"&&e.button===0&&!shiftCapture&&specialMode==="drop"&&onBoard(e)&&canvas.tokens?.hover)finishGivePose();
   // Swallow the rest of the custom Shift-click sequence even if Shift is
   // released first, so Foundry never receives a second/native pull.
   if(shiftCapture&&e.button===0)consumeGestureEvent(e);
   return;
  }
- if(e.button===0)shiftCapture=false;
+ if(e.button===0){shiftCapture=false;clearTokenGestureDrag();}
  if(!onBoard(e))return;
  const p=pointerPoint(e);if(!p)return;
  if(isShiftPullClick(e)){
   shiftCapture=true;consumeGestureEvent(e);gestureClick(e,p,true);return;
  }
+ if(e.button===0)gmPressedToken=canvas.tokens?.hover??null;
  // An ordinary native click always targets the real mouse position,
  // including after a previously planted camera pull.
  localPin=null;
@@ -383,6 +444,7 @@ function clearScene(){
  if(frame)cancelAnimationFrame(frame);frame=0;if(idleTimer)clearTimeout(idleTimer);idleTimer=0;
 }
 Hooks.once("init",()=>{
+ setupTokenGestureObservers();
  game.settings.register(ID,"gestureSway",{name:"S.I.D.E. gesture movement physics",hint:"Add spring-damped sway to holographic gestures. Disabling keeps directional pointing but removes the spring animation.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{swayEnabled=!!value;resetMotions();if(hands.size)wake();}});
  game.settings.register(ID,"gmGestureTrail",{name:"S.I.D.E. GM gesture particle trail",hint:"Render a lightweight local particle trail for GM gestures. No additional network traffic; disabled for reduced motion.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{trailEnabled=!!value;clearTrails();}});
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
@@ -395,6 +457,7 @@ Hooks.once("init",()=>{
  if(chevron&&"CHEVRON_PATH" in chevron){try{chevron.CHEVRON_PATH="modules/the-system/assets/side-ping.svg";}catch(e){console.warn(ID,"Native chevron texture could not be replaced",e);}}
 });
 Hooks.once("ready",()=>{
+ setupTokenGestureObservers();
  game.socket.on(CHANNEL,receive);
  trailEnabled=!!game.settings.get(ID,"gmGestureTrail");swayEnabled=!!game.settings.get(ID,"gestureSway");
  motionPreference=window.matchMedia?.("(prefers-reduced-motion: reduce)");motionPreference?.addEventListener?.("change",()=>{clearTrails();resetMotions();if(hands.size)wake();});
@@ -407,14 +470,14 @@ Hooks.once("ready",()=>{
  window.addEventListener("pointermove",trackPointer,{capture:true,passive:true});
  window.addEventListener("pointerover",trackPointer,{capture:true,passive:true});
  for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","dblclick","contextmenu"])window.addEventListener(type,capture,true);
- window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;shiftCapture=false;if(point){updateHand(game.user,point,true,0,!!localPin);flush(false,true);}}},true);
+ window.addEventListener("pointercancel",()=>{if(active){heldButtons=0;shiftCapture=false;clearTokenGestureDrag();if(point){updateHand(game.user,point,true,0,!!localPin);flush(false,true);}}},true);
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
  window.addEventListener("pointerout",e=>{if(!e.relatedTarget){lastClient=null;if(active)hideLocal();}},true);
  window.addEventListener("keydown",e=>{if(active&&e.code==="Escape"){e.preventDefault();e.stopImmediatePropagation();stop();}},true);
  board=document.getElementById("board");
 });
-Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
+Hooks.on("canvasReady",()=>{setupTokenGestureObservers();clearScene();board=document.getElementById("board");lastClient=null;});
 Hooks.on("canvasTearDown",clearScene);
 Hooks.on("canvasPan",()=>{clearTrails();rebaseMotions();if(active&&lastClient&&!localPin)updateLocal(lastClient);if(hands.size||markers.size)wake();});
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
