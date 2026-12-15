@@ -73,19 +73,27 @@ export function gestureButtons(buttons,held=false){return Number.isInteger(butto
 // GM pointer state is visual only: a native left drag uses the grab pose,
 // but ordinary native clicks and right-button camera movement are untouched.
 export function gmGestureButtons(buttons,shiftPull,tokenDrag){
+ if(tokenDrag)return 3;
  const left=gestureButtons(buttons)&1;
- return left?(shiftPull?2:tokenDrag?3:1):0;
+ return left?(shiftPull?2:1):0;
+}
+// Native token dragging must take precedence even when a synthetic pointer
+// event has no buttons mask, or Foundry has grabbed the pointer itself.
+export function nativeTokenGestureDrag(layer,pressed,observed){
+ if(!layer)return false;
+ if(layer._draggedToken)return true;
+ if(observed)return true;
+ if(pressed?.mouseInteractionManager?.isDragging===true)return true;
+ // A drag preview belongs to an original token. Placement previews do not.
+ return (layer.preview?.children??[]).some(t=>!!t?._original&&t._original.document?.documentName==="Token");
 }
 export function isShiftPullClick(event){
  return event?.button===0&&event.shiftKey===true&&!event.altKey&&!event.ctrlKey&&!event.metaKey;
 }
 function localVisualButtons(buttons=heldButtons){
  if(!game.user.isGM)return gestureButtons(buttons);
- // A physical token press followed by pointer motion is authoritative
- // for the visual grip. Native lifecycle flags may reset during a drag
- // (e.g. when the movement ruler is rebuilt), so cannot clear this latch.
- const nativeDrag=!gmDragEnded&&!!(gmDragToken||canvas.tokens?._draggedToken||gmPressedToken?.mouseInteractionManager?.isDragging===true);
- const dragging=!!(buttons&1)&&(gmPointerGrip||nativeDrag);
+ const nativeDrag=nativeTokenGestureDrag(canvas.tokens,gmPressedToken,gmDragToken);
+ const dragging=!shiftCapture&&(nativeDrag||gmPointerGrip&&!!(buttons&1));
  return gmGestureButtons(buttons,shiftCapture,dragging);
 }
 // Closed-form damped spring, independent of frame rate; stable even after a dropped frame.
@@ -331,6 +339,7 @@ function receive(msg){
  else if(msg.action==="ping"||msg.action==="pull")displayPing(user,p,msg.action==="pull");
 }
 function syncHeld(e){
+ if(game.user.isGM&&e.type==="pointermove"&&nativeTokenGestureDrag(canvas.tokens,gmPressedToken,gmDragToken))return;
  const next=heldButtons&Number(e.buttons??0)&3;
  if(next===heldButtons)return;
  heldButtons=next;
@@ -374,12 +383,12 @@ function publishNativePose(){
  flush(true,true);
 }
 function observeTokenDrag(token){
- if(!active||!game.user.isGM||shiftCapture||!(heldButtons&1))return;
+ if(!active||!game.user.isGM||shiftCapture)return;
  if(gmDragToken===token&&!gmDragEnded)return;
  gmDragToken=token;gmDragEnded=false;publishNativePose();
 }
 function observeTokenDragEnd(token){
- if(!active||!game.user.isGM||!gmDragToken||gmDragToken!==token)return;
+ if(!active||!game.user.isGM||gmDragToken!==token)return;
  gmDragToken=null;gmDragEnded=true;publishNativePose();
 }
 function finishGivePose(){
@@ -413,9 +422,35 @@ export function installTokenGestureObservers(proto){
  observe("_onClickLeft2",()=>finishGivePose());
  return true;
 }
+const observedManagers=new WeakSet();
+export function installGestureManagerObserver(proto){
+ if(!proto||observedManagers.has(proto)||typeof proto.callback!=="function")return false;
+ const original=proto.callback;
+ proto.callback=function(action,event,...args){
+  const result=original.call(this,action,event,...args);
+  try{
+   if(active&&game.user.isGM&&!shiftCapture&&result!==false){
+    const target=this.target;
+    // The manager's target can be a token, or an interactive child of one.
+    let token=target;
+    while(token&&token.document?.documentName!=="Token")token=token.parent;
+    if(token){
+     if(action==="dragLeftStart"||action==="dragLeftMove")observeTokenDrag(token);
+     else if(action==="dragLeftDrop"||action==="dragLeftCancel")observeTokenDragEnd(token);
+     else if(action==="clickLeft2")finishGivePose();
+    }
+   }
+  }catch(e){console.warn(ID,"Gesture manager observer",e);}
+  return result;
+ };
+ observedManagers.add(proto);return true;
+}
 function setupTokenGestureObservers(){
  const proto=(globalThis.CONFIG?.Token?.objectClass??globalThis.foundry?.canvas?.placeables?.Token)?.prototype;
  installTokenGestureObservers(proto);
+ // Use the live manager prototype when available, including system subclasses.
+ const manager=canvas?.tokens?.placeables?.find(t=>t.mouseInteractionManager)?.mouseInteractionManager;
+ installGestureManagerObserver(manager?Object.getPrototypeOf(manager):globalThis.foundry?.canvas?.interaction?.MouseInteractionManager?.prototype);
 }
 function consumeGestureEvent(e){e.preventDefault();e.stopImmediatePropagation();}
 function gestureClick(e,p,pull){
@@ -498,7 +533,7 @@ Hooks.once("ready",()=>{
   const moved=e.type==="pointermove"&&!!lastClient&&(e.clientX!==lastClient.clientX||e.clientY!==lastClient.clientY);
   lastClient??={};lastClient.clientX=e.clientX;lastClient.clientY=e.clientY;
   if(active){
-   syncHeld(e);
+   if(e.type==="pointermove")syncHeld(e);
    const latched=latchTokenGrip(e);
    if(releasePlantedCursor(localPin,localVisualButtons(),moved)){localPin=null;dirty=true;}
    updateLocal(lastClient);

@@ -6,7 +6,7 @@ test("GM left click points and actual token drag grips until release",()=>{
  assert.equal(gmGestureButtons(1,false,false),1);
  assert.equal(gmGestureButtons(1,false,true),3);
  assert.equal(gestureHandPose(gmGestureButtons(1,false,true),0,1000),"grab");
- assert.equal(gmGestureButtons(0,false,true),0);
+ assert.equal(gmGestureButtons(0,false,true),3);
  assert.equal(gmGestureButtons(2,false,false),0);
 });
 test("Shift click uses the player's right-click grab semantics",()=>{
