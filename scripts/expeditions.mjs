@@ -1,3 +1,4 @@
+import {REVIEWED,suitableThreat,reviewedStory} from "./expedition-reviewed.mjs";
 import {useCreatureAvatar} from "./creature-art.mjs";
 import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
 import {activityRoll,drawActivity} from "./expedition-activity.mjs";
@@ -88,6 +89,16 @@ export function variedLayout(style=roll(4)){
  return customLayout({...raw,paths:raw.edges.map(([a,b])=>{const x=center(a),y=center(b);return {a,b,points:x[0]===y[0]||x[1]===y[1]?[x,y]:[x,[y[0],x[1]],y]};})});
 }
 
+// Purpose-built connections preserve each scenario's physical logic.
+export function reviewedLayout(id,mirror=false){
+ const room=(id,x,y)=>({id,x,y,w:11,h:11});
+ const raw=id==="hold"?{width:70,height:44,rooms:[room(1,20,14),room(2,2,14),room(3,38,14),room(4,56,14),room(5,20,31)],edges:[[1,2],[1,3],[3,4],[1,5]]}:
+ id==="anchors"?{width:52,height:48,rooms:[room(1,20,18),room(2,2,18),room(3,38,18),room(4,20,2),room(5,20,34)],edges:[[1,2],[1,3],[1,4],[1,5]]}:
+ {width:54,height:44,rooms:[room(1,2,16),room(2,20,2),room(3,20,16),room(4,38,16),room(5,20,31)],edges:[[1,2],[1,3],[2,3],[3,4],[3,5],[4,5]]};
+ if(mirror)raw.rooms=raw.rooms.map(r=>({...r,y:raw.height-r.y-r.h}));
+ const center=id=>{const r=raw.rooms.find(r=>r.id===id);return [r.x+5,r.y+5];};
+ return customLayout({...raw,paths:raw.edges.map(([a,b])=>{const x=center(a),y=center(b);return {a,b,points:x[0]===y[0]||x[1]===y[1]?[x,y]:[x,[x[0],y[1]],y]};})});
+}
 function roomPos(layout,id,dx=0,dy=0){const r=layout.rooms.find(r=>r.id===id);return [r.x+Math.floor(r.w/2)+dx,r.y+Math.floor(r.h/2)+dy];}
 const geometry=p=>p.grid??{size:G,x:0,y:0};
 // Narrative beats are assigned to places, not to mandatory traversal order.
@@ -111,42 +122,50 @@ function blueprint(plan,live=false){
  return '<svg viewBox="0 0 '+width+' '+height+'" style="width:100%;background:#17222b;border:1px solid #47616d"><defs><marker id="ts-apex-arrow" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5" fill="none" stroke="#e98185"/></marker></defs>'+(plan.sourceSceneId?l.paths.map(path).join(""):"")+rects+lines+labels+arrow+party+markers.map(o=>'<g><circle cx="'+(o.point[0]+.5)+'" cy="'+(o.point[1]+.5)+'" r=".48" fill="'+o.color+'"/><text x="'+(o.point[0]+.5)+'" y="'+(o.point[1]+.76)+'" text-anchor="middle" font-size=".65" fill="#101820">'+o.text+'</text></g>').join("")+'</svg>';
 }
 async function planAdventure(p,biome,mission,difficulty){
- const b=BIOMES[biome],l=variedLayout(),avg=Math.round(p.reduce((s,a)=>s+level(a),0)/p.length),threshold=budget(p),maxCR=Math.max(...p.map(level))+Math.floor(avg/4);
+ const b=BIOMES[biome],avg=Math.round(p.reduce((s,a)=>s+level(a),0)/p.length),threshold=budget(p),maxCR=Math.max(...p.map(level))+Math.floor(avg/4);
  const recent=plans().map(j=>j.getFlag(ID,FLAG)).filter(p=>p?.scenarioId).sort((a,b)=>(b.createdAt??0)-(a.createdAt??0)).map(p=>p.scenarioId);
- const scenario=chooseScenario(biome,mission,[...new Set(recent)]),story=composeScenario(scenario,biome,avg);
- const {result:rows,errors}=await candidates(b),idx=difficulty==="severe"?3:difficulty==="hazardous"?2:1;
- const cap=threshold[idx],bossPool=rows.filter(a=>xp(a.cr)*multiplier(1,p.length)<=cap&&a.cr<=maxCR).sort((a,b)=>b.cr-a.cr);
- if(!bossPool.length)throw Error("No suitable apex creature in this biome for the selected party and difficulty.");
- const apex=pick(bossPool.filter(a=>xp(a.cr)>=xp(bossPool[0].cr)*.70));
- const guard=group(rows.filter(a=>a.uuid!==apex.uuid),threshold[1],p.length,Math.max(1,avg));
- const patrol=group(rows.filter(a=>a.uuid!==apex.uuid&&a.uuid!==guard?.a.uuid),threshold[0],p.length,Math.max(1,avg));
- const enemies=[{...apex,id:uid(),role:"boss",room:story.bossAt,point:roomPos(l,story.bossAt,-2,-2),adj:xp(apex.cr)*multiplier(1,p.length)}];
- const possible=l.rooms.filter(r=>r.id!==story.bossAt&&r.id!==5).map(r=>r.id);
- const first=pick(possible),second=pick(possible.filter(id=>id!==first));
- for(const [g,id] of [[guard,first],[patrol,second]])if(g&&id&&!(mission==="negotiation"&&roll(3)===1))for(let i=0;i<g.count;i++)enemies.push({...g.a,id:uid(),role:"normal",room:id,point:roomPos(l,id,-2+i*2,-2),adj:g.adj});
+ const reviewed=Object.entries(REVIEWED).filter(([id,s])=>mission==="random"||s.mission===mission);
+ const {result:rows,errors}=await candidates(b),idx=difficulty==="severe"?3:difficulty==="hazardous"?2:1,cap=threshold[idx];
+ const available=reviewed.map(([id,s])=>({id,s,pool:rows.filter(a=>suitableThreat(a,biome,s.threat)&&xp(a.cr)*multiplier(1,p.length)<=cap&&a.cr<=maxCR).sort((a,b)=>b.cr-a.cr)})).filter(x=>x.pool.length);
+ if(!available.length)throw Error("No compatible hostile creature in installed compendiums fits this scenario, biome and party difficulty. Try another combination or import a custom adventure.");
+ const fresh=available.filter(x=>!recent.includes(x.id)),options=fresh.length?fresh:available.filter(x=>recent.indexOf(x.id)===Math.max(...available.map(y=>recent.indexOf(y.id))));
+ const {id:scenarioId,s:profile,pool:bossPool}=pick(options);
+ const apex=pick(bossPool.filter(a=>xp(a.cr)>=xp(bossPool[0].cr)*.7)),l=reviewedLayout(scenarioId,roll(2)===2);
+ const person=pick(["Ilyan Hale","Tessa Fenwick","Corin Voss","Veyra Reed","Orin Vale","Neris Ash","Sela Morrow","Bram Thorn"]);
+ const story=reviewedStory(scenarioId,biome,avg,apex,person),warnings=[];
+ mission=profile.mission;
+ const enemies=[{...apex,id:uid(),role:"boss",room:profile.bossAt,point:roomPos(l,profile.bossAt,-2,-2),adj:xp(apex.cr)*multiplier(1,p.length)}];
+ if(profile.guardAt){
+  const family=apex.name.toLowerCase().split(/[^a-z]+/).filter(x=>x.length>3&&!["giant","young","adult","ancient","greater","lesser","headed"].includes(x)).at(-1);
+  const compatible=bossPool.filter(x=>family&&x.name.toLowerCase().split(/[^a-z]+/).includes(family)&&(xp(x.cr)+xp(apex.cr))*multiplier(2,p.length)<=cap);
+  if(compatible.length){const g=pick(compatible);enemies.push({...g,id:uid(),role:"normal",room:profile.guardAt,point:roomPos(l,profile.guardAt,-2,-2)});}
+ }
+ if(profile.npc){
+  const {rows:all}=await installedCreatures(),commoner=all.find(x=>/^commoner$/i.test(x.name));
+  const names=scenarioId==="evacuation"?[person,"Injured relative","Second relative"]:[person];
+  if(commoner){for(const [i,label] of names.entries())enemies.push({...commoner,id:uid(),label,role:"npc",room:2,point:roomPos(l,2,-2+i*2,0)});}
+  else warnings.push("Commoner actor not found: local NPCs have GM journal markers instead of tokens.");
+ }
+ const resourceRooms=profile.resources,resourceRoom=i=>resourceRooms[i%resourceRooms.length];
  const nodes=[],materials=catalog().materials,rank=(key)=>Math.max(1,...p.map(a=>{const s=professionState(a).learned[key];return s?rankOf(s.xp,key):1;}));
  const ores=Object.entries(materials).filter(([id,m])=>miningNodeMaterial(id,m)&&rankForMaterialLevel(materialLevel(m))<=rank("mining")).sort((a,b)=>materialLevel(b[1])-materialLevel(a[1]));
  const richness=roll(4),mineCount=b.mine?Math.max(0,b.mine+richness-2):0;
- for(let i=0;i<mineCount&&ores.length;i++){const [id,mat]=pick(ores.slice(0,4));nodes.push({id:uid(),kind:"mining",name:mat.name+" Deposit",point:roomPos(l,i%2?3:2,-3+Math.floor(i/2)*2,3),room:i%2?3:2,data:{progressionVersion:1,material:id,name:mat.name+" Deposit",rank:rankForMaterialLevel(materialLevel(mat)),minimum:1,maximum:3,uses:2,respawnMinutes:0,renew:"once",radiusGrids:2,talent:""}});}
+ for(let i=0;i<mineCount&&ores.length;i++){const [id,mat]=pick(ores.slice(0,4));nodes.push({id:uid(),kind:"mining",name:mat.name+" Deposit",point:roomPos(l,resourceRoom(i),-3+Math.floor(i/2)*2,3),room:resourceRoom(i),data:{progressionVersion:1,material:id,name:mat.name+" Deposit",rank:rankForMaterialLevel(materialLevel(mat)),minimum:1,maximum:3,uses:2,respawnMinutes:0,renew:"once",radiusGrids:2,talent:""}});}
  const botanicalCount=biome==="cavern"?roll(3)-1:roll(4)+1;
- for(let i=0;i<botanicalCount;i++){const type=pick(b.plant),name=b.flora[i%b.flora.length],r=rank("harvesting"),ml=r>=16&&avg>=6&&i===0?3:0;const data=makeNode({type,name,materialLevel:ml,propertyMode:"auto",minimum:1,maximum:3,uses:2,renew:"once",respawnMinutes:0,radiusGrids:2});nodes.push({id:uid(),kind:"botanical",name,point:roomPos(l,i%2?3:2,i%2?3:-3,Math.floor(i/2)*2-2),room:i%2?3:2,data});}
+ for(let i=0;i<botanicalCount;i++){const index=i%b.flora.length,type=b.plant[index%b.plant.length],name=b.flora[index],r=rank("harvesting"),ml=r>=16&&avg>=6&&i===0?3:0;const data=makeNode({type,name,materialLevel:ml,propertyMode:"auto",minimum:1,maximum:3,uses:2,renew:"once",respawnMinutes:0,radiusGrids:2});nodes.push({id:uid(),kind:"botanical",name,point:roomPos(l,resourceRoom(i),i%2?3:-3,Math.floor(i/2)*2-2),room:resourceRoom(i),data});}
  if(biome==="swamp"){
   let locations=[];try{locations=await ioLocationOptions();}catch(e){console.warn(ID,"Expedition fishing tables",e);}
   const local=locations.filter(t=>/swamp|marsh|bog/i.test(t.environment+" "+t.name)),location=local.length?pick(local):null,legacy=Object.keys(catalog().fishTables).find(k=>/swamp|marsh/i.test(k))??Object.keys(catalog().fishTables).find(k=>/freshwater/i.test(k));
-  if(location||legacy){const name=location?.name??"Stillwater Pool";nodes.push({id:uid(),kind:"fishing",name,point:roomPos(l,3,3,3),room:3,data:{name,environment:location?.environment??legacy,ioTable:location?.id??"legacy",locationRules:!!location,rank:1,dc:10,uses:6,respawnMinutes:0,renew:"once",radiusGrids:2,bait:true,tackle:location?defaultTackle(location.environment,location.name):"",treasure:false,lunker:false,worldfish:false,weather:null}});}
+  if(location||legacy){const name=location?.name??"Stillwater Pool";nodes.push({id:uid(),kind:"fishing",name,point:roomPos(l,resourceRoom(1),3,3),room:resourceRoom(1),data:{name,environment:location?.environment??legacy,ioTable:location?.id??"legacy",locationRules:!!location,rank:1,dc:10,uses:6,respawnMinutes:0,renew:"once",radiusGrids:2,bait:true,tackle:location?defaultTackle(location.environment,location.name):"",treasure:false,lunker:false,worldfish:false,weather:null}});}
  }
- const order=pick([[1,2,3,4,5],[1,3,2,4,5],[1,4,3,2,5],[1,2,4,3,5],[1,2,3,5,4]]);
- // Keep the last two positions interchangeable only on layouts with adequate room size.
- const safeOrder=order[4]===4&&l.rooms.find(r=>r.id===5).w<10?[1,2,3,4,5]:order;
- const arranged=arrangeBeats(l,story,enemies,nodes,safeOrder),bossRoom=arranged.beatRooms[story.bossAt];
- const puzzle=story.puzzle?{name:story.puzzle.name,type:story.puzzle.type,dc:story.dc,room:arranged.beatRooms[story.puzzle.at],point:roomPos(l,arranged.beatRooms[story.puzzle.at],0,2)}:null;
- const markers=[{kind:"portal",name:"Arrival portal",room:1,point:roomPos(l,1,-3,2),notes:"Arrival and return point. The normal 24-hour clearance rule applies."}];
- for(const n of arranged.nodes){const r=l.rooms.find(r=>r.id===n.room);n.point=[Math.max(r.x+1,Math.min(r.x+r.w-2,n.point[0])),Math.max(r.y+1,Math.min(r.y+r.h-2,n.point[1]))];}
- // Allocate distinct squares for every node; preserve their planned room.
- const used=new Set(puzzle?[puzzle.point.join(",")]:[]);
- for(const n of arranged.nodes){const r=l.rooms.find(r=>r.id===n.room);if(used.has(n.point.join(","))){const spots=[];for(let y=r.y+1;y<r.y+r.h-1;y++)for(let x=r.x+1;x<r.x+r.w-1;x++)if(!used.has(x+","+y))spots.push([x,y]);if(!spots.length)throw Error("No room for resource "+n.name);n.point=pick(spots);}used.add(n.point.join(","));}
- return {version:1,id:uid(),...arranged.story,createdAt:Date.now(),biome,mission,difficulty,party:p.map(a=>({uuid:a.uuid,name:a.name,level:level(a)})),threshold,layout:l,enemies:arranged.enemies,nodes:arranged.nodes,beatRooms:arranged.beatRooms,markers,puzzle,authored:true,errors,turn:0,awareness:"Unaware",noise:"Normal",log:[],cleared:[],bossId:enemies[0].id,bossProfile:{...story.bossProfile,lair:bossRoom,territory:l.rooms.map(r=>r.id)},objectiveState:{},status:"active",event:b.event,omen:b.omen};
+
+ const puzzle=story.puzzle?{name:story.puzzle.name,type:story.puzzle.type,dc:story.dc,room:story.puzzle.at,point:roomPos(l,story.puzzle.at,0,2)}:null;
+ const markers=[{kind:"portal",name:"Arrival portal",room:1,point:roomPos(l,1,-3,2),notes:"Arrival and return point. The normal 24-hour clearance rule applies."},...story.reviewMarkers.map(m=>({...m,point:roomPos(l,m.room,1,1)}))];
+ const used=new Set([...markers.map(m=>m.point.join(",")),...(puzzle?[puzzle.point.join(",")]:[])]);
+ for(const n of nodes){const r=l.rooms.find(r=>r.id===n.room);n.point=[Math.max(r.x+1,Math.min(r.x+r.w-2,n.point[0])),Math.max(r.y+1,Math.min(r.y+r.h-2,n.point[1]))];if(used.has(n.point.join(","))){const spots=[];for(let y=r.y+1;y<r.y+r.h-1;y++)for(let x=r.x+1;x<r.x+r.w-1;x++)if(!used.has(x+","+y))spots.push([x,y]);if(!spots.length)throw Error("No room for resource "+n.name);n.point=pick(spots);}used.add(n.point.join(","));}
+ return {version:1,id:uid(),...story,createdAt:Date.now(),biome,mission,difficulty,party:p.map(a=>({uuid:a.uuid,name:a.name,level:level(a)})),threshold,layout:l,enemies,nodes,markers,puzzle,authored:true,errors,warnings,turn:0,awareness:"Unaware",noise:"Normal",log:[],cleared:[],bossId:enemies[0].id,bossProfile:{...story.bossProfile,lair:profile.bossAt,territory:l.rooms.map(r=>r.id)},objectiveState:{},status:"active",event:b.event,omen:b.omen};
 }
+
 function detail(plan,r,{live=false}={}){
  const e=plan.enemies.filter(e=>live?alive(liveToken(plan,e))&&positionRoom(plan,liveToken(plan,e))===r.id:e.room===r.id),n=plan.nodes.filter(n=>n.room===r.id),zone=plan.layout.rooms.find(x=>x.id===r.id);
  const exits=plan.layout.paths.filter(p=>p.a===r.id||p.b===r.id).map(p=>p.a===r.id?p.b:p.a).map(id=>{const destination=plan.rooms.find(r=>r.id===id);return "Room "+id+(destination?" — "+destination.name:"");});
@@ -328,11 +347,11 @@ let busy=false;
 export async function openExpeditionGenerator(){
  gm();if(busy)return;busy=true;try{
  const list=roster();if(!list.length)throw Error("Configure the party folder or place player characters in the current scene.");
- const choice=await dialog("S.I.D.E. · Generate Expedition",'<p>Select the expedition roster. Current levels are read from The System.</p>'+list.map(a=>'<label style="display:block"><input name="party" type="checkbox" checked value="'+esc(a.uuid)+'"> '+esc(a.name)+' · Level '+level(a)+'</label>').join("")+field("Biome",select("biome",[["random","Random"],...Object.entries(BIOMES).map(([k,b])=>[k,b.label])]))+field("Mission",select("mission",[["random","Random"],...Object.entries(MISSION_LABELS)]))+field("Difficulty",select("difficulty",[["random","Random"],["standard","Standard"],["hazardous","Hazardous"],["severe","Severe"]]))+'<p>Creates a new, unactivated scene with walls, hidden enemies, native resource nodes, GM-only journal notes and a quest template. Artwork is manual. Review before play.</p>',[{action:"preview",label:"Generate Preview",callback:(_e,b)=>({party:[...b.form.querySelectorAll("[name=party]:checked")].map(x=>x.value),biome:b.form.elements.biome.value,mission:b.form.elements.mission.value,difficulty:b.form.elements.difficulty.value})}]);
+ const choice=await dialog("S.I.D.E. · Generate Expedition",'<p>Select the expedition roster. Current levels are read from The System.</p>'+list.map(a=>'<label style="display:block"><input name="party" type="checkbox" checked value="'+esc(a.uuid)+'"> '+esc(a.name)+' · Level '+level(a)+'</label>').join("")+field("Biome",select("biome",[["random","Random"],...Object.entries(BIOMES).map(([k,b])=>[k,b.label])]))+field("Mission",select("mission",[["random","Random"],...Object.entries(MISSION_LABELS)]))+field("Difficulty",select("difficulty",[["random","Random"],["standard","Standard"],["hazardous","Hazardous"],["severe","Severe"]]))+'<p>Uses the reviewed story library: premise, objective, locations and compatible threats are linked. Creates a new scene with native resources and GM journals. Artwork and furnishings are manual. Use Import Adventure for bespoke stories.</p>',[{action:"preview",label:"Generate Preview",callback:(_e,b)=>({party:[...b.form.querySelectorAll("[name=party]:checked")].map(x=>x.value),biome:b.form.elements.biome.value,mission:b.form.elements.mission.value,difficulty:b.form.elements.difficulty.value})}]);
  if(!choice)return;const p=list.filter(a=>choice.party.includes(a.uuid));if(!p.length)throw Error("Select at least one character.");
- const biome=choice.biome==="random"?pick(Object.keys(BIOMES)):choice.biome,mission=choice.mission==="random"?pick(Object.keys(MISSION_LABELS)):choice.mission,difficulty=choice.difficulty==="random"?pick(["standard","hazardous","severe"]):choice.difficulty;
+ const biome=choice.biome==="random"?pick(Object.keys(BIOMES)):choice.biome,mission=choice.mission,difficulty=choice.difficulty==="random"?pick(["standard","hazardous","severe"]):choice.difficulty;
  const plan=await planAdventure(p,biome,mission,difficulty);
- const confirmed=await dialog("Expedition Preview",'<h2>'+esc(plan.name)+'</h2><p>'+esc(BIOMES[biome].label+" · "+MISSION_LABELS[mission]+" · "+difficulty)+'</p>'+blueprint(plan)+'<p>P portal · E enemy · B apex · M mining · H plant · F fishing · N NPC · T trap · O anomaly · L cache. Grid squares = 5 ft.</p><p>'+esc(plan.brief)+'</p><p>Party XP thresholds (easy/medium/hard/deadly): '+plan.threshold.join(" / ")+'</p>'+plan.rooms.map(r=>detail(plan,r)).join("")+(plan.errors.length?'<p>Unreadable compendiums: '+esc(plan.errors.join(", "))+'</p>':"")+'<p>Any listed native puzzle is interactive; other challenges, NPC interactions, traps and final resolution are GM adjudicated. Check encounter placement and creature sizes. No scene art or player tokens generated.</p>',[action("build","Create Scene & Adventure",true)],760);
+ const confirmed=await dialog("Expedition Preview",'<h2>'+esc(plan.name)+'</h2><p>'+esc(BIOMES[biome].label+" · "+MISSION_LABELS[plan.mission]+" · "+difficulty)+'</p><h3>Mission briefing</h3><p>'+esc(plan.brief)+'</p><h3>What is actually happening (GM)</h3><p style="white-space:pre-line">'+esc(plan.overview)+'</p><h3>Success conditions</h3><ol>'+plan.objectives.map(o=>'<li>'+esc(o.text)+'</li>').join('')+'</ol>'+blueprint(plan)+'<p>P portal · E enemy · B apex · M mining · H plant · F fishing · N NPC · T trap · O anomaly · L cache. Grid squares = 5 ft.</p><p>Party XP thresholds (easy/medium/hard/deadly): '+plan.threshold.join(" / ")+'</p>'+plan.rooms.map(r=>detail(plan,r)).join("")+(plan.warnings?.length?'<p>Warnings: '+esc(plan.warnings.join(' • '))+'</p>':'')+(plan.errors.length?'<p>Unreadable compendiums: '+esc(plan.errors.join(", "))+'</p>':"")+'<p>Any listed native puzzle is interactive; other challenges, NPC interactions, traps and final resolution are GM adjudicated. Check encounter placement and creature sizes. No scene art or player tokens generated.</p>',[action("build","Create Scene & Adventure",true)],760);
  if(!confirmed)return;const {scene}=await build(plan);ui.notifications.info("Expedition created. Review its scene and GM journal before activating.");await scene.view();
  }finally{busy=false;}
 }
