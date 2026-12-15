@@ -1,6 +1,6 @@
 import {HARVEST_THRESHOLDS,harvestTitle,harvestXP} from "./harvesting-talents.mjs";
 export const MINING_THRESHOLDS=HARVEST_THRESHOLDS,miningTitle=harvestTitle,miningXP=harvestXP;
-const node=(name,rank,max,description,icon)=>({name,rank,max,description,icon});
+const node=(name,rank,max,description,icon)=>({name,rank:({2:2,3:5,4:8,5:15,7:28,8:35,10:50})[rank]??rank,max,description,icon});
 export const MINING_BRANCHES=[
  {name:"Excavation",nodes:[node("Ore Sense",2,1,"Reveal the required rank of visible mining deposits.","pickaxe"),node("Rich Veins",3,5,"+5% chance per point to recover one additional ore.","mountain"),node("Careful Extraction",3,5,"+5% chance per point to preserve a successful mining attempt.","hand-holding"),node("Master Excavator",8,1,"+1 minimum and maximum ore yield.","award")]},
  {name:"Metallurgy",nodes:[node("Smelting",2,1,"Unlock advanced smelting and alloy recipes, when learned. Basic iron smelting is available from rank 1.","fire"),node("Fuel Efficiency",3,5,"+10% chance per point to conserve each unit of coal used in smelting.","fire"),node("Refining Expertise",3,5,"+5% chance per point to produce one extra ingot per recipe run.","hammer"),node("Master Metallurgist",8,1,"Unlock bulk smelting for recipes at least two ranks below your Mining rank.","award")]},
@@ -13,7 +13,7 @@ export const miningRank=(talents,key)=>Math.min(MINING_NODES[key]?.max??0,Math.m
 export const miningPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(MINING_NODES).reduce((sum,k)=>sum+miningRank(p.talents,k),0));
 export const miningForkSpent=(p,i)=>miningRank(p.talents,i+"-1")+miningRank(p.talents,i+"-2");
 export function miningTalentReady(p,key,rank){
- const n=MINING_NODES[key];if(!n||miningRank(p.talents,key)>=n.max||rank<n.rank||miningPoints(p,rank)<1)return false;
+ const n=MINING_NODES[key];if(!n||miningRank(p.talents,key)>=n.max||rank<n.rank+Math.max(0,miningRank(p.talents,key))*5||miningPoints(p,rank)<1)return false;
  if(key==="capstone")return MINING_BRANCHES.some((_,i)=>miningRank(p.talents,i+"-3")>0);
  if(Object.hasOwn(MINING_NEUTRALS,key))return true;
  const [i,j]=key.split("-").map(Number);return j===0||miningRank(p.talents,i+"-0")>0&&(j!==3||miningForkSpent(p,i)>=5);
@@ -40,7 +40,7 @@ export function miningNodeMaterial(id,m){const tags=m?.tags??[];return !!m&&!isR
 export const gemDiscoveryChance=talents=>5+5*miningRank(talents,"2-0")+3*miningRank(talents,"2-1");
 // Existing gem deposits are converted to the ore of the same tier, retaining their location and claims.
 export function convertGemDeposit(node,materials){const m=materials[node?.material];if(!isRawGem(m))return node;const tier=m.rarity,id=tier==="common"?"iron":tier==="uncommon"?"silver":"ore-"+tier,ore=materials[id];if(!isOre(ore))return node;return {...node,material:id,name:ore.name+" Deposit"};}
-export function miningDC(spot,rank){const gap=Math.max(0,Number(spot.rank??1)-rank);return gap===0?0:Math.min(40,10+gap*5);}
+export function miningDC(spot,rank){const gap=Math.max(0,Number(spot.rank??1)-rank);return gap===0?0:Math.min(40,10+Math.ceil(gap/4)*5);}
 export function miningYield(spot,m,talents,rank,total,rng=Math.random){
  const dc=miningDC(spot,rank);if(!miningNodeMaterial(spot.material,m)||dc&&(!Number.isFinite(total)||total<dc))return {quantity:0,preserved:false,extras:[]};
  const min=Math.max(1,Number(spot.minimum??spot.quantity??1)||1),max=Math.max(min,Number(spot.maximum??min)||min),ore=isOre(m);
