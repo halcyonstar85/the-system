@@ -1401,6 +1401,12 @@ export const FISH_SPECIES=Object.freeze([
  ]
 ]);
 export const GENERIC_FISH_ICON="modules/the-system/assets/illustrated/material-fish.svg";
+export const FISH_MEAT_ICON="modules/the-system/assets/illustrated/material-fish-meat.webp";
+// Prepared cooking ingredients are visually distinct from whole catches.
+export function isPreparedFishMaterial(id,m={}){
+ const tags=m.tags??[];
+ return m.preparedFish===true||[id,m.baseId].some(k=>String(k??"").startsWith("io-fish-"))||tags.includes("fish")&&tags.includes("meat");
+}
 const normalize=s=>String(s??"").normalize("NFKC").trim().toLowerCase().replace(/’/g,"'");
 const slug=s=>normalize(s).normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 const byId=new Map(FISH_SPECIES.map(r=>[r[0],r[2]]));
@@ -1420,6 +1426,7 @@ export function genericFishIcon(img){
  return !img||/^(?:systems\/dnd5e\/icons\/svg\/items\/loot\.svg|icons\/svg\/(?:item-bag|mystery-man)\.svg|icons\/commodities\/materials\/feather-white\.webp|modules\/the-system\/assets\/illustrated\/material-[a-z0-9-]+\.svg)$/i.test(String(img));
 }
 export function fishMaterialArtwork(id,m={}){
+ if(isPreparedFishMaterial(id,m))return FISH_MEAT_ICON;
  const keys=[m.baseId,id].filter(Boolean).map(String),name=String(m.name??"").replace(/^Masterwork\s+/i,"").replace(/\s+Meat$/i,"");
  const knownKey=keys.find(k=>legacyIds.has(k)||k.startsWith("io-fish-"));
  if(!knownKey&&!m.preparedFish&&!(m.tags??[]).includes("fish"))return null;
