@@ -1,0 +1,10 @@
+/* Shared gesture overlays are purely visual and never capture map or HUD input. */
+.ts-gesture-overlay{position:fixed;inset:0;z-index:95;pointer-events:none;overflow:hidden;background:none;border:0}
+.ts-gesture-active,.ts-gesture-active *{cursor:none!important}
+.ts-gesture-hand,.ts-gesture-pull{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
+.ts-gesture-hand[hidden],.ts-gesture-pull[hidden]{display:none!important}
+.ts-gesture-hand svg{position:absolute;width:52px;height:64px;left:-24.5px;top:-4.5px;overflow:visible;filter:drop-shadow(0 0 3px #7cdbff) drop-shadow(0 0 5px currentColor)}
+.ts-gesture-name{position:absolute;top:59px;left:0;transform:translateX(-50%);font:600 10px/1.1 system-ui,sans-serif;white-space:nowrap;color:inherit;text-shadow:0 1px 3px #000,0 0 5px #000}
+.ts-gesture-pull-symbol{position:absolute;display:block;left:-27px;top:-27px;width:54px;height:54px;background:currentColor;mask:url("../assets/side-ping.svg") center/contain no-repeat;filter:drop-shadow(0 0 5px currentColor);animation:ts-gesture-pulse 2.4s ease-out both}
+@keyframes ts-gesture-pulse{0%{opacity:0;transform:scale(.65)}12%{opacity:1;transform:scale(1.13)}30%{transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:scale(1.12)}}
+@media(prefers-reduced-motion:reduce){.ts-gesture-pull-symbol{animation:ts-gesture-fade 2.4s linear both}@keyframes ts-gesture-fade{0%,80%{opacity:1}100%{opacity:0}}}
