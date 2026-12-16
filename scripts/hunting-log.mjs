@@ -64,8 +64,8 @@ function refresh(){
   if(!pos){overlays.get(t)?.remove();overlays.delete(t);continue;}
   let el=overlays.get(t);if(!el){el=document.createElement("div");el.className="ts-hunt-marker";document.body.append(el);overlays.set(t,el);}
   const edge=mapToClient(canvas,{x:t.center.x+Number(t.w)/2,y:Number(t.y)-8},canvasView(canvas));
-  el.style.left=pos.x+"px";el.style.top=pos.y+"px";el.style.width=Math.max(55,Math.min(180,edge?Math.abs(edge.x-pos.x)*2:90))+"px";
-  const html='<div class="ts-hunt-vitals">'+(k.cr?'<small>CR '+esc(crLabel(profile.cr))+'</small>':'')+'<div class="ts-hunt-hp"><b style="width:'+pct+'%"></b></div>'+(k.ac?'<small title="Armor Class"><i class="fas fa-shield"></i> '+esc(profile.ac)+'</small>':'')+'</div>'+(k.traits?'<div class="ts-hunt-traits">'+traitHTML(profile.resistances,"resistance")+traitHTML(profile.weaknesses,"weakness")+traitHTML(profile.immunities,"immunity")+'</div>':'');
+  el.style.left=pos.x+"px";el.style.top=pos.y+"px";el.style.width=Math.max(k.ac?112:k.cr?88:64,Math.min(190,edge?Math.abs(edge.x-pos.x)*2:100))+"px";
+  const html='<div class="ts-hunt-vitals'+(Number(t.document.disposition)<0?' ts-hunt-hostile':'')+'">'+(k.cr?'<small class="ts-hunt-cr">CR '+esc(crLabel(profile.cr))+'</small>':'')+'<div class="ts-hunt-hp"><b style="width:'+pct+'%"></b></div>'+(k.ac?'<small class="ts-hunt-ac" title="Armor Class" aria-label="Armor Class '+esc(profile.ac)+'"><svg viewBox="0 0 32 36" aria-hidden="true"><path d="M16 2 29 6v12c0 7-6 12-13 16C9 30 3 25 3 18V6Z" fill="#304657" stroke="#9ab3c3" stroke-width="1.5"/><path d="M16 5 26 8v10c0 5-4 9-10 13" fill="none" stroke="#d3e9f5" stroke-opacity=".25"/></svg><span>'+esc(profile.ac)+'</span></small>':'')+'</div>'+(k.traits?'<div class="ts-hunt-traits">'+traitHTML(profile.resistances,"resistance")+traitHTML(profile.weaknesses,"weakness")+traitHTML(profile.immunities,"immunity")+'</div>':'');
   if(el._signature!==html){el.innerHTML=html;el._signature=html;}
  }
 }
