@@ -36,4 +36,4 @@ export const PROFESSION_XP_ANCHORS=Object.freeze([[1,0],[5,120],[10,360],[15,720
 export const HARVEST_THRESHOLDS=Object.freeze(Array.from({length:50},(_,i)=>{const rank=i+1,j=PROFESSION_XP_ANCHORS.findIndex(([r])=>r>=rank);if(j===0)return 0;const [a,x]=PROFESSION_XP_ANCHORS[j-1],[b,y]=PROFESSION_XP_ANCHORS[j];return Math.round(x+(y-x)*(rank-a)/(b-a));}));
 export const harvestTitle=rank=>rank>=50?"Legendary":rank>=45?"Paragon":rank>=40?"Virtuoso":rank>=35?"Grandmaster":rank>=30?"Master":rank>=25?"Specialist":rank>=20?"Expert":rank>=15?"Artisan":rank>=10?"Journeyman":rank>=5?"Apprentice":"Novice";
 // A trivial harvest still gives a little progress; more potent resources remain worthwhile.
-export function harvestXP(rank,level){const n=Math.max(0,Number(level)||0),challenge=rankForMaterialLevel(n),base=12+Math.round(1.25*Math.min(24,n));return Math.max(1,Math.round(base/(1+Math.max(0,rank-challenge)/10)));}
+export function harvestXP(rank,level){const n=Math.max(0,Number(level)||0),challenge=rankForMaterialLevel(n),base=15+Math.round(1.5*Math.min(24,n));return Math.max(1,Math.round(base/(1+Math.max(0,rank-challenge)/10)));}
