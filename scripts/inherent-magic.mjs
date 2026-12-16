@@ -37,7 +37,7 @@ export function applyInherentMagic(data,profession,materials,{scope=profession,d
  const sys=data.system??={},desc=String(description??sys.description?.value??""),activities=Object.values(sys.activities??{}),entries=[];
  const potency=numeric(props,"potency",5);
  const heal=profession==="alchemy"?numeric(props,"healingDice",5):0;
- const healing=profession==="alchemy"&&(restorative||activities.some(a=>a.type==="heal")||/restores?\s+[^.<]*hit points/i.test(desc));
+ const healing=profession==="alchemy"&&(activities.some(a=>a.type==="heal")||/restores?\s+[^.<]*hit points/i.test(desc)||/potion of (?:greater |superior |supreme )?healing/i.test(data.name??""));
  if(healing&&(heal||potency)){
   const n=heal||0,flat=potency||0,formula=[n?n+"d4":"",flat?String(flat):""].filter(Boolean).join(" + ");
   let automatic=0;
