@@ -1,3 +1,4 @@
+import {huntHarvestReceipt} from "./hunting-rules.mjs";
 import {stationArt} from "./station-art.mjs";
 import {GATHERING,SEARCH_NAMES,EXPERT_NAMES,MANIFEST_NAMES,searchRank,searchRadius} from "./foraging-rules.mjs";
 import {createForaging,installForagingHooks,expertForage,manifestTalent,manifestationUsed,spendGatherTurn} from "./foraging-runtime.mjs";
@@ -338,7 +339,7 @@ async function resolveHarvest(a,t,requestId,userId,direct=false){
    const unique=[];for(const {id:k,material,result:roll} of resolveHarvestRolls(remainingHarvestRows(pooled,rows),rank,p.talents??{})){let quantity=Math.min(pooled.pool[k],roll.quantity);if(quantity&&!roll.unique&&String(material.rarity).toLowerCase()==="common"&&backgroundId(tx.s)==="street-urchin"&&Math.random()<.05)quantity=Math.min(pooled.pool[k],quantity+1);rolls.push({id:k,...roll,quantity});if(!quantity)continue;if(roll.unique)unique.push(k);counts[k]=quantity;grantMaterial(tx,k,quantity,material);discover(tx.s,"harvesting",k,material);if(harvestRank(p.talents,"appraisal"))learnMaterialProperties(tx.s,k,material); }
    if(crystal)tx.add(crystal,1);
    const crystalReward=crystal?rewardRow(crystal.flags[ID].consumable.key,{name:crystal.name,rarity:crystal.flags[ID].consumable.tier??crystal.system.rarity},1,crystal.img):null;
-   earned(tx.s,"harvesting",harvestXP(rank,info.cr));const xp=p.xp-before;tx.s.claims[harvestClaimKey(id)]={requestId,counts,unique,xp,...(crystalReward?{crystal:crystalReward}:{})};return {counts,rolls,rank,xp,unique,crystal:crystalReward};
+   earned(tx.s,"harvesting",harvestXP(rank,info.cr));const xp=p.xp-before;tx.s.claims[harvestClaimKey(id)]={requestId,counts,unique,xp,huntingHarvest:huntHarvestReceipt(doc.actor,counts,mats,materialIcon),...(crystalReward?{crystal:crystalReward}:{})};return {counts,rolls,rank,xp,unique,crystal:crystalReward};
   });
   await doc.setFlag(ID,"harvested",finishHarvestClaim(claim,requestId,result.unique,result.counts));
   const loot=Object.entries(result.counts).map(([k,n])=>"<li>"+esc(mats[k].name)+" ("+esc(mats[k].rarity)+") ×"+n+"</li>").join("")+(result.crystal?"<li><strong>"+esc(result.crystal.name)+"</strong> ("+esc(result.crystal.rarity)+") ×1</li>":"");

@@ -17,3 +17,17 @@ export function bossVisionBook(){
  return {name:"Skill Book: Boss Vision",type:"consumable",img:"icons/svg/book.svg",system:{type:{value:"other"},quantity:1,rarity:"rare",description:{value:"<p>Rare General Skill Book. Requires an available Skill Book slot.</p>"+description},uses:{max:"1",spent:0,autoDestroy:false}},flags:{[ID]:{rewardTier:"rare",consumable:{kind:"book",key:BOSS_VISION_KEY,name:"Boss Vision",cls:"",requires:[],replace:"",feature,sourceLevel:7,tier:"rare"}}}};
 }
 export function visibleKnowledge(count,boss,revealed){const level=knowledgeLevel(count);return {hp:boss?!!revealed:level>=1,cr:level>=1,ac:level>=2,traits:level>=3};}
+
+// Successful harvest receipts are committed with the actual inventory award.
+// The hunting log reads them rather than performing another independent write.
+export function huntHarvestReceipt(actor,counts,materials,icon=()=>null){
+ return {creature:creatureKey(actor),materials:Object.entries(counts??{}).filter(([id,n])=>Number(n)>0&&materials[id]).map(([id,n])=>({id,name:materials[id].name??id,rarity:materials[id].rarity??"common",img:icon(id,materials[id]),quantity:Number(n)}))};
+}
+export function harvestedFrom(claims,creature){
+ const totals=new Map(),seen=new Set();
+ for(const claim of Object.values(claims??{})){
+  const record=claim?.huntingHarvest;if(record?.creature!==creature||!Array.isArray(record.materials))continue;
+  if(claim.requestId){if(seen.has(claim.requestId))continue;seen.add(claim.requestId);}
+  for(const row of record.materials){if(!row?.id||!Number.isFinite(Number(row.quantity))||Number(row.quantity)<=0)continue;const key=JSON.stringify([row.id,row.rarity]),prev=totals.get(key);totals.set(key,{...row,quantity:(prev?.quantity??0)+Number(row.quantity)});}
+ }return [...totals.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name))||String(a.rarity).localeCompare(String(b.rarity)));
+}
