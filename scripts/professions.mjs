@@ -35,6 +35,7 @@ import {materialIcon,professionBookIcon,runeIcon,recipeIcon,kitIcon,craftedIcon}
 import {botanicalDC,botanicalYield,preserveBotanicalAttempt} from "./botanical-gathering.mjs";
 import {HARVEST_BRANCHES,HARVEST_NEUTRALS,HARVEST_CAPSTONE,harvestRank,harvestTalentDescription,purchaseHarvestRank,forkSpent,harvestXP} from "./harvesting-talents.mjs";
 import {applyInherentGear} from "./inherent-properties.mjs";
+import {refinedMaterial} from "./refined-materials.mjs";
 import {gatheringDistance,gatheringAccess,nearbyHarvestNodes} from "./resource-access.mjs";
 import {migrateHarvesting,legacyBotanyTalent,qualityEligible,recipeMinimum,materialLevel} from "./harvesting-foundation.mjs";
 import {sceneBotanicalNodes,editBotanicalNodes} from "./botanical-editor.mjs";
@@ -1144,6 +1145,8 @@ function addMasterworkPerk(data){
  sys.description??={};sys.description.value=(sys.description.value??"")+"<hr><p><strong>Masterwork:</strong> "+detail+"</p>";
 }
 function improveCraftedOutput(out,r,score,use,rng=Math.random,state={},bulkResult=null){
+ const refinedDefinition=refinedMaterial(r,catalog().materials[r.output?.material],use.records??[]);
+ if(refinedDefinition)out.data=materialData(refinedDefinition.id,refinedDefinition.definition);
  const data=out.data;data.flags??={};data.flags[ID]??={};const f=data.flags[ID],sys=data.system??={};
  if(r.fishingGear||r.fixedMaterialTier){return {chance:0,upgraded:false,to:nativeItemRarity(sys)};}
  applyInherentGear(data,outputCategory(r),use.inputs);
@@ -1187,7 +1190,7 @@ function bulkOutputs(template,r,use,state,rules,q,id,rng=Math.random){
   improveCraftedOutput(out,r,null,{...use,inputs,records},rng,state,result);
   out.data.flags??={};out.data.flags[ID]??={};out.data.flags[ID].craftedRecipe=id;
   minChance=Math.min(minChance,result.chance);maxChance=Math.max(maxChance,result.chance);const count=result.duplicate?2:1;duplicates+=count-1;if(result.upgraded){upgradedCount+=count;highest=result;masterRuns.add(run);}
-  const stackKey=professionStackKey(out.data,catalog().recipes);const existing=outputs.find(x=>r.profession==="cooking"?!!stackKey&&professionStackKey(x.output,catalog().recipes)===stackKey:x.output.name===out.data.name&&nativeItemRarity(x.output.system)===nativeItemRarity(out.data.system)&&JSON.stringify(x.output.flags?.[ID]?.inheritedProperties??[])===JSON.stringify(out.data.flags?.[ID]?.inheritedProperties??[]));if(existing)existing.quantity+=count;else outputs.push({output:out.data,quantity:count});
+  const stackKey=professionStackKey(out.data,catalog().recipes);const existing=outputs.find(x=>r.profession==="cooking"?!!stackKey&&professionStackKey(x.output,catalog().recipes)===stackKey:x.output.name===out.data.name&&nativeItemRarity(x.output.system)===nativeItemRarity(out.data.system)&&(x.output.flags?.[ID]?.material??null)===(out.data.flags?.[ID]?.material??null)&&JSON.stringify(x.output.flags?.[ID]?.inheritedProperties??[])===JSON.stringify(out.data.flags?.[ID]?.inheritedProperties??[]));if(existing)existing.quantity+=count;else outputs.push({output:out.data,quantity:count});
  }
  const featured=outputs.find(x=>nativeItemRarity(x.output.system)===highest?.to)??outputs[0];
  return {name:r.name,masterworkRuns:masterRuns.size,output:featured.output,outputQty:outputs.reduce((n,x)=>n+x.quantity,0),outputs,challenge:{bulk:true,chance:maxChance,minChance,upgraded:!!highest,upgradedCount,duplicates,from:highest?.from,to:highest?.to}};
