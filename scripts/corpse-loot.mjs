@@ -6,7 +6,7 @@ import {encounterRole,rollProgressionKind,chooseProgressionReward} from "./progr
 import {resolveLootBestiary,rollBestiaryLoot} from "./loot-bestiary.mjs";
 import {lootProfile,lootOdds,lootTier,rollLootPlan,withinLootRange,chestPlacement,themedRecipeDrops} from "./corpse-loot-tables.mjs";
 import {readCreature} from "./material-origins.mjs";
-import {itemRarity,normalizeRarity,rarityAttribute} from "./item-rarity-frame.mjs";
+import {itemRarity,normalizeRarity,rarityAttribute,nativeItemRarity} from "./item-rarity-frame.mjs";
 import {lootTooltipData,installLootTips} from "./loot-tooltip.mjs";
 import {needsLootVariant} from "./loot-variants.mjs";
 import {canDropItem,droppedItemData,settleLootClaim,nearbyGroundChest,createGroundDropQueue} from "./ground-loot.mjs";
@@ -83,7 +83,7 @@ export function createCorpseLoot(api){
   for(const r of plan.rows){
    if(r.kind==="currency"){out.push({...r,id:uid()});continue;}
    let item=null;
-   const eligible=d=>!!d&&lootTier(d.system?.rarity)<=r.cap&&(!r.magic||lootTier(d.system?.rarity)>=0);
+   const eligible=d=>!!d&&lootTier(nativeItemRarity(d.system))<=r.cap&&(!r.magic||lootTier(nativeItemRarity(d.system))>=0);
    try{
     if(r.kind==="material")item=api.material(r.id,c.materials[r.id]);
     else if(r.kind==="rune")item=await api.rune(r.id);
@@ -91,7 +91,7 @@ export function createCorpseLoot(api){
     else if(r.kind==="crafted"){
      for(const id of r.candidates.slice(0,8)){try{const data=await api.crafted(id);if(eligible(data)){item=data;break;}}catch(e){console.debug(ID,"Skipped crafted loot",id,e.message);}}
     }else if(r.kind==="native"){
-     for(const candidate of r.candidates.slice(0,8)){try{const data=await api.native(candidate.name,candidate.type);if(eligible(data)&&(!r.magic||lootTier(data.system?.rarity)===lootTier(candidate.tier))){item=data;break;}}catch(e){console.debug(ID,"Skipped unavailable standard loot",candidate.name,e.message);}}
+     for(const candidate of r.candidates.slice(0,8)){try{const data=await api.native(candidate.name,candidate.type);if(eligible(data)&&(!r.magic||lootTier(nativeItemRarity(data.system))===lootTier(candidate.tier))){item=data;break;}}catch(e){console.debug(ID,"Skipped unavailable standard loot",candidate.name,e.message);}}
     }
     if(item&&eligible(item)&&!needsLootVariant(item)){item=api.clean(item);out.push({id:uid(),kind:"item",quantity:r.quantity,item});}
    }catch(e){console.warn(ID,"Skipped invalid loot entry",r.kind,e.message);}
