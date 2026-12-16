@@ -1,3 +1,4 @@
+import {rankForMaterialLevel} from "./harvesting-foundation.mjs";
 // Harvesting uses rank-based talents; rank 1 training costs no points.
 const node=(name,rank,max,description,icon)=>({name,rank:({2:2,3:5,4:8,5:15,7:28,8:35,10:50})[rank]??rank,max,description,icon});
 export const HARVEST_BRANCHES=[
@@ -29,11 +30,10 @@ export function harvestTalentDescription(p,k){
  const t=HARVEST_NODES[k],n=harvestRank(p.talents,k),effects={woodcraft:resourceDetectionRange(p.talents)+" ft detection range","0-1":n*5+"% extra hide/fiber chance","0-2":"+"+n*4+" recovery points","1-1":n*6+"% double meat chance","1-2":"+"+n*5+" recovery points","2-1":"−"+n+" Survival DC","2-2":n*5+"% attempt preservation chance"};
  return t.description+(t.max>1?"\nCurrent: "+effects[k]+".":"");
 }
-// Preserve the existing rank 1–10 curve. Late milestones are cumulative PXP.
 // Shared profession XP curve: independent of character level, calibrated for
 // meaningful activities over a full expedition campaign.
 export const PROFESSION_XP_ANCHORS=Object.freeze([[1,0],[5,120],[10,360],[15,720],[20,1200],[25,1850],[30,2650],[35,3650],[40,4900],[45,6400],[50,8200]]);
 export const HARVEST_THRESHOLDS=Object.freeze(Array.from({length:50},(_,i)=>{const rank=i+1,j=PROFESSION_XP_ANCHORS.findIndex(([r])=>r>=rank);if(j===0)return 0;const [a,x]=PROFESSION_XP_ANCHORS[j-1],[b,y]=PROFESSION_XP_ANCHORS[j];return Math.round(x+(y-x)*(rank-a)/(b-a));}));
 export const harvestTitle=rank=>rank>=50?"Legendary":rank>=45?"Paragon":rank>=40?"Virtuoso":rank>=35?"Grandmaster":rank>=30?"Master":rank>=25?"Specialist":rank>=20?"Expert":rank>=15?"Artisan":rank>=10?"Journeyman":rank>=5?"Apprentice":"Novice";
 // A trivial harvest still gives a little progress; more potent resources remain worthwhile.
-export function harvestXP(rank,level){const n=Math.max(0,Number(level)||0),challenge=Math.max(1,Math.min(50,Math.floor(n*2)+1)),base=5+Math.floor(n*2);return Math.max(1,Math.round(base/(1+Math.max(0,rank-challenge)/8)));}
+export function harvestXP(rank,level){const n=Math.max(0,Number(level)||0),challenge=rankForMaterialLevel(n),base=12+Math.round(1.25*Math.min(24,n));return Math.max(1,Math.round(base/(1+Math.max(0,rank-challenge)/10)));}
