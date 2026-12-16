@@ -11,10 +11,25 @@ export function facingQuarters(gap=.075){
 }
 export function facingRingDimensions(w,h){
  const size=Math.max(Number(w)||0,Number(h)||0);
- return {radius:size*.62,width:Math.max(1.6,size*.025),glow:Math.max(3.2,size*.074)};
+ // Keep the outer halo inside the previous ring envelope; build the brighter detail inward.
+ return {radius:size*.615,width:size*.036,glow:size*.082,innerRadius:size*.573,innerWidth:size*.009,markerDepth:size*.023,markerHalfWidth:size*.034};
 }
-export function ringEligible(token,gm=false){
- return token?.actor?.type==="npc"&&!token.isPreview&&!token.destroyed&&(!token.document?.hidden||gm)&&!token.combatant?.isDefeated&&!token.combatant?.defeated&&Number(token.actor.system?.attributes?.hp?.value??1)>0&&npcRingColor(token.document?.disposition,gm)!==null;
+export function activeRingCombatant(token,combat){
+ if(!combat?.started||combat.active===false||!token?.document?.id)return null;
+ const sceneId=token.document.parent?.id??token.scene?.id;
+ const combatScene=typeof combat.scene==="string"?combat.scene:combat.scene?.id??combat.sceneId;
+ if(combatScene&&sceneId&&combatScene!==sceneId)return null;
+ const list=combat.combatants;
+ if(!list)return null;
+ return Array.from(typeof list.values==="function"?list.values():list).find(c=>{
+  const id=c.tokenId??c.token?.id;
+  const scene=c.sceneId??c.scene?.id??c.token?.parent?.id??combatScene;
+  return id===token.document.id&&(!scene||!sceneId||scene===sceneId);
+ })??null;
+}
+export function ringEligible(token,gm=false,combat=globalThis.game?.combat){
+ const combatant=activeRingCombatant(token,combat);
+ return !!combatant&&token?.actor?.type==="npc"&&!token.isPreview&&!token.destroyed&&(!token.document?.hidden||gm)&&!combatant.isDefeated&&!combatant.defeated&&Number(token.actor.system?.attributes?.hp?.value??1)>0&&npcRingColor(token.document?.disposition,gm)!==null;
 }
 function dispose(token){
  const row=entries.get(token);if(!row)return;
@@ -34,16 +49,27 @@ function line(g,points,color,width,alpha){
 }
 function paint(g,w,h,color){
  g.clear();
- const {radius:r,width,glow}=facingRingDimensions(w,h);
- const segments=facingQuarters();
- // Three inexpensive strokes simulate a soft holographic halo, no blur filter.
- for(const q of segments)arc(g,r,q.start,q.end,color,glow,.13);
- for(const q of segments)arc(g,r,q.start,q.end,color,glow*.62,.24);
- for(const q of segments)arc(g,r,q.start,q.end,color,width,q.side==="front"?1:.82);
- // The front quarter has a short, unmistakable forward chevron.
- const d=width*1.7,y=r+width*.25;
- line(g,[[-d,y],[0,y+d],[d,y]],color,glow*.5,.22);
- line(g,[[-d,y],[0,y+d],[d,y]],color,width,.98);
+ const {radius:r,width,glow,innerRadius,innerWidth,markerDepth,markerHalfWidth}=facingRingDimensions(w,h);
+ const segments=facingQuarters(.09);
+ // Layered additive-looking strokes, without expensive blur filters or a ticker.
+ const highlight=((color&0xff0000)+Math.round((255-(color>>16))*.48)*65536)|((color&0x00ff00)+Math.round((255-((color>>8)&255))*.48)*256)|((color&255)+Math.round((255-(color&255))*.48));
+ for(const q of segments)arc(g,r,q.start,q.end,color,glow,.10);
+ for(const q of segments)arc(g,r,q.start,q.end,color,glow*.77,.17);
+ for(const q of segments)arc(g,r,q.start,q.end,color,glow*.58,.23);
+ for(const q of segments){
+  const front=q.side==="front";
+  arc(g,r,q.start,q.end,color,width,front?.98:.88);
+  arc(g,r-width*.16,q.start+.012,q.end-.012,highlight,width*.32,front?.94:.75);
+  arc(g,innerRadius,q.start+.045,q.end-.045,color,innerWidth,front?.67:.42);
+  // Short radial end caps tie the inner projection to the main arc.
+  for(const a of [q.start+.045,q.end-.045])line(g,[[Math.cos(a)*innerRadius,Math.sin(a)*innerRadius],[Math.cos(a)*(r-width*.5),Math.sin(a)*(r-width*.5)]],color,innerWidth,.50);
+ }
+ // Keep the directional chevron inside the old outer clearance.
+ const y=r-width*.18,d=markerHalfWidth;
+ const points=[[-d,y],[0,y+markerDepth],[d,y]];
+ line(g,points,color,glow*.58,.17);
+ line(g,points,color,width*.80,.98);
+ line(g,points,highlight,width*.27,.92);
 }
 function sync(token){
  if(!token||!globalThis.canvas?.scene)return;
@@ -78,12 +104,12 @@ function refreshAll(){
 }
 let queued=false;
 function queueAll(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;refreshAll();});}
-Hooks.once("init",()=>game.settings.register(ID,SETTING,{name:"NPC disposition and facing rings",hint:"Show small, four-quarter disposition rings around NPCs. The chevron indicates the front.",scope:"world",config:true,type:Boolean,default:true,onChange:queueAll}));
+Hooks.once("init",()=>game.settings.register(ID,SETTING,{name:"NPC disposition and facing rings",hint:"Show holographic disposition and facing rings around NPC combatants only during a started encounter. The chevron indicates the front.",scope:"world",config:true,type:Boolean,default:true,onChange:queueAll}));
 Hooks.on("drawToken",sync);
 Hooks.on("refreshToken",sync);
 Hooks.on("destroyToken",dispose);
 Hooks.on("deleteToken",doc=>{for(const t of entries.keys())if(t.document?.uuid===doc.uuid)dispose(t);});
 Hooks.on("updateToken",doc=>{if(doc.object)sync(doc.object);});
 Hooks.on("updateActor",actor=>{for(const t of canvas?.tokens?.placeables??[])if(t.actor?.uuid===actor.uuid)sync(t);});
-for(const hook of ["canvasReady","sightRefresh","updateCombat","createCombatant","updateCombatant","deleteCombatant","deleteCombat"])Hooks.on(hook,queueAll);
+for(const hook of ["canvasReady","sightRefresh","createCombat","combatStart","combatEnd","updateCombat","createCombatant","updateCombatant","deleteCombatant","deleteCombat"])Hooks.on(hook,queueAll);
 Hooks.on("canvasTearDown",clear);
