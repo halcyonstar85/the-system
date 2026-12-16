@@ -16,3 +16,7 @@ export function forageTurnRecord(scene,actor,turn){const row=scene?.getFlag("the
 export function spendForageAction(row,kind,minor=false,pending=null){const key=minor?"minor":"major";if(row[key])throw Error("This character has already used their "+key+" gathering action this dungeon turn.");return {...row,[key]:kind,...(pending?{pending}:{})};}
 export function searchCandidates(nodes,{profession,origin,range,gridSize=100,gridDistance=5,used=()=>0,revealed=()=>false,reachable=()=>true}){return nodes.filter(n=>n.profession===profession&&!n.hidden&&!revealed(n)&&used(n)<Number(n.uses??1)&&Number.isFinite(n.x)&&Number.isFinite(n.y)&&Math.hypot(n.x-origin.x,n.y-origin.y)*gridDistance/gridSize<=range+1e-8&&reachable(n));}
 export function searchMatches(nodes,total,rank){return nodes.filter(n=>Number(total)+searchBonus(rank)>=searchDC(n.rank??1,rank));}
+
+// Dawn is 06:00 on the in-game world clock, independent of rests or real time.
+export const dawnCycle=worldTime=>Math.floor(((Number(worldTime)||0)-21600)/86400);
+export const manifestationSpent=(stored,worldTime)=>stored===true||Number.isInteger(stored)&&stored>=dawnCycle(worldTime);

@@ -1,4 +1,4 @@
-import {GATHERING,SEARCH_NAMES,EXPERT_NAMES,MANIFEST_NAMES,searchRadius,searchBonus,manifestationDC,expertiseReward,forageActorKey,forageTurnRecord,spendForageAction,searchCandidates,searchMatches} from "./foraging-rules.mjs";
+import {dawnCycle,manifestationSpent,GATHERING,SEARCH_NAMES,EXPERT_NAMES,MANIFEST_NAMES,searchRadius,searchBonus,manifestationDC,expertiseReward,forageActorKey,forageTurnRecord,spendForageAction,searchCandidates,searchMatches} from "./foraging-rules.mjs";
 import {advancementQuestRecords} from "./profession-advancement.mjs";
 import {rankOf} from "./profession-data.mjs";
 import {harvestRank} from "./harvesting-talents.mjs";
@@ -22,7 +22,7 @@ export function expeditionTurn(scene){
 }
 export function expertForage(a,k){return Array.from(a.items??[]).some(i=>i.getFlag?.(ID,"gatheringExpert")===k)||expertiseReward(advancementQuestRecords(a),k);}
 export const manifestTalent=(p,k)=>k==="harvesting"?harvestRank(p.talents,"manifest"):k==="mining"?miningRank(p.talents,"manifest"):fishingTalentRank(p.talents,"manifest");
-export const manifestationUsed=(a,k)=>!!a.getFlag(ID,USES)?.[k];
+export const manifestationUsed=(a,k)=>manifestationSpent(a.getFlag(ID,USES)?.[k],game.time.worldTime);
 function getToken(a,scene,id=null){const ts=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden);return id?ts.find(t=>t.id===id):ts.length===1?ts[0]:null;}
 function originOf(token,scene){const g=Number(scene.grid?.size)||100;return {x:Number(token.x)+Number(token.width)*g/2,y:Number(token.y)+Number(token.height)*g/2,elevation:Number(token.elevation??0)};}
 function reachable(scene,token,origin,n){
@@ -104,10 +104,10 @@ export function createForaging(api){
   const mode=options.mode==="manifest"?"manifest":"search",rank=rankOf(p.xp,k),range=searchRadius(p,k),minor=mode==="search"&&expertForage(a,k);
   return queue(scene.id,async()=>{
    const turn=expeditionTurn(scene),pending={actor:a.uuid,tokenId:token.id,origin:originOf(token,scene),profession:k,skill,mode,rank,range,turn};
-   if(mode==="manifest"){if(!manifestTalent(p,k)||rank<25)throw Error("Requires the Rank 25 manifestation talent.");if(manifestationUsed(a,k))throw Error("Manifestation already attempted since your last long rest.");}
+   if(mode==="manifest"){if(!manifestTalent(p,k)||rank<25)throw Error("Requires the Rank 25 manifestation talent.");if(manifestationUsed(a,k))throw Error("Manifestation already attempted since the last dawn.");}
    const queued=turn!==null&&!minor;
    if(turn!==null){const old=scene.getFlag(ID,TURNS)?.[forageActorKey(a.uuid)];if(old?.pending)throw Error("Finish your pending search first.");await write(scene,a,spendForageAction(forageTurnRecord(scene,a,turn),mode,minor,queued?pending:null));}
-   if(mode==="manifest")await a.update({["flags."+ID+"."+USES+"."+k]:true});
+   if(mode==="manifest")await a.update({["flags."+ID+"."+USES+"."+k]:dawnCycle(game.time.worldTime)});
    if(queued)return {message:(mode==="manifest"?MANIFEST_NAMES[k]:SEARCH_NAMES[k])+" queued for the end of this dungeon turn.",queued:true};
    const message=await complete(a,scene,pending);await say(a,message);return {message};
   });
@@ -132,7 +132,7 @@ export function createForaging(api){
   const s=api.state(a),choices=GATHERING.filter(key=>s.learned[key]&&(!k||key===k));if(!choices.length)throw Error("No selected gathering profession learned.");
   const tokens=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden),selected=tokens.find(t=>canvas.tokens?.get(t.id)?.controlled)??(tokens.length===1?tokens[0]:null);
   if(!selected)throw Error("Select one of your character tokens.");
-  const chosen=await foundry.applications.api.DialogV2.wait({window:{title:mode==="manifest"?"Manifest Resource":"Foraging · Search Area"},content:'<label>Profession <select name="profession">'+choices.map(key=>'<option value="'+key+'">'+esc(mode==="manifest"?MANIFEST_NAMES[key]:SEARCH_NAMES[key])+' · '+searchRadius(s.learned[key],key)+' ft</option>').join("")+'</select></label><label>Check <select name="skill"><option value="nat">Nature (INT)</option><option value="prc">Perception (WIS)</option></select></label><p>Normal search: one dungeon turn. Expert search: minor action. Manifestation: one attempt per long rest.</p>',buttons:[{action:"search",label:mode==="manifest"?"Manifest":"Search",callback:(_e,b)=>({profession:b.form.elements.profession.value,skill:b.form.elements.skill.value})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+  const chosen=await foundry.applications.api.DialogV2.wait({window:{title:mode==="manifest"?"Manifest Resource":"Foraging · Search Area"},content:'<label>Profession <select name="profession">'+choices.map(key=>'<option value="'+key+'">'+esc(mode==="manifest"?MANIFEST_NAMES[key]:SEARCH_NAMES[key])+' · '+searchRadius(s.learned[key],key)+' ft</option>').join("")+'</select></label><label>Check <select name="skill"><option value="nat">Nature (INT)</option><option value="prc">Perception (WIS)</option></select></label><p>Normal search: one dungeon turn. Expert search: minor action. Manifestation: one attempt per dawn (6 AM in-game).</p>',buttons:[{action:"search",label:mode==="manifest"?"Manifest":"Search",callback:(_e,b)=>({profession:b.form.elements.profession.value,skill:b.form.elements.skill.value})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
   if(!chosen)return;
   const result=await api.request(a,scene,chosen.profession,{mode,skill:chosen.skill,tokenId:selected.id});
   if(result?.message)ui.notifications.info(result.message);return result;
@@ -150,7 +150,13 @@ async function syncExpertise(a){
 export function installForagingHooks(){
  Hooks.on("updateActor",(a,changes)=>{if(JSON.stringify(changes).includes("quest"))syncExpertise(a).catch(e=>console.warn(ID,"Expert gathering reward",e));});
  Hooks.once("ready",()=>{for(const a of game.actors??[])syncExpertise(a).catch(e=>console.warn(ID,"Expert gathering reward",e));});
- Hooks.on("dnd5e.restCompleted",(a,result)=>{if(a?.isOwner&&(result?.longRest===true||result?.type==="long"))a.unsetFlag(ID,USES).catch(e=>console.warn(ID,"Manifestation rest recovery",e));});
+ // Convert legacy boolean charges once, retaining spent attempts until the next dawn.
+ Hooks.once("ready",async()=>{
+  if(game.user.id!==gm()?.id)return;
+  const actors=new Map();for(const a of game.actors??[])actors.set(a.uuid,a);
+  for(const scene of game.scenes??[])for(const t of scene.tokens??[])if(t.actor&&!t.actorLink)actors.set(t.actor.uuid,t.actor);
+  for(const a of actors.values()){const uses=a.getFlag(ID,USES)??{},patch={};for(const k of GATHERING)if(uses[k]===true)patch["flags."+ID+"."+USES+"."+k]=dawnCycle(game.time.worldTime);if(Object.keys(patch).length)try{await a.update(patch);}catch(e){console.warn(ID,"Manifestation dawn migration",e);}}
+ });
  // Deliberate searches have a stationary origin, preventing map sweeping mid-turn.
  Hooks.on("preUpdateToken",(t,changes)=>{if(!["x","y","elevation"].some(k=>Object.hasOwn(changes??{},k)))return;const row=t.parent?.getFlag(ID,TURNS)?.[forageActorKey(t.actor?.uuid)];if(row?.pending?.tokenId===t.id&&row.turn===expeditionTurn(t.parent)){ui.notifications.warn("Finish the queued gathering search before moving.");return false;}});
 }

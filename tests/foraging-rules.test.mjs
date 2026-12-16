@@ -6,3 +6,18 @@ test("rank one search and scaling",()=>{assert.equal(searchRadius({talents:{}},"
 test("only manual or successful search reveals gathering nodes",()=>{const scene={getFlag:()=>["known"]};for(const profession of ["harvesting","mining","fishing"]){const n={id:"unknown",profession,x:0,y:0};assert.equal(nodeDiscovered(n,[{x:0,y:0}],scene),false);assert.equal(nodeDiscovered(n,[],scene,{gm:true}),true);assert.equal(nodeDiscovered({...n,id:"known"},[],scene),true);}});
 test("range and DC filters",()=>{const nodes=[{id:"a",profession:"mining",rank:10,x:100,y:0},{id:"b",profession:"mining",rank:40,x:200,y:0},{id:"c",profession:"mining",rank:1,x:400,y:0},{id:"d",profession:"mining",rank:1,x:50,y:0}];const candidates=searchCandidates(nodes,{profession:"mining",origin:{x:0,y:0},range:15,used:n=>n.id==="d"?1:0});assert.deepEqual(candidates.map(n=>n.id),["a","b"]);assert.deepEqual(searchMatches(candidates,12,10).map(n=>n.id),["a"]);});
 test("Expert advancement permits one minor and one major",()=>{assert.equal(expertiseReward({x:{type:"profession",advancement:{profession:"mining",rank:20},status:"completed"}},"mining"),true);assert.equal(expertiseReward({},"mining"),false);const row={turn:2,major:null,minor:null,pending:null};const normal=spendForageAction(row,"search",false,{actor:"a"});assert.throws(()=>spendForageAction(normal,"gather"),/major/);const expert=spendForageAction(row,"search",true);assert.equal(spendForageAction(expert,"gather").major,"gather");assert.throws(()=>spendForageAction(expert,"search",true),/minor/);});
+
+import {dawnCycle,manifestationSpent} from "../scripts/foraging-rules.mjs";
+test("manifestation refreshes at dawn, not at midnight or rest",()=>{
+ const spent=dawnCycle(21600);
+ assert.equal(spent,0);
+ assert.equal(manifestationSpent(spent,21600),true);
+ assert.equal(manifestationSpent(spent,86400),true);
+ assert.equal(manifestationSpent(spent,107999),true);
+ assert.equal(manifestationSpent(spent,108000),false);
+ assert.equal(manifestationSpent(undefined,21600),false);
+ assert.equal(manifestationSpent(false,21600),false);
+ assert.equal(manifestationSpent(dawnCycle(0),0),true);
+ assert.equal(manifestationSpent(dawnCycle(0),21600),false);
+ assert.equal(manifestationSpent(2,21600),true);
+});

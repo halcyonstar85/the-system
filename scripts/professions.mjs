@@ -1042,7 +1042,7 @@ Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item?.ge
 Hooks.on("renderApplicationV2",app=>{const i=app.document;if(i?.getFlag?.(ID,"professionAbility")!=="harvest"||!i.actor||!i.isOwner)return;const h=app.element?.querySelector(".window-header");if(!h||h.querySelector(".ts-harvest-action"))return;const b=document.createElement("button");b.type="button";b.className="ts-harvest-action header-control";b.title="Harvest targeted enemy";b.innerHTML='<i class="fas fa-hand"></i>';b.onclick=()=>harvestTarget(i.actor).catch(e=>ui.notifications.error(e.message));h.append(b);});
 function queueProfRender(w){if(!w||w.busy||w.renderQueued||!w.root.isConnected)return;w.renderQueued=true;requestAnimationFrame(()=>{w.renderQueued=false;if(w.root.isConnected&&!w.busy)renderProf(w);});}
 Hooks.on("updateActor",a=>queueProfRender(windows.get(a.uuid)));
-Hooks.on("updateWorldTime",()=>{for(const w of windows.values())if(["Projects","Resources"].includes(w.tab))queueProfRender(w);});
+Hooks.on("updateWorldTime",()=>{for(const w of windows.values())if(["Projects","Resources"].includes(w.tab)||GATHERING.includes(w.selected))queueProfRender(w);});
 function queueSceneProfessionWindows(){for(const w of windows.values())if(["Recipes","Resources","Projects"].includes(w.tab))queueProfRender(w);}
 let professionCombatState=null;
 function professionCombatSignature(){

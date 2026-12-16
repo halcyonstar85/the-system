@@ -9,7 +9,7 @@ export const HARVEST_BRANCHES=[
 export const HARVEST_NEUTRALS={
  // Preserve the saved talent ID so an existing Woodcraft point becomes rank 1.
  woodcraft:node("Forage Range",10,4,"Upgrade active Forage from 15 to 25, 35, 45 and 60 feet at ranks 10, 20, 30 and 40.","eye"),
- manifest:node("Manifest Flora",25,1,"Once per long rest, attempt to manifest one local botanical node appropriate to your rank.","seedling"),
+ manifest:node("Manifest Flora",25,1,"Once per dawn (6 AM in-game), attempt to manifest one local botanical node appropriate to your rank.","seedling"),
  resourceful:node("Resourceful",3,1,"15% chance per creature harvest to recover one extra randomly selected non-unique material from a successful recovery.","hand-holding"),
  appraisal:node("Material Appraisal",5,1,"Discover the inherent properties of materials you successfully harvest, without crafting with them.","magnifying-glass"),
  secondchance:node("Second Chance",7,1,"Reroll one randomly selected failed material recovery check per creature harvest.","dice")
