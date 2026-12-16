@@ -19,7 +19,7 @@ export function artisanOffers(config,c,state,gold=0,mode="commission"){
   const kind=r.output.material?"refine":r.output.type==="consumable"?"consumable":"gear";
   const base=({refine:[1,3,8,20,50,125],consumable:[3,8,20,50,125,300],gear:[15,40,100,250,625,1500]})[kind][grade];
   const cost=Math.max(1,Math.ceil(base*(mode==="mentor"?1.5:1)*(Number(config.pricePercent??100)/100)));
-  rows.push({id:mode+":"+id,key:id,kind:mode,profession:r.profession,name:r.name,rank:r.rank,grade,maxGrade,cost,next:1,img:r.output.img,reason:gold<cost?"Not enough gold":"",detail:(mode==="mentor"?"Supervised craft · PXP · no recipe learned":"Commission · no PXP")+" · "+TIERS[grade]});
+  rows.push({id:mode+":"+id,key:id,kind:mode,profession:r.profession,name:r.name,rank:r.rank,grade,maxGrade:grade,cost,next:1,img:r.output.img,reason:gold<cost?"Not enough gold":"",detail:(mode==="mentor"?"Supervised craft · PXP · no recipe learned":"Commission · no PXP")+" · "+TIERS[grade]});
  }
  return rows.sort((a,b)=>a.profession.localeCompare(b.profession)||a.rank-b.rank||a.name.localeCompare(b.name));
 }
