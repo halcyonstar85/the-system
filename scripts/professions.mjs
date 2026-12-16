@@ -79,6 +79,7 @@ import {tackleBoxData,tackleBoxName,fishingGear,fishingTackle,fishingSpecialRod,
 import {fishingRodKey} from "./fishing-rod-art.mjs";
 import {FISHING_TRAINING,migrateFishing,trainingOffer,trainingRank,fishingXP,fishingTalentBonus,fishingTableBonus} from "./fishing-progression.mjs";
 import {configureProfessionTrainer,trainerConfig,trainerInRange,trainerOffers,hitProfessionTrainer,trainerWindow} from "./profession-trainers.mjs";
+import {artisanOffers,mentorshipXP} from "./artisan-services.mjs";
 import {hitShop,openShop,resolveShopAction} from "./shops.mjs";
 import {hitPuzzle,openPuzzle,resolvePuzzleAction} from "./puzzles.mjs";
 import {changeWallet} from "./shop-economy.mjs";
@@ -254,7 +255,7 @@ function recipeReason(s,id,r){const p=s.learned[r.profession];if(!p)return "Lear
 function recipeCost(s,r,id,q){if(r.profession==="cooking")return Number(cookingCosts(s,r,catalog().materials)[id])*q;let cost=Number(r.ingredients[id]);const tags=catalog().materials[id]?.tags??[];if(r.profession==="blacksmithing"&&has(s,r.profession,"2-0")&&tags.includes("metal")&&catalog().materials[id]?.rarity==="common")cost=Math.ceil(cost*.8);if(r.profession==="alchemy"&&has(s,r.profession,"2-2")&&tags.includes("reagent")&&catalog().materials[id]?.rarity==="common")cost=Math.ceil(cost*.8);return cost*q;}
 function ingredientCosts(s,r,options={}){const mats=catalog().materials;return r.profession==="cooking"?cookingCosts(s,r,mats,options):Object.fromEntries(Object.keys(r.ingredients).map(k=>[k,recipeCost(s,r,k,1)]));}
 function eligibleIngredient(r,key,item,m,minQuality=""){return ingredientMatches(key,item.flags?.[ID]?.material,m)&&qualityEligible(r,key,m)&&(!(r.runeStructure??[]).includes(key)||!minQuality||tierIndex(m?.rarity)>=tierIndex(minQuality));}
-function allocations(items,s,r,q,minQuality="",options={}){
+function allocations(items,s,r,q,minQuality="",options={},gradeCap=null){
  const mats=catalog().materials,defs=new Map(items.map(i=>[i._id,materialDefinition(i,mats)])),costs=ingredientCosts(s,r,options);
  if(minQuality&&!MATERIAL_TIERS.includes(minQuality))throw Error("Unknown material quality.");
  const keys=Object.keys(r.ingredients).sort((a,b)=>{const weight=k=>k.startsWith("tag:")?100-tierIndex(k.split(":")[2]):0;return weight(a)-weight(b);});
@@ -262,7 +263,7 @@ function allocations(items,s,r,q,minQuality="",options={}){
  const {use,records}=allocateIngredientSlots({slots,candidates,quantity:q,selections:options.slots,legacy:options.ingredients,eligible:(slot,i)=>eligibleIngredient(r,slot.key,i.item,i.material,minQuality),rank:i=>tierIndex(i.material.rarity),label:slot=>ingredientLabel(slot.key,mats)});
  // Reject incompatible refining batches before starting the crafting challenge.
  if(r.output?.material)for(let run=0;run<q;run++)refinedMaterial(r,mats[r.output.material],records.filter(row=>row.run===run));
- const cap=professionTierRank(rankOf(s.learned?.[r.profession]?.xp??0,r.profession));
+ const cap=gradeCap??professionTierRank(rankOf(s.learned?.[r.profession]?.xp??0,r.profession));
  if(outputCategory(r)&&records.some(row=>(r.runeStructure??[]).includes(row.key)&&tierIndex(row.material.rarity)>cap))throw Error("Your profession rank is too low to work that grade of structural material.");
  const structure=records.filter(x=>(r.runeStructure??[]).includes(x.key)).map(x=>x.material.rarity??"common");
  use.inputs=records.map(x=>x.material);use.records=records;use.options=options;use.quantity=q;use.quality=structure.length?MATERIAL_TIERS[Math.min(...structure.map(tierIndex))]:"common";use.capacity=outputCategory(r)?runeCapacity(use.quality):0;return use;
@@ -467,10 +468,74 @@ async function requestTrainerPurchase(a,token,row){
   game.socket.emit(CHANNEL,{type:"trainerRequest",id,user:game.user.id,actor:a.uuid,target:token.uuid,lesson:row.id,cost:row.cost,next:row.next});
  });
 }
+// NPC services deliberately bypass the player's talent and recipe requirements,
+// never the material costs, NPC expertise, safe interaction or advancement gates.
+function artisanServiceAccess(a,token,user){
+ if(!user?.active||a?.type!=="character"||!a.testUserPermission(user,"OWNER")||a.getFlag(ID,"draft")||!trainerInRange(a,token,user)||!trainerConfig(token)?.enabled)throw Error("Select your own character near an available artisan.");
+ if(user.viewedScene&&user.viewedScene!==token.parent.id)throw Error("Artisan is not in your current scene.");
+ if([...game.combats].some(c=>c.started&&(!c.scene||c.scene.id===token.parent.id)))throw Error("Artisan services are unavailable in combat.");
+}
+function artisanMaterials(items,r,row,options){
+ const state={learned:{}},use=allocations(items,state,r,1,options.quality??"",{slots:options.slots??{}},row.maxGrade);
+ if(use.records.some(x=>tierIndex(x.material.rarity)>row.maxGrade))throw Error("The artisan cannot work materials of that grade for this service.");
+ const runes=idsOf(options.runes);
+ if(runes.some(id=>!RUNES[id]||RUNES[id].ancient||tierIndex(RUNES[id].tier)>row.maxGrade))throw Error("Only compatible non-ancient runes within the service grade are accepted.");
+ reserveRunes({items},r,runes,1,use);
+ if((use.refinedRuneTier??0)>row.maxGrade)throw Error("Refined rune exceeds the allowed grade.");
+ return {use,runes};
+}
+async function resolveArtisanService(a,token,userId,request,requestId){
+ const user=game.users.get(userId);if(activeGM()?.id!==game.user.id)throw Error("An active GM must resolve artisan services.");
+ artisanServiceAccess(a,token,user);
+ if(!["commission","mentor"].includes(request?.mode)||typeof request.recipe!=="string"||typeof requestId!=="string")throw Error("Invalid artisan service request.");
+ return atomic(a,async tx=>{
+  const receipt="artisan:"+requestId;const prior=tx.s.claims[receipt];if(prior)return prior;
+  const c=catalog(),r=c.recipes[request.recipe],row=artisanOffers(trainerConfig(token),c,tx.s,Number(a.system.currency?.gp??0),request.mode).find(x=>x.key===request.recipe);
+  if(!r||!row||row.reason)throw Error(row?.reason??"This service is no longer available.");
+  if(row.cost!==request.cost)throw Error("The service price changed. Review the quote.");
+  if(request.mode==="mentor"&&request.completed!==true)throw Error("Complete the supervised crafting exercise first.");
+  const {use,runes}=artisanMaterials(tx.items,r,row,request);
+  const out=await outputData(r);applyRunes(out.data,r,runes,use);
+  // Fixed normal-quality result, including the same material and meal inheritance
+  // as independent crafting. No talent-based perks or random masterwork upgrades.
+  use.refinedRuneTier=0;
+  improveCraftedOutput(out,r,null,use,Math.random,{learned:{}},{chance:0,upgraded:false,to:nativeItemRarity(out.data.system)});
+  if(tierRank(nativeItemRarity(out.data.system))>row.maxGrade)throw Error("The resulting item exceeds the service grade.");
+  artisanServiceAccess(a,token,user);
+  tx.payGold(row.cost);
+  for(const [id,n] of use){const item=tx.items.find(i=>i._id===id);if(!item)throw Error("Ingredient no longer available.");tx.take(item,n);}
+  const project={recipe:request.recipe,profession:r.profession,name:out.data.name,quantity:1,output:out.data,outputQty:out.qty,challenge:{chance:0,upgraded:false},xpAward:{total:0}};
+  out.data.flags??={};out.data.flags[ID]??={};Object.assign(out.data.flags[ID],{craftedRecipe:request.recipe,craftRarity:setNativeRarity(out.data.system,nativeItemRarity(out.data.system)||"common"),artisanService:{mode:request.mode,artisan:token.actor?.name??token.name}});
+  nameCraftProject(project,normalizeCraftName(request.customName));tx.add(project.output,project.outputQty);
+  if(request.mode==="mentor"){project.xpAward=mentorshipXP(tx.s,request.recipe,r);project.xpAward.total=advancementXP(tx.s,r.profession,backgroundXP(tx.s,r.profession,project.xpAward.total));}
+  const result={...project,cost:row.cost};tx.s.claims[receipt]=result;return result;
+ });
+}
+async function requestArtisanService(a,token,row){
+ ensure(a);artisanServiceAccess(a,token,game.user);
+ const v=await craftingPrompt(a,row.key,false,row);if(!v)return;
+ const r=catalog().recipes[row.key],request={mode:row.kind,recipe:row.key,cost:row.cost,quality:v.quality??"",runes:chosenRunes(v),slots:v.slots??{},customName:v.customName??""};
+ const items=accessibleRecipeItems(a.items,inventoryView(a).where,PACKED_KEY,bagsOpen(a)).map(i=>i.toObject());
+ const {use}=artisanMaterials(items,r,row,request);
+ request.slots=Object.fromEntries(use.records.map(x=>[JSON.stringify([x.key,x.slot]),x.id]));
+ const summary=[...use].map(([id,n])=>esc(items.find(i=>i._id===id)?.name??id)+" ×"+n).join(", ");
+ if(!await foundry.applications.api.DialogV2.confirm({window:{title:row.kind==="mentor"?"Confirm Supervised Craft":"Confirm Commission"},content:"<p>"+esc(row.name)+" · "+row.cost+" gp</p><p>Consumes: "+summary+"</p><p>No permanent recipe unlock or masterwork bonus.</p>"}))return;
+ let session;try{
+  if(row.kind==="mentor"){const out=await outputData(r);await attemptCraftChallenge(r,out,use,{learned:{}},v=>session=v,a,row.key);request.completed=true;}
+  const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required for artisan services.");
+  const id=foundry.utils.randomID(24);
+  const result=gmUser.id===game.user.id?await resolveArtisanService(a,token,game.user.id,request,id):await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{pendingHarvest.delete(id);reject(Error("No GM response. Check inventory and gold before retrying."));},30000);
+   pendingHarvest.set(id,{resolve,reject,timer});game.socket.emit(CHANNEL,{type:"artisanRequest",id,user:game.user.id,actor:a.uuid,target:token.uuid,request});
+  });
+  if(session)session.reveal(result);else revealCraftResult(result);return result;
+ }catch(e){session?.close();throw e;}
+}
+
 async function interactProfessionTrainer(a,node){
  const token=await fromUuid(node.tokenUuid);
  if(!trainerInRange(a,token))throw Error("Move closer to the trainer.");
- return trainerWindow(a,token,{catalog,state:professionState,purchase:requestTrainerPurchase});
+ return trainerWindow(a,token,{catalog,state:professionState,purchase:requestTrainerPurchase,service:requestArtisanService});
 }
 async function requestShop(a,tile,request){
  ensure(a);const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required.");
@@ -499,9 +564,9 @@ async function professionSocket(message){
  }
  if(!message||typeof message!=="object"||typeof message.id!=="string")return;
  if(message.type==="harvestResult"&&message.user===game.user.id){const p=pendingHarvest.get(message.id);if(!p)return;pendingHarvest.delete(message.id);clearTimeout(p.timer);if(message.error)p.reject(Error(message.error));else p.resolve(message.result);return;}
- if(!["harvestRequest","campfireRequest","resourceRequest","trainerRequest","shopRequest","puzzleRequest"].includes(message.type)||!game.user.isGM||activeGM()?.id!==game.user.id)return;
+ if(!["harvestRequest","campfireRequest","resourceRequest","trainerRequest","artisanRequest","shopRequest","puzzleRequest"].includes(message.type)||!game.user.isGM||activeGM()?.id!==game.user.id)return;
  const answer={type:"harvestResult",id:message.id,user:message.user};
- try{const a=await fromUuid(message.actor),target=await fromUuid(message.target);answer.result=message.type==="puzzleRequest"?await resolvePuzzleAction(a,target,game.users.get(message.user),message.request??{},atomic):message.type==="shopRequest"?await resolveShopAction(a,target,game.users.get(message.user),message.request??{},atomic):message.type==="trainerRequest"?await resolveTrainerPurchase(a,target,message.user,message.lesson,message.cost,message.next):message.type==="resourceRequest"?await resolveResource(a,target,message.node,message.profession,message.user,message.id,true,message.options??{}):message.type==="campfireRequest"?await resolveCampfire(a,target,message.token,message.user,message.id):await resolveHarvest(a,target,message.id,message.user,message.direct===true);}catch(e){answer.error=e.message;}game.socket.emit(CHANNEL,answer);
+ try{const a=await fromUuid(message.actor),target=await fromUuid(message.target);answer.result=message.type==="puzzleRequest"?await resolvePuzzleAction(a,target,game.users.get(message.user),message.request??{},atomic):message.type==="shopRequest"?await resolveShopAction(a,target,game.users.get(message.user),message.request??{},atomic):message.type==="artisanRequest"?await resolveArtisanService(a,target,message.user,message.request,message.id):message.type==="trainerRequest"?await resolveTrainerPurchase(a,target,message.user,message.lesson,message.cost,message.next):message.type==="resourceRequest"?await resolveResource(a,target,message.node,message.profession,message.user,message.id,true,message.options??{}):message.type==="campfireRequest"?await resolveCampfire(a,target,message.token,message.user,message.id):await resolveHarvest(a,target,message.id,message.user,message.direct===true);}catch(e){answer.error=e.message;}game.socket.emit(CHANNEL,answer);
 }
 function legacySpots(scene=canvas.scene){return (scene?.getFlag(ID,SPOTS)??[]).filter(n=>!["salvaging","engineering","inscription"].includes(n.profession)).map(n=>n.profession==="herbalism"?{...n,profession:"harvesting",talent:n.talent==="0-1"?"2-1":n.talent==="0-2"?"2-2":undefined}:n.profession==="harvesting"?{...n,talent:legacyBotanyTalent(n.talent)??n.talent}:n);}
 function spots(scene=canvas.scene,includeHidden=false){const materials=catalog().materials;return [...legacySpots(scene).filter(n=>includeHidden||!n.hidden),...sceneBotanicalNodes(scene,{includeHidden}),...sceneMiningNodes(scene,{includeHidden}),...sceneFishingNodes(scene,{includeHidden})].map(n=>n.profession==="mining"?convertGemDeposit(n,materials):n);}
@@ -1097,19 +1162,19 @@ const idsOf=v=>Array.isArray(v)?v.filter(Boolean):v?[v]:[];
 function reserveRunes(tx,r,ids,q,use){const list=validateRuneSet(r,idsOf(ids),use.capacity);for(const id of list)reserveRune(tx,r,id,q,use);}
 function applyRunes(data,r,ids,use){const list=validateRuneSet(r,idsOf(ids),use.capacity);if(!outputCategory(r))return;data.flags??={};data.flags[ID]??={};data.flags[ID].runeCapacity=use.capacity;data.flags[ID].craftMaterialQuality=use.quality;if(r.qualitySetsRarity){const quality=rarity[use.quality]??"common";if(tierRank(quality)>tierRank(nativeItemRarity(data.system)))setNativeRarity(data.system,quality);}for(const id of [...list].sort((a,b)=>Number(RUNES[b].kind==="enhance")-Number(RUNES[a].kind==="enhance")))imbueCraftedOutput(data,r,id);}
 const chosenRunes=v=>[v.rune1,v.rune2,v.rune3,v.rune4].filter(Boolean);
-async function craftingPrompt(a,id,bulk=false){
- const r=catalog().recipes[id],choices=runeChoices(a,r),fields=["qty","quality","rune1","rune2","rune3","rune4"],gear=!!outputCategory(r),state=professionState(a),record=state.learned.cooking,extra=[];let optional="";if(r.profession==="cooking"){if(cookingRank(record,"2-0")&&(!bulk||cookingRank(record,"capstone"))&&supportingKeys(r).length){extra.push("supporting");optional+='<label>Finishing Touch · +'+3*cookingRank(record,"2-0")+'% quality</label>'+select("supporting",[["","No extra ingredient"],...supportingKeys(r).map(k=>[k,ingredientLabel(k,catalog().materials)+" ×1 extra"])]);}if(r.meal&&cookingRank(record,"0-2")){extra.push("fortify");optional+='<label>Fortifying Meals</label>'+select("fortify",[["","Normal meal"],["yes",ingredientLabel(primaryKey(r),catalog().materials)+" ×1 extra · Double effects"]]);}}
- const quality=[["","Lowest available"],...MATERIAL_TIERS.map(t=>[t,t[0].toUpperCase()+t.slice(1)+" or better"])];
+async function craftingPrompt(a,id,bulk=false,service=null){
+ const r=catalog().recipes[id],choices=runeChoices(a,r).filter(([key])=>!service||!key||!RUNES[key]?.ancient&&tierIndex(RUNES[key]?.tier)<=service.maxGrade),fields=["qty","quality","rune1","rune2","rune3","rune4"],gear=!!outputCategory(r),state=service?{learned:{}}:professionState(a),record=state.learned.cooking,extra=[];let optional="";if(r.profession==="cooking"){if(cookingRank(record,"2-0")&&(!bulk||cookingRank(record,"capstone"))&&supportingKeys(r).length){extra.push("supporting");optional+='<label>Finishing Touch · +'+3*cookingRank(record,"2-0")+'% quality</label>'+select("supporting",[["","No extra ingredient"],...supportingKeys(r).map(k=>[k,ingredientLabel(k,catalog().materials)+" ×1 extra"])]);}if(r.meal&&cookingRank(record,"0-2")){extra.push("fortify");optional+='<label>Fortifying Meals</label>'+select("fortify",[["","Normal meal"],["yes",ingredientLabel(primaryKey(r),catalog().materials)+" ×1 extra · Double effects"]]);}}
+ const quality=[["","Lowest available"],...MATERIAL_TIERS.filter((t,i)=>!service||i<=service.maxGrade).map(t=>[t,t[0].toUpperCase()+t.slice(1)+" or better"])];
  const rows='<label>Structural material quality</label>'+select("quality",quality)+'<p>Common/Uncommon: 1 · Rare/Epic: 2 · Legendary: 3 · Mythic: 4. Capacity is based on actual structural ingredients.</p>'+[1,2,3,4].map(n=>'<label>Rune '+n+'</label>'+select("rune"+n,choices)).join("");
  const marker=foundry.utils.randomID(),mats=catalog().materials,formFields=[...(gear?fields:["qty"]),...extra,"customName"];
- const content='<p>'+esc(recipeOutputType(r))+' · Minimum material level: '+recipeMinimum(r)+' (basic supplies exempt).</p>'+(bulk?'<label>Recipe runs</label><input type="number" name="qty" value="2" min="2" max="20">':'<input type="hidden" name="qty" value="1">')+'<label>Custom item name (optional)</label><input type="text" name="customName" maxlength="80" placeholder="'+esc(r.name)+'"><small>Leave blank to keep the generated name.'+(bulk?" The same custom name is used for this batch; rarity and bonuses remain separate.":"")+'</small>'+(gear?rows:"")+optional+'<section class="ts-ingredient-picker" data-ingredient-picker="'+marker+'"></section>';
+ const content=(service?'<p><strong>'+esc(service.kind==="mentor"?"Supervised crafting":"Artisan commission")+'</strong> · '+service.cost+' gp · one recipe run. '+(service.kind==="mentor"?"Earn profession experience without learning the recipe.":"No profession experience.")+'</p>':'')+'<p>'+esc(recipeOutputType(r))+' · Minimum material level: '+recipeMinimum(r)+' (basic supplies exempt).</p>'+(bulk?'<label>Recipe runs</label><input type="number" name="qty" value="2" min="2" max="20">':'<input type="hidden" name="qty" value="1">')+'<label>Custom item name (optional)</label><input type="text" name="customName" maxlength="80" placeholder="'+esc(r.name)+'"><small>Leave blank to keep the generated name.'+(bulk?" The same custom name is used for this batch; rarity and bonuses remain separate.":"")+'</small>'+(gear?rows:"")+optional+'<section class="ts-ingredient-picker" data-ingredient-picker="'+marker+'"></section>';
  const setup=app=>{const host=app?.element?.querySelector?.('[data-ingredient-picker="'+marker+'"]');if(!host||host.dataset.installed)return;host.dataset.installed="1";installIngredientSlotPicker(host,{actor:a,
   slots:values=>ingredientSlots(ingredientCosts(state,r,cookingOptions(state,r,{supporting:values.supporting,fortify:values.fortify==="yes"},bulk)),r.ingredients),
-  candidates:(slot,values)=>accessibleRecipeItems(a.items,inventoryView(a).where,PACKED_KEY,bagsOpen(a)).map(item=>{const data=item.toObject(),material=materialDefinition(data,mats),materialId=data.flags?.[ID]?.material;if(!material||!eligibleIngredient(r,slot.key,data,material,values.quality)||Number(data.system.quantity??0)<1)return null;return {id:item.id,uuid:item.uuid,name:item.name,img:item.img,rarity:material.rarity,quantity:Number(data.system.quantity),detail:materialPropertySummary(materialInfo(materialId,material,state,[],{revealAll:game.user.isGM}))};}).filter(Boolean),
+  candidates:(slot,values)=>accessibleRecipeItems(a.items,inventoryView(a).where,PACKED_KEY,bagsOpen(a)).map(item=>{const data=item.toObject(),material=materialDefinition(data,mats),materialId=data.flags?.[ID]?.material;if(!material||service&&tierIndex(material.rarity)>service.maxGrade||!eligibleIngredient(r,slot.key,data,material,values.quality)||Number(data.system.quantity??0)<1)return null;return {id:item.id,uuid:item.uuid,name:item.name,img:item.img,rarity:material.rarity,quantity:Number(data.system.quantity),detail:materialPropertySummary(materialInfo(materialId,material,state,[],{revealAll:game.user.isGM}))};}).filter(Boolean),
   label:slot=>ingredientLabel(slot.key,mats),notify:message=>ui.notifications.warn(message)
  });};
  const hooks=[["renderDialogV2",Hooks.on("renderDialogV2",setup)],["renderApplicationV2",Hooks.on("renderApplicationV2",setup)]];
- try{return await foundry.applications.api.DialogV2.wait({window:{title:(bulk?"Bulk Craft ":"Craft ")+r.name},position:{width:560},modal:false,content,buttons:[{action:"ok",label:"Start Crafting",callback:(event,button)=>{const form=button.form,values=Object.fromEntries(formFields.map(k=>[k,form.elements[k].value]));const picker=form.querySelector('[data-ingredient-picker="'+marker+'"]');values.slots=picker?.ingredientSelections?.()??{};return values;}}],close:()=>null});}
+ try{return await foundry.applications.api.DialogV2.wait({window:{title:(service?(service.kind==="mentor"?"Mentored · ":"Commission · "):bulk?"Bulk Craft ":"Craft ")+r.name},position:{width:560},modal:false,content,buttons:[{action:"ok",label:service?.kind==="commission"?"Place Commission":"Start Crafting",callback:(event,button)=>{const form=button.form,values=Object.fromEntries(formFields.map(k=>[k,form.elements[k].value]));const picker=form.querySelector('[data-ingredient-picker="'+marker+'"]');values.slots=picker?.ingredientSelections?.()??{};return values;}}],close:()=>null});}
  finally{for(const [event,hook] of hooks)Hooks.off(event,hook);}
 
 
