@@ -54,3 +54,34 @@ body.ts-side-native-theme :is(#context-menu,.context-menu,.context-items){--colo
 body.ts-side-native-theme :is(#context-menu,.context-menu) .context-item:hover{background:#27536c;color:#fff;text-shadow:none}
 body.ts-side-native-theme :is(#sidebar,.ccs-sidebar-panel) :is(.directory-header,.directory-footer,.directory-list .directory-item){border-color:#4b7c9155}
 body.ts-side-native-theme #sidebar :is(.directory-header,.directory-footer){background:#0f2b3d9c;color:#c8eaff}
+
+/* Directory and playlist section contrast. Foundry's light-theme header
+   backgrounds can survive inside the holographic floating sidebar. Pair
+   an explicit dark surface with its own readable foreground. Only repaint
+   headers, never playlist rows, artwork, folder documents or their state. */
+:is(body[data-ccs-skin="holographic"] .ccs-sidebar-panel,body.ts-side-native-theme #sidebar) :is(
+ .folder-header,.directory-header,.directory-footer,
+ .playlist-header,.global-volume > :is(header,h2,h3,h4,summary,.header),
+ .currently-playing > :is(header,h2,h3,h4,summary,.header),
+ .playlist-controls > :is(header,h2,h3,h4,summary,.header),
+ .volume-controls > :is(header,h2,h3,h4,summary,.header),
+ :is(.playlist-directory,[data-tab="playlists"],#playlists) :is(.section-header,.section-title,summary,h2,h3,h4),
+ :is(.playlist-directory,[data-tab="playlists"],#playlists) > :is(header,.header):not(.window-header),
+ :is(.global-volume,.currently-playing,.volume-controls).header
+){
+ --color-text-primary:#e1f5ff;--color-text-secondary:#c1dceb;--color-text-emphatic:#fff;
+ --color-text-subtle:#badbea;--color-light-1:#e1f5ff;--color-dark-1:#e1f5ff;
+ background:linear-gradient(100deg,#193b50,#112a3e)!important;
+ color:#e1f5ff!important;border-color:#4d7b94!important;text-shadow:none!important;
+}
+:is(body[data-ccs-skin="holographic"] .ccs-sidebar-panel,body.ts-side-native-theme #sidebar) :is(
+ .folder-header,.playlist-header,.global-volume,.currently-playing,.volume-controls,
+ :is(.playlist-directory,[data-tab="playlists"],#playlists) :is(.section-header,.section-title,summary,h2,h3,h4)
+) :is(.folder-name,.entry-name,.section-title,.header-title,h2,h3,h4,summary,a,i):not(.playing):not(.active){
+ color:inherit;text-shadow:none;
+}
+:is(body[data-ccs-skin="holographic"] .ccs-sidebar-panel,body.ts-side-native-theme #sidebar) :is(
+ .folder-header,.playlist-header,.global-volume > :is(header,h2,h3,h4,summary,.header),
+ .currently-playing > :is(header,h2,h3,h4,summary,.header),
+ :is(.playlist-directory,[data-tab="playlists"],#playlists) :is(.section-header,.section-title,summary)
+):hover{background:linear-gradient(100deg,#254b61,#1b374b)!important;color:#fff!important}
