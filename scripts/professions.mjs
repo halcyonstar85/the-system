@@ -1,3 +1,4 @@
+import {stationArt} from "./station-art.mjs";
 import {GATHERING,SEARCH_NAMES,EXPERT_NAMES,MANIFEST_NAMES,searchRank,searchRadius} from "./foraging-rules.mjs";
 import {createForaging,installForagingHooks,expertForage,manifestTalent,manifestationUsed,spendGatherTurn} from "./foraging-runtime.mjs";
 import {tokenPositionOnly} from "./refresh-scope.mjs";
@@ -413,7 +414,7 @@ async function resolveCampfire(a,scene,tokenId,userId,requestId){
   const position=campfirePosition(token,scene,rects,!!scene.getFlag(ID,SAFE_FLAG),occupied);
   if(!position)throw Error("No free adjacent space inside the safe area.");
   const inv=campfireInventory(a.items);if(!inv.tinderbox||inv.quantity<CAMPFIRE_WOOD)throw Error("Requires two fuel materials (Wood, Twigs or Mushroom Fibers) and a Tinderbox.");
-  [tile]=await scene.createEmbeddedDocuments("Tile",[{...position,hidden:true,texture:{src:"modules/the-system/assets/professions/cooking-fire.svg"},flags:{[ID]:{[STATION_FLAG]:{type:"campfire",name:"Cooking Fire",range:Number(scene.grid?.distance)||5},campfirePlacement:{request:requestId,actor:a.uuid}}}}]);
+  [tile]=await scene.createEmbeddedDocuments("Tile",[{...position,hidden:true,texture:{src:stationArt("campfire")},flags:{[ID]:{[STATION_FLAG]:{type:"campfire",name:"Cooking Fire",range:Number(scene.grid?.distance)||5},campfirePlacement:{request:requestId,actor:a.uuid}}}}]);
   if(!tile)throw Error("Could not place cooking fire.");
   await atomic(a,tx=>{if(tx.s.claims[receipt])throw Error("Cooking fire already paid for.");if(!tx.s.learned.cooking)throw Error("Learn Cooking first.");const inv=campfireInventory(tx.items);if(!inv.tinderbox||inv.quantity<CAMPFIRE_WOOD)throw Error("Requires two fuel materials (Wood, Twigs or Mushroom Fibers) and a Tinderbox.");let need=CAMPFIRE_WOOD;for(const item of inv.wood){const n=Math.min(need,Number(item.system.quantity??0));if(n>0)tx.take(item,n);need-=n;if(!need)break;}tx.s.claims[receipt]=true;});
   paid=true;await tile.update({hidden:false});return tile.uuid;

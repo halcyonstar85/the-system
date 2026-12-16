@@ -1,3 +1,4 @@
+import {stationArt} from "./station-art.mjs";
 import {professionRecipeRank} from "./profession-rank-band.mjs";
 import {tileCenter} from "./map-geometry.mjs";
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
@@ -33,7 +34,7 @@ export async function editMiningNodes(materials){
 export async function createStationTile(){
  const scene=currentScene(),pos=placement(scene),v=await ask("Create Crafting Station",field("Station type",sel("type",Object.entries(STATION_TYPES),"blacksmithing"))+field("Display name (optional)",input("name",""))+field("Interaction distance (scene units)",input("range",5,"number"))+locationFields(pos,""),["type","name","range","image","hidden"]);if(!v)return;
  if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");const range=Number(v.range);if(!STATION_TYPES[v.type]||!Number.isFinite(range)||range<0||range>30)throw Error("Invalid station type or range.");
- const name=v.name.trim()||STATION_TYPES[v.type],data=tileData(scene,v,pos.size,"modules/the-system/assets/stations/"+v.type+".svg");if(!await placeNewTile(scene,{...data,flags:{[ID]:{[STATION]:{type:v.type,name,range}}}},name))return;ui.notifications.info("Crafting station created: "+name);
+ const name=v.name.trim()||STATION_TYPES[v.type],data=tileData(scene,v,pos.size,stationArt(v.type));if(!await placeNewTile(scene,{...data,flags:{[ID]:{[STATION]:{type:v.type,name,range}}}},name))return;ui.notifications.info("Crafting station created: "+name);
 }
 
 export function sceneFishingNodes(scene,{includeHidden=false}={}){if(!scene)return [];const size=Number(scene.grid?.size)||100;return [...(scene.tiles??[])].flatMap(t=>{const n=t.getFlag(ID,FISH);return !n||t.hidden&&!includeHidden?[]:[{...n,id:"fish-tile-"+t.id,tileId:t.id,profession:"fishing",...(tileCenter(t)??{x:Number(t.x),y:Number(t.y)}),radius:n.radiusGrids*size}];});}
