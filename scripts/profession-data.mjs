@@ -345,6 +345,19 @@ for(const [i,tier] of forgeGrades.entries()){
  addProgressionRecipe("restore-relic-"+tier,r("archaeology",label,rank,{relic:2+i,["tag:essence:"+tier]:1,solvent:1,cloth:1},30+i*15,result(label,"A carefully restored relic, ready for appraisal and trade.","loot",{rarity:["common","uncommon","rare","veryRare","legendary","artifact"][i]}),{source:"trainer",xp:12+i*6}));
 }
 
+// Basic refining is standard instruction, never a random recipe bottleneck.
+for(const [i,tier] of forgeGrades.entries()){
+ const ids=[i===0?"cure":"cure-"+tier,i===0?"smelt":i===1?"smelt-silver":"refine-"+tier,i===0?"weave-cloth":"weave-cloth-"+tier,"cut-"+tier];
+ for(const id of ids){
+  const recipe=RECIPES[id];if(!recipe)continue;
+  recipe.rank=TIER_RANKS[i];recipe.source=i?"trainer":"starter";recipe.fixedMaterialTier=true;
+  if(i===0)delete recipe.talent;
+  if(id==="cure"||id.startsWith("cure-"))recipe.ingredients={["tag:raw-hide:"+tier+":exact"]:2};
+  // Material grade, not a capstone or rare random drop, controls basic processing.
+  if(i>0)delete recipe.talent;
+ }
+}
+if(RECIPES.alloy){RECIPES.alloy.ingredients={metal:1,"silver-ingot":1,coal:1};RECIPES.alloy.output.qty=2;RECIPES.alloy.rank=5;RECIPES.alloy.source="trainer";RECIPES.alloy.fixedMaterialTier=true;}
 // Rankable endgame refinements keep established talent keys and earned points.
 for(const profession of ["blacksmithing","alchemy","enchanting","leatherworking","tailoring","archaeology"]){
  const def=PROFESSIONS[profession];
