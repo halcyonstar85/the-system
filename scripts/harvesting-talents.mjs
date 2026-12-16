@@ -30,8 +30,10 @@ export function harvestTalentDescription(p,k){
  return t.description+(t.max>1?"\nCurrent: "+effects[k]+".":"");
 }
 // Preserve the existing rank 1–10 curve. Late milestones are cumulative PXP.
-const milestones=[[10,630],[15,1200],[20,2000],[25,3100],[30,4500],[35,6500],[40,9000],[45,12000],[50,16000]];
-export const HARVEST_THRESHOLDS=Object.freeze([0,30,70,120,180,250,330,420,520,630,...Array.from({length:40},(_,i)=>{const r=i+11,j=milestones.findIndex(([rank])=>rank>=r),[a,x]=milestones[j-1],[b,y]=milestones[j];return Math.round(x+(y-x)*(r-a)/(b-a));})]);
+// Shared profession XP curve: independent of character level, calibrated for
+// meaningful activities over a full expedition campaign.
+export const PROFESSION_XP_ANCHORS=Object.freeze([[1,0],[5,120],[10,360],[15,720],[20,1200],[25,1850],[30,2650],[35,3650],[40,4900],[45,6400],[50,8200]]);
+export const HARVEST_THRESHOLDS=Object.freeze(Array.from({length:50},(_,i)=>{const rank=i+1,j=PROFESSION_XP_ANCHORS.findIndex(([r])=>r>=rank);if(j===0)return 0;const [a,x]=PROFESSION_XP_ANCHORS[j-1],[b,y]=PROFESSION_XP_ANCHORS[j];return Math.round(x+(y-x)*(rank-a)/(b-a));}));
 export const harvestTitle=rank=>rank>=50?"Legendary":rank>=45?"Paragon":rank>=40?"Virtuoso":rank>=35?"Grandmaster":rank>=30?"Master":rank>=25?"Specialist":rank>=20?"Expert":rank>=15?"Artisan":rank>=10?"Journeyman":rank>=5?"Apprentice":"Novice";
 // A trivial harvest still gives a little progress; more potent resources remain worthwhile.
 export function harvestXP(rank,level){const n=Math.max(0,Number(level)||0),challenge=Math.max(1,Math.min(50,Math.floor(n*2)+1)),base=5+Math.floor(n*2);return Math.max(1,Math.round(base/(1+Math.max(0,rank-challenge)/8)));}
