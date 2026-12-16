@@ -1,7 +1,7 @@
 export const GATHERING=["harvesting","mining","fishing"];
 export const SEARCH_NAMES={harvesting:"Forage",mining:"Prospect",fishing:"Survey Waters"};
 export const EXPERT_NAMES={harvesting:"Expert Forager",mining:"Expert Prospector",fishing:"Expert Angler"};
-export const MANIFEST_NAMES={harvesting:"Manifest Flora",mining:"Manifest Deposit",fishing:"Manifest Fishing Spot"};
+export const MANIFEST_NAMES={harvesting:"Resource Exploit: Flora",mining:"Resource Exploit: Minerals",fishing:"Resource Exploit: Waters"};
 export const SEARCH_RADIUS=[15,25,35,45,60];
 export const searchTalentKey=k=>k==="harvesting"?"woodcraft":"search";
 export const searchRank=(p,k)=>1+Math.min(4,Math.max(0,Math.floor(Number(p?.talents?.[searchTalentKey(k)])||0)));

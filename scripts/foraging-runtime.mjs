@@ -61,11 +61,11 @@ export function createForaging(api){
    const [material,m]=choices[0];flagKey="miningNode";src=NODE_ART.mining;data={progressionVersion:1,material,name:m.name+" Deposit",rank:rankForMaterialLevel(materialLevel(m)),minimum:1,maximum:2,radiusGrids:2,talent:""};
   }else if(k==="harvesting"){
    const level=Math.max(0,...Array.from({length:19},(_,i)=>i).filter(i=>rankForMaterialLevel(i)<=rank));
-   data=makeNode({name:"Manifested Wild Growth",type:"medicinalHerb",materialLevel:level,rank,propertyMode:"auto",minimum:1,maximum:2,uses:1,renew:"once",respawnMinutes:0,radiusGrids:2});flagKey="botanicalNode";src=botanicalMarker("medicinalHerb");
+   data=makeNode({name:"Wild Growth",type:"medicinalHerb",materialLevel:level,rank,propertyMode:"auto",minimum:1,maximum:2,uses:1,renew:"once",respawnMinutes:0,radiusGrids:2});flagKey="botanicalNode";src=botanicalMarker("medicinalHerb");
   }else{
    const env=local[0]?.environment,environments=Object.keys(c.fishTables??{});
-   const chosen=env&&environments.includes(env)?env:await foundry.applications.api.DialogV2.wait({window:{title:"Manifest Fishing Spot"},content:'<p>Select a water environment that exists here.</p><select name="env">'+environments.map(e=>'<option value="'+esc(e)+'">'+esc(e)+'</option>').join("")+'</select>',buttons:[{action:"choose",label:"Select Environment",callback:(_e,b)=>b.form.elements.env.value},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
-   if(!chosen)return null;flagKey="fishingNode";src=NODE_ART.fishing;data={name:"Manifested Fishing Spot",environment:chosen,ioTable:"legacy",locationRules:false,rank,dc:15,radiusGrids:2,bait:true,tackle:"",treasure:false,lunker:false,worldfish:false,weather:null};
+   const chosen=env&&environments.includes(env)?env:await foundry.applications.api.DialogV2.wait({window:{title:"Resource Exploit: Waters"},content:'<p>Select a water environment that exists here.</p><select name="env">'+environments.map(e=>'<option value="'+esc(e)+'">'+esc(e)+'</option>').join("")+'</select>',buttons:[{action:"choose",label:"Select Environment",callback:(_e,b)=>b.form.elements.env.value},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+   if(!chosen)return null;flagKey="fishingNode";src=NODE_ART.fishing;data={name:"Fishing Spot",environment:chosen,ioTable:"legacy",locationRules:false,rank,dc:15,radiusGrids:2,bait:true,tackle:"",treasure:false,lunker:false,worldfish:false,weather:null};
   }
   if(!data)throw Error("The local resource template is unavailable.");
   data={...data,uses:1,renew:"once",respawnMinutes:0,leviathan:false,talent:"",name:data.name??MANIFEST_NAMES[k]};
@@ -85,8 +85,8 @@ export function createForaging(api){
   const current=originOf(token,scene);if(current.x!==origin.x||current.y!==origin.y||current.elevation!==origin.elevation)return "Search interrupted by movement.";
   const total=await rollCheck(a,skill,mode==="manifest"?MANIFEST_NAMES[k]:SEARCH_NAMES[k]);
   if(mode==="manifest"){
-   if(total+searchBonus(rank)<manifestationDC(rank))return MANIFEST_NAMES[k]+" failed ("+(total+searchBonus(rank))+" / DC "+manifestationDC(rank)+").";
-   const name=await manifestNode(a,scene,token,k,rank);return name?MANIFEST_NAMES[k]+": "+name+" manifested.":MANIFEST_NAMES[k]+": placement cancelled.";
+   if(total+searchBonus(rank)<manifestationDC(rank))return "// RESOURCE ALLOCATION ERROR // Exploit rejected. Request signature invalid. ("+(total+searchBonus(rank))+" / DC "+manifestationDC(rank)+") // Retry available after daily cache refresh."
+   const name=await manifestNode(a,scene,token,k,rank);return name?"// RESOURCE ALLOCATION ERROR // Duplicate allocation accepted. Resource instantiated: "+name+". // Daily request limit reached.": "// RESOURCE ALLOCATION // Request interrupted. Daily request limit reached.";
   }
   const candidates=searchCandidates(api.nodes(scene),{profession:k,origin,range,gridSize:Number(scene.grid?.size)||100,gridDistance:Number(scene.grid?.distance)||5,used:n=>api.used(n,scene),revealed:n=>globallyRevealed(n,scene),reachable:n=>reachable(scene,token,origin,n)});
   const found=searchMatches(candidates,total,rank);await reveal(scene,found.map(n=>n.id));
@@ -104,7 +104,7 @@ export function createForaging(api){
   const mode=options.mode==="manifest"?"manifest":"search",rank=rankOf(p.xp,k),range=searchRadius(p,k),minor=mode==="search"&&expertForage(a,k);
   return queue(scene.id,async()=>{
    const turn=expeditionTurn(scene),pending={actor:a.uuid,tokenId:token.id,origin:originOf(token,scene),profession:k,skill,mode,rank,range,turn};
-   if(mode==="manifest"){if(!manifestTalent(p,k)||rank<25)throw Error("Requires the Rank 25 manifestation talent.");if(manifestationUsed(a,k))throw Error("Manifestation already attempted since the last dawn.");}
+   if(mode==="manifest"){if(!manifestTalent(p,k)||rank<25)throw Error("Requires the Rank 25 Resource Exploit talent.");if(manifestationUsed(a,k))throw Error("// REQUEST DENIED // Daily resource allocation limit reached. Cache refresh at dawn.");}
    const queued=turn!==null&&!minor;
    if(turn!==null){const old=scene.getFlag(ID,TURNS)?.[forageActorKey(a.uuid)];if(old?.pending)throw Error("Finish your pending search first.");await write(scene,a,spendForageAction(forageTurnRecord(scene,a,turn),mode,minor,queued?pending:null));}
    if(mode==="manifest")await a.update({["flags."+ID+"."+USES+"."+k]:dawnCycle(game.time.worldTime)});
@@ -132,7 +132,7 @@ export function createForaging(api){
   const s=api.state(a),choices=GATHERING.filter(key=>s.learned[key]&&(!k||key===k));if(!choices.length)throw Error("No selected gathering profession learned.");
   const tokens=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden),selected=tokens.find(t=>canvas.tokens?.get(t.id)?.controlled)??(tokens.length===1?tokens[0]:null);
   if(!selected)throw Error("Select one of your character tokens.");
-  const chosen=await foundry.applications.api.DialogV2.wait({window:{title:mode==="manifest"?"Manifest Resource":"Foraging · Search Area"},content:'<label>Profession <select name="profession">'+choices.map(key=>'<option value="'+key+'">'+esc(mode==="manifest"?MANIFEST_NAMES[key]:SEARCH_NAMES[key])+' · '+searchRadius(s.learned[key],key)+' ft</option>').join("")+'</select></label><label>Check <select name="skill"><option value="nat">Nature (INT)</option><option value="prc">Perception (WIS)</option></select></label><p>Normal search: one dungeon turn. Expert search: minor action. Manifestation: one attempt per dawn (6 AM in-game).</p>',buttons:[{action:"search",label:mode==="manifest"?"Manifest":"Search",callback:(_e,b)=>({profession:b.form.elements.profession.value,skill:b.form.elements.skill.value})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+  const chosen=await foundry.applications.api.DialogV2.wait({window:{title:mode==="manifest"?"S.I.D.E. // Resource Allocation Exploit":"Foraging · Search Area"},content:'<label>Profession <select name="profession">'+choices.map(key=>'<option value="'+key+'">'+esc(mode==="manifest"?MANIFEST_NAMES[key]:SEARCH_NAMES[key])+' · '+searchRadius(s.learned[key],key)+' ft</option>').join("")+'</select></label><label>Check <select name="skill"><option value="nat">Nature (INT)</option><option value="prc">Perception (WIS)</option></select></label><p>'+(mode==="manifest"?"An inconsistency in the System’s resource ledger permits a duplicate allocation request. Exploit it to instantiate a local resource appropriate to your profession rank. One dungeon turn; effective DC 15. One attempt per dawn (6 AM in-game), when the allocation cache refreshes.":"Normal search: one dungeon turn. Expert search: minor action.")+'</p>',buttons:[{action:"search",label:mode==="manifest"?"Execute Exploit":"Search",callback:(_e,b)=>({profession:b.form.elements.profession.value,skill:b.form.elements.skill.value})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
   if(!chosen)return;
   const result=await api.request(a,scene,chosen.profession,{mode,skill:chosen.skill,tokenId:selected.id});
   if(result?.message)ui.notifications.info(result.message);return result;
