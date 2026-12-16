@@ -51,7 +51,7 @@ export function fishingStorageBagData(data){
  f.inventoryBag={...f.inventoryBag,storageOnly:true};
  const wasConverted=!!data.flags[ID].fishingGear||/\bTackle Box\b/i.test(data.name);
  const name=wasConverted?label+" Angler's Tackle Bag":data.name;
- const system={...data.system,description:{...data.system?.description,value:"<p>"+tackleBoxCapacity(data)+" inventory slots. Storage for fishing catches and bait. Equip in an additional bag slot. This bag does not replace a Tackle Box or grant fishing bonuses.</p>"}};
+ const system={...data.system,description:{...data.system?.description,value:"<p>"+tackleBoxCapacity(data)+" inventory slots. Storage for fishing catches, bait, tools and consumables. Equip in an additional bag slot. This bag does not replace a Tackle Box or grant fishing bonuses.</p>"}};
  return {...data,name,img:REPLACED_BAG_ART,system,flags:{...data.flags,[ID]:f}};
 }
 export function fishingGear(i){
@@ -83,7 +83,7 @@ export function tackleBoxData(data,source=null){
  if(replacedDescription(description))description=String(source?.system?.description?.value??"");
  if(!description)description=g.family==="Desert Fishing Tackle"?"<p>Reinforced tackle for fishing in sand and quicksand.</p>":"<p>Fishing tackle with rod, line, hooks and floats. "+(g.bonus?"+"+g.bonus+" to fishing checks. ":"No bonus to fishing checks. ")+(g.family==="Fishing Tackle"?"":"Supports "+tackleBoxName(g.family).replace(" Tackle Box","")+" fishing environments.")+"</p>";
  description=description.replace(/<p data-ts-tackle-storage="true">[\s\S]*?<\/p>/g,"").replace(/Equip in the Fishing profession Tackle slot to fish\./gi,"").replace(/\b(?:Common|Uncommon|Rare|Epic|Legendary|Mythic)?\s*Angler's Tackle Bag\b/gi,"Tackle Box");
- system.description={...system.description,value:description+'<p data-ts-tackle-storage="true">'+capacity+' inventory slots for fishing catches and bait. Equip this Tackle Box in an inventory bag slot to use its fishing benefits.</p>'};
+ system.description={...system.description,value:description+'<p data-ts-tackle-storage="true">'+capacity+' inventory slots for fishing catches, bait, tools and consumables. Equip this Tackle Box in an inventory bag slot to use its fishing benefits.</p>'};
  return box;
 }
 export function basicFishingTackleItem(){
