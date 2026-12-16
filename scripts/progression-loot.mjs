@@ -1,3 +1,4 @@
+import {BOSS_VISION_KEY,bossVisionBook} from "./hunting-rules.mjs";
 import {normalizeRarity} from "./item-rarity-frame.mjs";
 const ID="the-system";
 export const ROLE_FLAG="encounterRole";
@@ -100,6 +101,7 @@ export function progressionRewardEligible(info,role,kind,item){
  const odds=progressionOdds(info,role);if(!odds.any)return false;
  const tier=normalizeRarity(payload.tier??item.flags?.[ID]?.rewardTier??item.system?.rarity),rank=tiers.indexOf(tier);
  if(rank<0||rank>(kind==="book"?odds.bookCap:odds.crystalCap))return false;
+ if(kind==="book"&&payload.key===BOSS_VISION_KEY)return true;
  const t=creatureProgressionTheme(info),name=canonicalName(payload.name??item.name);
  return kind==="book"?t.classes.includes(String(payload.cls??"").toLowerCase())||t.books.test(name):t.crystals.test(name);
 }
@@ -113,6 +115,7 @@ export async function chooseProgressionReward(info,role,kind,{packs,rng=Math.ran
   try{const docs=await pack.getDocuments();readable++;for(const doc of docs){const item=doc.toObject();if(!progressionRewardEligible(info,role,kind,item))continue;const key=item.flags[ID].consumable.key;if(!found.has(key))found.set(key,item);}}
   catch(e){report("Cannot read "+id+": "+e.message);}
  }
+ if(kind==="book"&&!found.has(BOSS_VISION_KEY)){const item=bossVisionBook();if(progressionRewardEligible(info,role,kind,item))found.set(BOSS_VISION_KEY,item);}
  const pool=[...found.values()];if(!pool.length){report((readable?"No matching thematic reward":"Reward compendiums unavailable")+" for "+info.name+" ("+kind+").");return null;}
  // Lower rarity items stay more common within the eligible thematic pool.
  const weight=item=>1/Math.pow(2,Math.max(0,tiers.indexOf(normalizeRarity(item.flags[ID].consumable.tier??item.system?.rarity))));

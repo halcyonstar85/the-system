@@ -1,3 +1,4 @@
+import {bossVisionBook,BOSS_VISION_KEY} from "./hunting-rules.mjs";
 import {bookIcon,crystalIcon} from "./item-icons.mjs";
 import {bundledCandidates,isolateBundledFeature,convertAstralArms} from "./bundled-progression-features.mjs";
 import {featureKeys,subclassKey,sourceRules,matchingSubclass,matchingFeature,explainMissing,reviewedBookRequests,includeBookRequest,isAstralArmsWeapon} from "./progression-source-model.mjs";
@@ -133,6 +134,7 @@ export async function buildProgressionPacks({showReport=true}={}){
  const display="Skill Book: "+b.name;
  rows[category].push(itemData(display,bookIcon(b,doc),meta.rarity,html,{kind:"book",key,name:b.name,cls:b.cls,requires:b.requires,replace:b.replace,feature,sourceLevel:meta.sourceLevel,tier:meta.tier}));record(display,doc);
  }
+ rows[2].push(bossVisionBook());
  for(let i=0;i<PACKS.length;i++){const pack=await packFor(...PACKS[i]);await writePack(pack,rows[i]);}
  await audit(sources,missingDetails,c.errors);
  const report={standard:rows[0].length,extended:rows[1].length,general:rows[2].length,classSpecific:rows[3].length,missing,missingDetails,packErrors:c.errors,scannedPacks:c.packs,readablePacks:c.readablePacks};
@@ -166,4 +168,5 @@ Hooks.once("init",()=>{
  }
  game.settings.registerMenu(ID,"buildProgressionPacks",{name:"All System Compendiums",label:"Build All Compendiums",hint:"Build all System progression, profession and fishing compendiums.",icon:"fas fa-book",type:Builder,restricted:true});
 });
-Hooks.once("ready",()=>{Object.assign(game.modules.get(ID).api??={},{buildProgressionPacks,migrateProgressionRewards});migrateProgressionRewards().catch(e=>console.error(ID,"Progression rarity migration failed",e));if(game.user.isGM&&!game.packs.get("world.ts-standard-ascensions"))ui.notifications.info("The System: use Build All Compendiums in GM Controls.");});
+async function seedBossVision(){if(!game.user.isGM||game.users.activeGM&&game.users.activeGM.id!==game.user.id)return;const pack=await packFor(...PACKS[2]);try{const existing=await pack.getDocuments();if(!existing.some(d=>d.getFlag(ID,"consumable")?.key===BOSS_VISION_KEY))await Item.createDocuments([bossVisionBook()],{pack:pack.collection});}finally{await pack.configure({locked:true});}}
+Hooks.once("ready",()=>{seedBossVision().catch(e=>console.warn(ID,"Boss Vision compendium",e));Object.assign(game.modules.get(ID).api??={},{buildProgressionPacks,migrateProgressionRewards});migrateProgressionRewards().catch(e=>console.error(ID,"Progression rarity migration failed",e));if(game.user.isGM&&!game.packs.get("world.ts-standard-ascensions"))ui.notifications.info("The System: use Build All Compendiums in GM Controls.");});
