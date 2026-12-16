@@ -70,7 +70,7 @@ export function alignHarvestProfile(info,profile,materials={}){
   if(r.unique){out[key]={...r,rarity:MATERIAL_TIERS[Math.min(old,Math.min(5,tier+1))]};continue;}
   const ordinary=structural.has(key),food=key==="meat",essence=(materials[key]?.tags??[]).includes("essence"),grade=ordinary||food||essence?tier:Math.max(Math.max(0,tier-1),Math.min(old,tier));
   const max=Math.max(1,Number(r.quantity)||1),min=Math.min(max,Math.max(1,Number(r.minimum)||1));
-  out[key]={...r,rarity:MATERIAL_TIERS[grade],quantity:max,minimum:min,chance:ordinary?Math.max(chances[tier],Number(r.chance)||0):food?Math.max(80,Number(r.chance)||0):r.chance};
+  out[key]={...r,rarity:MATERIAL_TIERS[grade],quantity:max,minimum:min,chance:ordinary?Math.max(chances[tier],Number(r.chance)||0):food?Math.max(80,Number(r.chance)||0):essence?Math.max([70,65,60,55,50,45][tier],Number(r.chance)||0):r.chance};
  }
  return out;
 }
