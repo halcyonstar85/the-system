@@ -78,7 +78,7 @@ export function rollLootPlan(info,total,{materials={},recipes={},runes={}}={},rn
  const p=lootProfile(info),{band,dc,odds}=lootOdds(info,total),cr=Math.max(0,Number(info.cr)||0),rows=[];
  const chance=k=>rng()*100<odds[k],qty=(a,b)=>a+Math.floor(rng()*(b-a+1));
  if(chance("coins")){
-  const [currency,amount]=band===0?["sp",qty(2,12)*(cr>=1?2:1)]:band===1?["gp",qty(2,10)*(1+Math.floor(cr/2))]:band===2?["gp",qty(15,45)*(1+Math.floor(cr/4))]:band===3?["gp",qty(40,100)*(1+Math.floor(cr/4))]:band===4?["gp",qty(100,250)*(1+Math.floor(cr/4))]:["gp",qty(150,350)*(1+Math.floor(cr/4))];
+  const [currency,amount]=band===0?["sp",qty(20,60)*(cr>=1?2:1)]:band===1?["gp",qty(2,10)*(1+Math.floor(cr/2))]:band===2?["gp",qty(15,45)*(1+Math.floor(cr/4))]:band===3?["gp",qty(40,100)*(1+Math.floor(cr/4))]:band===4?["gp",qty(100,250)*(1+Math.floor(cr/4))]:["gp",qty(150,350)*(1+Math.floor(cr/4))];
   rows.push({kind:"currency",currency,quantity:amount});
  }
  if(chance("mundane"))rows.push({kind:"native",candidates:shuffle(p.items,rng),cap:0,quantity:1});
