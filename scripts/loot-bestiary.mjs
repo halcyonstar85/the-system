@@ -11,7 +11,7 @@ const ids=values=>values.map(id=>({id}));
 export function automaticLootTable(info,{materials={},recipes={},runes={}}={}){
  const p=lootProfile(info),band=lootBand(info.cr),cr=Math.max(0,Number(info.cr)||0),{dc,odds}=lootOdds(info,10+band*2),cap=LOOT_TIERS[band],maxRank=[4,14,24,34,44,50][band];
  const multiplier=band===0?(cr>=1?2:1):band===1?1+Math.floor(cr/2):1+Math.floor(cr/4);
- const [lo,hi]=[[2,12],[2,10],[15,45],[40,100],[100,250],[150,350]][band];
+ const [lo,hi]=[[20,60],[2,10],[15,45],[40,100],[100,250],[150,350]][band];
  const craft=Object.entries(recipes).filter(([id,r])=>!id.startsWith("create-rune-")&&!r.output?.material&&NATIVE_TYPES.includes(r.output?.type)&&r.rank<=maxRank&&lootTier(r.output?.system?.rarity)<=band).map(([id])=>id);
  const native=rows=>[...new Map(rows.map(r=>[r.type+":"+r.name,{name:r.name,type:r.type}])).values()];
  return {dc,groups:[
