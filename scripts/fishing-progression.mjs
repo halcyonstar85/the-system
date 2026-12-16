@@ -1,5 +1,5 @@
 import {professionRecipeRank} from "./profession-rank-band.mjs";
-import {HARVEST_THRESHOLDS,harvestTitle} from "./harvesting-talents.mjs";
+import {HARVEST_THRESHOLDS,harvestTitle,harvestXP} from "./harvesting-talents.mjs";
 import {fishingTalentRank} from "./fishing-talents.mjs";
 // Campaign-specific progression; manual techniques retain their source rules.
 const style=(id,name,rank,cost,ability,environment="",requirement="",manual=false)=>({id,name,rank:rank<=3?rank:professionRecipeRank(rank),cost,ability,environment,requirement,manual,kind:"style",max:1});
@@ -45,9 +45,9 @@ export function trainingOffer(state,entry,items=[]){
 }
 export function learnedBasicStyles(state,items=[]){return FISHING_TRAINING.filter(e=>e.kind==="style"&&!e.manual&&trainingRank(state,e,items)>0).map(e=>[e.ability,e.name]);}
 export function fishingXP(level,rank,talents={},first=false,release=false,lunker=false){
- const tier=Math.max(1,Math.ceil((Number(level)||1)/2)),base=4+Math.max(1,Number(level)||1),effectiveRank=Math.max(1,Math.ceil(rank/5));
+ const challenge=Math.max(1,Number(level)||1),base=harvestXP(rank,challenge);
  const r=k=>fishingTalentRank(talents,k);
- return Math.max(1,Math.floor(base*(tier<effectiveRank-2?.35:1)))+(first?3+3*r("fieldnotes"):0)+2*r("patient")+(release?2*r("conservation"):0)+(lunker?2*r("bighunter"):0)+(lunker&&release?3*r("bigrelease"):0);
+ return base+(first?3+3*r("fieldnotes"):0)+2*r("patient")+(release?2*r("conservation"):0)+(lunker?2*r("bighunter"):0)+(lunker&&release?3*r("bigrelease"):0);
 }
 export function fishingTalentBonus(t,{attempt,lunker,known,lastFailed=false,final=false}){const r=k=>fishingTalentRank(t,k),active=[attempt===0?r("steady"):0,lunker?r("strongline"):0,known?r("familiar"):0,lunker&&lastFailed?r("recovery"):0,final?r("seasoned"):0];return Math.min(1+Math.max(1,...active),active.reduce((sum,n)=>sum+n,0));}
 export function fishingTableBonus(t){return 3*fishingTalentRank(t,"luckyhook")+2*fishingTalentRank(t,"relichunter");}
