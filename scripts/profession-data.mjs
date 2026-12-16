@@ -1,4 +1,4 @@
-import {paceRecipe,TIER_RANKS} from "./profession-rank-band.mjs";
+import {paceRecipe,TIER_RANKS,professionTierRank} from "./profession-rank-band.mjs";
 import {GIZZARD_BAIT_ID,gizzardBaitMaterial} from "./gizzard-bait.mjs";
 import {FISHING_THRESHOLDS,fishingTitle} from "./fishing-progression.mjs";
 import {immersiveItemDescription} from "./crafted-weapon-rank.mjs";
@@ -358,6 +358,25 @@ for(const [i,tier] of forgeGrades.entries()){
  }
 }
 if(RECIPES.alloy){RECIPES.alloy.ingredients={metal:1,"silver-ingot":1,coal:1};RECIPES.alloy.output.qty=2;RECIPES.alloy.rank=5;RECIPES.alloy.source="trainer";RECIPES.alloy.fixedMaterialTier=true;}
+// Standard item grades are explicit, including native equipment templates.
+// Rank and material rarity are distinct: ordinary plate remains Common.
+const nativeGrades=["common","uncommon","rare","veryRare","legendary","artifact"];
+for(const [id,recipe] of Object.entries(RECIPES)){
+ const grade=forgeGrades.findIndex(t=>id.endsWith("-"+t));
+ if((id.startsWith("forge-")||id.startsWith("upgrade-"))&&grade>=0){
+  recipe.output.system??={};recipe.output.system.rarity=nativeGrades[grade];recipe.standardGrade=forgeGrades[grade];
+ }
+ if(id==="healing"||id.startsWith("healing-")){
+  const g=({"healing":0,"healing-greater":1,"healing-superior":2,"healing-supreme":3})[id];
+  if(g!=null){recipe.rank=[1,7,17,27][g];recipe.source=g?"trainer":"starter";recipe.output.system??={};recipe.output.system.rarity=nativeGrades[g];recipe.restorative=true;
+   recipe.ingredients={["tag:botanical:"+forgeGrades[g]+":exact"]:2+g,...(g?{solvent:1}:{}),vial:1};}
+ }
+ // All paid recipe runs are comparable by tier and cost; batch output does
+ // not multiply XP. Long, material-intensive crafts earn a modest premium.
+ const band=professionTierRank(recipe.rank),units=Object.values(recipe.ingredients??{}).reduce((n,q)=>n+Number(q||0),0);
+ const base=[12,16,21,26,32,38][band],premium=Math.min(12,Math.max(0,Math.floor((units-3)*1.5)));
+ recipe.xp=base+premium;
+}
 // Rankable endgame refinements keep established talent keys and earned points.
 for(const profession of ["blacksmithing","alchemy","enchanting","leatherworking","tailoring","archaeology"]){
  const def=PROFESSIONS[profession];
