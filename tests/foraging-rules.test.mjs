@@ -23,3 +23,14 @@ test("manifestation refreshes at dawn, not at midnight or rest",()=>{
 });
 
 test("all three professions use the same expanded search radii",()=>{for(const k of ["harvesting","mining","fishing"])for(let n=0;n<=4;n++)assert.equal(searchRadius({talents:{[k==="harvesting"?"woodcraft":"search"]:n}},k),[30,40,50,60,75][n]);});
+
+import {gatheringSearchActions} from "../scripts/foraging-rules.mjs";
+test("gathering actions reflect learned professions, ranks and expertise without changing shortcuts",()=>{
+ const basic=gatheringSearchActions({harvesting:{talents:{}}});
+ assert.deepEqual(basic.map(r=>r.action),["forage:harvesting"]);
+ assert.equal(basic[0].radius,30);
+ const all=gatheringSearchActions({harvesting:{talents:{woodcraft:4}},mining:{talents:{}},fishing:{talents:{search:2}}},k=>k==="harvesting",k=>k+".svg");
+ assert.deepEqual(all.map(r=>r.name),["Forage","Prospect","Survey Waters"]);
+ assert.deepEqual(all.map(r=>r.radius),[75,30,50]);
+ assert.equal(all[0].minor,true);assert.equal(all[1].minor,false);assert.equal(all[0].action,basic[0].action);
+});

@@ -41,7 +41,7 @@ function getRows(a,cat,sub){
   if(sub==="skills")for(const [k,d] of Object.entries(s.skills??{}))add("skill",k,label(cfg().skills?.[k],k),sign(d.total??d.mod),"icons/svg/d20.svg",d.value??0);
   if(sub==="tools"){for(const [k,d] of Object.entries(s.tools??{})){if(!(Number(d.value)>0))continue;add("tool",k,label(cfg().tools?.[k],k),sign(d.total??d.mod));}for(const i of items.filter(i=>i.type==="tool"))results.push(rowItem(i,"Tools",uses(i),"use"));}
   if(sub==="rest"){add("rest","short","Short Rest");add("rest","long","Long Rest");}
-  if(sub==="actions"){for(const n of ["Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object","Opportunity Attack","Harvest","Forage"])add("rule",n,n,"",basicActionArtwork(n));add("initiative","roll","Roll Initiative");add("death","roll","Death Saving Throw");}
+  if(sub==="actions"){for(const n of ["Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object","Opportunity Attack","Harvest"])add("rule",n,n,"",basicActionArtwork(n));for(const r of game.modules.get(ID)?.api?.gatheringActions?.(a)??[])add("forage",r.profession,r.name,"Rank "+r.rank+" · "+r.radius+" ft · "+(r.minor?"Minor action":"1 dungeon turn"),r.img);add("initiative","roll","Roll Initiative");add("death","roll","Death Saving Throw");}
   if(sub==="macros")for(const m of game.macros){if(!m.isOwner||m.canExecute===false)continue;add("macro",m.id,m.name,"",m.img);}
  }
  if(cat==="utility"&&sub==="rest")return results;
@@ -138,7 +138,7 @@ export function hudShortcut(r){
  if(r.action==="unarmed")return "unarmed:action";
  if(r.action==="death")return "deathroll:roll";
  if(r.action==="endturn")return "endturn:roll";
- if(["check","save","skill","tool","rest","rule","initiative"].includes(r.action))return r.action+":"+r.k;
+ if(["check","save","skill","tool","rest","rule","initiative","forage"].includes(r.action))return r.action+":"+r.k;
  return null;
 }
 async function execute(r,e){

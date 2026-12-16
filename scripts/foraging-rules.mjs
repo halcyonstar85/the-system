@@ -20,3 +20,9 @@ export function searchMatches(nodes,total,rank){return nodes.filter(n=>Number(to
 // Dawn is 06:00 on the in-game world clock, independent of rests or real time.
 export const dawnCycle=worldTime=>Math.floor(((Number(worldTime)||0)-21600)/86400);
 export const manifestationSpent=(stored,worldTime)=>stored===true||Number.isInteger(stored)&&stored>=dawnCycle(worldTime);
+
+// Derived from current learned professions, not duplicate embedded feats.
+// Shortcut identity remains unchanged as the character improves.
+export function gatheringSearchActions(learned={},expert=()=>false,art=()=>null){
+ return GATHERING.filter(k=>learned[k]).map(k=>({profession:k,name:SEARCH_NAMES[k],action:"forage:"+k,rank:searchRank(learned[k],k),radius:searchRadius(learned[k],k),minor:!!expert(k),img:art(k)}));
+}

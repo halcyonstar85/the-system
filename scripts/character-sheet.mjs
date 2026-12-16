@@ -1,3 +1,4 @@
+import {GATHERING} from "./foraging-rules.mjs";
 import {sideConfirm,sidePrompt,sideChoice,bankTransferOptions} from "./side-dialogs.mjs";
 import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,replacePrimaryBackpack,isBackpackReplacement,backpackCapacity,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,displayedInventoryZones,inventoryDragScrollVelocity,highlightInventoryDragSlot,inventoryActionPosition,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
@@ -24,6 +25,7 @@ export function shortcutParts(action){
  const [op,k,i,...extra]=action.split(":");if(extra.length)return null;
  if(["activity","basicattack"].includes(op))return k&&i?[op,k,i]:null;
  if(["item","gearitem","useitem","rule","announce","check","save","skill","tool"].includes(op))return k&&!i?[op,k]:null;
+ if(op==="forage")return GATHERING.includes(k)&&!i?[op,k]:null;
  if(op==="rest")return ["short","long"].includes(k)&&!i?[op,k]:null;
  if(op==="unarmed")return ["action","reaction"].includes(k)&&!i?[op,k]:null;
  if(["initiative","deathroll","endturn"].includes(op))return (!k||k==="roll")&&!i?[op,"roll"]:null;
@@ -61,7 +63,7 @@ function trait(t,config={}){if(!t)return "—";const values=Array.from(t.value??
 function languages(a){const t=a.system.traits?.languages;return t?.labels?.languages?.join(", ")||trait(t,CONFIG.DND5E.languages);}
 function sense(a){const s=a.system.attributes.senses??{};const types=[["truesight","eye-low-vision","Truesight"],["blindsight","satellite-dish","Blindsight"],["tremorsense","wave-square","Tremorsense"],["darkvision","moon","Darkvision"]];const active=types.filter(([k])=>Number(s[k])>0);return {icon:active[0]?.[1]??"eye",title:active.map(([k,,n])=>n+" "+s[k]+" "+(s.units??"ft")).concat(s.special||[]).join(", ")||"Normal vision"};}
 function activities(a,type){const out=[];for(const item of a.items){if(["class","race","background","subclass"].includes(item.type)||!inventoryAvailable(item))continue;if(type==="passive"){if(item.type==="feat")out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
-const universal={action:["Attack","Dash","Disengage","Dodge","Help","Hide","Ready","Search","Forage","Use an Object"],reaction:["Opportunity Attack"],bonus:[]};
+const universal={action:["Attack","Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object"],reaction:["Opportunity Attack"],bonus:[]};
 
 const actionText={
  Dash:"Gain additional movement equal to your speed this turn.",
@@ -554,6 +556,7 @@ export async function runActorShortcut(a,action,event){
  if(op==="endturn")return endActorTurn(a);
  if(op==="rest")return k==="short"?a.shortRest():a.longRest();
  if(op==="unarmed")return unarmed(a,event);
+ if(op==="forage"){if(activeShell(a))throw Error("Emerge from Shell Defense before taking another action.");return game.modules.get(ID).api.useForaging(a,k);}
  if(op==="rule")return basicAction(w,k,event);
  if(op==="announce")return announce(a,k,actionText[k]??k);
  const item=a.items.get(k);if(!item?.isOwner)throw Error("This item or ability is no longer available.");
@@ -834,6 +837,7 @@ function passiveFeaturePanel(a){
  }).join("")||'<div class="ccs-feature-empty">No learned features or feats.</div>');
 }
 
+function gatheringActionCards(a){return (game.modules.get(ID)?.api?.gatheringActions?.(a)??[]).map(r=>btn(r.action,r.name+" · Rank "+r.rank+" · "+r.radius+" ft · "+(r.minor?"Minor dungeon-turn action":"1 dungeon turn")+" · Nature or Perception",'<img src="'+esc(r.img)+'" alt=""><span>'+esc(r.name)+'</span>')).join("");}
 function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  if(page==="passive")return passiveFeaturePanel(a);
  if(page==="skills"){return '<div class="ccs-cs-skills">'+Object.entries(s.skills??{}).sort((a,b)=>label(c.skills[a[0]]).localeCompare(label(c.skills[b[0]]))).map(([k,v])=>btn("skill:"+k,label(c.skills[k])+(Number(v.value)>=2?" (Expertise)":Number(v.value)>=1?" (Proficient)":""),'<span class="'+(v.value?"trained":"")+'">'+'<i aria-hidden="true" class="ccs-skill-proficiency '+skillProficiencyClass(v.value)+'"></i> '+esc(label(c.skills[k]))+'</span><b>'+sign(v.total??v.mod)+'</b>')).join("")+'</div><div class="ccs-cs-traits">'+[["Armor",trait(s.traits?.armorProf,c.armorProficiencies)],["Weapons",trait(s.traits?.weaponProf,c.weaponProficiencies)],["Tools",Object.entries(s.tools??{}).filter(([,v])=>v.value).map(([k,v])=>label(v.label??c.toolProficiencies?.[k]??k)).join(", ")||"—"]].map(([k,v])=>'<div><small>'+k+'</small> '+esc(v)+'</div>').join("")+'</div>';}
@@ -847,7 +851,7 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  return currency+slots+'<div class="ccs-cs-items">'+items.map(i=>inventoryRow(i,page)).join("")+'</div>';
  }
  if(page==="profile")return '<div class="ccs-cs-traits"><div>'+esc(s.details?.background?.name??a.items.find(i=>i.type==="background")?.name??"")+'</div>'+originProfile(a,a.id)+btn("native","Edit character profile","Edit Profile")+'</div>';
- return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(basicActionArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+((page==="action"&&!activeShell(a)||page==="bonus"&&activeShell(a))&&a.items.some(shellFeature)?btn("useitem:"+a.items.find(shellFeature).id,activeShell(a)?"Emerge from Shell (Bonus Action)":"Shell Defense (Action)",'<img src="'+esc(a.items.find(shellFeature).img)+'"><span>'+(activeShell(a)?"Emerge from Shell":"Shell Defense")+'</span>'):"")+(page==="action"&&a.type==="character"&&!activities(a,"action").some(({item})=>item.getFlag(ID,"professionAbility")==="harvest")?btn("rule:Harvest","Harvest targeted defeated enemy",'<img src="icons/svg/item-bag.svg" alt=""><span>Harvest</span>'):"")+activities(a,page).filter(({item})=>!shellFeature(item)).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(compactAbilityLabel(item,activity))+'</span>')).join("")+'</div>';
+ return '<div class="ccs-cs-activities">'+(page==="action"?gatheringActionCards(a):"")+(universal[page]??[]).map(n=>btn("rule:"+n,n,'<img src="'+esc(basicActionArtwork(n))+'" alt=""><span>'+esc(n)+'</span>')).join("")+((page==="action"&&!activeShell(a)||page==="bonus"&&activeShell(a))&&a.items.some(shellFeature)?btn("useitem:"+a.items.find(shellFeature).id,activeShell(a)?"Emerge from Shell (Bonus Action)":"Shell Defense (Action)",'<img src="'+esc(a.items.find(shellFeature).img)+'"><span>'+(activeShell(a)?"Emerge from Shell":"Shell Defense")+'</span>'):"")+(page==="action"&&a.type==="character"&&!activities(a,"action").some(({item})=>item.getFlag(ID,"professionAbility")==="harvest")?btn("rule:Harvest","Harvest targeted defeated enemy",'<img src="icons/svg/item-bag.svg" alt=""><span>Harvest</span>'):"")+activities(a,page).filter(({item})=>!shellFeature(item)).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name,'<img src="'+esc(abilityArtwork(item,activity))+'"><span>'+esc(compactAbilityLabel(item,activity))+'</span>')).join("")+'</div>';
 }
 
 const nativeSheets=new WeakMap();
