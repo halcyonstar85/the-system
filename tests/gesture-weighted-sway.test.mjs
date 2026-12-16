@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.Hooks??={once(){},on(){}};
-const {weightedHandSway,springGesture,renderedGesturePose}=await import("../scripts/side-gestures.mjs");
+const {weightedHandSway,springGesture,renderedGesturePose,gmHandFloats}=await import("../scripts/side-gestures.mjs");
 test("weighted GM poses have modest, velocity-based sway in either direction",()=>{
- for(const [pose,limit] of [["idle",7],["pinch",5]]){
+ for(const [pose,limit] of [["idle",11],["pinch",5]]){
   const a=weightedHandSway(pose,18,-8,1/60);
   assert.ok(a>0&&a<=limit);
   assert.equal(weightedHandSway(pose,-18,8,1/60),-a);
@@ -27,4 +27,14 @@ test("weighted poses settle at the anchored neutral angle",()=>{
  }
  assert.equal(renderedGesturePose(true,0,0,1),"idle");
  assert.equal(renderedGesturePose(true,3,0,1),"pinch");
+});
+test("only idle GM hand drifts, respecting motion preference and contact poses",()=>{
+ assert.equal(gmHandFloats(true,"gauntlet","idle",false,true),true);
+ for(const pose of ["point","grab","pinch","middle","drop"])assert.equal(gmHandFloats(true,"gauntlet",pose,false,true),false);
+ assert.equal(gmHandFloats(false,"player","idle",false,true),false);
+ assert.equal(gmHandFloats(true,"avatar","idle",false,true),false);
+ assert.equal(gmHandFloats(true,"gauntlet","idle",true,true),false);
+ assert.equal(gmHandFloats(true,"gauntlet","idle",false,false),false);
+ assert.equal(weightedHandSway("idle",1000,0,1/60),11);
+ assert.equal(weightedHandSway("pinch",1000,0,1/60),5);
 });

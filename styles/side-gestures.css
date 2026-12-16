@@ -63,3 +63,14 @@
 .ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-drop-active .ts-gesture-name{top:calc(52px*var(--ts-hand-scale) + 4px)}
 .ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-pinching .ts-gesture-name{top:calc(57px*var(--ts-hand-scale) + 4px)}
 @media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-mesh,.ts-gesture-hand .ts-gesture-name{transition:none!important}}
+
+/* Small compositor-friendly drift on the relaxed GM artwork only.
+   The pointer, shared coordinates and all contact poses stay unchanged. */
+.ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-floating .ts-gesture-neutral{animation:ts-gm-hand-float 4.4s ease-in-out infinite}
+@keyframes ts-gm-hand-float{
+ 0%,100%{transform:translate(0,0) rotate(0deg)}
+ 25%{transform:translate(-1.5px,-2px) rotate(-2.5deg)}
+ 50%{transform:translate(0,-3px) rotate(0deg)}
+ 75%{transform:translate(1.5px,-1px) rotate(2.5deg)}
+}
+@media(prefers-reduced-motion:reduce){.ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-floating .ts-gesture-neutral{animation:none}}

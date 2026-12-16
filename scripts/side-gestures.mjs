@@ -128,12 +128,14 @@ export function weightedHandSway(pose,dx,dy,dt){
  const interval=clamp(dt,1/120,.1);
  const speedX=dx/interval,speedY=dy/interval;
  return pose==="idle"
-  ?clamp((speedX*.45-speedY*.89)*.014,-7,7)
+  ?clamp((speedX*.45-speedY*.89)*.019,-11,11)
   :clamp((speedX*.22-speedY*.98)*.011,-5,5);
 }
+// Only the relaxed GM artwork drifts; contact poses remain anchored.
+export function gmHandFloats(isGM,style,pose,planted,effects){return !!(isGM&&style==="gauntlet"&&pose==="idle"&&!planted&&effects);}
 function resetMotion(h){
  h.motion=null;
- h.node.classList.remove("ts-gesture-pointing","ts-gesture-grabbing","ts-gesture-pressed","ts-gesture-middle-active","ts-gesture-drop-active","ts-gesture-pinching");
+ h.node.classList.remove("ts-gesture-floating","ts-gesture-pointing","ts-gesture-grabbing","ts-gesture-pressed","ts-gesture-middle-active","ts-gesture-drop-active","ts-gesture-pinching");
  h.node.style.removeProperty("--ts-gesture-angle");
  h.node.style.removeProperty("--ts-gesture-stretch");
 }
@@ -159,6 +161,8 @@ function animateMotion(h,p,now){
   if(h.node.classList.contains("ts-gesture-pressed")!==pressed)h.node.classList.toggle("ts-gesture-pressed",pressed);
  }
  const effects=swayEnabled&&!motionPreference?.matches;
+ const floats=gmHandFloats(h.isGM,h.node.dataset.gestureStyle,pose,h.planted,effects);
+ if(h.node.classList.contains("ts-gesture-floating")!==floats)h.node.classList.toggle("ts-gesture-floating",floats);
  // The fingertip is always fixed to the actual cursor; only the artwork rotates.
  const restingAngle=grabbing&&!h.planted?-8:0;
  let target=hand?(pose==="point"?m.direction:restingAngle):0;
