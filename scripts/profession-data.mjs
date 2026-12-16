@@ -12,7 +12,7 @@ import {JEWELS,JEWEL_RECIPES,runeMaterials,runeRecipes} from "./runes.mjs";
 export const THRESHOLDS=HARVEST_THRESHOLDS;
 export const TITLES=["Novice","Beginner","Apprentice","Journeyman","Artisan","Expert","Specialist","Master","Grandmaster","Virtuoso"];
 // Preserve Cooking's original ranks 1–20, join the common XP curve at rank 25.
-export const COOKING_THRESHOLDS=Object.freeze([0,20,45,75,110,150,195,245,300,360,425,495,570,650,735,825,920,1020,1125,1235,...Array.from({length:4},(_,i)=>Math.round(1235+(HARVEST_THRESHOLDS[24]-1235)*(i+1)/5)),...HARVEST_THRESHOLDS.slice(24)]);
+export const COOKING_THRESHOLDS=HARVEST_THRESHOLDS;
 export const thresholdsFor=k=>k==="harvesting"?HARVEST_THRESHOLDS:k==="mining"?MINING_THRESHOLDS:k==="cooking"?COOKING_THRESHOLDS:k==="fishing"?FISHING_THRESHOLDS:THRESHOLDS;
 // Stored flags may contain null, undefined or numeric strings after manual edits.
 export const normalizeProfessionXP=x=>{
@@ -158,7 +158,7 @@ export const textileRank=tier=>[1,2,4,6,8,10][CLOTH_TIERS.indexOf(tier)]??1;
 for(const [i,tier] of CLOTH_TIERS.entries()){
  const id=clothId(tier),label=tier==="common"?"Linen Cloth":tier[0].toUpperCase()+tier.slice(1)+" Cloth";
  MATERIALS[id]=m(label,tier,"fiber cloth woven-textile");
- RECIPES[i===0?"weave-cloth":"weave-cloth-"+tier]=r("tailoring","Weave "+label,textileRank(tier),{["tag:plant-fiber:"+tier+":exact"]:2},10+i*5,mat(id),{fixedMaterialTier:true,source:"trainer"});
+ RECIPES[i===0?"weave-cloth":"weave-cloth-"+tier]=r("tailoring","Weave "+label,textileRank(tier),{["tag:plant-fiber:"+tier+":exact"]:2},10+i*5,mat(id,2),{fixedMaterialTier:true,source:"trainer"});
 }
 RECIPES["spin-thread"]=r("tailoring","Spin Thread",1,{"tag:plant-fiber:common:exact":1},5,mat("thread",2),{fixedMaterialTier:true});
 
@@ -308,10 +308,10 @@ for(const [key,name,category,metal] of weaponFamilies){
  for(let i=0;i<forgeGrades.length;i++){
   if(i===0&&key==="dagger")continue;
   const tier=forgeGrades[i],rank=i===0?(category.startsWith("martial")?3:1):TIER_RANKS[i]+(category.startsWith("martial")?2:0);
-  const label=forgeNames[i]+name,tag="tag:forge-metal:"+tier+":exact",ingredients={[tag]:metal+i};
+  const label=forgeNames[i]+name,tag="tag:forge-metal:"+tier+":exact",ingredients={[tag]:metal+Math.floor((i+1)/2)};
   if(category.endsWith("R")){ingredients.thread=2+i;ingredients.wood=3+i;}
   else if(metal>=4)ingredients["armor-straps"]=1;
-  addProgressionRecipe("forge-"+key+"-"+tier,r("blacksmithing",label,rank,ingredients,60+30*i,{lookup:name,name:label,type:"weapon",system:{type:{value:category}}},{source:i>=4?"drop":rank===1?"starter":"trainer",constructionRank:[1,2,4,6,8,10][i],runeStructure:[tag],qualitySetsRarity:true,gearCategory:"weapon",xp:10+i*5}));
+  addProgressionRecipe("forge-"+key+"-"+tier,r("blacksmithing",label,rank,ingredients,60+30*i,{lookup:name,name:label,type:"weapon",system:{type:{value:category}}},{source:rank===1?"starter":"trainer",constructionRank:[1,2,4,6,8,10][i],runeStructure:[tag],qualitySetsRarity:true,gearCategory:"weapon",xp:10+i*5}));
  }
 }
 const armorFamilies=[
@@ -326,9 +326,9 @@ for(const [key,name,type,profession] of armorFamilies){
   const tier=forgeGrades[i],rank=Math.max(base.rank,TIER_RANKS[i]+(type==="heavy"&&key==="plate-armor"?3:0));if(i===1&&base.rank>10)continue;
   const tag=(profession==="blacksmithing"?"tag:forge-metal":profession==="tailoring"?"tag:cloth":"tag:cured-leather")+":"+tier+":exact";
   const ingredients={...base.ingredients};const primary=Object.keys(ingredients).find(k=>k.startsWith(profession==="blacksmithing"?"tag:forge-metal":profession==="tailoring"?"tag:cloth":"tag:cured-leather"));if(!primary)continue;
-  ingredients[tag]=ingredients[primary]+i;delete ingredients[primary];
+  ingredients[tag]=ingredients[primary]+Math.floor((i+1)/2);delete ingredients[primary];
   const label=(profession==="blacksmithing"?forgeNames:hideNames)[i]+name;
-  addProgressionRecipe("upgrade-"+key+"-"+tier,r(profession,label,rank,ingredients,base.minutes+30*i,{lookup:base.output.lookup??name,name:label,type:"equipment",system:{type:{value:type}}},{source:i>=4?"drop":"trainer",armorTrade:true,gearCategory:"armor",runeStructure:[tag],qualitySetsRarity:true,xp:12+i*6}));
+  addProgressionRecipe("upgrade-"+key+"-"+tier,r(profession,label,rank,ingredients,base.minutes+30*i,{lookup:base.output.lookup??name,name:label,type:"equipment",system:{type:{value:type}}},{source:"trainer",armorTrade:true,gearCategory:"armor",runeStructure:[tag],qualitySetsRarity:true,xp:12+i*6}));
  }
 }
 for(const [id,name,rank,tier,herbs] of [["greater","Potion of Greater Healing",12,"uncommon",3],["superior","Potion of Superior Healing",25,"rare",4],["supreme","Potion of Supreme Healing",38,"epic",5]]){
