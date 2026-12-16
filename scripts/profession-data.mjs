@@ -374,7 +374,7 @@ for(const [id,recipe] of Object.entries(RECIPES)){
  // All paid recipe runs are comparable by tier and cost; batch output does
  // not multiply XP. Long, material-intensive crafts earn a modest premium.
  const band=professionTierRank(recipe.rank),units=Object.values(recipe.ingredients??{}).reduce((n,q)=>n+Number(q||0),0);
- const base=[12,16,21,26,32,38][band],premium=Math.min(12,Math.max(0,Math.floor((units-3)*1.5)));
+ const base=[12,15,18,23,28,35][band],premium=Math.min(8,Math.max(0,Math.floor((units-3)*1.25)));
  recipe.xp=base+premium;
 }
 // Rankable endgame refinements keep established talent keys and earned points.
