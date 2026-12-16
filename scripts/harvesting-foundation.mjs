@@ -6,12 +6,12 @@ export function migrateHarvesting(s){
  p.talents={};p.harvestingRevision=2;return s;
 }
 export function legacyBotanyTalent(key){return /^3-[0-3]$/.test(key??"")?"2-"+key.slice(2):undefined;}
-export const MATERIAL_LEVELS={common:0,uncommon:3,rare:6,epic:10,legendary:16,mythic:24};
+export const MATERIAL_LEVELS={common:0,uncommon:2,rare:5,epic:9,legendary:13,mythic:18};
 export const MATERIAL_TIERS=Object.freeze(Object.keys(MATERIAL_LEVELS));
 const rarityThresholds=Object.entries(MATERIAL_LEVELS).reverse();
 export function rarityForMaterialLevel(level){const n=Number(level);return rarityThresholds.find(([,min])=>n>=min)?.[0]??"common";}
 // Material-level bands use the full fifty-rank profession curve.
-const RANK_THRESHOLDS=[0,3,5,6,8,10,13,16,20,24];
+const RANK_THRESHOLDS=[0,2,3,5,7,9,11,13,16,18];
 export function rankForMaterialLevel(level){const n=Number(level);for(let i=RANK_THRESHOLDS.length-1;i>0;i--)if(n>=RANK_THRESHOLDS[i])return professionRecipeRank(i+1);return 1;}
 const legacyRanks={common:1,uncommon:2,rare:4,epic:6,legendary:8,mythic:10};
 // Migrate on read: do not replace tile IDs, material definitions or harvest claims.
