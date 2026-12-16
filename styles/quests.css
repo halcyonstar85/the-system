@@ -17,3 +17,45 @@
 .ts-q-progress label.ts-q-state-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,120px);gap:4px 8px;align-items:center}
 .ts-q-state-row>span{min-width:0;overflow-wrap:anywhere}.ts-q-state-row>select{width:100%;min-width:0;font-size:12px}
 .ts-q-state-row>small{grid-column:1/-1;white-space:normal;font-size:10px;opacity:.8}
+
+/* Limit the quest editor to the viewport, including its native header/footer.
+   DialogV2 uses a form; support both a form.window-content and a nested form. */
+.application.ts-q-editor-dialog{
+ max-height:calc(100vh - 32px)!important;
+ max-height:calc(100dvh - 32px)!important;
+ max-width:calc(100vw - 24px);
+ min-height:0;
+ display:flex;
+ flex-direction:column;
+}
+.ts-q-editor-dialog > .window-header{flex:0 0 auto}
+.ts-q-editor-dialog > .window-content,
+.ts-q-editor-dialog > .window-content > form{
+ display:flex;
+ flex-direction:column;
+ flex:1 1 auto;
+ min-height:0;
+ overflow:hidden;
+}
+.ts-q-editor-dialog .dialog-content{
+ flex:1 1 auto;
+ min-height:0;
+ overflow-y:auto;
+ overflow-x:hidden;
+ overscroll-behavior:contain;
+ padding-bottom:8px;
+}
+.ts-q-editor-dialog .ts-q-editor{flex:0 0 auto;min-width:0}
+.ts-q-editor-dialog :is(.window-content,form):has(> .ts-q-editor) > .ts-q-editor{
+ flex:1 1 auto;
+ min-height:0;
+ overflow-y:auto;
+ overflow-x:hidden;
+ overscroll-behavior:contain;
+ padding-bottom:8px;
+}
+.ts-q-editor-dialog .ts-q-editor > *{flex-shrink:0}
+.ts-q-editor-dialog :is(.dialog-buttons,.form-footer,footer){
+ flex:0 0 auto;
+ margin-top:4px;
+}
