@@ -1,4 +1,4 @@
-import {packedItemAccess} from "./inventory-storage.mjs";
+import {packedItemAccess,isInventoryItem} from "./inventory-storage.mjs";
 import {tileContains,tileCenter} from "./map-geometry.mjs";
 import {anchorPartySearch} from "./party-search-position.mjs";
 import {searchIdentity,searchMember,searchMemberKey,joinSearch,leaveSearch,partyInvestigation} from "./party-investigation.mjs";
@@ -21,6 +21,19 @@ const pointIn=(point,t,g,tile=false)=>point.x>=Number(t.x)&&point.x<=Number(t.x)
 const tokenVisible=t=>!t.document.hidden&&t.visible!==false;
 const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
 const chestImage="modules/the-system/assets/professions/loot-chest.svg";
+// NPC equipment and carried goods are fixed drops independent of Investigation.
+export function guaranteedCorpseItems(actor,makeId=uid){
+ const rows=[];
+ for(const source of actor?.items??[]){
+  if(!isInventoryItem(source)||source.type==="weapon"&&["natural","unarmed"].includes(source.system?.type?.value))continue;
+  const quantity=Number(source.system?.quantity??1);
+  if(!Number.isSafeInteger(quantity)||quantity<1)continue;
+  const item=droppedItemData(source.toObject?.()??source,quantity);
+  if(item.flags?.[ID])for(const key of ["inventoryBagSlot","inventoryBaseBackpack","inventoryStarterBackpack"])delete item.flags[ID][key];
+  rows.push({id:makeId(),kind:"item",quantity,item,guaranteed:true});
+ }
+ return rows;
+}
 export const isEmptyLootChest=data=>!!data&&!data.pending&&Array.isArray(data.rows)&&!data.rows.some(row=>Number(row.quantity)>0);
 export function corpseLootStatus(state,chest){
  return chest&&!isEmptyLootChest(chest)?{label:"Open Loot Chest",detail:"Collect the remaining shared loot"}:chest?{label:"Loot searched",detail:"All treasure has been collected",disabled:true}:state?.status==="complete"?{label:"Loot searched",detail:"This corpse has already been searched",disabled:true}:state?.status==="pending"?{label:"Loot search pending",detail:"GM review required",disabled:true}:state?.status==="ready"?{label:"Recover Loot Chest",detail:"Use the original Investigation result"}:state?.status==="recruiting"?{label:"Party Search",detail:"Join or manage the active search"}:{label:"Loot",detail:"Lead a party Investigation search"};
@@ -178,6 +191,7 @@ export function createCorpseLoot(api){
     const investigation=partyInvestigation({...searchMember(leader,state.leader.user),total:leadTotal},assists,dc);
     requireAuthority();
     const rows=await generate(info,investigation.total,bestiary,role);requireAuthority();
+     rows.push(...guaranteedCorpseItems(corpse.actor));
     // A combat catch is a guaranteed bonus fish after defeat, not a second
     // reward at hook time. The existing shared corpse receipt prevents duplicates.
     const fish=flag(corpse,"combatCatchReward");if(fish){const item=api.clean(clone(fish));rows.push({id:uid(),kind:"item",quantity:1,item});}
@@ -191,10 +205,10 @@ export function createCorpseLoot(api){
   }finally{locks.delete(key);}
  }
  async function upgradeBlankRows(tile,data){
-  if(data.ground||data.pending||!data.rows?.some(r=>r.kind==="item"&&needsLootVariant(r.item)))return data;
+  if(data.ground||data.pending||!data.rows?.some(r=>r.kind==="item"&&!r.guaranteed&&needsLootVariant(r.item)))return data;
   const rows=[];let changed=false;
   for(const row of data.rows){
-   if(row.kind!=="item"||!needsLootVariant(row.item)){rows.push(row);continue;}
+   if(row.kind!=="item"||row.guaranteed||!needsLootVariant(row.item)){rows.push(row);continue;}
    try{const item=api.clean(await api.native(row.item.name,row.item.type));if(needsLootVariant(item)||lootTier(item.system?.rarity)>lootTier(row.item.system?.rarity))throw Error("Invalid replacement");rows.push({...row,item});changed=true;}
    catch(e){rows.push(row);console.warn(ID,"Legacy loot template requires an installed matching item",row.item.name,e.message);}
   }
@@ -224,11 +238,11 @@ export function createCorpseLoot(api){
    data=await upgradeBlankRows(tile,data);
    const row=data.rows.find(r=>r.id===rowId),q=Number(quantity);
    if(!row||!Number.isInteger(q)||q<1||q>row.quantity)throw Error("That loot is no longer available.");
-   if(!data.ground&&row.kind==="item"&&needsLootVariant(row.item))throw Error("This loot needs a specific 2014 spell or item variant from an installed compendium.");
+   if(!data.ground&&!row.guaranteed&&row.kind==="item"&&needsLootVariant(row.item))throw Error("This loot needs a specific 2014 spell or item variant from an installed compendium.");
    const claim={id:uid(),actor:a.uuid,row:rowId,quantity:q};
    await tile.setFlag(ID,CHEST,{...data,pending:claim});
    // The actor receipt and reward are written in the same actor transaction.
-   await api.grant(a,row,q,claim.id,!!data.ground);
+   await api.grant(a,row,q,claim.id,!!data.ground||!!row.guaranteed);
    const next=applyClaim(data,claim);await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);
    const remaining=summary(next,a,userId);return {view:remaining,received:{...summary({...data,rows:[{...row,quantity:q}]},a,userId).rows[0]}};
   }finally{locks.delete(key);}
