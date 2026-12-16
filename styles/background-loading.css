@@ -1,0 +1,14 @@
+/* A client-local, click-through S.I.D.E. indicator; never replaces Foundry's bar. */
+#ts-side-background-loading[hidden]{display:none!important}
+#ts-side-background-loading{position:fixed;z-index:10001;top:5px;left:50%;transform:translateX(-50%);width:min(390px,64vw);display:flex;align-items:center;gap:10px;padding:6px 12px;color:#c9f1ff;background:linear-gradient(105deg,#102a3af5,#0a1c2af5);border:1px solid #69b5d6a8;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);box-shadow:0 0 12px #51caff40;pointer-events:none;user-select:none;box-sizing:border-box;font-family:inherit}
+#ts-side-background-loading .ts-background-emblem{display:grid;place-items:center;flex:0 0 27px;color:#91e4ff;filter:drop-shadow(0 0 4px #6ed7ff90)}
+#ts-side-background-loading .ts-background-emblem svg{display:block;width:27px;height:27px}
+#ts-side-background-loading .ts-background-loading-copy{min-width:0;flex:1;display:grid;gap:5px}
+#ts-side-background-loading .ts-background-loading-copy>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap;overflow:hidden;font-size:10px;letter-spacing:1px;line-height:1.15}
+#ts-side-background-loading strong{font-weight:700;color:#e1f8ff}
+#ts-side-background-loading [data-loading-title]{font-size:9px;color:#9dd8ef;overflow:hidden;text-overflow:ellipsis}
+#ts-side-background-loading .ts-background-loading-track{height:5px;position:relative;overflow:hidden;background:#06121d;border:1px solid #397c9c;border-radius:2px;box-shadow:0 0 5px #64d8ff30}
+#ts-side-background-loading .ts-background-loading-track i{height:100%;width:32%;display:block;background:linear-gradient(90deg,#2584b200,#59d8ff,#e1faff,#59d8ff,#2584b200);box-shadow:0 0 7px #5bdcff;animation:ts-background-loading-scan 1.5s linear infinite}
+@keyframes ts-background-loading-scan{from{transform:translateX(-100%)}to{transform:translateX(315%)}}
+@media(prefers-reduced-motion:reduce){#ts-side-background-loading .ts-background-loading-track i{animation:none;transform:translateX(105%)}}
+@media(max-width:600px){#ts-side-background-loading{width:min(390px,85vw)}#ts-side-background-loading .ts-background-loading-copy>div:first-child{letter-spacing:.35px}}
