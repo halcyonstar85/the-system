@@ -59,3 +59,7 @@
  flex:0 0 auto;
  margin-top:4px;
 }
+
+.ts-q-hud header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ts-q-hud .ts-q-untrack{pointer-events:auto;flex:none;width:22px;height:22px;min-height:0;line-height:18px;padding:0;color:#b8e8fa;background:#102c3c;border:1px solid #527f98;border-radius:3px;font-size:16px;cursor:pointer}
+.ts-q-hud .ts-q-untrack:hover{color:#fff;border-color:#9deaff}

@@ -74,7 +74,7 @@ async function respond(a,id,accept){
  if(!a.isOwner)throw Error("You do not own this character.");
  return serial(a,async()=>{const patch=questResponsePatch(a,id,accept);if(!patch)return false;await a.update(patch);return true;});
 }
-async function setTracked(a,id){if(!a.isOwner)throw Error("Not your character.");if(id&&questStatus(entries(a)[id])!=="active")throw Error("Only active quests can be tracked.");await a.setFlag(ID,"trackedQuest",id);}
+async function setTracked(a,id){if(!a.isOwner)throw Error("Not your character.");if(id&&(!Object.hasOwn(catalog(),id)||questStatus(entries(a)[id])!=="active"))throw Error("Only active quests can be tracked.");await a.setFlag(ID,"trackedQuest",id);}
 
 // A persistent offered flag doubles as the reconnect-safe notification queue.
 let currentOffer=null,offerQueued=false;
@@ -83,7 +83,7 @@ let hud=null,hudActor=null,manager=null;
 function presentOffers(explicitActor=null,explicitId=null){
  if(currentOffer?.root.isConnected)return;
  for(const a of explicitActor?[explicitActor]:questOfferRecipients(game.user,owned(),[])){
-  const q=explicitId?entries(a)[explicitId]:Object.values(entries(a)).find(q=>q.status==="offered");if(q?.status!=="offered")continue;
+  const templates=catalog(),q=explicitId?entries(a)[explicitId]:Object.values(entries(a)).find(q=>q.status==="offered"&&Object.hasOwn(templates,q.id));if(q?.status!=="offered"||!Object.hasOwn(templates,q.id))continue;
   const root=document.createElement("dialog");root.className="ts-q-offer ccs-skin-dialog";root.setAttribute("aria-label",q.title);
   root.innerHTML='<header><small>THE SYSTEM // '+esc(TYPES[q.type]).toUpperCase()+'</small><h2>'+esc(q.title)+'</h2><div>'+esc(a.name)+'</div></header>'+(q.giver?'<div class="ts-q-giver"><img src="'+esc(q.giver.img||"icons/svg/mystery-man.svg")+'" alt=""><div><small>QUEST GIVER</small><b>'+esc(q.giver.name)+'</b></div></div>':"")+'<main>'+details(q)+'</main><footer>'+button("accept",mandatory(q)?"Confirm":"Accept Quest")+(mandatory(q)?"":button("decline","Decline"))+'</footer>';
   currentOffer={root,actor:a,id:q.id};document.body.append(root);root.addEventListener("cancel",e=>e.preventDefault());
@@ -92,7 +92,7 @@ function presentOffers(explicitActor=null,explicitId=null){
  }
 }
 function closeOffer(){const o=currentOffer;currentOffer=null;if(o){o.root.close();o.root.remove();}}
-function scheduleOffers(){if(offerQueued)return;offerQueued=true;queueMicrotask(()=>{offerQueued=false;if(currentOffer){const q=entries(currentOffer.actor)[currentOffer.id];if(q?.status!=="offered")closeOffer();else{const main=currentOffer.root.querySelector("main");if(main){const html=details(q);if(main.innerHTML!==html)main.innerHTML=html;}}}presentOffers();});}
+function scheduleOffers(){if(offerQueued)return;offerQueued=true;queueMicrotask(()=>{offerQueued=false;if(currentOffer){const q=entries(currentOffer.actor)[currentOffer.id];if(q?.status!=="offered"||!Object.hasOwn(catalog(),currentOffer.id))closeOffer();else{const main=currentOffer.root.querySelector("main");if(main){const html=details(q);if(main.innerHTML!==html)main.innerHTML=html;}}}presentOffers();});}
 function drag(root,handle,save){
  handle.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,input,select,textarea"))return;e.preventDefault();const r=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;handle.setPointerCapture(e.pointerId);
  const move=e=>{root.style.left=Math.max(0,Math.min(windowViewport(root).innerWidth-root.offsetWidth,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(windowViewport(root).innerHeight-root.offsetHeight,e.clientY-dy))+"px";};
@@ -150,7 +150,32 @@ export function openQuestLog(a){
  root.addEventListener("click",async e=>{const b=e.target.closest("[data-q-action]");if(!b||b.disabled)return;try{if(["active","completed"].includes(b.dataset.qAction)){w.tab=b.dataset.qAction;w.selected=null;paintLog(a);}else if(b.dataset.qAction==="select"){w.selected=b.dataset.id;paintLog(a);}else if(b.dataset.qAction==="track"){const id=tracked(a)===w.selected?"":w.selected;await setTracked(a,id);hudActor=a;try{localStorage.setItem(hudActorKey(),a.uuid);}catch{}paintHUD();}}catch(err){catchUI(err);}});
  paintLog(a);
 }
-const hasTrackedQuest=a=>!!a?.isOwner&&questStatus(entries(a)[tracked(a)])==="active";
+// A tracker requires both a live template and an active character record.
+export function trackedQuestRecord(a,templates){
+ const id=tracked(a);if(!id||!Object.hasOwn(templates,id))return null;
+ const q=entries(a)[id];return questStatus(q)==="active"?q:null;
+}
+export function staleQuestTrackerPatch(a,templates){
+ const id=tracked(a);if(!id||trackedQuestRecord(a,templates))return null;
+ // Only remove an orphan copy that was actually tracked. Preserve completed
+ // advancement credit and unrelated historical records.
+ if(!Object.hasOwn(templates,id)&&Object.hasOwn(entries(a),id))return questRemovalPatch(a,id,{preserveAdvancement:true});
+ return {["flags."+ID+".trackedQuest"]:""};
+}
+const repairingTrackers=new Set();
+function repairTracker(a,templates=catalog()){
+ if(!game.ready||!isGM()||!a?.uuid||a.type!=="character"||repairingTrackers.has(a.uuid)||deletingTemplates.has(tracked(a))||!staleQuestTrackerPatch(a,templates))return;
+ repairingTrackers.add(a.uuid);
+ serial(a,async()=>{
+  if(!isGM()||deletingTemplates.has(tracked(a)))return;
+  const patch=staleQuestTrackerPatch(a,catalog());if(patch)await a.update(patch);
+ }).catch(e=>console.warn(ID,"Stale quest tracker cleanup",a.uuid,e)).finally(()=>repairingTrackers.delete(a.uuid));
+}
+function scanStaleTrackers(){
+ if(!game.ready||!isGM())return;
+ const templates=catalog();for(const a of actorList())repairTracker(a,templates);
+}
+const hasTrackedQuest=a=>!!a?.isOwner&&!!trackedQuestRecord(a,catalog());
 function preferredActor(){
  const selected=(canvas?.tokens?.controlled??[]).map(t=>t.actor).find(a=>a?.type==="character"&&a.isOwner);
  const assigned=game.user.character?.isOwner?game.user.character:null;
@@ -164,19 +189,19 @@ function clampQuestHUD(){
  hud.style.top=Math.max(0,Math.min(innerHeight-b.height,b.top))+"px";
 }
 function paintHUD(){
- if(!hudActor?.isOwner)hudActor=preferredActor();const a=hudActor,q=entries(a)[tracked(a)];
+ if(!hudActor?.isOwner)hudActor=preferredActor();const a=hudActor,q=trackedQuestRecord(a,catalog());
  if(!q||questStatus(q)!=="active"){hud?.remove();hud=null;return;}
  if(!hud?.isConnected){
  hud=document.createElement("aside");hud.className="ts-q-hud";hud.setAttribute("aria-label","Tracked quest");hud.style.left=Math.max(0,innerWidth-550)+"px";hud.style.top="105px";
- const header=document.createElement("header");header.textContent="QUEST OBJECTIVES";hud.append(header,document.createElement("div"));document.body.append(hud);
+ const header=document.createElement("header");header.textContent="QUEST OBJECTIVES";const stop=document.createElement("button");stop.type="button";stop.className="ts-q-untrack";stop.textContent="×";stop.title="Stop tracking quest";stop.setAttribute("aria-label","Stop tracking quest");stop.addEventListener("click",async()=>{try{if(hudActor?.isOwner)await setTracked(hudActor,"");paintHUD();}catch(e){catchUI(e);}});header.append(stop);hud.append(header,document.createElement("div"));document.body.append(hud);
  const key=ID+":quest-hud-position:"+game.world.id+":"+game.user.id;try{const p=JSON.parse(localStorage.getItem(key)||"null");if(Number.isFinite(p?.left)&&Number.isFinite(p?.top)){hud.style.left=Math.max(0,Math.min(innerWidth-hud.offsetWidth,p.left))+"px";hud.style.top=Math.max(0,Math.min(innerHeight-60,p.top))+"px";}}catch{}
  drag(hud,header,()=>{try{const r=hud.getBoundingClientRect();localStorage.setItem(key,JSON.stringify({left:r.left,top:r.top}));}catch{}});
- header.title="Drag to move objectives";header.addEventListener("dblclick",()=>openQuestLog(hudActor));
+ header.title="Drag to move objectives";header.addEventListener("dblclick",e=>{if(!e.target.closest("button"))openQuestLog(hudActor);});
  }
  hud.lastElementChild.innerHTML='<h3>'+esc(q.title)+'</h3>'+(q.summary?'<p>'+esc(q.summary)+'</p>':"")+objectiveHTML(q);
  clampQuestHUD();
 }
-function refresh(a){if(a?.type!=="character")return;paintLog(a);if(hudActor?.uuid===a.uuid)hudActor=a;else if(!hudActor||!tracked(hudActor))hudActor=preferredActor();paintHUD();scheduleOffers();if(manager?.root.isConnected&&(manager.progressActor===a.uuid||Object.hasOwn(entries(a),manager.id)))paintManager();}
+function refresh(a){if(a?.type!=="character")return;repairTracker(a);paintLog(a);if(hudActor?.uuid===a.uuid)hudActor=a;else if(!hudActor||!tracked(hudActor))hudActor=preferredActor();paintHUD();scheduleOffers();if(manager?.root.isConnected&&(manager.progressActor===a.uuid||Object.hasOwn(entries(a),manager.id)))paintManager();}
 
 // GM quest catalog and authoring. A quest ID is stable; issued snapshots are not overwritten.
 export function objectiveRows(previous,texts,newId){
@@ -322,15 +347,15 @@ async function syncAdvancement(a){
  }finally{advancementSync.delete(a.uuid);}
 }
 function scanAdvancement(){if(!isGM())return;for(const a of actorList())syncAdvancement(a).catch(e=>console.warn(ID,"Profession advancement quest",e));}
-Hooks.once("init",()=>game.settings.register(ID,CAT,{scope:"world",config:false,type:Object,default:{},onChange:()=>{if(manager?.root.isConnected)paintManager();if(game.ready)scanAdvancement();}}));
+Hooks.once("init",()=>game.settings.register(ID,CAT,{scope:"world",config:false,type:Object,default:{},onChange:()=>{if(manager?.root.isConnected)paintManager();if(game.ready){paintHUD();scheduleOffers();scanStaleTrackers();scanAdvancement();}}}));
 Hooks.once("ready",async()=>{
  const m=game.modules.get(ID);Object.assign(m.api??={},{openQuestLog,openQuestManager});
- try{const uuid=localStorage.getItem(hudActorKey());hudActor=uuid?await byActor(uuid):null;}catch{}if(!hudActor?.isOwner||(game.user.isGM&&!hasTrackedQuest(hudActor)))hudActor=preferredActor();paintHUD();scheduleOffers();scanAdvancement();
+ try{const uuid=localStorage.getItem(hudActorKey());hudActor=uuid?await byActor(uuid):null;}catch{}if(!hudActor?.isOwner||(game.user.isGM&&!hasTrackedQuest(hudActor)))hudActor=preferredActor();paintHUD();scheduleOffers();scanStaleTrackers();scanAdvancement();
  window.addEventListener("resize",clampQuestHUD);
 });
 Hooks.on("updateActor",(a,changes)=>{if(!questActorChange(changes))return;refresh(a);if(isGM())syncAdvancement(a).catch(e=>console.warn(ID,"Profession advancement quest",e));});
 Hooks.on("updateToken",(t,changes)=>{if(tokenPositionOnly(changes))return;if(t.actor?.isOwner&&t.actor.type==="character"){refresh(t.actor);if(isGM())syncAdvancement(t.actor).catch(e=>console.warn(ID,"Profession advancement quest",e));}});
-Hooks.on("canvasReady",()=>{if(!hudActor?.isOwner||(game.user.isGM&&!hasTrackedQuest(hudActor)))hudActor=preferredActor();paintHUD();scheduleOffers();scanAdvancement();});
+Hooks.on("canvasReady",()=>{if(!hudActor?.isOwner||(game.user.isGM&&!hasTrackedQuest(hudActor)))hudActor=preferredActor();paintHUD();scheduleOffers();scanStaleTrackers();scanAdvancement();});
 Hooks.on("controlToken",(t,controlled)=>{if(controlled&&t.actor?.type==="character"&&t.actor.isOwner){if(!game.user.isGM||hasTrackedQuest(t.actor)||!hasTrackedQuest(hudActor))hudActor=game.user.isGM&&!hasTrackedQuest(t.actor)?preferredActor():t.actor;paintHUD();if(game.user.isGM&&manager?.root.isConnected){manager.progressActor=t.actor.uuid;manager.progressId=null;paintManager();}}scheduleOffers();});
 Hooks.on("deleteActor",a=>{logs.get(a.uuid)?.root.remove();logs.delete(a.uuid);if(hudActor?.uuid===a.uuid){hudActor=null;paintHUD();}});
 
