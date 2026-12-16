@@ -42,8 +42,8 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 function dragonProfile(info){
  const age=info.dragonAge||"adult",rank=({wyrmling:0,young:1,adult:2,ancient:3,greatwyrm:4})[age]??2;
  const tiers=["common","uncommon","rare","epic","legendary","mythic"],tier=i=>tiers[Math.min(5,Math.max(0,i))],q=[2,4,8,12,16][rank];
- const common={meat:row(tier(rank>=2?rank-1:0),Math.max(1,Math.floor(q/3)),q,95),bone:row(tier(rank),1,Math.max(2,Math.floor(q/2)),80),tooth:row(tier(rank),1,Math.max(2,Math.floor(q/2)),70),blood:row(tier(rank),1,Math.max(2,Math.floor(q/2)),75),hide:row(tier(rank),1,q,75),scale:row(tier(rank+1),1,q,60),horn:row(tier(rank),1,2,65),claw:row(tier(rank),1,4,70),gland:one(tier(rank+1),30),heart:one(tier(rank+2),15)};
- if(rank>=2)common.elemental=row(tier(rank+1),1,2,45);
+ const common={meat:row(tier(rank>=2?rank-1:0),[1,3,5,8,12][rank],[2,6,10,16,24][rank],95),bone:row(tier(rank),[1,2,3,5,7][rank],[2,4,6,10,14][rank],80),tooth:row(tier(rank),1,Math.max(2,Math.floor(q/2)),70),blood:row(tier(rank),1,Math.max(2,Math.floor(q/2)),75),hide:row(tier(rank),[1,2,4,6,8][rank],q,75),scale:row(tier(rank+1),[1,2,4,6,8][rank],q,60),horn:row(tier(rank),1,2,65),claw:row(tier(rank),1,4,70),gland:one(tier(rank+1),30),heart:one(tier(rank+2),15)};
+ if(rank>=1)common.elemental=row(tier(rank+1),[0,1,1,2,3][rank],[0,1,3,4,6][rank],45);
  return common;
 }
 export function builtinProfile(info){
@@ -68,7 +68,7 @@ export function alignHarvestProfile(info,profile,materials={}){
   const r=typeof raw==="number"?{quantity:raw}:raw;if(!r)continue;
   const old=Math.max(0,MATERIAL_TIERS.indexOf(r.rarity??materials[key]?.rarity));
   if(r.unique){out[key]={...r,rarity:MATERIAL_TIERS[Math.min(old,Math.min(5,tier+1))]};continue;}
-  const ordinary=structural.has(key),food=key==="meat",grade=ordinary?tier:Math.max(Math.max(0,tier-1),Math.min(old,tier));
+  const ordinary=structural.has(key),food=key==="meat",essence=(materials[key]?.tags??[]).includes("essence"),grade=ordinary||food||essence?tier:Math.max(Math.max(0,tier-1),Math.min(old,tier));
   const max=Math.max(1,Number(r.quantity)||1),min=Math.min(max,Math.max(1,Number(r.minimum)||1));
   out[key]={...r,rarity:MATERIAL_TIERS[grade],quantity:max,minimum:min,chance:ordinary?Math.max(chances[tier],Number(r.chance)||0):food?Math.max(80,Number(r.chance)||0):r.chance};
  }
