@@ -1,6 +1,6 @@
 import {GATHERING} from "./foraging-rules.mjs";
 import {sideConfirm,sidePrompt,sideChoice,bankTransferOptions} from "./side-dialogs.mjs";
-import {POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,replacePrimaryBackpack,isBackpackReplacement,isPrimaryBackpack,backpackCapacity,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,displayedInventoryZones,inventoryDragScrollVelocity,highlightInventoryDragSlot,inventoryActionPosition,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
+import {inventoryAvailabilityCheck,POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,replacePrimaryBackpack,isBackpackReplacement,isPrimaryBackpack,backpackCapacity,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,displayedInventoryZones,inventoryDragScrollVelocity,highlightInventoryDragSlot,inventoryActionPosition,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
 import {isSpellScroll,castSpellScroll,canOfferCopy,copyScrollToSpellbook} from "./spell-scrolls.mjs";
 import {shatterEffectDescription} from "./shatter-effects.mjs";
 import {materialInfoHTML} from "./material-knowledge.mjs";
@@ -62,7 +62,7 @@ const label=(x)=>game.i18n.localize(x?.label??x??"");
 function trait(t,config={}){if(!t)return "—";const values=Array.from(t.value??[]).map(k=>label(config[k]??k));return [...values,t.custom].filter(Boolean).join(", ")||"—";}
 function languages(a){const t=a.system.traits?.languages;return t?.labels?.languages?.join(", ")||trait(t,CONFIG.DND5E.languages);}
 function sense(a){const s=a.system.attributes.senses??{};const types=[["truesight","eye-low-vision","Truesight"],["blindsight","satellite-dish","Blindsight"],["tremorsense","wave-square","Tremorsense"],["darkvision","moon","Darkvision"]];const active=types.filter(([k])=>Number(s[k])>0);return {icon:active[0]?.[1]??"eye",title:active.map(([k,,n])=>n+" "+s[k]+" "+(s.units??"ft")).concat(s.special||[]).join(", ")||"Normal vision"};}
-function activities(a,type){const out=[];for(const item of a.items){if(["class","race","background","subclass"].includes(item.type)||!inventoryAvailable(item))continue;if(type==="passive"){if(item.type==="feat")out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
+function activities(a,type){const out=[],available=inventoryAvailabilityCheck(a);for(const item of a.items){if(["class","race","background","subclass"].includes(item.type)||!available(item))continue;if(type==="passive"){if(item.type==="feat")out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
 const universal={action:["Attack","Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object"],reaction:["Opportunity Attack"],bonus:[]};
 
 const actionText={
@@ -113,7 +113,8 @@ async function useItemOptions(item,event,w){
 async function basicAction(w,name,event){const a=w.actor;if(activeShell(a)){ui.notifications.warn("Emerge from Shell Defense before taking another action.");return;}
  if(name==="Attack"||name==="Opportunity Attack"){
  const choices=[];
- for(const item of a.items){if(!inventoryAvailable(item)||item.type==="spell"||item.type==="weapon"&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.type!=="attack"||!activity.canUse)continue;if(name==="Opportunity Attack"&&(activity.attack?.type?.value!=="melee"||item.type!=="weapon"&&!/unarmed strike/i.test(item.name)))continue;choices.push(["basicattack:"+item.id+":"+activity.id,item.name+(activity.name&&activity.name!==item.name?" — "+activity.name:""),abilityArtwork(item,activity)]);}}
+ const available=inventoryAvailabilityCheck(a);
+ for(const item of a.items){if(!available(item)||item.type==="spell"||item.type==="weapon"&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.type!=="attack"||!activity.canUse)continue;if(name==="Opportunity Attack"&&(activity.attack?.type?.value!=="melee"||item.type!=="weapon"&&!/unarmed strike/i.test(item.name)))continue;choices.push(["basicattack:"+item.id+":"+activity.id,item.name+(activity.name&&activity.name!==item.name?" — "+activity.name:""),abilityArtwork(item,activity)]);}}
  if(!choices.some(x=>/unarmed strike/i.test(x[1])))choices.push(["unarmed:"+ (name==="Opportunity Attack"?"reaction":"action"),"Unarmed Strike","icons/skills/melee/unarmed-punch-fist.webp"]);
  pickAction(w,name,choices,event);return;
  }
@@ -121,7 +122,7 @@ async function basicAction(w,name,event){const a=w.actor;if(activeShell(a)){ui.n
  if(name==="Harvest")return game.modules.get(ID).api.harvestTarget(a);
  if(name==="Search"){pickAction(w,name,[["skill:prc","Perception",standardArtwork("Perception")],["skill:inv","Investigation",standardArtwork("Investigation")]],event);return;}
  if(name==="Hide"){await a.rollSkill({skill:"ste",event});return;}
- if(name==="Use an Object"){const choices=a.items.filter(i=>inventoryAvailable(i)&&["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object",standardArtwork("Use an Object")]);pickAction(w,name,choices,event);return;}
+ if(name==="Use an Object"){const available=inventoryAvailabilityCheck(a),choices=a.items.filter(i=>available(i)&&["equipment","consumable","tool","loot","container"].includes(i.type)).map(i=>["useitem:"+i.id,i.name,i.img]);choices.push(["announce:Use an Object","Other object",standardArtwork("Use an Object")]);pickAction(w,name,choices,event);return;}
  if(name==="Dodge"&&CONFIG.statusEffects.some(e=>e.id==="dodging")&&!a.statuses.has("dodging")){
  await a.toggleStatusEffect("dodging",{active:true});
  }
@@ -593,7 +594,7 @@ function favoriteId(a,i){return foundry.utils.buildRelativeUuid(i,a);}
 function isFavorite(a,i){return !!a.system.hasFavorite?.(favoriteId(a,i));}
 async function toggleFavorite(a,i){const id=favoriteId(a,i);if(a.system.hasFavorite(id))return a.system.removeFavorite(id);return a.system.addFavorite({type:"item",id});}
 function favoriteStrip(a){
- const items=a.items.filter(i=>isFavorite(a,i)&&inventoryAvailable(i)).sort((x,y)=>x.name.localeCompare(y.name));
+ const available=inventoryAvailabilityCheck(a),items=a.items.filter(i=>isFavorite(a,i)&&available(i)).sort((x,y)=>x.name.localeCompare(y.name));
  if(!items.length)return "";
  return '<div class="ccs-favorites-strip"><small>Favorites</small><div>'+items.map(i=>btn(i.type==="spell"||i.system.activities?.size?"useitem:"+i.id:"item:"+i.id,i.name,'<img'+rarityAttribute(itemRarity(i,game.user.isGM))+' src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')).join("")+'</div></div>';
 }

@@ -1,7 +1,8 @@
-import {inventoryAvailable,isStorageBag} from "./inventory-storage.mjs";
+import {inventoryAvailabilityCheck,isStorageBag} from "./inventory-storage.mjs";
 import {openCharacter,equipHUDItem,runActorShortcut,shortcutDragData,combatTurnState,endActorTurn,END_TURN_ICON} from "./character-sheet.mjs";
 import {abilityArtwork,standardArtwork,actionGlyph,skillProficiencyClass,basicActionArtwork} from "./ability-artwork.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
+import {tokenPositionOnly} from "./refresh-scope.mjs";
 const ID="the-system",SETTING="actorActionHUD",LAYOUT="actorActionHUDLayout";
 const CATS={attack:["Attack","swords"],magic:["Magic","wand-magic-sparkles"],feature:["Feature","bolt"],utility:["Utility","dice-d20"],inventory:["Inventory","box-open"]};
 const UTILITY={saves:"Saves",skills:"Skills",tools:"Tools",checks:"Checks",rest:"Rest",actions:"Actions",macros:"Macros"};
@@ -27,7 +28,7 @@ function rowItem(i,group,meta="",action="use"){return {id:"item:"+i.id,item:i,na
 function uses(i){const u=i.system.uses;if(!u||!(Number(u.max)>0))return "";return Math.max(0,Number(u.max)-Number(u.spent??0))+"/"+u.max;}
 function spellLevel(i){const n=Number(i.system.level)||0;return n===0?"Cantrips":"Level "+n;}
 function getRows(a,cat,sub){
- const items=[...a.items].filter(i=>inventoryAvailable(i)&&!isStorageBag(i)),s=a.system,results=[];
+ const needsItems=cat!=="utility"||sub==="tools",available=inventoryAvailabilityCheck(a),items=needsItems?[...a.items].filter(i=>!isStorageBag(i)&&available(i)):[],s=a.system,results=[];
  if(cat==="attack"){
   for(const i of equippedWeapons(items)){const aTypes=itemActions(i).filter(x=>x.type==="attack");const dmg=i.system.damage?.base?.formula??"";results.push(rowItem(i,"Equipped weapons",[dmg,uses(i)].filter(Boolean).join(" · "),aTypes.length||i.system.activities?.size?"use":"inspect"));}
   if(!results.some(r=>r.item.system.identifier==="unarmed-strike"))results.push({id:"unarmed",name:"Unarmed Strike",img:standardArtwork("Unarmed Strike")||"icons/skills/melee/unarmed-punch-fist.webp",group:"Basic attacks",action:"unarmed"});
@@ -181,6 +182,6 @@ for(const hook of ["createCombat","updateCombat","deleteCombat","createCombatant
 Hooks.on("controlToken",schedule);Hooks.on("canvasReady",schedule);Hooks.on("canvasTearDown",remove);
 Hooks.on("updateActor",a=>{if(actor?.uuid===a.uuid)schedule();});
 for(const hook of ["createItem","updateItem","deleteItem","createActiveEffect","updateActiveEffect","deleteActiveEffect"])Hooks.on(hook,d=>{if(d.parent?.uuid===actor?.uuid||d.parent?.parent?.uuid===actor?.uuid)schedule();});
-Hooks.on("updateToken",t=>{if(t.actor?.uuid===actor?.uuid)schedule();});
+Hooks.on("updateToken",(t,changes)=>{if(!tokenPositionOnly(changes)&&t.actor?.uuid===actor?.uuid)schedule();});
 Hooks.on("ccsCaptureLayout",snapshot=>{snapshot.hud??={};const a=railGeometry()?.anchor;snapshot.hud.actorActions={...layout,left:a?.left??layout.left,top:a?.top??layout.top};});
 Hooks.on("ccsApplyLayout",snapshot=>{const p=snapshot.hud?.actorActions;if(p&&Number.isFinite(p.left)&&Number.isFinite(p.top))game.settings.set(ID,LAYOUT,{...layout,left:p.left,top:p.top}).catch(console.error);});

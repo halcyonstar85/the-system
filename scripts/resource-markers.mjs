@@ -1,4 +1,4 @@
-import {nodeDiscovered,discoveryViewers,discoveryLimited,gmDiscoveryInspection} from "./resource-discovery.mjs";
+import {nodeDiscovered,discoveryLimited,gmDiscoveryInspection} from "./resource-discovery.mjs";
 import {mapToClient,canvasView} from "./map-geometry.mjs";
 import {miningRank} from "./mining-talents.mjs";
 import {NODE_ART} from "./resource-node-art.mjs";
@@ -22,21 +22,21 @@ function visible(point){return gmDiscoveryInspection(canvas,game.user)||!canvas.
 function screenPoint(point){return mapToClient(canvas,point,canvasView(canvas));}
 export function installResourceMarkers(api){
  const fades=new Map(),overlays=new Map(),concealed=new Map();
- let frame=0,queued=0,activeScene=null;
+ let frame=0,queued=0,activeScene=null,fullRefresh=false;
  function restore(entry){if(entry.mesh&&!entry.mesh.destroyed)entry.mesh.alpha=entry.base;}
  function restoreDiscovery(entry){if(entry.mesh&&!entry.mesh.destroyed)entry.mesh.renderable=entry.renderable;}
- function clear(){for(const entry of concealed.values())restoreDiscovery(entry);concealed.clear();for(const entry of fades.values())restore(entry);fades.clear();for(const e of overlays.values())e.el.remove();overlays.clear();if(frame)cancelAnimationFrame(frame);if(queued)cancelAnimationFrame(queued);frame=queued=0;activeScene=null;}
+ function clear(){for(const entry of concealed.values())restoreDiscovery(entry);concealed.clear();for(const entry of fades.values())restore(entry);fades.clear();for(const e of overlays.values())e.el.remove();overlays.clear();if(frame)cancelAnimationFrame(frame);if(queued)cancelAnimationFrame(queued);frame=queued=0;activeScene=null;fullRefresh=false;}
  function overlay(key,point,kind,rank,scale){
   let entry=overlays.get(key);
   if(!entry){const el=document.createElement(kind==="corpse"?"img":"div");el.className=kind==="corpse"?"ts-world-corpse-marker":kind==="leviathan"?"ts-world-leviathan-aura":"ts-world-resource-rank";el.setAttribute("aria-hidden","true");if(kind==="corpse"){el.src=NODE_ART.corpse;el.alt="";}document.body.append(el);entry={el};overlays.set(key,entry);}
   Object.assign(entry,{point,kind,scale});
-  if(kind==="rank")entry.el.textContent="Rank "+rank;
+  if(kind==="rank"&&entry.el.textContent!=="Rank "+rank)entry.el.textContent="Rank "+rank;
   return entry;
  }
- function place(entry){
+ function place(entry,rect){
   const p=screenPoint(entry.point),el=entry.el;
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!visible(entry.point)){el.style.visibility="hidden";return;}
-  const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view,r=view?.getBoundingClientRect();
+  const r=rect;
   if(r&&(p.x<r.left||p.x>r.right||p.y<r.top||p.y>r.bottom)){el.style.visibility="hidden";return;}
   el.style.visibility="visible";el.style.left=p.x+"px";el.style.top=p.y+"px";
   if(entry.kind==="corpse"||entry.kind==="leviathan"){
@@ -47,6 +47,11 @@ export function installResourceMarkers(api){
    if(size<=0){el.style.visibility="hidden";return;}
    el.style.width=el.style.height=size+"px";
   }
+ }
+ function projectOverlays(){
+  if(!overlays.size)return;
+  const view=document.getElementById("board")??canvas.app?.canvas??canvas.app?.view,rect=view?.getBoundingClientRect();
+  for(const entry of overlays.values())place(entry,rect);
  }
  function animate(){
   frame=0;const now=performance.now();let running=false;
@@ -60,9 +65,13 @@ export function installResourceMarkers(api){
  function refresh(){
   queued=0;if(!canvas?.ready||!canvas.scene)return;
   if(activeScene!==canvas.scene.id){clear();activeScene=canvas.scene.id;}
-  const actor=selectedActor(),state=actor?api.state(actor):null,hasSelection=!!actor||(canvas.tokens?.controlled??[]).length>0,keep=new Set(),nodeTiles=new Set(),discoveryTiles=new Set(),inspect=gmDiscoveryInspection(canvas,game.user),observers=inspect?[]:discoveryViewers(canvas,game.user,a=>actor?.uuid===a.uuid?state:api.state(a));
+  const actor=selectedActor(),hasSelection=!!actor||(canvas.tokens?.controlled??[]).length>0,keep=new Set(),nodeTiles=new Set(),discoveryTiles=new Set(),inspect=gmDiscoveryInspection(canvas,game.user);
+  // Discovery is based on the persisted reveal flag, not passive proximity.
+  // Profession state is only needed for rank labels, and at most once.
+  let state,readState=false;
+  const rankVisible=node=>{if(!readState){state=actor?api.state(actor):null;readState=true;}return nodeRankVisible(node,state,game.user.isGM,hasSelection);};
   for(const node of api.nodes()){
-   const discovered=nodeDiscovered(node,observers,canvas.scene,{gm:inspect});
+   const discovered=nodeDiscovered(node,[],canvas.scene,{gm:inspect}),spent=exhausted(node,api.used(node));
    if(node.tileId){
     const tile=canvas.tiles?.get(node.tileId),mesh=tile?.mesh;
     if(mesh&&!mesh.destroyed){
@@ -75,7 +84,7 @@ export function installResourceMarkers(api){
      }
      let entry=fades.get(node.tileId);
      if(entry&&entry.mesh!==mesh){restore(entry);fades.delete(node.tileId);entry=null;}
-     const hidden=exhausted(node,api.used(node));
+     const hidden=spent;
      if(hidden){
       if(!entry){entry={mesh,base:Number(mesh.alpha),from:1,to:0,start:performance.now()};fades.set(node.tileId,entry);}
       else if(entry.to!==0){entry.from=entry.base?mesh.alpha/entry.base:0;entry.to=0;entry.start=performance.now();}
@@ -83,8 +92,8 @@ export function installResourceMarkers(api){
      }else if(entry){restore(entry);fades.delete(node.tileId);}
     }
    }
-   if(discovered&&node.leviathan&&!exhausted(node,api.used(node))&&visible({x:node.x,y:node.y})){const key="leviathan:"+node.id;keep.add(key);const tile=canvas.scene.tiles.get(node.tileId);overlay(key,{x:node.x,y:node.y},"leviathan",0,Number(tile?.width??canvas.scene.grid?.size*2??200));}
-   if(discovered&&!node.locationRules&&(actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM,hasSelection)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
+   if(discovered&&node.leviathan&&!spent&&visible({x:node.x,y:node.y})){const key="leviathan:"+node.id;keep.add(key);const tile=canvas.scene.tiles.get(node.tileId);overlay(key,{x:node.x,y:node.y},"leviathan",0,Number(tile?.width??canvas.scene.grid?.size*2??200));}
+   if(discovered&&!spent&&!node.locationRules&&(actor||game.user.isGM)&&rankVisible(node)&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
     const key="rank:"+node.id;keep.add(key);
     const tile=node.tileId?canvas.scene.tiles.get(node.tileId):null;
     overlay(key,{x:node.x,y:node.y-Number(tile?.height??canvas.scene.grid?.size??100)*.39},"rank",node.rank??1,0);
@@ -94,16 +103,21 @@ export function installResourceMarkers(api){
   for(const [key,entry] of fades)if(!nodeTiles.has(key)){restore(entry);fades.delete(key);}
   for(const token of canvas.tokens?.placeables??[]){
    const doc=token.document,center=token.center;
-   if(doc.hidden||token.visible===false||!center||!visible(center)||!api.corpseAvailable(doc,actor))continue;
+   if(doc.hidden||token.visible===false||!center||!api.corpseAvailable(doc,actor)||!visible(center))continue;
    const key="corpse:"+token.id;keep.add(key);
    const size=Number(canvas.scene.grid?.size)||100;
    overlay(key,{x:center.x,y:center.y},"corpse",0,size);
   }
-  for(const [key,entry] of overlays){if(!keep.has(key)){entry.el.remove();overlays.delete(key);}else place(entry);}
+  for(const [key,entry] of overlays){if(!keep.has(key)){entry.el.remove();overlays.delete(key);}}
+  projectOverlays();
   if(!frame&&[...fades.values()].some(e=>performance.now()-e.start<FADE))frame=requestAnimationFrame(animate);
  }
- function queue(){if(!queued)queued=requestAnimationFrame(()=>{try{refresh();}catch(e){console.debug(ID,"Resource marker refresh",e);}});}
- for(const hook of ["canvasReady","canvasPan","controlToken","updateActor","updateToken","refreshToken","createToken","deleteToken","updateTile","refreshTile","createTile","deleteTile","updateScene","updateWorldTime","updateUser","sightRefresh"])Hooks.on(hook,queue);
+ function queue(projectOnly=false){
+  if(!projectOnly)fullRefresh=true;
+  if(!queued)queued=requestAnimationFrame(()=>{queued=0;const full=fullRefresh;fullRefresh=false;try{if(full||activeScene!==canvas?.scene?.id)refresh();else if(canvas?.ready)projectOverlays();}catch(e){console.debug(ID,"Resource marker refresh",e);}});
+ }
+ Hooks.on("canvasPan",()=>queue(true));
+ for(const hook of ["canvasReady","controlToken","updateActor","updateToken","refreshToken","createToken","deleteToken","updateTile","refreshTile","createTile","deleteTile","updateScene","updateWorldTime","updateUser","sightRefresh"])Hooks.on(hook,()=>queue());
  Hooks.on("canvasTearDown",clear);
  queue();
 }

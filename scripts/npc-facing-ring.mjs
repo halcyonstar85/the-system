@@ -28,11 +28,12 @@ export function activeRingCombatant(token,combat){
  if(combatScene&&sceneId&&combatScene!==sceneId)return null;
  const list=combat.combatants;
  if(!list)return null;
- return Array.from(typeof list.values==="function"?list.values():list).find(c=>{
+ for(const c of typeof list.values==="function"?list.values():list){
   const id=c.tokenId??c.token?.id;
   const scene=c.sceneId??c.scene?.id??c.token?.parent?.id??combatScene;
-  return id===token.document.id&&(!scene||!sceneId||scene===sceneId);
- })??null;
+  if(id===token.document.id&&(!scene||!sceneId||scene===sceneId))return c;
+ }
+ return null;
 }
 export function ringPresentation(token,gm=false,combat=globalThis.game?.combat,dispositionEnabled=true){
  if(token?.actor?.type!=="npc"||token.isPreview||token.destroyed||token.document?.hidden&&!gm||Number(token.actor.system?.attributes?.hp?.value??1)<=0)return null;
@@ -86,6 +87,7 @@ function paint(g,w,h,color){
 }
 function sync(token){
  if(!token||!globalThis.canvas?.scene)return;
+ if(token.actor?.type!=="npc"){dispose(token);return;}
  const presentation=ringPresentation(token,game.user.isGM,game.combat,game.settings.get(ID,SETTING));
  if(!presentation){dispose(token);return;}
  const w=Number(token.w),h=Number(token.h);
@@ -118,6 +120,15 @@ function refreshAll(){
  for(const t of entries.keys())if(!live.has(t))dispose(t);
  for(const t of live)sync(t);
 }
+function refreshVisible(){
+ // Sight changes affect visibility, not disposition, size or facing geometry.
+ for(const [token,row] of entries){
+  if(token.destroyed||row.graphic.destroyed){dispose(token);continue;}
+  const visible=token.visible!==false&&token.isVisible!==false&&token.renderable!==false&&token.mesh?.visible!==false&&token.mesh?.renderable!==false;
+  if(row.graphic.visible!==visible)row.graphic.visible=visible;
+ }
+}
+Hooks.on("sightRefresh",refreshVisible);
 let queued=false;
 function queueAll(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;refreshAll();});}
 Hooks.once("init",()=>game.settings.register(ID,SETTING,{name:"NPC disposition and facing rings",hint:"Show disposition rings for NPC combatants during a started encounter. Blue trainer rings remain active independently. The chevron indicates the front.",scope:"world",config:true,type:Boolean,default:true,onChange:queueAll}));
@@ -127,5 +138,5 @@ Hooks.on("destroyToken",dispose);
 Hooks.on("deleteToken",doc=>{for(const t of entries.keys())if(t.document?.uuid===doc.uuid)dispose(t);});
 Hooks.on("updateToken",doc=>{if(doc.object)sync(doc.object);});
 Hooks.on("updateActor",actor=>{for(const t of canvas?.tokens?.placeables??[])if(t.actor?.uuid===actor.uuid||t.document?.actorId===actor.id)sync(t);});
-for(const hook of ["canvasReady","sightRefresh","createCombat","combatStart","combatEnd","updateCombat","createCombatant","updateCombatant","deleteCombatant","deleteCombat"])Hooks.on(hook,queueAll);
+for(const hook of ["canvasReady","createCombat","combatStart","combatEnd","updateCombat","createCombatant","updateCombatant","deleteCombatant","deleteCombat"])Hooks.on(hook,queueAll);
 Hooks.on("canvasTearDown",clear);

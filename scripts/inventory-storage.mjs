@@ -337,9 +337,19 @@ export function routeInventoryWrites(a,creates,updates,deletes=new Set()){
  for(const row of rows)if(isInventoryItem(row)&&apply(row,id(row)))updates.set(id(row),row);
  for(let n=0;n<creates.length;n++)apply(creates[n],"incoming-"+n);
 }
-export function inventoryAvailable(item){
+export function inventoryAvailable(item,view=null){
  if(!isInventoryItem(item)||!item?.actor||item.actor.type!=="character"||!flag(item.actor,INIT)&&!isPotion(item))return true;
- const v=inventoryView(item.actor),loc=v.where.get(id(item));return isPotion(item)?loc===POTION_BELT_KEY:isPreparedLocation(v,loc)||loc==="equipped";
+ const v=view??inventoryView(item.actor),loc=v.where.get(id(item));return isPotion(item)?loc===POTION_BELT_KEY:isPreparedLocation(v,loc)||loc==="equipped";
+}
+// A fresh, lazy snapshot for one synchronous render/list-building pass only.
+// Never retain this for an action, transaction or across document updates.
+export function inventoryAvailabilityCheck(actor,build=inventoryView){
+ let view=null;
+ return item=>{
+  if(!isInventoryItem(item)||!item?.actor||item.actor.type!=="character"||!flag(item.actor,INIT)&&!isPotion(item))return true;
+  if(item.actor!==actor)return inventoryAvailable(item);
+  return inventoryAvailable(item,view??=build(actor));
+ };
 }
 export function requirePrepared(item){if(item&&!inventoryAvailable(item))throw Error(isPotion(item)?"Transfer this potion to an equipped potion belt before using it.":"Unpack this item into prepared inventory before using or equipping it.");}
 // Each slot is a real item document. Keep the first document's ID so hotbar,
