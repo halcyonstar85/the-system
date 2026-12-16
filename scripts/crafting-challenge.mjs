@@ -1,7 +1,8 @@
+import {professionTierRank} from "./profession-rank-band.mjs";
 import {nativeItemRarity} from "./item-rarity-frame.mjs";
 export const NATIVE_TIERS=["common","uncommon","rare","veryRare","legendary","artifact"];
 export const rarityIndex=v=>Math.max(0,NATIVE_TIERS.indexOf(v));
-export const challengeDifficulty=(r,rarity,quality=0)=>Math.max(0,Math.min(5,Math.max(rarityIndex(rarity),Number(quality)||0,Math.ceil((Number(r.rank)||1)/2)-1)));
+export const challengeDifficulty=(r,rarity,quality=0)=>Math.max(0,Math.min(5,Math.max(rarityIndex(rarity),Number(quality)||0,professionTierRank(r.rank))));
 const H=(name,tool,ms=1400)=>({kind:"hold",name,tool,ms}),T=(name,tool)=>({kind:"timing",name,tool}),C=(name,tool,answer,...wrong)=>({kind:"choose",name,tool,answer,options:[answer,...wrong]}),W=(name,tool,ms)=>({kind:"wait",name,tool,ms});
 const JOBS={
  mining:[C("Load the crucible","Furnace","Ore and fuel","Empty crucible","Discard the ore"),T("Regulate the furnace temperature","Bellows"),H("Skim impurities from the molten metal","Crucible",1700),T("Pour the molten metal into ingot molds","Ingot molds"),T("Control the final cooling","Cooling rack")],
