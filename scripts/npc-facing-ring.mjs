@@ -2,6 +2,13 @@
 // never modify the native combat turn marker or the token's texture/ring.
 const ID="the-system",SETTING="npcFacingRings";
 const entries=new Map();
+export const TRAINER_RING_COLOR=0x43b9ff;
+// Use the same world actor designation as trainerConfig, including unlinked tokens.
+export function isTrainerToken(token,actors=globalThis.game?.actors){
+ const actor=token?.actor;if(actor?.type!=="npc")return false;
+ const base=actors?.get(token.document?.actorId??actor.id)??actor.baseActor??actor;
+ return (base.getFlag?.(ID,"professionTrainer")??base.flags?.[ID]?.professionTrainer)?.enabled===true;
+}
 export const DISPOSITION_COLORS=Object.freeze({"-1":0xf05252,"0":0xf2d34f,"1":0x52d983});
 export const npcRingColor=(disposition,gm=false)=>Number(disposition)===-2?(gm?DISPOSITION_COLORS[0]:null):DISPOSITION_COLORS[Number(disposition)]??null;
 export const facingAngle=degrees=>Math.PI/2+(Number(degrees)||0)*Math.PI/180;
@@ -27,10 +34,16 @@ export function activeRingCombatant(token,combat){
   return id===token.document.id&&(!scene||!sceneId||scene===sceneId);
  })??null;
 }
-export function ringEligible(token,gm=false,combat=globalThis.game?.combat){
+export function ringPresentation(token,gm=false,combat=globalThis.game?.combat,dispositionEnabled=true){
+ if(token?.actor?.type!=="npc"||token.isPreview||token.destroyed||token.document?.hidden&&!gm||Number(token.actor.system?.attributes?.hp?.value??1)<=0)return null;
+ if(Number(token.document?.disposition)===-2&&!gm)return null;
  const combatant=activeRingCombatant(token,combat);
- return !!combatant&&token?.actor?.type==="npc"&&!token.isPreview&&!token.destroyed&&(!token.document?.hidden||gm)&&!combatant.isDefeated&&!combatant.defeated&&Number(token.actor.system?.attributes?.hp?.value??1)>0&&npcRingColor(token.document?.disposition,gm)!==null;
+ if(combatant?.isDefeated||combatant?.defeated||token.combatant?.isDefeated||token.combatant?.defeated)return null;
+ if(isTrainerToken(token))return {color:TRAINER_RING_COLOR,facing:true};
+ const color=npcRingColor(token.document?.disposition,gm);
+ return dispositionEnabled&&combatant&&color!==null?{color,facing:true}:null;
 }
+export function ringEligible(token,gm=false,combat=globalThis.game?.combat){return !!ringPresentation(token,gm,combat);}
 function dispose(token){
  const row=entries.get(token);if(!row)return;
  entries.delete(token);
@@ -73,7 +86,8 @@ function paint(g,w,h,color){
 }
 function sync(token){
  if(!token||!globalThis.canvas?.scene)return;
- if(!game.settings.get(ID,SETTING)||!ringEligible(token,game.user.isGM)){dispose(token);return;}
+ const presentation=ringPresentation(token,game.user.isGM,game.combat,game.settings.get(ID,SETTING));
+ if(!presentation){dispose(token);return;}
  const w=Number(token.w),h=Number(token.h);
  if(!(w>0&&h>0)||!token.mesh)return;
  let row=entries.get(token);
@@ -88,13 +102,15 @@ function sync(token){
  // The transparent centre leaves the portrait untouched. Foundry manages
  // the parent visibility and movement; no DOM overlay or per-frame timer.
  if(g.parent!==token){token.addChildAt(g,0);}
- const color=npcRingColor(token.document.disposition,game.user.isGM),signature=w+":"+h+":"+color;
+ const color=presentation.color,signature=w+":"+h+":"+color;
  if(row.signature!==signature){paint(g,w,h,color);row.signature=signature;}
- g.position.set(w/2,h/2);
+ if(g.x!==w/2||g.y!==h/2)g.position.set(w/2,h/2);
  // The mesh may rotate independently of the token container. Track the
  // document's facing even for locked-rotation portrait art.
- g.rotation=facingAngle(token.document.rotation)-Math.PI/2-(Number(token.rotation)||0);
- g.visible=token.visible!==false&&token.isVisible!==false&&token.mesh.visible!==false;
+ const rotation=facingAngle(token.document.rotation)-Math.PI/2-(Number(token.rotation)||0);
+ if(g.rotation!==rotation)g.rotation=rotation;
+ const visible=token.visible!==false&&token.isVisible!==false&&token.renderable!==false&&token.mesh.visible!==false&&token.mesh.renderable!==false;
+ if(g.visible!==visible)g.visible=visible;
 }
 function refreshAll(){
  if(!globalThis.canvas?.ready)return;
@@ -104,12 +120,12 @@ function refreshAll(){
 }
 let queued=false;
 function queueAll(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;refreshAll();});}
-Hooks.once("init",()=>game.settings.register(ID,SETTING,{name:"NPC disposition and facing rings",hint:"Show holographic disposition and facing rings around NPC combatants only during a started encounter. The chevron indicates the front.",scope:"world",config:true,type:Boolean,default:true,onChange:queueAll}));
+Hooks.once("init",()=>game.settings.register(ID,SETTING,{name:"NPC disposition and facing rings",hint:"Show disposition rings for NPC combatants during a started encounter. Blue trainer rings remain active independently. The chevron indicates the front.",scope:"world",config:true,type:Boolean,default:true,onChange:queueAll}));
 Hooks.on("drawToken",sync);
 Hooks.on("refreshToken",sync);
 Hooks.on("destroyToken",dispose);
 Hooks.on("deleteToken",doc=>{for(const t of entries.keys())if(t.document?.uuid===doc.uuid)dispose(t);});
 Hooks.on("updateToken",doc=>{if(doc.object)sync(doc.object);});
-Hooks.on("updateActor",actor=>{for(const t of canvas?.tokens?.placeables??[])if(t.actor?.uuid===actor.uuid)sync(t);});
+Hooks.on("updateActor",actor=>{for(const t of canvas?.tokens?.placeables??[])if(t.actor?.uuid===actor.uuid||t.document?.actorId===actor.id)sync(t);});
 for(const hook of ["canvasReady","sightRefresh","createCombat","combatStart","combatEnd","updateCombat","createCombatant","updateCombatant","deleteCombatant","deleteCombat"])Hooks.on(hook,queueAll);
 Hooks.on("canvasTearDown",clear);
