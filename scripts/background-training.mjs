@@ -1,5 +1,6 @@
 // Permanent occupational perks. Starting grants are applied only once.
 export const BACKGROUND_TRAINING={
+ "fresh-start":{text:"Unwritten Potential replaces occupational training: select one permitted additional feat."},
  "mining-corps-worker":{profession:"mining",xp:30,unlock:true,text:"Mining starts at Rank 2 and does not count toward the crafting profession limit."},
  "royal-scout":{text:"+5 ft. gathering node detection range."},
  "tower-guard":{text:"10% chance to preserve one supporting blacksmithing material per craft."},

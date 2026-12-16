@@ -2,6 +2,13 @@ import {BACKGROUND_TRAINING,backgroundTrainingText} from "./background-training.
 // Tower Saga campaign backgrounds. Each entry has an independent occupational feature.
 const records=[
   [
+    "Fresh Start",
+    "Unwritten Potential",
+    "You voluntarily relinquished the autobiographical memories of your former life through S.I.D.E. Memory Erasure. Your essential knowledge and cognitive abilities remain intact, but your previous identity is no longer known to you.",
+    "Choose one additional feat from Actor, Dungeon Delver, Keen Mind, Linguist, Observant or Skilled. This replaces one tool or language proficiency and grants no additional occupational perk.",
+    "fingerprint"
+  ],
+  [
     "Mining Corps Worker",
     "Extraction Specialist",
     "You have worked alongside the crews that recover crystallized magic from cleared portals.",

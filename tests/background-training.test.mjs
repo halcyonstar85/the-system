@@ -7,6 +7,6 @@ assert.equal(applyStartingTraining(s,"mining-corps-worker",null,entry),true);ass
 s={learned:{harvesting:entry()}};applyStartingTraining(s,"farmer",null,entry);assert.equal(s.learned.harvesting.xp,30);
 s={learned:{harvesting:entry()}};applyStartingTraining(s,"artisan","alchemy",entry);assert.equal(s.backgroundTraining.kit,"alchemy");assert.equal(s.learned.alchemy,undefined);
 s={learned:{harvesting:entry()}};applyStartingTraining(s,"student",null,entry);assert.equal(s.learned.alchemy,undefined);s.learned.alchemy=entry();assert.equal(redeemStartingTraining(s,"alchemy"),15);assert.equal(redeemStartingTraining(s,"alchemy"),0);assert.equal(s.learned.alchemy.xp,15);
-assert.equal(Object.keys(BACKGROUND_TRAINING).length,20);
+assert.equal(Object.keys(BACKGROUND_TRAINING).length,21);
 assert.equal(cleanFoundryReferences("a &Reference[invisible]{invisible} servant"),"a invisible servant");assert.equal(titleSpellNames("dissonant whispers, tasha's hideous laughter"),"Dissonant Whispers, Tasha's Hideous Laughter");
 assert.equal(cleanFoundryReferences("@classes.warlock.levels + @item.mod"),"warlock level + ability modifier");

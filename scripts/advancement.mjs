@@ -1,5 +1,6 @@
 import {selectedAdvancementSize} from "./creator-size.mjs";
 import {preferredBackgroundChoices,traitIdentity} from "./background-choices.mjs";
+import {isFreshStart,eligibleFreshStartFeat} from "./fresh-start.mjs";
 import {FEAT_SPELL_CLASSES,SPELL_FEATS,featSpellKey,eligibleFeatSpell,spellAdvancement,featGrantLevel,linkedSpellIds,missingSpellFeatChoices} from "./feat-choices.mjs";
 import {cleanFoundryReferences,formatRulesHTML} from "./rules-description.mjs";
 import {isInvocation,invocationEligible,invocationChoice,advancementRank,spellChoiceWithinRank} from "./invocation-rules.mjs";
@@ -507,12 +508,14 @@ async function applyFlow(flow,options={}){
  // Imported data must not expose Warlock invocation choices before the 2014 rank-2 milestone.
  if(invocations&&c.type==="feat"&&(context?.key==="warlock"||classKey==="warlock")&&rank<2)return;
  const racialFeat=["race","species"].includes(flow.item.type)&&c.type==="feat"&&(/feat/i.test(choiceTitle)||c.restriction?.type==="feat"||!c.restriction?.type);
+ const freshFeat=flow.item.type==="background"&&isFreshStart(flow.item.system.identifier)&&c.type==="feat";
  const spell=c.type==="spell",restriction=String(c.restriction?.level??"");
  const actor=a.actor,existing=new Set(Object.values(a.value.added??{}).flatMap(v=>Object.values(v??{})));
  const opts=new Map();
  const knownSelection=/signature spells|spell mastery/i.test(choiceTitle);
  const eligible=d=>{
  if(!normalProgressionOption(d))return false;
+ if(freshFeat&&!eligibleFreshStartFeat(d,actor.items))return false;
  if(c.type==="feat"&&(invocations||isInvocation(d))){const warlockRank=context?.key==="warlock"?rank:Number(actor.items.find(i=>i.type==="class"&&norm(i.system.identifier??i.name)==="warlock")?.system.levels??0);if(!permitted(d)||!invocationEligible(d,actor,warlockRank))return false;}
  if(spell&&context){const parent=flow.item.name,sub=actor.items.find(i=>i.type==="subclass"&&i.system.classIdentifier===context.key)?.name??"";if(!spellChoiceWithinRank({level:Number(d.system.level),rank,max:spellEntitlement(context.key,rank,sub).max,restriction,title:choiceTitle,parent,classKey:context.key}))return false;}
  if(spell&&!permitted(d))return false;
@@ -549,7 +552,7 @@ async function applyFlow(flow,options={}){
   for(const e of explicit)if(e?.d&&already.has(featureChoiceKey(e.d,"style")))opts.delete(norm(specialization(e.d.name)));
  }
  if(racialFeat){for(const d of await coreFeatOptions())add(d);}
- if(c.type==="feat"&&!racialFeat&&selectableOptions([...opts.values()]).length<count){for(const d of await restrictedFeaturePool(c.restriction))add(d); }
+ if(c.type==="feat"&&!racialFeat&&!freshFeat&&selectableOptions([...opts.values()]).length<count){for(const d of await restrictedFeaturePool(c.restriction))add(d); }
  if(spell&&selectableOptions([...opts.values()]).length<count&&!(isCoreFeat(flow.item)&&String(a.id).startsWith("tsFeatSpell"))){
  const registry=globalThis.dnd5e?.registry??game.dnd5e?.registry;
  const listIds=Array.from(c.restriction?.list??[]);

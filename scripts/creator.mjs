@@ -27,14 +27,15 @@ export function consolidateRacialLanguages(data){
  return data;
 }
 
-import {BACKGROUND_SLOTS,backgroundChoiceOptions,validBackgroundChoices,missingBackgroundChoices,randomBackgroundChoices,fixedBackgroundConflicts} from "./background-choices.mjs";
+import {backgroundSlots,backgroundChoiceOptions,validBackgroundChoices,missingBackgroundChoices,randomBackgroundChoices,fixedBackgroundConflicts} from "./background-choices.mjs";
 import {grantSideJumpsuit} from "./starter-clothing.mjs";
 import {backgroundTrainingText} from "./background-training.mjs";
 import {KIT_TYPES,STATION_TYPES} from "./crafting-stations.mjs";
 import {attunementIntro,preloadCreatorArt} from "./attunement-intro.mjs";
-import {classData,initialClassCatalog} from "./skill-catalogue.mjs";
+import {classData,initialClassCatalog,coreFeatOptions} from "./skill-catalogue.mjs";
 import {initialize,initialOrigin,applyInitialOrigin,rememberInitialFeatures} from "./progression.mjs";
 import {towerBackgrounds,backgroundData,backgroundFeature} from "./backgrounds.mjs";
+import {isFreshStart,eligibleBackground,randomBackgroundPool,clearIneligibleFreshStart,freshStartRequirements,freshStartAdvancement,auditFreshStart,FRESH_START_FEATS} from "./fresh-start.mjs";
 import {applySystemAdvancement,workflowWindow,workflowPage,workflowPending,workflowStatus,completeCreatorMagic,completeCreatorExpertise,skipCreatorSpellFlow,completeClassChoices,missingClassChoices,beginCreatorReview,endCreatorReview,creatorBack} from "./advancement.mjs";
 import {loadAncestries,NATIVE} from "./ancestries.mjs";
 import {bindAncestryTooltips,clearAncestryTooltips,renderFullAncestry} from "./ancestry-tooltip.mjs";
@@ -57,8 +58,8 @@ function standardizeBackground(data){
  // Preserve only reviewed occupational features, not original mechanical grants.
  const retained=Object.values(original).filter(a=>a.type==="ItemGrant"&&
  a.configuration?.items?.length===1&&/\.64N1NWh9kC1dI7zN$/.test(a.configuration.items[0].uuid));
- const trait=(name,pool)=>({_id:foundry.utils.randomID(),type:"Trait",name,level:0,configuration:{mode:"default",allowReplacements:false,grants:[],choices:[{count:2,pool}]},value:{chosen:[]}});
- const advancements=[trait("Skill Proficiencies",["skills:*"]),trait("Tools and Languages",["tool:*","languages:*"]),...retained];
+ const trait=(name,pool,count=2)=>({_id:foundry.utils.randomID(),type:"Trait",name,level:0,configuration:{mode:"default",allowReplacements:false,grants:[],choices:[{count,pool}]},value:{chosen:[]}});
+ const advancements=[trait("Skill Proficiencies",["skills:*"]),trait("Tools and Languages",["tool:*","languages:*"],isFreshStart(data.system.identifier)?1:2),...retained];
  data.system.advancement=Array.isArray(original)?advancements:Object.fromEntries(advancements.map(a=>[a._id,a]));
 }
 async function loadBackgroundOptions(){
@@ -72,7 +73,7 @@ async function loadBackgroundOptions(){
 async function runCreatorAudit(el,actor,selection,origin,api){
  const groups=[
  ["Identity & attunement",()=>auditIdentity(actor,selection,origin,progressionState(actor),api.professionState(actor).backgroundTraining)],
- ["Features & item grants",()=>auditReferences([...actor.items])],
+ ["Features & item grants",()=>[...auditReferences([...actor.items]),...auditFreshStart(actor,selection)]],
  ["Proficiencies & languages",()=>auditTraits(actor)],
  ["Class features & specializations",()=>missingClassChoices(actor,selection.class.key,1,origin??"")?["Required class choices are incomplete."]:[]],
  ["Spell access & feat grants",()=>[...auditStartingMagic(actor,selection.class.key),...(hasMissingFeatChoices(actor)?["A feat is missing required spell choices."]:[])]]];
@@ -119,7 +120,7 @@ async function openCreator(){
  },workflowPage);
  const catalog={class:classes,background:towerBackgrounds.map(b=>({...b,uuid:"tower-background:"+b.id})).sort((a,b)=>a.name.localeCompare(b.name))};
  const groups=[...ancestries.native,{name:"Extraplanar",img:"modules/the-system/assets/backgrounds/extraplanar-arrow.svg",variants:ancestries.extra.flatMap(g=>g.variants)}];
- const s={kit:null,backgroundChoices:{},backgroundKnown:[],backgroundOptions,step:"ancestry",group:null,extraGroup:null,bornOnOrenthis:null,origins:null,originIndex:null,planetName:"",race:null,raceSizes:{},class:null,background:null,name:"",surname:"",scores:[8,8,8,8,8,8]};
+ const s={kit:null,freshStartConsent:false,backgroundChoices:{},backgroundKnown:[],backgroundOptions,step:"ancestry",group:null,extraGroup:null,bornOnOrenthis:null,origins:null,originIndex:null,planetName:"",race:null,raceSizes:{},class:null,background:null,name:"",surname:"",scores:[8,8,8,8,8,8]};
  const spent=()=>s.scores.reduce((n,v)=>n+costs[v-8],0);
  el=workflowWindow();registerCreatorIdentity(el,s);let busy=false,controller,extraOverlay=null,backgroundDetail=false;
  const stages=()=>STAGES;
@@ -183,10 +184,13 @@ async function openCreator(){
   const missing=detail?[]:missingStageRequirements(s);
   if(detail&&!s.background)missing.push("Select a background.");
   if(detail&&(s.background?.training?.kit||s.background?.training?.choice)&&!s.kit)missing.push(s.background.training.choice?"Choose a crafting profession.":"Choose an artisan’s kit.");
-  if(s.step==="background"&&s.background)for(const slot of missingBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown))missing.push("Choose "+slot.label.toLowerCase()+".");
+  if(s.step==="background"&&s.background){
+   for(const slot of missingBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown,s.background.id))missing.push("Choose "+slot.label.toLowerCase()+".");
+   missing.push(...freshStartRequirements(s));
+  }
   return missing;
  }
- function valid(){return currentRequirements().length===0&&(s.step!=="background"||validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown));}
+ function valid(){return currentRequirements().length===0&&(s.step!=="background"||validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown,s.background?.id));}
  function refreshContinue(){
   const missing=currentRequirements();
   setRequirementButton(el.querySelector('[data-action="next"]'),!valid(),missing);
@@ -194,17 +198,18 @@ async function openCreator(){
  async function updateBackgroundKnown(){
   const docs=await Promise.all([s.race,s.class].map(e=>e?.uuid?fromUuid(e.uuid):null));
   s.backgroundKnown=docs.flatMap(d=>fixedBackgroundConflicts(d?.toObject?.()??d));
-  for(const slot of BACKGROUND_SLOTS){if(!backgroundChoiceOptions(slot,backgroundOptions,s.backgroundChoices,s.backgroundKnown).some(o=>o.value===s.backgroundChoices[slot.key]))delete s.backgroundChoices[slot.key];}
+  for(const slot of backgroundSlots(s.background?.id)){if(!backgroundChoiceOptions(slot,backgroundOptions,s.backgroundChoices,s.backgroundKnown).some(o=>o.value===s.backgroundChoices[slot.key]))delete s.backgroundChoices[slot.key];}
  }
  function backgroundChoiceHTML(){
-  return '<div class="ts-background-training"><h4>Background Proficiencies</h4><p>Choose two skills and two additional tool proficiencies or languages in any combination.</p>'+BACKGROUND_SLOTS.map(slot=>{
+  return '<div class="ts-background-training"><h4>Background Proficiencies</h4><p>'+(isFreshStart(s.background?.id)?"Choose two skills and one tool proficiency or language.":"Choose two skills and two additional tool proficiencies or languages in any combination.")+'</p>'+backgroundSlots(s.background?.id).map(slot=>{
    const opts=backgroundChoiceOptions(slot,backgroundOptions,s.backgroundChoices,s.backgroundKnown);
    const options=rows=>rows.map(o=>'<option value="'+esc(o.value)+'" '+(s.backgroundChoices[slot.key]===o.value?"selected":"")+'>'+esc(o.label)+'</option>').join("");
    const group=(label,rows)=>rows.length?'<optgroup label="'+esc(label)+'">'+options(rows)+'</optgroup>':"";
    return '<label>'+esc(slot.label)+'<select data-background-choice="'+esc(slot.key)+'"><option value="">Choose '+(slot.kind==="skills"?"a skill":"a tool or language")+'</option>'+(slot.kind==="skills"?options(opts):group("Tool proficiencies",opts.filter(o=>o.group==="Tool proficiency"))+group("Languages",opts.filter(o=>o.group==="Language")))+'</select></label>';
-  }).join("")+'</div>';
+  }).join("")+'</div>'+(isFreshStart(s.background?.id)?'<div class="ts-background-training"><h4>Unwritten Potential</h4><p>After ancestry and class choices, select one unlearned feat: '+esc(FRESH_START_FEATS.join(", "))+' .</p><h4>Voluntary Memory Erasure</h4><p>Autobiographical memories will be erased; essential knowledge and cognition remain intact.</p><label><input type="checkbox" id="ts-fresh-start-consent" '+(s.freshStartConsent?"checked":"")+'> I voluntarily authorize memory erasure.</label></div>':"");
  }
  function render(){
+ if(clearIneligibleFreshStart(s))backgroundDetail=false;
  clearAncestryTooltips(el);
  clearCreatorProgress(el);
  const step=s.step,scroll=el.querySelector(".ts-ancestry-list")?.scrollTop??0,mainScroll=el.querySelector(".ts-window>main")?.scrollTop??0;let body="";
@@ -227,8 +232,8 @@ async function openCreator(){
  originHTML+='</section>';
  }
  if(!backgroundDetail)body+=originHTML;
- if(!backgroundDetail&&s.background)body+='<aside class="ts-background-summary"><h3>'+esc(s.background.name)+'</h3><p>'+esc(backgroundTrainingText(s.background.id))+'</p><p>'+(validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown)&&(!(s.background.training?.kit||s.background.training?.choice)||s.kit)?"Background choices complete.":"Background choices incomplete — select the background to finish.")+'</p></aside>';
- if(!backgroundDetail)body+='<div class="ts-grid">'+catalog.background.map((e,i)=>card(e,'data-choice="'+i+'"',s.background?.uuid===e.uuid)).join("")+'</div>';
+ if(!backgroundDetail&&s.background)body+='<aside class="ts-background-summary"><h3>'+esc(s.background.name)+'</h3><p>'+esc(backgroundTrainingText(s.background.id))+'</p><p>'+(validBackgroundChoices(backgroundOptions,s.backgroundChoices,s.backgroundKnown,s.background?.id)&&(!(s.background.training?.kit||s.background.training?.choice)||s.kit)?"Background choices complete.":"Background choices incomplete — select the background to finish.")+'</p></aside>';
+ if(!backgroundDetail)body+='<div class="ts-grid">'+catalog.background.map((e,i)=>eligibleBackground(e,s)?card(e,'data-choice="'+i+'"',s.background?.uuid===e.uuid):"").join("")+'</div>';
  if(backgroundDetail&&s.background)body+='<section class="ts-background-detail-page"><div class="ts-background-detail-header"><img src="'+esc(s.background.img)+'" alt=""><div><small>SELECTED BACKGROUND</small><h3>'+esc(s.background.name)+'</h3><p>'+esc(s.background.description)+'</p></div><button type="button" data-action="change-background">Change Background</button></div><div class="ts-background-detail-columns"><section class="ts-background-perks"><div class="ts-background-training"><h4>'+esc(s.background.feature)+'</h4><p>'+esc(s.background.benefit)+'</p></div>'+'<div class="ts-background-training"><h4>Occupational Training</h4><p>'+esc(backgroundTrainingText(s.background.id))+'</p>'+((s.background.training?.kit||s.background.training?.choice)?'<label>Training Profession / Kit<select id="ts-background-kit"><option value="">Choose a profession</option>'+KIT_TYPES.map(k=>'<option value="'+esc(k)+'" '+(s.kit===k?"selected":"")+'>'+esc(s.background.training?.choice?k.charAt(0).toUpperCase()+k.slice(1):STATION_TYPES[k])+'</option>').join("")+'</select></label>':"")+'</div></section><section class="ts-background-proficiency-panel">'+backgroundChoiceHTML()+'</section></div></section>';
  if(backgroundDetail)body+=originHTML;
  }
@@ -239,6 +244,7 @@ async function openCreator(){
  const listScroll=el.querySelector(".ts-ancestry-list");if(listScroll)listScroll.scrollTop=scroll;const main=el.querySelector(".ts-window>main");if(main)main.scrollTop=mainScroll;
  el.querySelector("#ts-planet-name")?.addEventListener("input",e=>{s.planetName=e.target.value;refreshContinue();});
  for(const select of el.querySelectorAll("[data-background-choice]"))select.addEventListener("change",e=>{s.backgroundChoices[select.dataset.backgroundChoice]=e.target.value;render();});
+ el.querySelector("#ts-fresh-start-consent")?.addEventListener("change",e=>{s.freshStartConsent=e.target.checked;refreshContinue();});
  el.querySelector("#ts-background-kit")?.addEventListener("change",e=>{s.kit=e.target.value||null;refreshContinue();});
  el.querySelector("#ts-name")?.addEventListener("input",e=>{s.name=e.target.value;refreshContinue();});
  el.querySelector("#ts-surname")?.addEventListener("input",e=>{s.surname=e.target.value;});
@@ -246,7 +252,7 @@ async function openCreator(){
  function randomAttributes(){do{s.scores=keys.map(()=>8);while(spent()<27){const options=keys.map((_,i)=>i).filter(i=>s.scores[i]<15&&spent()+costs[s.scores[i]-7]-costs[s.scores[i]-8]<=27);if(!options.length)break;s.scores[pick(options)]++;}}while(spent()!==27);}
  function fate(){if(s.step==="ancestry"){const g=pick(groups.filter(g=>g.variants.length));if(!g)return;selectGroup(g);setRace(pick(g.variants));s.raceSizes=randomAncestrySizes(s.race);if(g.name==="Extraplanar")s.extraGroup=ancestries.extra.find(x=>x.variants.some(v=>v.uuid===s.race.uuid))?.name??null;}
  else if(s.step==="class"){s.class=pick(catalog.class);randomAttributes();}
- else if(s.step==="background"){s.background=pick(catalog.background);s.kit=(s.background.training?.kit||s.background.training?.choice)?pick(KIT_TYPES):null;s.backgroundChoices=randomBackgroundChoices(backgroundOptions,s.backgroundKnown);if(s.group==="Extraplanar"&&s.bornOnOrenthis===false){s.origins??=generateOrigins();s.originIndex??=Math.floor(Math.random()*s.origins.length);}}
+ else if(s.step==="background"){s.background=pick(randomBackgroundPool(catalog.background));s.freshStartConsent=false;s.kit=(s.background.training?.kit||s.background.training?.choice)?pick(KIT_TYPES):null;s.backgroundChoices=randomBackgroundChoices(backgroundOptions,s.backgroundKnown);if(s.group==="Extraplanar"&&s.bornOnOrenthis===false){s.origins??=generateOrigins();s.originIndex??=Math.floor(Math.random()*s.origins.length);}}
  }
  function bind(){controller?.abort();controller=new AbortController();el.addEventListener("click",onClick,{signal:controller.signal});render();}
  function errorPage(err,cleanupError){
@@ -271,14 +277,20 @@ async function openCreator(){
  const custom=entry.uuid.startsWith("tower-background:"),doc=custom?null:await fromUuid(entry.uuid);
  if(!custom&&!doc)throw Error("Missing compendium item: "+entry.name);
  const data=custom?backgroundData(entry):doc.toObject();delete data._id;delete data.folder;delete data.ownership;
- if(data.type==="background")standardizeBackground(data);
+ if(data.type==="background"){
+  standardizeBackground(data);
+  if(isFreshStart(entry.id)){
+   const grant=freshStartAdvancement(foundry.utils.randomID(),await coreFeatOptions());
+   if(Array.isArray(data.system.advancement))data.system.advancement.push(grant);else data.system.advancement[grant._id]=grant;
+  }
+ }
  if(data.type==="class")return classData(doc);
  if(["race","species"].includes(data.type)){data.name=entry.name;consolidateRacialLanguages(data);}
  return data;
  }));
  advance();phase="Creating draft actor";workflowStatus(el,phase,fullCharacterName(s));
  const art=creatorArtwork(s.race.img);
- draft=await Actor.create({name:fullCharacterName(s),type:"character",...(art.portrait?{img:art.portrait}:{}),prototypeToken:creatorPrototypeToken(art),ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,registeredName:{given:s.name.trim(),surname:s.surname.trim()},...(art.equipment?{equipmentArt:{path:art.equipment,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...birthRecord(s)}}});
+ draft=await Actor.create({name:fullCharacterName(s),type:"character",...(art.portrait?{img:art.portrait}:{}),prototypeToken:creatorPrototypeToken(art),ownership:{default:CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,[game.user.id]:CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER},system:{abilities:Object.fromEntries(keys.map((k,i)=>[k,{value:s.scores[i]}]))},flags:{[ID]:{draft:true,registeredName:{given:s.name.trim(),surname:s.surname.trim()},...(art.equipment?{equipmentArt:{path:art.equipment,avatarLayerStack:null}}:{}),ancestry:s.race.uuid,class:s.class.uuid,background:s.background.uuid,origin:NATIVE.includes(s.group)?"native":"extraplanar",...birthRecord(s),...(isFreshStart(s.background.id)?{voluntaryMemoryErasure:true}:{})}}});
  if(!draft)throw Error("Actor creation canceled.");advance();
  const deferredExpertise=[];
  const fixedRace=items.find(i=>["race","species"].includes(i.type));
@@ -338,7 +350,7 @@ async function openCreator(){
  if(b.dataset.group!==undefined){const g=groups[Number(b.dataset.group)];if(g?.name==="Extraplanar"){openExtraGallery();return;}if(g)selectGroup(g);}
  if(b.dataset.variant!==undefined){const g=groups.find(g=>g.name===s.group);setRace(g?.variants[Number(b.dataset.variant)]??null);}
  if(b.dataset.raceSize!==undefined)selectSize(s,b);
- if(b.dataset.choice!==undefined&&(s.step==="class"||s.step==="background")){const choice=catalog[s.step][Number(b.dataset.choice)];if(s.step==="background"&&s.background?.id!==choice.id)s.kit=null;s[s.step]=choice;if(s.step==="background"){backgroundDetail=true;el.querySelector(".ts-window>main")?.scrollTo(0,0);}}
+ if(b.dataset.choice!==undefined&&(s.step==="class"||s.step==="background")){const choice=catalog[s.step][Number(b.dataset.choice)];if(!choice||(s.step==="background"&&!eligibleBackground(choice,s)))return;if(s.step==="background"&&s.background?.id!==choice.id){s.kit=null;s.freshStartConsent=false;if(isFreshStart(choice.id))delete s.backgroundChoices.extra2;}s[s.step]=choice;if(s.step==="background"){backgroundDetail=true;el.querySelector(".ts-window>main")?.scrollTo(0,0);}}
  if(b.dataset.born==="yes"||b.dataset.born==="no")setBirthplace(s,b.dataset.born==="yes");
  if(b.hasAttribute("data-origin-reroll"))rerollOrigins(s);
  if(b.dataset.origin!==undefined&&s.group==="Extraplanar"&&s.bornOnOrenthis===false){const index=Number(b.dataset.origin);if(s.origins?.[index])s.originIndex=index;}
