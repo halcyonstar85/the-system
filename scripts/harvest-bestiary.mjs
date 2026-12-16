@@ -1,5 +1,5 @@
 import {readCreature,sourceMaterial} from "./material-origins.mjs";
-import {MATERIAL_TIERS} from "./harvesting-foundation.mjs";
+import {MATERIAL_TIERS,rarityForMaterialLevel} from "./harvesting-foundation.mjs";
 import {edibleProfile} from "./edible-materials.mjs";
 import {compileProperties} from "./inherent-properties.mjs";
 import {materialFamilies} from "./material-families.mjs";
@@ -58,14 +58,30 @@ export function builtinProfile(info){
  if(info.type==="aberration"){const m=profiles[17];if(m[0].test(info.name))return {kind:"Individual",profile:clone(m[1])};}
  return null;
 }
+// Upgrade ordinary anatomy to the creature's material band, preserving named
+// anatomy, unique drops, and explicit GM overrides. Quantity remains bounded.
+export function alignHarvestProfile(info,profile,materials={}){
+ const tier=MATERIAL_TIERS.indexOf(rarityForMaterialLevel(info.cr)),out={};
+ const chances=[90,85,80,78,73,68];
+ const structural=new Set(["bone","tooth","horn","claw","tusk","hide","scale","chitin","fur","feather","silk","wood","scrap","gear"]);
+ for(const [key,raw] of Object.entries(profile??{})){
+  const r=typeof raw==="number"?{quantity:raw}:raw;if(!r)continue;
+  const old=Math.max(0,MATERIAL_TIERS.indexOf(r.rarity??materials[key]?.rarity));
+  if(r.unique){out[key]={...r,rarity:MATERIAL_TIERS[Math.min(old,Math.min(5,tier+1))]};continue;}
+  const ordinary=structural.has(key),food=key==="meat",grade=ordinary?tier:Math.max(Math.max(0,tier-1),Math.min(old,tier));
+  const max=Math.max(1,Number(r.quantity)||1),min=Math.min(max,Math.max(1,Number(r.minimum)||1));
+  out[key]={...r,rarity:MATERIAL_TIERS[grade],quantity:max,minimum:min,chance:ordinary?Math.max(chances[tier],Number(r.chance)||0):food?Math.max(80,Number(r.chance)||0):r.chance};
+ }
+ return out;
+}
 export function resolveBestiary(info,c,stored={},legacyProfile=null){
  const saved=stored.overrides?.[creatureKey(info)];
  if(saved)return {kind:"GM override",profile:clone(saved)};
- const builtin=builtinProfile(info);if(builtin)return builtin;
+ const builtin=builtinProfile(info);if(builtin)return {...builtin,profile:alignHarvestProfile(info,builtin.profile,c.materials)};
  const profile=edibleProfile(info,legacyProfile??c.profiles?.[info.type]??{});
  const scaled={};for(const [k,raw] of Object.entries(profile)){const r=typeof raw==="number"?{quantity:raw}:raw;if(!r||!c.materials[k])continue;scaled[k]={...r,rarity:r.rarity??c.materials[k].rarity??"common"};}
  if(!Object.keys(scaled).length)scaled.relic=one("common",55);
- return {kind:"Automatic fallback",profile:scaled};
+ return {kind:"Automatic fallback",profile:alignHarvestProfile(info,scaled,c.materials)};
 }
 export function bestiaryRows(info,c,profile){
  return Object.entries(profile).flatMap(([k,raw])=>{const rule=typeof raw==="number"?{quantity:raw}:raw;if(!c.materials[k]||!rule||Number(rule.quantity??0)<=0)return [];const {id,material}=sourceMaterial(k,c.materials[k],info,rule);return [{key:k,id,material,rule}];});
