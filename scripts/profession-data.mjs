@@ -2,7 +2,7 @@ import {paceRecipe,TIER_RANKS,professionTierRank} from "./profession-rank-band.m
 import {GIZZARD_BAIT_ID,gizzardBaitMaterial} from "./gizzard-bait.mjs";
 import {FISHING_THRESHOLDS,fishingTitle} from "./fishing-progression.mjs";
 import {immersiveItemDescription} from "./crafted-weapon-rank.mjs";
-import {bagData,utilityBackpackData,potionBeltData,BAG_TIERS,SPECIAL_BAGS} from "./inventory-storage.mjs";
+import {bagData,universalBagData,utilityBackpackData,potionBeltData,BAG_TIERS,SPECIAL_BAGS} from "./inventory-storage.mjs";
 import {FISHING_BRANCHES,FISHING_CAPSTONE,fishingTalentReady,fishingPoints} from "./fishing-talents.mjs";
 import {MINING_BRANCHES,MINING_NEUTRALS,MINING_CAPSTONE,MINING_THRESHOLDS,miningPoints,miningTalentReady,miningTitle} from "./mining-talents.mjs";
 import {materialIcon,craftedIcon} from "./item-icons.mjs";
@@ -227,6 +227,11 @@ for(const [i,tier] of BAG_TIERS.entries())for(const profession of [null,...Objec
  RECIPES["inventory-bag-"+tier+"-"+(profession??"general")]=r("tailoring",output.name,rank,ingredients,10+i*15,output,{directOutput:true,inventoryBag:true,fixedMaterialTier:true});
 }
 
+// Universal bags are a distinct item line with the former secondary capacity.
+for(const [i,tier] of BAG_TIERS.entries()){
+ const standard=RECIPES["inventory-bag-"+tier+"-general"],output=universalBagData(i);
+ RECIPES["inventory-bag-"+tier+"-universal"]=r("tailoring",output.name,standard.rank,{...standard.ingredients},standard.minutes,output,{directOutput:true,inventoryBag:true,fixedMaterialTier:true,source:i===0?"starter":"trainer"});
+}
 // Utility backpacks preserve the matching primary capacity, adding one
 // universal equipment slot. The basic variant is the first starter upgrade.
 for(const [i,tier] of BAG_TIERS.entries()){

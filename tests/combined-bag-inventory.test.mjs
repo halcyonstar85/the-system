@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {inventoryView,bagData,displayedInventoryZones,inventoryDragScrollVelocity,highlightInventoryDragSlot,inventoryActionPosition,inventoryDropDestination,storageSlotDropPlan,PACKED_KEY,POTION_BELT_KEY} from "../scripts/inventory-storage.mjs";
-const ID="the-system",equip=(id,p,slot)=>({...bagData(0,p),_id:id,flags:{[ID]:{...bagData(0,p).flags[ID],inventoryBagEquipped:true,inventoryBagSlot:slot}}});
+import {inventoryView,bagData,universalBagData,displayedInventoryZones,inventoryDragScrollVelocity,highlightInventoryDragSlot,inventoryActionPosition,inventoryDropDestination,storageSlotDropPlan,PACKED_KEY,POTION_BELT_KEY} from "../scripts/inventory-storage.mjs";
+const ID="the-system",equip=(id,p,slot)=>{const data=p?bagData(0,p):universalBagData(0);return {...data,_id:id,flags:{[ID]:{...data.flags[ID],inventoryBagEquipped:true,inventoryBagSlot:slot}}};};
 const row=(id,loc,quantity=1)=>({_id:id,name:"Fishing Bait",type:"consumable",system:{quantity,rarity:"common"},flags:{[ID]:{inventoryLocation:loc,inventorySlotPosition:0}}});
 const a={items:[equip("fish","fishing",0),equip("general",null,1),row("back","prepared",30),row("extra","fish",20),row("packed",PACKED_KEY,10)],system:{abilities:{str:{mod:2}}}};
 test("default backpack lists only base backpack and active equipped bags in slot order",()=>{
