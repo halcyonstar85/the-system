@@ -67,7 +67,30 @@ export function applyInherentGear(data,category,materials){
   data.effects??=[];if(data.effects.some(e=>e.changes?.some(c=>c.key==="system.traits.dr.value"&&c.value===value)))continue;
   data.effects.push({name:"Inherent "+value+" resistance",img:"icons/svg/aura.svg",transfer:true,disabled:false,changes:[{key:"system.traits.dr.value",mode:2,value,priority:20}]});applied.push({kind:"resistance",value,label:"Resistance to "+value+" damage"});
  }
+ // Multiple units of the same material do not multiply its property.
+ if(category==="weapon"){
+  const byType=new Map();
+  for(const p of props.filter(p=>p.kind==="extraDamage")){
+   const type=p.value?.type,match=/^(\d+)d(4|6|8|10|12)$/.exec(String(p.value?.dice??""));
+   if(!damage.includes(type)||!match)continue;
+   const number=Number(match[1]),denomination=Number(match[2]);if(number>10||number<1)continue;
+   const old=byType.get(type);if(!old||number*(denomination+1)>old.number*(old.denomination+1))byType.set(type,{number,denomination});
+  }
+  const attacks=Object.values(sys.activities??{}).filter(a=>a.type==="attack");
+  const existing=data.flags?.["the-system"]?.inheritedProperties??[];
+  for(const [type,dice] of byType){
+   if(existing.some(p=>p.kind==="extraDamage"&&p.value?.type===type))continue;
+   for(const attack of attacks){attack.damage??={};attack.damage.parts??=[];attack.damage.parts.push({...dice,bonus:"",types:[type],custom:{enabled:false,formula:""},scaling:{mode:""}});}
+   applied.push({kind:"extraDamage",value:{type,dice:dice.number+"d"+dice.denomination},label:"Additional "+dice.number+"d"+dice.denomination+" "+type+" damage"+(attacks.length?"":" (manual)")});
+  }
+  const critical=Math.max(0,...props.filter(p=>p.kind==="criticalDamage").map(p=>Number(p.value)||0));
+  if(critical&&!existing.some(p=>p.kind==="criticalDamage"))applied.push({kind:"criticalDamage",value:critical,label:"+"+critical+" damage on critical hits (manual)"});
+ }
+ if(category==="armor"){
+  const saves=Math.max(0,...props.filter(p=>p.kind==="saveBonus").map(p=>Number(p.value)||0));
+  if(saves){data.effects??=[];if(!data.effects.some(e=>e.name==="Inherent saving throw bonus")){data.effects.push({name:"Inherent saving throw bonus",img:"icons/svg/aura.svg",transfer:true,disabled:false,changes:[{key:"system.rolls.ability.save.bonus",mode:2,value:String(saves),priority:20}]});applied.push({kind:"saveBonus",value:saves,label:"+"+saves+" to saving throws while equipped"});}}
+ }
  if(!applied.length)return;
- sys.properties=[...new Set([...(sys.properties??[]),"mgc"])];sys.equipped=false;data.flags??={};data.flags["the-system"]??={};data.flags["the-system"].inheritedProperties=applied;
+ sys.properties=[...new Set([...(sys.properties??[]),"mgc"])];sys.equipped=false;data.flags??={};data.flags["the-system"]??={};data.flags["the-system"].inheritedProperties=[...(data.flags["the-system"].inheritedProperties??[]),...applied];
  sys.description??={};sys.description.value=(sys.description.value??"")+"<hr><p><strong>Inherent Properties:</strong> "+applied.map(p=>p.label).join("; ")+"</p>";
 }
