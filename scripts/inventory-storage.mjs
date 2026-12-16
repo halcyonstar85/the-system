@@ -19,7 +19,8 @@ const STARTER_BACKPACK="inventoryStarterBackpack";
 export const DEFAULT_PACKING_SECONDS=15;
 export function isStarterBackpack(i){return flag(i,STARTER_BACKPACK)===true||(isBaseBackpack(i)&&flag(i,STARTER_BACKPACK)!==false);}
 export function isBackpackReplacement(i){return isStorageBag(i)&&!isProfessionBag(i)&&!isEquippedStorageBag(i);}
-export function backpackCapacity(i){return !i||isStarterBackpack(i)?BASE_BACKPACK_CAPACITY:BASE_BACKPACK_CAPACITY+tierBagCapacity(BAG_TIERS.indexOf(tier(i)));}
+export function utilityBackpack(i){const b=flag(i,BAG);return !!b&&!b.profession&&b.utilityBackpack===true;}
+export function backpackCapacity(i){return !i||isStarterBackpack(i)||utilityBackpack(i)&&flag(i,BAG).basicUtility===true?BASE_BACKPACK_CAPACITY:BASE_BACKPACK_CAPACITY+tierBagCapacity(BAG_TIERS.indexOf(tier(i)));}
 export function tierBagCapacity(rank=0,profession=null){return (profession?12:4)+2*Math.max(0,Math.min(BAG_TIERS.length-1,Math.floor(Number(rank)||0)));}
 export const SPECIAL_BAGS={harvesting:"Harvesting Bag",mining:"Miner's Ore Sack",fishing:"Angler's Tackle Bag",cooking:"Chef's Supply Bag",alchemy:"Alchemist's Satchel",blacksmithing:"Smith's Tool Bag",enchanting:"Enchanter's Pouch",tailoring:"Tailor's Sewing Bag",leatherworking:"Leatherworker's Bag",archaeology:"Relic Case"};
 const flag=(i,k)=>i?.getFlag?.(ID,k)??i?.flags?.[ID]?.[k];
@@ -28,12 +29,12 @@ const clone=x=>foundry.utils.deepClone(x);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const setting=(k,fallback)=>{try{return game.settings.get(ID,k)??fallback;}catch{return fallback;}};
 function strengthModifier(a){const s=a?.system?.abilities?.str??{},n=Number(s.mod??Math.floor((Number(s.value??10)-10)/2));return Number.isFinite(n)?Math.floor(n):0;}
-export function bagSlots(a){return Math.max(1,Math.min(20,strengthModifier(a)));}
+export function bagSlots(a){const primary=Array.from(a?.items??[]).find(isBaseBackpack);return Math.max(1,Math.min(20,strengthModifier(a)))+(utilityBackpack(primary)?1:0);}
 export function packedBagCapacity(a){return PACKED_CAPACITY+10*Math.max(0,strengthModifier(a));}
 export function isStorageBag(i){return !!flag(i,BAG)||!!fishingTackle(i);}
 export function isBaseBackpack(i){return isStorageBag(i)&&flag(i,BASE)===true;}
 export function isProfessionBag(i){return isStorageBag(i)&&!!(flag(i,BAG)?.profession||fishingTackle(i));}
-export function bagSlotAccepts(i,slot){return isStorageBag(i)&&!isBaseBackpack(i)&&(slot!==0||isProfessionBag(i));}
+export function bagSlotAccepts(i,slot){return isStorageBag(i)&&!isBaseBackpack(i)&&!utilityBackpack(i)&&(slot!==0||isProfessionBag(i));}
 export function isEquippedStorageBag(i){return isStorageBag(i)&&(isBaseBackpack(i)||!!flag(i,EQUIP));}
 export function isInventoryItem(i){return ["weapon","equipment","consumable","loot","container","tool","backpack"].includes(i?.type)&&i.system?.identifier!=="unarmed-strike";}
 function tier(i){const raw=i.system?.rarities?.first?.()??(i.system?.rarities instanceof Set?[...i.system.rarities][0]:Array.isArray(i.system?.rarities)?i.system.rarities[0]:undefined)??flag(i,"craftRarity")??i.system?.rarity??flag(i,BAG)?.tier??"common";return ({epic:"veryRare",mythic:"artifact",veryrare:"veryRare"})[raw]??raw;}
@@ -51,7 +52,7 @@ export function potionBeltData(rank=0,equipped=false){
 function waistEquipment(i){return i?.system?.equipped&&(flag(i,"gearSlot")==="waist"||!flag(i,"gearSlot")&&/belt|girdle|sash/i.test(i.name??""));}
 export function equippedPotionBelt(items){const worn=Array.from(items??[]).filter(waistEquipment),belt=worn.find(i=>flag(i,"gearSlot")==="waist")??worn[0];return isPotionBelt(belt)?belt:null;}
 export function zoneAccepts(zone,item,api){if(!zone)return false;if(zone.potionBelt)return isPotion(item);if(zone.prepared&&isPotion(item))return false;return !zone.bag||compatible(zone.bag,item,api);}
-export function bagCapacity(i){if(fishingTackle(i))return tackleBoxCapacity(i);const b=flag(i,BAG);if(!b)return 0;if(isBaseBackpack(i))return backpackCapacity(i);return tierBagCapacity(BAG_TIERS.indexOf(tier(i)),b.profession);}
+export function bagCapacity(i){if(utilityBackpack(i))return backpackCapacity(i);if(fishingTackle(i))return tackleBoxCapacity(i);const b=flag(i,BAG);if(!b)return 0;if(isBaseBackpack(i))return backpackCapacity(i);return tierBagCapacity(BAG_TIERS.indexOf(tier(i)),b.profession);}
 const BAG_ART_ROOT="modules/the-system/assets/bags/";
 export const BAG_ART=Object.freeze(Object.fromEntries(["backpack","packed","overflow","coin-purse","fishing","harvesting","cooking","alchemy","blacksmithing","enchanting"].map(k=>[k,BAG_ART_ROOT+k+".webp"])));
 export function bagArtwork(profession=null,rank=0){return packBagIcon(profession,rank)??BAG_ART[profession??"backpack"]??"icons/svg/item-bag.svg";}
@@ -64,6 +65,13 @@ export function storageItemArtwork(item){
  return !old||old==="icons/svg/item-bag.svg"||Object.values(BAG_ART).includes(old)?bagArtwork(flag(item,BAG)?.profession,BAG_TIERS.indexOf(tier(item))):old;
 }
 export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=tierBagCapacity(rank,profession);return {name,type:"loot",img:bagArtwork(profession,rank),system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for harvesting rewards, tools and consumables. Equip in an additional bag slot.":profession?"Prepared storage for tools, consumables and materials used by "+profession+(profession==="fishing"?" and fishing catches; storage only, does not replace a Tackle Box":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot or replace your primary backpack for "+(BASE_BACKPACK_CAPACITY+capacity)+" total primary slots.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession,...(profession==="fishing"?{storageOnly:true}:{})}}}};}
+export function utilityBackpackData(rank=0,{basic=false}={}){
+ const n=basic?0:Math.max(0,Math.min(BAG_TIERS.length-1,Math.floor(Number(rank)||0))),data=bagData(n);
+ data.name=(basic?"Basic":BAG_NAMES[n])+" Utility Backpack";
+ data.flags[ID][BAG]={...data.flags[ID][BAG],utilityBackpack:true,basicUtility:basic};
+ data.system.description.value="<p>"+backpackCapacity(data)+" inventory slots. Grants one additional universal bag slot while equipped as your primary backpack. Accepts any otherwise compatible storage bag in the extra slot. Cannot be equipped as an additional bag.</p>";
+ return data;
+}
 // Plain bait has one fishing function regardless of whether it was crafted as a
 // material or imported as the native fishing module's consumable.
 function basicFishingBait(i){
@@ -738,7 +746,8 @@ export function backpackSwapPlan(a,itemId){
  });
  const after=inventoryView({items:projected,system:a.system});
  const priorOverflow=new Set([...v.overflow,...v.inactive].map(id));
- if(id(after.base)!==itemId||after.overflow.some(i=>!priorOverflow.has(id(i)))||after.inactive.some(i=>!priorOverflow.has(id(i))))throw Error("Replacing this backpack would overencumber you. Free inventory slots first.");
+ if(after.inactive.some(i=>!priorOverflow.has(id(i))))throw Error("The replacement backpack has fewer bag slots. Unequip an additional bag before swapping.");
+ if(id(after.base)!==itemId||after.overflow.some(i=>!priorOverflow.has(id(i))))throw Error("Replacing this backpack would overencumber you. Free inventory slots first.");
  return {from,capacity,patches:[...changes].map(([key,flags])=>({_id:key,...Object.fromEntries(Object.entries(flags).map(([k,value])=>["flags."+ID+"."+k,value]))}))};
 }
 export async function replacePrimaryBackpack(a,itemId){
@@ -761,6 +770,7 @@ export async function equipStorageBag(a,itemId,slot=null){
  ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid))throw Error("Inventory is busy.");
  const i=a.items.get(itemId),v=inventoryView(a);
  if(!isStorageBag(i)||isEquippedStorageBag(i))throw Error("Choose an unequipped storage bag.");
+ if(utilityBackpack(i))throw Error("Utility backpacks must be equipped as the primary backpack.");
  if(!canEquipAdditionalBag(i,v))throw Error("Only one Tackle Box may be equipped. Remove the other Tackle Box first.");
  if(!isPreparedLocation(v,v.where.get(itemId)))throw Error("Move this bag into prepared inventory first.");
  if(Number(i.system?.quantity??1)!==1)throw Error("Separate stacked bags before equipping.");
