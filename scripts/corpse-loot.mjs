@@ -1,4 +1,5 @@
-import {packedItemAccess,isInventoryItem} from "./inventory-storage.mjs";
+import {packedItemAccess} from "./inventory-storage.mjs";
+import {physicalCorpseItem,validCorpseLootRow,sanitizeCorpseLoot} from "./corpse-item-policy.mjs";
 import {tileContains,tileCenter} from "./map-geometry.mjs";
 import {anchorPartySearch} from "./party-search-position.mjs";
 import {searchIdentity,searchMember,searchMemberKey,joinSearch,leaveSearch,partyInvestigation} from "./party-investigation.mjs";
@@ -25,7 +26,7 @@ const chestImage="modules/the-system/assets/professions/loot-chest.svg";
 export function guaranteedCorpseItems(actor,makeId=uid){
  const rows=[];
  for(const source of actor?.items??[]){
-  if(!isInventoryItem(source)||source.type==="weapon"&&["natural","unarmed"].includes(source.system?.type?.value))continue;
+  if(!physicalCorpseItem(source,{guaranteed:true}))continue;
   const quantity=Number(source.system?.quantity??1);
   if(!Number.isSafeInteger(quantity)||quantity<1)continue;
   const item=droppedItemData(source.toObject?.()??source,quantity);
@@ -40,7 +41,7 @@ export function corpseLootStatus(state,chest){
 }
 export function corpseHasActions(state,chest,harvest){return !corpseLootStatus(state,chest).disabled||!!harvest?.allowed;}
 function summary(data,a,userId){
- return {name:data.name,ground:!!data.ground,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":(r.item.system?.identified===false&&!game.users.get(userId)?.isGM?r.item.system.unidentified?.name||"Unidentified item":r.item.name),img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":itemRarity(r.item,game.users.get(userId)?.isGM===true)||"common",quantity:r.quantity,tooltip:lootTooltipData(r,a?.getFlag(ID,"professions"),{revealAll:game.users.get(userId)?.isGM===true})})),pending:!!data.pending};
+ return {name:data.name,ground:!!data.ground,investigation:data.investigation,rows:(data.rows??[]).filter(r=>r.quantity>0&&(data.ground||validCorpseLootRow(r))).map(r=>({id:r.id,kind:r.kind,name:r.kind==="currency"?currencyNames[r.currency]+" Pieces":(r.item.system?.identified===false&&!game.users.get(userId)?.isGM?r.item.system.unidentified?.name||"Unidentified item":r.item.name),img:r.kind==="currency"?"icons/svg/coins.svg":r.item.img,rarity:r.kind==="currency"?"common":itemRarity(r.item,game.users.get(userId)?.isGM===true)||"common",quantity:r.quantity,tooltip:lootTooltipData(r,a?.getFlag(ID,"professions"),{revealAll:game.users.get(userId)?.isGM===true})})),pending:!!data.pending};
 }
 function dialog(title,body,modal=true){
  const el=document.createElement("dialog");el.className="ts-loot-dialog";el.innerHTML='<header><b>'+esc(title)+'</b><button type="button" data-close aria-label="Close">×</button></header><main>'+body+'</main>';document.body.append(el);el.querySelector("[data-close]").onclick=()=>el.close();el.addEventListener("close",()=>el.remove(),{once:true});if(modal)el.showModal();else el.show();return el;
@@ -96,7 +97,7 @@ export function createCorpseLoot(api){
   for(const r of plan.rows){
    if(r.kind==="currency"){out.push({...r,id:uid()});continue;}
    let item=null;
-   const eligible=d=>!!d&&lootTier(nativeItemRarity(d.system))<=r.cap&&(!r.magic||lootTier(nativeItemRarity(d.system))>=0);
+   const eligible=d=>physicalCorpseItem(d)&&lootTier(nativeItemRarity(d.system))<=r.cap&&(!r.magic||lootTier(nativeItemRarity(d.system))>=0);
    try{
     if(r.kind==="material")item=api.material(r.id,c.materials[r.id]);
     else if(r.kind==="rune")item=await api.rune(r.id);
@@ -106,7 +107,7 @@ export function createCorpseLoot(api){
     }else if(r.kind==="native"){
      for(const candidate of r.candidates.slice(0,8)){try{const data=await api.native(candidate.name,candidate.type);if(eligible(data)&&(!r.magic||lootTier(nativeItemRarity(data.system))===lootTier(candidate.tier))){item=data;break;}}catch(e){console.debug(ID,"Skipped unavailable standard loot",candidate.name,e.message);}}
     }
-    if(item&&eligible(item)&&!needsLootVariant(item)){item=api.clean(item);out.push({id:uid(),kind:"item",quantity:r.quantity,item});}
+    if(item&&eligible(item)&&!needsLootVariant(item)){item=api.clean(item);if(physicalCorpseItem(item))out.push({id:uid(),kind:"item",quantity:r.quantity,item});}
    }catch(e){console.warn(ID,"Skipped invalid loot entry",r.kind,e.message);}
   }
   // Bonus progression loot is separate from automatic or GM-customized treasure.
@@ -119,7 +120,8 @@ export function createCorpseLoot(api){
  }
  async function spawn(corpse,state){
   const scene=corpse.parent,existing=findChest(scene,corpse.uuid);if(existing)return existing;
-  if(!state.rows?.length)return null;
+  state=sanitizeCorpseLoot(state);
+   if(!state.rows?.length)return null;
   const g=Number(scene.grid?.size)||100,occupied=[...scene.tokens].map(t=>({x:t.x,y:t.y,width:t.width*g,height:t.height*g})).concat([...scene.tiles].filter(t=>flag(t,CHEST)).map(t=>({x:t.x,y:t.y,width:t.width,height:t.height})));
   const pos=chestPlacement(corpse,scene,occupied),data={version:1,corpse:corpse.uuid,name:state.name,investigation:state.investigation,rows:state.rows,pending:null};
   const [tile]=await scene.createEmbeddedDocuments("Tile",[{...pos,texture:{src:chestImage},hidden:false,flags:{[ID]:{[CHEST]:data}}}]);if(!tile)throw Error("Loot generated, but chest placement failed. Click the corpse to recover the same loot.");return tile;
@@ -166,7 +168,7 @@ export function createCorpseLoot(api){
   const key="corpse:"+corpse.uuid;if(locks.has(key))throw Error("This corpse is already being searched.");locks.add(key);
   try{
    let state=flag(corpse,CORPSE),tile=findChest(corpse.parent,corpse.uuid);
-   if(tile){if(isEmptyLootChest(flag(tile,CHEST))){fadeEmptyChest(tile);return {empty:true};}return {chest:tile.uuid,view:summary(flag(tile,CHEST),a,userId)};}
+   if(tile){const chestKey="chest:"+tile.uuid;if(!locks.has(chestKey)){locks.add(chestKey);try{await sanitizeChest(tile,flag(tile,CHEST));}finally{locks.delete(chestKey);}}if(isEmptyLootChest(flag(tile,CHEST))){fadeEmptyChest(tile);return {empty:true};}return {chest:tile.uuid,view:summary(flag(tile,CHEST),a,userId)};}
    if(state?.status==="complete")return {empty:true};
    if(state?.status==="pending")throw Error("An Investigation check was already started. The GM must review this corpse; it cannot be rolled again.");
    if(state?.status!=="ready"){
@@ -195,7 +197,7 @@ export function createCorpseLoot(api){
     // A combat catch is a guaranteed bonus fish after defeat, not a second
     // reward at hook time. The existing shared corpse receipt prevents duplicates.
     const fish=flag(corpse,"combatCatchReward");if(fish){const item=api.clean(clone(fish));rows.push({id:uid(),kind:"item",quantity:1,item});}
-    state={version:2,status:"ready",name:corpse.name,investigation,rows};await corpse.setFlag(ID,CORPSE,state);
+    state={version:2,status:"ready",name:corpse.name,investigation,rows:rows.filter(validCorpseLootRow)};await corpse.setFlag(ID,CORPSE,state);
     try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:leader}),content:'<h3>Party search — '+esc(corpse.name)+'</h3><p>'+esc(investigation.leader)+' '+leadTotal+investigation.helpers.map(h=>'<br>'+esc(h.name)+': '+(h.total===null?'Unavailable':h.total+(h.success?' (+2 assistance)':' (no bonus)'))).join("")+'</p><p><strong>'+esc(investigation.quality)+' · '+investigation.total+' / DC '+dc+'</strong> (assistance +'+investigation.bonus+', loot ×'+investigation.factor+')</p>'});}catch(e){console.warn(ID,"Party search chat summary",e);}
 
    }
@@ -204,12 +206,16 @@ export function createCorpseLoot(api){
    return tile?{chest:tile.uuid,view:summary(flag(tile,CHEST),a,userId)}:{empty:true,investigation:state.investigation};
   }finally{locks.delete(key);}
  }
+ async function sanitizeChest(tile,data){
+  const next=sanitizeCorpseLoot(data);if(next!==data)await tile.setFlag(ID,CHEST,next);return next;
+ }
  async function upgradeBlankRows(tile,data){
+  data=await sanitizeChest(tile,data);
   if(data.ground||data.pending||!data.rows?.some(r=>r.kind==="item"&&!r.guaranteed&&needsLootVariant(r.item)))return data;
   const rows=[];let changed=false;
   for(const row of data.rows){
    if(row.kind!=="item"||row.guaranteed||!needsLootVariant(row.item)){rows.push(row);continue;}
-   try{const item=api.clean(await api.native(row.item.name,row.item.type));if(needsLootVariant(item)||lootTier(item.system?.rarity)>lootTier(row.item.system?.rarity))throw Error("Invalid replacement");rows.push({...row,item});changed=true;}
+   try{const item=api.clean(await api.native(row.item.name,row.item.type));if(!physicalCorpseItem(item)||needsLootVariant(item)||lootTier(item.system?.rarity)>lootTier(row.item.system?.rarity))throw Error("Invalid replacement");rows.push({...row,item});changed=true;}
    catch(e){rows.push(row);console.warn(ID,"Legacy loot template requires an installed matching item",row.item.name,e.message);}
   }
   if(!changed)return data;const next={...data,rows};await tile.setFlag(ID,CHEST,next);return next;
@@ -217,7 +223,7 @@ export function createCorpseLoot(api){
  async function view(a,tile,userId){
   const data=flag(tile,CHEST);if(tile?.documentName!=="Tile"||!data)throw Error("This loot chest is unavailable.");
   accessibleCharacter(a,tile.parent,tile,userId,true);
-  const key="chest:"+tile.uuid;if(data.pending&&!locks.has(key)){locks.add(key);try{const current=clone(flag(tile,CHEST));if(current.pending){const prior=await fromUuid(current.pending.actor);if(prior&&api.receipt(prior,current.pending.id)){const next=applyClaim(current,current.pending);await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);return summary(next,a,userId);}}}finally{locks.delete(key);}}
+  const key="chest:"+tile.uuid;if(data.pending&&!locks.has(key)){locks.add(key);try{const current=clone(flag(tile,CHEST));if(current.pending){const prior=await fromUuid(current.pending.actor);if(prior&&api.receipt(prior,current.pending.id)){const next=sanitizeCorpseLoot(applyClaim(current,current.pending));await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);return summary(next,a,userId);}}}finally{locks.delete(key);}}
   if(!locks.has(key)){locks.add(key);try{await upgradeBlankRows(tile,clone(flag(tile,CHEST)));}finally{locks.delete(key);}}
   fadeEmptyChest(tile);return summary(flag(tile,CHEST),a,userId);
  }
@@ -237,7 +243,7 @@ export function createCorpseLoot(api){
    }
    data=await upgradeBlankRows(tile,data);
    const row=data.rows.find(r=>r.id===rowId),q=Number(quantity);
-   if(!row||!Number.isInteger(q)||q<1||q>row.quantity)throw Error("That loot is no longer available.");
+   if(!row||!data.ground&&!validCorpseLootRow(row)||!Number.isInteger(q)||q<1||q>row.quantity)throw Error("That loot is no longer available.");
    if(!data.ground&&!row.guaranteed&&row.kind==="item"&&needsLootVariant(row.item))throw Error("This loot needs a specific 2014 spell or item variant from an installed compendium.");
    const claim={id:uid(),actor:a.uuid,row:rowId,quantity:q};
    await tile.setFlag(ID,CHEST,{...data,pending:claim});

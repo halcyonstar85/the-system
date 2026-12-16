@@ -26,7 +26,7 @@ test("insufficient capacity and profession bags are rejected before changes",()=
  const before=JSON.stringify(a);assert.throws(()=>backpackSwapPlan(a,"small"),/too small/);assert.throws(()=>backpackSwapPlan(a,"fish"),/general-purpose/);assert.equal(JSON.stringify(a),before);
 });
 test("carried NPC gear drops with exact quantity and metadata; features and natural attacks do not",()=>{
- const sword={...item("sword"),system:{quantity:1,equipped:true,attuned:true,damage:{base:{number:2,denomination:8}}}};
+ const sword={...item("sword"),system:{quantity:1,type:{value:"martialM",baseItem:"longsword"},equipped:true,attuned:true,damage:{base:{number:2,denomination:8}}}};
  const potions={...item("potions"),type:"consumable",system:{quantity:3}};
  const claw={...item("claw"),system:{quantity:1,type:{value:"natural"}}};
  const feature={...item("feature"),type:"feat"};
