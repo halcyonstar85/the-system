@@ -1,3 +1,4 @@
+import {packIcon,packMaterialIcon,packCraftedIcon} from "./profession-icon-pack.mjs";
 import {GIZZARD_BAIT_ID,GIZZARD_BAIT_ICON} from "./gizzard-bait.mjs";
 import {fishMaterialArtwork} from "./fish-species-icons.mjs";
 // Artwork only. Material IDs, progression keys, rarity and mechanics remain unchanged.
@@ -49,19 +50,24 @@ export function materialTheme(id,m={}){
  return checks.find(([,tags])=>tags.some(k=>t.has(k)))?.[0]??"other";
 }
 const runeCategories=["weapon","armor","accessory","consumable"];
-export function runeIcon(category=""){return runeCategories.includes(category)?icon("crafted","rune-"+category):icon("material","rune");}
+export function runeIcon(category=""){return packIcon("rune-"+category)??(runeCategories.includes(category)?icon("crafted","rune-"+category):icon("material","rune"));}
 export function materialIcon(id,m={}){
  if(id===GIZZARD_BAIT_ID)return GIZZARD_BAIT_ICON;
  const fishArt=fishMaterialArtwork(id,m);if(fishArt)return fishArt;
  const fuelKey=String(m.baseId??id??"");if(fuelKey==="twigs")return icon("material","twigs");if(fuelKey==="mushroom-fibers")return icon("material","mushroom-fibers");
+ const theme=materialTheme(id,m),art=packMaterialIcon(id,m,theme);if(art)return art;
  if(m.rune||(m.tags??[]).includes("rune"))return runeIcon(runeCategories.find(k=>(m.tags??[]).includes("rune-"+k)));
- return icon("material",materialTheme(id,m));
+ return icon("material",theme);
 }
 const recipeThemes={blacksmithing:"craft",alchemy:"alchemy",enchanting:"enchanting",leatherworking:"leatherworking",tailoring:"tailoring",cooking:"cooking",harvesting:"harvest",mining:"mining",fishing:"fishing",archaeology:"craft"};
 export function recipeIcon(profession){return icon("recipe",recipeThemes[profession]??"craft");}
 export function kitIcon(profession){return profession==="blacksmithing"?icon("kit","craft"):profession==="harvesting"?icon("kit","harvest"):icon("crafted","kit");}
 // Resolve only generated artwork; all item mechanics, quality, names and effects stay intact.
 export function craftedIcon(recipe={},data={}){
+ if(recipe.inventoryBag||recipe.potionBelt||recipe.fishingGear)return packCraftedIcon(recipe,data)??data.img??recipe.output?.img??icon("crafted","kit");
+ return packCraftedIcon(recipe,data)??legacyCraftedIcon(recipe,data);
+}
+function legacyCraftedIcon(recipe={},data={}){
  const o=recipe.output??{},n=String(o.name??o.lookup??recipe.name??data.name??"").toLowerCase();
  const type=o.type??data.type??"",base=String(o.system?.type?.baseItem??data.system?.type?.baseItem??"").toLowerCase();
  const art=key=>icon("crafted",key);
