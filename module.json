@@ -2,7 +2,7 @@
   "id": "the-system",
   "title": "The System",
   "description": "Tower Saga character creator, skill-line progression, professions, crafting, harvesting and holographic HUD.",
-  "version": "0.1.420",
+  "version": "0.1.421",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -51,7 +51,8 @@
     "scripts/side-gestures.mjs",
     "scripts/side-petitions.mjs",
     "scripts/side-pause.mjs",
-    "scripts/hunting-log.mjs"
+    "scripts/hunting-log.mjs",
+    "scripts/side-dialogs.mjs"
   ],
   "styles": [
     "styles/system.css",
@@ -79,7 +80,8 @@
     "styles/side-petitions.css",
     "styles/side-pause.css",
     "styles/expedition-tracker.css",
-    "styles/hunting-log.css"
+    "styles/hunting-log.css",
+    "styles/side-ui.css"
   ],
   "url": "https://github.com/halcyonstar85/the-system",
   "manifest": "https://raw.githubusercontent.com/halcyonstar85/the-system/main/module.json",

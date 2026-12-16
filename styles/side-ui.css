@@ -1,0 +1,56 @@
+/* S.I.D.E. presentation only. Native applications keep their own layout,
+   dimensions, controls, editor content, permissions and event handlers. */
+body.ts-side-native-theme{
+ --ts-side-panel:#081c2bf5;--ts-side-line:#72bfdc;--ts-side-text:#d5efff;
+ --ts-side-muted:#9bbdd1;--ts-side-control:#102b3e;--ts-side-focus:#9deaff;
+ --ts-side-alert:#f1b86c;
+}
+body.ts-side-native-theme :is(.application,.window-app).ts-side-native{
+ --color-text-primary:var(--ts-side-text);--color-text-secondary:var(--ts-side-muted);
+ --color-text-emphatic:#e8f8ff;--color-text-subtle:var(--ts-side-muted);
+ --color-border-light-primary:#527e95;--color-border-light-secondary:#35566c;
+ --color-border-dark-primary:#31576d;--color-border-highlight:var(--ts-side-focus);
+ --color-shadow-highlight:#5dbdff55;--color-shadow-primary:#0009;
+ --color-light-1:var(--ts-side-text);--color-light-2:#b8def1;--color-light-3:#92bed4;
+ --color-dark-1:var(--ts-side-text);--color-dark-2:#c8e7f8;--color-dark-3:#9bbdd1;
+ --input-background-color:#071d2f;--input-text-color:var(--ts-side-text);--input-border-color:#426b80;
+ --button-background-color:#133348;--button-border-color:#4e829c;--button-text-color:var(--ts-side-text);
+ --background-color:var(--ts-side-panel);
+ color:var(--ts-side-text);background:linear-gradient(145deg,#183a4ef2,#091a2bf7 58%,#0d2538f2)!important;
+ border:1px solid #68c6e6a3!important;border-radius:6px;
+ box-shadow:0 0 18px #43bdff29,0 7px 28px #0008,inset 0 0 0 1px #a2e5ff15!important;
+}
+body.ts-side-native-theme .ts-side-native > .window-header{
+ background:linear-gradient(90deg,#21506c8c,#0a2032e8 78%)!important;
+ color:#d3efff;border:0;border-bottom:1px solid #6db8d27d;box-shadow:none;
+}
+.ts-side-native > .window-header .ts-side-window-emblem{display:inline-flex;width:22px;height:22px;flex:0 0 22px;align-items:center;justify-content:center;color:#9ce5ff;filter:drop-shadow(0 0 4px #62caff77);margin-inline-end:5px;pointer-events:none}
+.ts-side-native > .window-header .ts-side-window-emblem svg{width:100%;height:100%;display:block}
+body.ts-side-native-theme .ts-side-native > .window-header :is(.window-title,h1){font-family:system-ui,sans-serif;color:#d9f4ff;font-size:12px;font-weight:650;letter-spacing:.035em;text-shadow:none}
+body.ts-side-native-theme .ts-side-native > .window-header :is(button,.header-button,.header-control){color:#bae7ff;background:transparent!important;border-color:transparent;box-shadow:none;text-shadow:none}
+body.ts-side-native-theme .ts-side-native > .window-header :is(button,.header-button,.header-control):hover{color:#fff;filter:drop-shadow(0 0 4px #76d7ff99)}
+/* Avoid repainting journal page artwork, editors, image previews, maps, or
+   dedicated third-party sheet interiors. Native form variables inherit. */
+body.ts-side-native-theme .ts-side-native:not(.sheet) > .window-content{background:transparent;color:var(--ts-side-text)}
+body.ts-side-native-theme .ts-side-dialog > .window-content{background:repeating-linear-gradient(0deg,transparent 0 3px,#69bde305 3px 4px)!important;color:#d4efff;font:13px/1.5 system-ui,sans-serif}
+body.ts-side-native-theme .ts-side-dialog :is(.dialog-content,.dialog-form,.dialog-buttons,.form-footer){background:transparent!important}
+body.ts-side-native-theme .ts-side-dialog :is(h1,h2,h3,h4,label,legend){color:#d5efff;text-shadow:none;border-color:#6fbed344}
+body.ts-side-native-theme .ts-side-dialog :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea){background:#071d2f;color:#d5efff;border:1px solid #527f98;border-radius:4px}
+body.ts-side-native-theme .ts-side-dialog :is(input,select,textarea):focus-visible{outline:1px solid #9deaff;box-shadow:0 0 6px #60baff66}
+body.ts-side-native-theme .ts-side-dialog :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:#72c9f1}
+body.ts-side-native-theme .ts-side-dialog :is(.dialog-buttons,.form-footer,footer) button{background:linear-gradient(180deg,#21495f,#102c40)!important;color:#d8f3ff;border:1px solid #5796b5!important;border-radius:4px;box-shadow:inset 0 0 6px #76d8ff0e;text-shadow:none;font-weight:600}
+body.ts-side-native-theme .ts-side-dialog :is(.dialog-buttons,.form-footer,footer) button:not(:disabled):hover{background:#285b76!important;border-color:#9deaff!important;box-shadow:0 0 8px #65cfff55}
+body.ts-side-native-theme .ts-side-dialog :is(button[data-action=no],button[data-action=cancel],button[data-button=no],button[data-button=cancel]){background:#132638!important;border-color:#af8e67!important;color:#efcc9c}
+body.ts-side-native-theme .ts-side-dialog.ts-side-destructive :is(button[data-action=yes],button[data-action=delete],button[data-action=remove],button[data-button=yes]){background:#492c28!important;border-color:#d9947b!important;color:#ffdbbe}
+body.ts-side-native-theme .ts-side-dialog :is(button,input,select,textarea):disabled{opacity:.48;cursor:not-allowed}
+body.ts-side-native-theme :is(.ts-side-native,.ts-side-dialog) :focus-visible{outline-color:#9deaff}
+body.ts-side-native-theme :is(.ts-side-native,.ts-side-dialog){scrollbar-color:#5287a0 #0c2031}
+.ts-side-transfer{padding:8px 5px 10px}.ts-side-dialog-kicker{font-size:10px;letter-spacing:1.2px;color:#8ccce6;display:flex;align-items:center;gap:7px}
+.ts-side-transfer h2{font-size:21px;font-weight:650;margin:10px 0;border:0}
+.ts-side-transfer-item{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#102f43;border:1px solid #5aaac780;border-radius:4px;padding:11px 12px;color:#d5efff}
+.ts-side-transfer-item strong{overflow-wrap:anywhere;font-weight:600}.ts-side-transfer-item span{color:#9bd2ed;font-variant-numeric:tabular-nums;flex:none}
+.ts-side-transfer p{margin:10px 0 0;color:#b4d2e4;font-size:12px}
+body.ts-side-native-theme :is(#context-menu,.context-menu,.context-items){--color-text-primary:#d5efff;--color-text-secondary:#a7cddd;--color-border-highlight:#87dfff;background:#0c2336f7!important;color:#d5efff;border-color:#60aecb!important;box-shadow:0 4px 16px #0009}
+body.ts-side-native-theme :is(#context-menu,.context-menu) .context-item:hover{background:#27536c;color:#fff;text-shadow:none}
+body.ts-side-native-theme :is(#sidebar,.ccs-sidebar-panel) :is(.directory-header,.directory-footer,.directory-list .directory-item){border-color:#4b7c9155}
+body.ts-side-native-theme #sidebar :is(.directory-header,.directory-footer){background:#0f2b3d9c;color:#c8eaff}
