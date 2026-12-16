@@ -1,6 +1,8 @@
 import {packBagIcon,packBeltIcon} from "./profession-icon-pack.mjs";
 import {GIZZARD_BAIT_ID} from "./gizzard-bait.mjs";
 import {isFishingStorageBag,fishingStorageBagData,fishingTackle,fishingBait,tackleBoxData,tackleBoxCapacity,tackleBoxArtwork,tackleNeedsSource,originalTackleSource} from "./fishing-equipment.mjs";
+import {professionItemUses} from "./profession-item-storage.mjs";
+import {fishingSpecialRod} from "./fishing-equipment.mjs";
 import {cookedStackKey} from "./profession-stacking.mjs";
 import {fishArtwork,applyPreparedFishArtwork} from "./fish-artwork.mjs";
 // Slot storage. Embedded item documents stay authoritative; bank entries are
@@ -61,7 +63,7 @@ export function storageItemArtwork(item){
  // Preserve deliberately customized bag artwork; replace the former default.
  return !old||old==="icons/svg/item-bag.svg"||Object.values(BAG_ART).includes(old)?bagArtwork(flag(item,BAG)?.profession,BAG_TIERS.indexOf(tier(item))):old;
 }
-export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=tierBagCapacity(rank,profession);return {name,type:"loot",img:bagArtwork(profession,rank),system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for all Harvesting rewards, including creature parts, plants and rare harvest loot. Equip in an additional bag slot.":profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches; storage only, does not replace a Tackle Box":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot or replace your primary backpack for "+(BASE_BACKPACK_CAPACITY+capacity)+" total primary slots.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession,...(profession==="fishing"?{storageOnly:true}:{})}}}};}
+export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=tierBagCapacity(rank,profession);return {name,type:"loot",img:bagArtwork(profession,rank),system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for harvesting rewards, tools and consumables. Equip in an additional bag slot.":profession?"Prepared storage for tools, consumables and materials used by "+profession+(profession==="fishing"?" and fishing catches; storage only, does not replace a Tackle Box":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot or replace your primary backpack for "+(BASE_BACKPACK_CAPACITY+capacity)+" total primary slots.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession,...(profession==="fishing"?{storageOnly:true}:{})}}}};}
 // Plain bait has one fishing function regardless of whether it was crafted as a
 // material or imported as the native fishing module's consumable.
 function basicFishingBait(i){
@@ -152,11 +154,11 @@ export function compatible(bag,item,api=globalThis.game?.modules?.get(ID)?.api){
  if(isStorageBag(item)||isPotion(item))return false;
  const p=flag(bag,BAG)?.profession??(fishingTackle(bag)?"fishing":null);if(!p)return true;
  const material=flag(item,"material"),m=flag(item,"materialDefinition"),tags=m?.tags??[];
- if(p==="harvesting")return harvestedReward(item);
  if(p==="fishing"&&preparedFishMeat(item))return false;
- if(p==="fishing"&&(fishingCatch(item)||fishingBait(item,"")))return true;
- // A profession bag carries the profession's inputs, not its equipment or
- // unrelated finished goods. Gathering bags also carry their own resources.
+ if(professionItemUses(item,api).has(p))return true;
+ if(p==="harvesting")return harvestedReward(item);
+ if(p==="fishing"&&(fishingCatch(item)||fishingBait(item,"")||fishingSpecialRod(item)))return true;
+ // Unrelated finished goods remain in ordinary storage. Materials follow their existing routing.
  if(!material)return false;
  if(p==="fishing")return material==="bait"||m?.baseId==="bait"||tags.includes("bait");
  if(p==="mining"&&tags.some(t=>["ore","gem","stone","mineral","uncut-jewel","forge-metal"].includes(t)))return true;

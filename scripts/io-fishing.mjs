@@ -1,5 +1,6 @@
 import {fishingInventory} from "./inventory-storage.mjs";
 import {evaluateFishingRoll} from "./fishing-roll-chat.mjs";
+import {applyFishingBobber} from "./fishing-consumables.mjs";
 import {fishingWeather} from "./fishing-talents.mjs";
 import {itemRarity,setNativeRarity} from "./item-rarity-frame.mjs";
 import {fishingFX,fishingBiteCue,finishFishingRetrieval} from "./fishing-fx.mjs";
@@ -93,12 +94,18 @@ export async function fishingStepDialog(step,fxId=null){
  if(step.kind==="check"||step.kind==="frost"||step.kind==="landed"||step.kind==="technique"&&step.hooked!==false)await fishingBiteCue(fxId);
  const header='<header>'+(step.img?'<img src="'+esc(step.img)+'" alt="">':step.unknown?'<span class="ts-fish-unknown" aria-hidden="true">?</span>':'<i class="fas fa-fish"></i>')+'<div><strong>'+esc(step.name??"Fishing")+'</strong><small>'+esc(step.subtitle??"")+'</small></div></header>';
  const safeButtons=(choices)=>choices.map(([action,label])=>({action,label,callback:()=>{if(action==="reel")fishingFX(fxId,"reel");return action;}}));
- const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":(step.kind==="frost"||step.kind==="technique")?"skip":"abandon";
+ const fallback=step.kind==="landed"?"keep":step.kind==="select"?"default":(step.kind==="frost"||step.kind==="technique"||step.kind==="bobber")?"skip":step.kind==="bobber-result"?"original":"abandon";
  let body="",buttons=[];
  if(step.kind==="technique"){
   body='<p>'+esc(step.description)+'</p><small>'+esc(step.charges)+' uses remaining today</small>';buttons=safeButtons([["use","Use Technique"],["skip","Continue"]]);
  }else if(step.kind==="frost"){
   body='<p>Use Flash Freeze to reduce the Catch DC by 5 for this encounter?</p><div class="ts-fish-stat"><span>Charges remaining</span><b>'+esc(step.charges)+'</b></div>';buttons=safeButtons([["freeze","Flash Freeze"],["skip","Continue"]]);
+ }else if(step.kind==="bobber"){
+  body='<div class="ts-fish-stat"><span>Current check</span><b>'+esc(step.total)+'</b></div><p>Use a fishing bobber to roll one additional d20. Choose which check to keep.</p><select name="bobber">'+(step.choices??[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' ×'+esc(x.quantity)+'</option>').join("")+'</select>';
+  buttons=[{action:"use-bobber",label:"Use Bobber",callback:(_e,b)=>b.form.elements.bobber.value},...safeButtons([["skip","Keep Current Roll"]])];
+ }else if(step.kind==="bobber-result"){
+  body='<p>Choose which fishing check to keep.</p><div class="ts-fish-stat"><span>Original check</span><b>'+esc(step.original)+'</b></div><div class="ts-fish-stat"><span>Additional check</span><b>'+esc(step.extra)+'</b></div>';
+  buttons=safeButtons([["original","Keep Original"],["extra","Use Additional Roll"]]);
  }else if(step.kind==="select"){
   body='<p>Exceptional cast! Choose a catch.</p><select name="fish">'+(step.choices??[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("")+'</select>';
   buttons=[{action:"select",label:"Hook Fish",callback:(_e,b)=>b.form.elements.fish.value}];
@@ -191,6 +198,7 @@ export async function resolveIOFishing(a,table,options={},talents={},baitBonus=0
   const checkMod=mod+fishingTalentBonus(talents,{attempt:attempts,lunker:encounter.successes>1,known:known.known,lastFailed:checks.at(-1)?.success===false,final:attempts===maxAttempts-1})+(attempts===0?observationBonus:0);
   if(choose&&await choose(fishingCheckPresentation(knowledge,item,encounter,{effectiveDC,remaining:maxAttempts-attempts,successes,mod:checkMod,last:checks.at(-1),hook,img:fishArtwork(item),observed,revealProgress:!!talents.readstruggle&&encounter.successes>1}))!=="reel"){abandoned=true;break;}
   attempts++;let total=await roll(fishingDice(20,weather.checkAdv),checkMod,"Fishing Check "+attempts+(known.dcKnown||observed?" · DC "+effectiveDC:""));
+  total=await applyFishingBobber({total,mod:checkMod,items:equipment.bobberItems,choose,roll,consume:equipment.consumeBobber});
   if(total<effectiveDC&&!rerolled&&!extended){
    const id=trained("fortune")&&dailyTechnique(knowledge,"fortune",day,3)?"fortune":null;
    if(id&&await offer(id,"Altered Fortune","Reroll the failed check; the new result replaces it.",3)){rerolled=true;total=await roll(fishingDice(20,weather.checkAdv),checkMod,"Fishing Check Reroll");}
