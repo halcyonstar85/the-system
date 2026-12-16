@@ -352,6 +352,7 @@ async function advance(j,p,noise,room,worldClock){
  p.lastActivity={turn:p.turn,dice:[a,...(b===null?[]:[b])],category,description:events.filter(Boolean).join(" ")};
  p.log=["Turn "+p.turn+" · d6 "+a+(b?" / "+b:"")+" · "+p.lastActivity.description,...p.log].slice(0,100);
  await j.setFlag(ID,FLAG,p);
+ try{const reports=await game.modules.get(ID).api?.completeDungeonForaging?.(game.scenes.get(p.sceneId),p.turn);if(reports?.length){p.log=[...reports.map(s=>"Turn "+p.turn+" · "+s),...p.log].slice(0,100);await j.setFlag(ID,FLAG,p);}}catch(e){console.warn(ID,"Foraging resolution",e);ui.notifications.warn("Dungeon turn advanced; check pending foraging actions.");}
  if(worldClock){try{await game.time.advance(600);}catch(e){ui.notifications.warn("Dungeon turn saved; world clock advance failed. Adjust time manually.");}}
 }
 const select=(name,rows,selected)=>'<select name="'+esc(name)+'">'+rows.map(([k,v])=>'<option value="'+esc(k)+'"'+(k===selected?' selected':'')+'>'+esc(v)+'</option>').join("")+'</select>';
@@ -407,7 +408,8 @@ function paintTracker(){
  '<div class="ts-exp-field"><label>Noise level</label><div class="ts-exp-noise">'+["Quiet","Normal","Loud","Extreme"].map(n=>tb("noise-"+n,n,'aria-pressed="'+(w.noise===n)+'" class="'+(w.noise===n?"selected":"")+'"')).join("")+'</div></div>'+
  (p.defense?'<div class="ts-exp-event"><strong>STABILIZER DEFENSE</strong><p>'+esc(p.defense.completed?"Complete":p.defense.active?p.defense.progress+" / "+p.defense.turns+" turns · "+p.defense.progress*10+" minutes":"Inactive — prepare defenses or clear threats first.")+'</p><div class="ts-exp-actions">'+(!p.defense.active&&!p.defense.completed&&p.status==="active"?tb("defense-start","Start Defense"):"")+(p.defense.active?tb("defense-reset","Interrupt / Reset Device"):"")+'</div></div>':"")+
  tb("turn","Advance Dungeon Turn",'class="ts-exp-primary" '+(move||p.status==="closed"||p.status==="completed"||p.defense?.active&&p.defense.progress>=p.defense.turns?"disabled":""))+
- activity+
+ '<div class="ts-exp-event"><strong>FORAGING</strong><p>Search consumes one dungeon turn; Expert searches are minor actions.</p>'+Object.values(scene.getFlag(ID,"foragingTurns")??{}).filter(r=>r.turn===p.turn&&r.pending).map(r=>'<small>'+esc(scene.tokens.get(r.pending.tokenId)?.name??"Character")+' · '+esc(r.pending.mode==="manifest"?"Manifesting":r.pending.profession+" search")+' queued</small>').join("<br>")+tb("forage","Forage / Search Area")+"</div>"+
+  activity+
  (p.markers??[]).map((m,i)=>({m,i})).filter(({m})=>m.room===w.room&&m.kind==="loot").map(({m,i})=>'<div class="ts-exp-event"><strong>'+esc(m.name)+'</strong><p>'+esc(m.notes)+'</p>'+(p.claimedLoot?.includes(i)?"<small>Claimed</small>":tb("loot-"+i,"Mark Loot Claimed"))+'</div>').join("")+
  (p.challenges??[]).filter(x=>x.room===w.room).map(x=>'<div class="ts-exp-event"><strong>'+esc(x.name)+'</strong><p>'+esc(p.challengeState?.[x.id]?.solved?x.success:"Puzzle ready · choose the players’ actions") +'</p>'+tb("challenge-"+x.id,p.challengeState?.[x.id]?.solved?"Review Puzzle":"Operate Puzzle")+'</div>').join("")+
  (p.nextJournalId?tb("next-chapter","Continue to Next Map",p.status==="completed"? "": "disabled"):"")+(p.previousJournalId&&p.status==="cleared"?tb("return-portal","Return to Forest Map"):"")+
@@ -424,6 +426,7 @@ async function trackerAction(w,actionId){
  const j=w.journal,p=foundry.utils.deepClone(j.getFlag(ID,FLAG)),scene=game.scenes.get(p.sceneId);if(!scene)throw Error("Expedition scene no longer exists.");
  if(actionId.startsWith("noise-")){w.noise=actionId.slice(6);paintTracker();return;}
  if(actionId==="journal"){j.sheet.render(true);return;}
+ if(actionId==="forage"){const actors=[...new Map([...scene.tokens].filter(t=>!t.hidden&&t.actor?.type==="character").map(t=>[t.actor.uuid,t.actor])).values()];if(!actors.length)throw Error("No characters on this scene.");const uuid=await dialog("Foraging",field("Character",select("actor",actors.map(a=>[a.uuid,a.name]))),[{action:"search",label:"Search",callback:(_e,b)=>b.form.elements.actor.value}]);if(uuid){const a=actors.find(a=>a.uuid===uuid);await game.modules.get(ID).api.useForaging(a);paintTracker();}return;}
  if(actionId==="expand-guides"){w.working=true;try{await refreshAuthoredRoomGuides(j);}finally{w.working=false;paintTracker();}return;}
  if(actionId==="repair-resources"){w.working=true;try{await repairExpeditionResources();}finally{w.working=false;paintTracker();}return;}
  w.working=true;w.root.querySelector("[data-exp-state]").textContent="WORKING";
@@ -503,6 +506,7 @@ Hooks.on("updateToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)schedule
 Hooks.on("deleteToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)scheduleTracker();});
 Hooks.on("createToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)scheduleTracker();});
 Hooks.on("updateActor",doc=>{const p=trackerPlan();if(p&&(doc.parent?.parent?.id===p.sceneId||p.enemies.some(e=>liveToken(p,e)?.actor?.id===doc.id)))scheduleTracker();});
+Hooks.on("updateScene",doc=>{if(doc.id===trackerPlan()?.sceneId)scheduleTracker();});
 Hooks.on("updateJournalEntry",doc=>{if(doc.id===tracker?.journal.id)scheduleTracker();});
 Hooks.on("canvasReady",()=>{if(!tracker)return;const current=linked();if(current&&current.id!==tracker.journal.id&&!tracker.working){tracker.journal=current;tracker.room=trackerPlan()?.partyRoom??trackerPlan()?.rooms[0]?.id;tracker.noise="Normal";}scheduleTracker();});
 

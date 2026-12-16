@@ -6,21 +6,21 @@ export const MINING_BRANCHES=[
  {name:"Metallurgy",nodes:[node("Smelting",2,1,"Unlock advanced smelting and alloy recipes, when learned. Basic iron smelting is available from rank 1.","fire"),node("Fuel Efficiency",3,5,"+10% chance per point to conserve each unit of coal used in smelting.","fire"),node("Refining Expertise",3,5,"+5% chance per point to produce one extra ingot per recipe run.","hammer"),node("Master Metallurgist",8,1,"Unlock bulk smelting for recipes at least two ranks below your Mining rank.","award")]},
  {name:"Gem Prospecting",nodes:[node("Gem Sense",2,1,"Increases the base gemstone discovery chance from 5% to 10% on successful mining attempts.","gem"),node("Gem Recovery",3,5,"+3 percentage points per point to incidental gemstone discovery.","magnifying-glass"),node("Precious Stones",3,5,"+5% chance per point to recover one additional gemstone whenever a bonus gemstone is found (up to 25%).","gem"),node("Master Prospector",8,1,"20% chance to improve a discovered gemstone by one rarity tier, capped at the mined material's rarity.","award")]}
 ];
-export const MINING_NEUTRALS={resourceful:node("Resourceful",3,1,"15% chance to recover one additional unit of the primary mining material.","hand-holding"),coalrecovery:node("Coal Recovery",4,1,"25% chance to recover one coal alongside ore.","fire"),appraisal:node("Mineral Appraisal",5,1,"Reveal inherent properties of successfully mined materials.","magnifying-glass"),secondchance:node("Second Chance",7,1,"Reroll one failed higher-rank mining check per in-game day.","dice")};
+export const MINING_NEUTRALS={search:node("Prospect Range",10,4,"Upgrade active Prospect from 15 to 25, 35, 45 and 60 feet at ranks 10, 20, 30 and 40.","eye"),manifest:node("Manifest Deposit",25,1,"Once per long rest, attempt to manifest one local mineral deposit appropriate to your rank.","mountain"),resourceful:node("Resourceful",3,1,"15% chance to recover one additional unit of the primary mining material.","hand-holding"),coalrecovery:node("Coal Recovery",4,1,"25% chance to recover one coal alongside ore.","fire"),appraisal:node("Mineral Appraisal",5,1,"Reveal inherent properties of successfully mined materials.","magnifying-glass"),secondchance:node("Second Chance",7,1,"Reroll one failed higher-rank mining check per in-game day.","dice")};
 export const MINING_CAPSTONE=node("Heart of the Mountain",10,1,"+1 successful mining yield; 10% chance to double ingot output per smelting run.","crown");
 export const MINING_NODES=Object.freeze({...Object.fromEntries(MINING_BRANCHES.flatMap((b,i)=>b.nodes.map((n,j)=>[i+"-"+j,n]))),...MINING_NEUTRALS,capstone:MINING_CAPSTONE});
 export const miningRank=(talents,key)=>Math.min(MINING_NODES[key]?.max??0,Math.max(0,Math.floor(Number(talents?.[key])||0)));
 export const miningPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(MINING_NODES).reduce((sum,k)=>sum+miningRank(p.talents,k),0));
 export const miningForkSpent=(p,i)=>miningRank(p.talents,i+"-1")+miningRank(p.talents,i+"-2");
 export function miningTalentReady(p,key,rank){
- const n=MINING_NODES[key];if(!n||miningRank(p.talents,key)>=n.max||rank<n.rank+Math.max(0,miningRank(p.talents,key))*5||miningPoints(p,rank)<1)return false;
+ const n=MINING_NODES[key];if(!n||miningRank(p.talents,key)>=n.max||rank<n.rank+Math.max(0,miningRank(p.talents,key))*(key==="search"?10:5)||miningPoints(p,rank)<1)return false;
  if(key==="capstone")return MINING_BRANCHES.some((_,i)=>miningRank(p.talents,i+"-3")>0);
  if(Object.hasOwn(MINING_NEUTRALS,key))return true;
  const [i,j]=key.split("-").map(Number);return j===0||miningRank(p.talents,i+"-0")>0&&(j!==3||miningForkSpent(p,i)>=5);
 }
 export function purchaseMiningRank(p,key,rank){if(!miningTalentReady(p,key,rank))throw Error("Mining talent prerequisites not met.");return {...p.talents,[key]:miningRank(p.talents,key)+1};}
 export function miningTalentDescription(p,key){
- const n=MINING_NODES[key],v=miningRank(p.talents,key),effects={"0-1":v*5+"% extra ore","0-2":v*5+"% preservation","1-1":v*10+"% fuel conservation","1-2":v*5+"% extra ingot","2-1":gemDiscoveryChance(p.talents)+"% total incidental gem chance","2-2":v*5+"% extra gem"};
+ const n=MINING_NODES[key],v=miningRank(p.talents,key),effects={search:[15,25,35,45,60][v]+" ft active search radius","0-1":v*5+"% extra ore","0-2":v*5+"% preservation","1-1":v*10+"% fuel conservation","1-2":v*5+"% extra ingot","2-1":gemDiscoveryChance(p.talents)+"% total incidental gem chance","2-2":v*5+"% extra gem"};
  return n.description+(n.max>1?"\nCurrent: "+effects[key]+".":"");
 }
 export function migrateMining(state,recipes){

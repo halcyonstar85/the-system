@@ -83,7 +83,7 @@ export function installResourceMarkers(api){
      }else if(entry){restore(entry);fades.delete(node.tileId);}
     }
    }
-   if(node.leviathan&&!exhausted(node,api.used(node))&&visible({x:node.x,y:node.y})){const key="leviathan:"+node.id;keep.add(key);const tile=canvas.scene.tiles.get(node.tileId);overlay(key,{x:node.x,y:node.y},"leviathan",0,Number(tile?.width??canvas.scene.grid?.size*2??200));}
+   if(discovered&&node.leviathan&&!exhausted(node,api.used(node))&&visible({x:node.x,y:node.y})){const key="leviathan:"+node.id;keep.add(key);const tile=canvas.scene.tiles.get(node.tileId);overlay(key,{x:node.x,y:node.y},"leviathan",0,Number(tile?.width??canvas.scene.grid?.size*2??200));}
    if(discovered&&!node.locationRules&&(actor||game.user.isGM)&&nodeRankVisible(node,state,game.user.isGM,hasSelection)&&!exhausted(node,api.used(node))&&Number.isFinite(node.x)&&Number.isFinite(node.y)&&visible({x:node.x,y:node.y})){
     const key="rank:"+node.id;keep.add(key);
     const tile=node.tileId?canvas.scene.tiles.get(node.tileId):null;

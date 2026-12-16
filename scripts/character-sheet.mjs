@@ -60,7 +60,7 @@ function trait(t,config={}){if(!t)return "—";const values=Array.from(t.value??
 function languages(a){const t=a.system.traits?.languages;return t?.labels?.languages?.join(", ")||trait(t,CONFIG.DND5E.languages);}
 function sense(a){const s=a.system.attributes.senses??{};const types=[["truesight","eye-low-vision","Truesight"],["blindsight","satellite-dish","Blindsight"],["tremorsense","wave-square","Tremorsense"],["darkvision","moon","Darkvision"]];const active=types.filter(([k])=>Number(s[k])>0);return {icon:active[0]?.[1]??"eye",title:active.map(([k,,n])=>n+" "+s[k]+" "+(s.units??"ft")).concat(s.special||[]).join(", ")||"Normal vision"};}
 function activities(a,type){const out=[];for(const item of a.items){if(["class","race","background","subclass"].includes(item.type)||!inventoryAvailable(item))continue;if(type==="passive"){if(item.type==="feat")out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
-const universal={action:["Attack","Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object"],reaction:["Opportunity Attack"],bonus:[]};
+const universal={action:["Attack","Dash","Disengage","Dodge","Help","Hide","Ready","Search","Forage","Use an Object"],reaction:["Opportunity Attack"],bonus:[]};
 
 const actionText={
  Dash:"Gain additional movement equal to your speed this turn.",
@@ -114,6 +114,7 @@ async function basicAction(w,name,event){const a=w.actor;if(activeShell(a)){ui.n
  if(!choices.some(x=>/unarmed strike/i.test(x[1])))choices.push(["unarmed:"+ (name==="Opportunity Attack"?"reaction":"action"),"Unarmed Strike","icons/skills/melee/unarmed-punch-fist.webp"]);
  pickAction(w,name,choices,event);return;
  }
+ if(name==="Forage")return game.modules.get(ID).api.useForaging(a);
  if(name==="Harvest")return game.modules.get(ID).api.harvestTarget(a);
  if(name==="Search"){pickAction(w,name,[["skill:prc","Perception",standardArtwork("Perception")],["skill:inv","Investigation",standardArtwork("Investigation")]],event);return;}
  if(name==="Hide"){await a.rollSkill({skill:"ste",event});return;}

@@ -8,7 +8,8 @@ export const HARVEST_BRANCHES=[
 ];
 export const HARVEST_NEUTRALS={
  // Preserve the saved talent ID so an existing Woodcraft point becomes rank 1.
- woodcraft:node("Resource Awareness",4,5,"Increase botanical and mining node detection range by 3 feet per point, from 15 feet to a maximum of 30 feet. Fishing is unaffected.","eye"),
+ woodcraft:node("Forage Range",10,4,"Upgrade active Forage from 15 to 25, 35, 45 and 60 feet at ranks 10, 20, 30 and 40.","eye"),
+ manifest:node("Manifest Flora",25,1,"Once per long rest, attempt to manifest one local botanical node appropriate to your rank.","seedling"),
  resourceful:node("Resourceful",3,1,"15% chance per creature harvest to recover one extra randomly selected non-unique material from a successful recovery.","hand-holding"),
  appraisal:node("Material Appraisal",5,1,"Discover the inherent properties of materials you successfully harvest, without crafting with them.","magnifying-glass"),
  secondchance:node("Second Chance",7,1,"Reroll one randomly selected failed material recovery check per creature harvest.","dice")
@@ -16,18 +17,18 @@ export const HARVEST_NEUTRALS={
 export const HARVEST_CAPSTONE=node("Perfect Harvest",10,1,"+10 percentage points to creature material recovery, +1 maximum non-unique yield and +1 botanical yield.","crown");
 export const HARVEST_NODES=Object.freeze({...Object.fromEntries(HARVEST_BRANCHES.flatMap((branch,i)=>branch.nodes.map((n,j)=>[i+"-"+j,n]))),...HARVEST_NEUTRALS,capstone:HARVEST_CAPSTONE});
 export const harvestRank=(talents,key)=>Math.min(HARVEST_NODES[key]?.max??0,Math.max(0,Math.floor(Number(talents?.[key])||0)));
-export const resourceDetectionRange=talents=>15+3*harvestRank(talents,"woodcraft");
+export const resourceDetectionRange=talents=>[15,25,35,45,60][harvestRank(talents,"woodcraft")];
 export const harvestPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(HARVEST_NODES).reduce((sum,k)=>sum+harvestRank(p.talents,k),0));
 export const forkSpent=(p,i)=>harvestRank(p.talents,i+"-1")+harvestRank(p.talents,i+"-2");
 export function harvestTalentReady(p,k,rank){
- const n=HARVEST_NODES[k];if(!n||harvestRank(p.talents,k)>=n.max||rank<n.rank+Math.max(0,harvestRank(p.talents,k))*5||harvestPoints(p,rank)<1)return false;
+ const n=HARVEST_NODES[k];if(!n||harvestRank(p.talents,k)>=n.max||rank<n.rank+Math.max(0,harvestRank(p.talents,k))*(k==="woodcraft"?10:5)||harvestPoints(p,rank)<1)return false;
  if(k==="capstone")return HARVEST_BRANCHES.some((_,i)=>harvestRank(p.talents,i+"-3")>0);
  if(Object.hasOwn(HARVEST_NEUTRALS,k))return true;
  const [i,j]=k.split("-").map(Number);return j===0||harvestRank(p.talents,i+"-0")>0&&(j!==3||forkSpent(p,i)>=5);
 }
 export function purchaseHarvestRank(p,k,rank){if(!harvestTalentReady(p,k,rank))throw Error("Harvesting talent prerequisites not met.");return {...p.talents,[k]:harvestRank(p.talents,k)+1};}
 export function harvestTalentDescription(p,k){
- const t=HARVEST_NODES[k],n=harvestRank(p.talents,k),effects={woodcraft:resourceDetectionRange(p.talents)+" ft detection range","0-1":n*5+"% extra hide/fiber chance","0-2":"+"+n*4+" recovery points","1-1":n*6+"% double meat chance","1-2":"+"+n*5+" recovery points","2-1":"−"+n+" Survival DC","2-2":n*5+"% attempt preservation chance"};
+ const t=HARVEST_NODES[k],n=harvestRank(p.talents,k),effects={woodcraft:resourceDetectionRange(p.talents)+" ft active search radius","0-1":n*5+"% extra hide/fiber chance","0-2":"+"+n*4+" recovery points","1-1":n*6+"% double meat chance","1-2":"+"+n*5+" recovery points","2-1":"−"+n+" Survival DC","2-2":n*5+"% attempt preservation chance"};
  return t.description+(t.max>1?"\nCurrent: "+effects[k]+".":"");
 }
 // Shared profession XP curve: independent of character level, calibrated for

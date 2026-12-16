@@ -25,10 +25,11 @@ export const FISHING_BRANCHES=[
  node("relichunter","Relic Hunter",8,"search","+2 per rank to fishing table rolls; maximum +15 from talents.",["resourceful","records"])]}
 ];
 export const FISHING_CAPSTONE=node("capstone","Master of the Waters",10,"crown","Once per in-game day, automatically retry a fishing table roll that would produce no bite. Uses the same cast and accepts the new result.",FISHING_BRANCHES.map(b=>b.nodes.at(-1).id));
-export const FISHING_NODES=Object.freeze(Object.fromEntries([...FISHING_BRANCHES.flatMap(b=>b.nodes),FISHING_CAPSTONE].map(n=>[n.id,n])));
+export const FISHING_GENERAL=[{id:"search",name:"Survey Waters Range",rank:10,max:4,icon:"eye",description:"Upgrade active Survey Waters from 15 to 25, 35, 45 and 60 feet at ranks 10, 20, 30 and 40.",requires:[]},{id:"manifest",name:"Manifest Fishing Spot",rank:25,max:1,icon:"fish",description:"Once per long rest, attempt to manifest one ordinary fishing node appropriate to your rank.",requires:[]}];
+export const FISHING_NODES=Object.freeze(Object.fromEntries([...FISHING_BRANCHES.flatMap(b=>b.nodes),...FISHING_GENERAL,FISHING_CAPSTONE].map(n=>[n.id,n])));
 export const fishingTalentRank=(talents,key)=>Math.min(FISHING_NODES[key]?.max??0,Math.max(0,Math.floor(Number(talents?.[key])||0)));
 export const fishingPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(FISHING_NODES).reduce((sum,k)=>sum+fishingTalentRank(p.talents,k),0));
-export const fishingTalentRequirement=(n,current)=>current===0?n.rank:current===1?Math.min(45,n.rank+10):Math.min(49,n.rank+20);
+export const fishingTalentRequirement=(n,current)=>n.id==="search"?10+10*current:current===0?n.rank:current===1?Math.min(45,n.rank+10):Math.min(49,n.rank+20);
 export function fishingTalentReady(p,key,rank,points){
  if(!p||points<1)return false;
  const n=FISHING_NODES[key],current=fishingTalentRank(p.talents,key);

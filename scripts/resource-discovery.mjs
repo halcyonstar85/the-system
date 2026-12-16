@@ -1,17 +1,14 @@
-import {resourceDetectionRange} from "./harvesting-talents.mjs";
+import {GATHERING} from "./foraging-rules.mjs";
 import {canvasView,clientToMap,tileContains} from "./map-geometry.mjs";
 const ID="the-system",REVEALS="resourceDiscoveryReveals";
-export const discoveryLimited=node=>node?.profession==="harvesting"||node?.profession==="mining";
+export const discoveryLimited=node=>GATHERING.includes(node?.profession);
 export const globallyRevealed=(node,scene)=>Array.isArray(scene?.getFlag(ID,REVEALS))&&scene.getFlag(ID,REVEALS).includes(node.id);
-// 15–30 feet is independent of the node's interaction radius.
-// Scene distance units represent feet in the D&D 5e campaign.
+// Resource markers are concealed until a successful active search or explicit GM reveal.
 export function nodeDiscovered(node,observers,scene,{gm=false}={}){
  if(!discoveryLimited(node))return true;
  if(node.hidden)return gm;
  if(gm||globallyRevealed(node,scene))return true;
- if(!Number.isFinite(node.x)||!Number.isFinite(node.y))return false;
- const size=Number(scene?.grid?.size)||100,distance=Number(scene?.grid?.distance)||5;
- return (observers??[]).some(o=>Number.isFinite(o.x)&&Number.isFinite(o.y)&&Math.hypot(o.x-node.x,o.y-node.y)*distance/size<=resourceDetectionRange(o.talents)+(o.bonus??0)+1e-8);
+ return false;
 }
 export function discoveryObservers(centers,talents,bonus=0){return (centers??[]).map(c=>({x:c.x,y:c.y,talents,bonus}));}
 export function gmDiscoveryInspection(canvas,user){return !!user?.isGM&&!(canvas?.tokens?.controlled??[]).length;}
@@ -60,8 +57,8 @@ export function installDiscoveryGMClicks(api){
  }
  async function revealMenu({node,scene}){
   const revealed=globallyRevealed(node,scene);
-  const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Resource Discovery"},content:"<p>"+(revealed?"This node is revealed to all players. Restore normal discovery range?":"Reveal this node to every player, regardless of discovery range?")+"</p><p>Normal fog of war and gathering range still apply.</p>",buttons:[{action:"apply",label:revealed?"Restore Discovery Range":"Reveal to Everyone",callback:()=>true},{action:"cancel",label:"Cancel",callback:()=>false}],close:()=>false});
-  if(choice){await setResourceReveal(scene,node.id,!revealed);ui.notifications.info(revealed?"Normal resource discovery restored.":"Resource revealed to all players.");}
+  const choice=await foundry.applications.api.DialogV2.wait({window:{title:"Resource Discovery"},content:"<p>"+(revealed?"This node is revealed to all players. Hide it until actively discovered again?":"Reveal this node to every player, without a search?")+"</p><p>Normal fog of war and gathering range still apply.</p>",buttons:[{action:"apply",label:revealed?"Hide Resource":"Reveal to Everyone",callback:()=>true},{action:"cancel",label:"Cancel",callback:()=>false}],close:()=>false});
+  if(choice){await setResourceReveal(scene,node.id,!revealed);ui.notifications.info(revealed?"Resource hidden until searched.":"Resource revealed to all players.");}
  }
  document.addEventListener("pointerdown",e=>{if(busy)return;let c;try{c=candidate(e);}catch{return;}if(!c)return;pressed={...c,pointer:e.pointerId,button:e.button,x:e.clientX,y:e.clientY};e.preventDefault();e.stopImmediatePropagation();},true);
  document.addEventListener("pointerup",e=>{if(!pressed||pressed.pointer!==e.pointerId||pressed.button!==e.button)return;const start=pressed;pressed=null;e.preventDefault();e.stopImmediatePropagation();if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6)return;let c;try{c=candidate(e);}catch{return;}if(!c||c.node.id!==start.node.id||c.scene.id!==start.scene.id)return;busy=true;revealMenu(c).catch(err=>ui.notifications.error(err.message)).finally(()=>busy=false);},true);

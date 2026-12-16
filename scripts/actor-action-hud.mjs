@@ -41,7 +41,7 @@ function getRows(a,cat,sub){
   if(sub==="skills")for(const [k,d] of Object.entries(s.skills??{}))add("skill",k,label(cfg().skills?.[k],k),sign(d.total??d.mod),"icons/svg/d20.svg",d.value??0);
   if(sub==="tools"){for(const [k,d] of Object.entries(s.tools??{})){if(!(Number(d.value)>0))continue;add("tool",k,label(cfg().tools?.[k],k),sign(d.total??d.mod));}for(const i of items.filter(i=>i.type==="tool"))results.push(rowItem(i,"Tools",uses(i),"use"));}
   if(sub==="rest"){add("rest","short","Short Rest");add("rest","long","Long Rest");}
-  if(sub==="actions"){for(const n of ["Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object","Opportunity Attack","Harvest"])add("rule",n,n,"",basicActionArtwork(n));add("initiative","roll","Roll Initiative");add("death","roll","Death Saving Throw");}
+  if(sub==="actions"){for(const n of ["Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object","Opportunity Attack","Harvest","Forage"])add("rule",n,n,"",basicActionArtwork(n));add("initiative","roll","Roll Initiative");add("death","roll","Death Saving Throw");}
   if(sub==="macros")for(const m of game.macros){if(!m.isOwner||m.canExecute===false)continue;add("macro",m.id,m.name,"",m.img);}
  }
  if(cat==="utility"&&sub==="rest")return results;
