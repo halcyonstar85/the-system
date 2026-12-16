@@ -40,7 +40,7 @@ import {migrateHarvesting,legacyBotanyTalent,qualityEligible,recipeMinimum,mater
 import {sceneBotanicalNodes,editBotanicalNodes} from "./botanical-editor.mjs";
 import {registerWindow,windowViewport} from "./window-manager.mjs";
 import {applyStartingTraining,redeemStartingTraining,BACKGROUND_TRAINING,backgroundId,backgroundXP,backgroundQuality} from "./background-training.mjs";
-import {harvestAccess,startHarvestClaim,finishHarvestClaim,harvestLimit,harvestClaimKey,harvestReceipt,readHarvestClaims,recoverHarvestClaim} from "./harvest-claims.mjs";
+import {initializeHarvestPool,remainingHarvestRows,harvestAccess,startHarvestClaim,finishHarvestClaim,harvestLimit,harvestClaimKey,harvestReceipt,readHarvestClaims,recoverHarvestClaim} from "./harvest-claims.mjs";
 import {enrichMaterial,MATERIAL_FAMILIES} from "./material-families.mjs";
 import {openCatalogWindow} from "./material-catalog-window.mjs";
 import {edibleProfile,edibleMaterial,ingredientBonusText} from "./edible-materials.mjs";
@@ -289,7 +289,7 @@ function resolvedCreatureProfile(info,c=catalog()){return resolveBestiary(info,c
 function creatureProfile(t){const doc=tokenDoc(t),a=doc?.actor??doc,info=creatureInfo(t);const override=doc.getFlag?.(ID,"harvestProfile")??a.getFlag?.(ID,"harvestProfile");if(override&&typeof override==="object")return {kind:"Token / actor override",profile:edibleProfile(info,info.type==="dragon"?{...PROFILES.dragon,...override}:override)};return resolvedCreatureProfile(info);}
 function creatureMaterials(t){const c=catalog(),info=creatureInfo(t);return bestiaryRows(info,c,creatureProfile(t).profile);}
 function defeated(t){const doc=tokenDoc(t),a=doc?.actor;return a?.type==="npc"&&Number(a.system.attributes?.hp?.value??1)<=0;}
-export function harvestingAbility(){const id="tsHarvestAction1";return {name:"Harvest",type:"feat",img:professionBookIcon("harvesting"),system:{type:{value:""},source:{rules:"2014"},description:{value:"<p>Target one defeated creature to recover its materials, or clear your targets and use Harvest to choose a nearby plant. Plants do not need to be targeted. Each component has a separate chance to drop. Higher Harvesting ranks and talents improve odds and yields. Tiny, Small and Medium creatures allow one harvest; Large creatures allow two different harvesters; Huge and Gargantuan creatures allow each character one harvest. Failed rolls still use the attempt.</p>"},activities:{[id]:{_id:id,type:"utility",name:"Harvest",activation:{type:"action",value:1},consumption:{targets:[]},target:{affects:{type:"creature",count:"1"},template:{type:""}},range:{units:"any"}}}},flags:{[ID]:{professionAbility:"harvest"}}};}
+export function harvestingAbility(){const id="tsHarvestAction1";return {name:"Harvest",type:"feat",img:professionBookIcon("harvesting"),system:{type:{value:""},source:{rules:"2014"},description:{value:"<p>Target one defeated creature to recover its materials, or clear your targets and use Harvest to choose a nearby plant. Plants do not need to be targeted. Each component has a separate chance to drop. Higher Harvesting ranks and talents improve odds and yields. Tiny, Small and Medium creatures allow one harvest; Large creatures allow two different harvesters; Huge and Gargantuan creatures allow each character one harvest. All harvesters share a finite pool of recoverable materials. Failed rolls still use the attempt.</p>"},activities:{[id]:{_id:id,type:"utility",name:"Harvest",activation:{type:"action",value:1},consumption:{targets:[]},target:{affects:{type:"creature",count:"1"},template:{type:""}},range:{units:"any"}}}},flags:{[ID]:{professionAbility:"harvest"}}};}
 // Harvesting rank 1 is a derived default for every character. Do not write actor data just to expose it.
 export async function initializeProfessions(a){if(!a?.isOwner||a.type!=="character")return;return professionState(a);}
 // Explicit GM action only: optional native feat for users of the standard sheet.
@@ -307,7 +307,7 @@ async function resolveHarvest(a,t,requestId,userId,direct=false){
  harvestLocks.add(id);harvestingActors.add(a.uuid);let marked=false;
  try{
   // Mark before awarding. On interruption the claim remains locked for GM review.
-  const claim=startHarvestClaim(access.state,a.baseActor?.uuid??a.uuid,requestId,a.uuid);await doc.setFlag(ID,"harvested",claim);marked=true;
+  const pooled=initializeHarvestPool(access.state,rows);const claim=startHarvestClaim(pooled,a.baseActor?.uuid??a.uuid,requestId,a.uuid);await doc.setFlag(ID,"harvested",claim);marked=true;
   // Resolve against the already reserved first claim, never once per harvester.
   let crystal=null;const role=encounterRole(doc);
   if(rollHarvestCrystal(info,role,access.state.claims)){
@@ -325,12 +325,12 @@ async function resolveHarvest(a,t,requestId,userId,direct=false){
    if(harvestReceipt(tx.s.claims,id))throw Error("This corpse has already been harvested by this character.");
    tx.catchProfession="harvesting";
    const p=tx.s.learned.harvesting,rank=rankOf(p.xp,"harvesting"),counts={},rolls=[],before=p.xp;
-   const previousUnique=new Set(access.state.claims.flatMap(c=>c.unique??[])),unique=[];for(const {id:k,material,result:roll} of resolveHarvestRolls(rows.filter(row=>!previousUnique.has(row.id)),rank,p.talents??{})){rolls.push({id:k,...roll});if(!roll.quantity)continue;if(roll.unique)unique.push(k);counts[k]=(counts[k]??0)+roll.quantity;if(!roll.unique&&String(material.rarity).toLowerCase()==="common"&&backgroundId(tx.s)==="street-urchin"&&Math.random()<.05){counts[k]++;grantMaterial(tx,k,1,material);}grantMaterial(tx,k,roll.quantity,material);discover(tx.s,"harvesting",k,material);if(harvestRank(p.talents,"appraisal"))learnMaterialProperties(tx.s,k,material); }
+   const unique=[];for(const {id:k,material,result:roll} of resolveHarvestRolls(remainingHarvestRows(pooled,rows),rank,p.talents??{})){let quantity=Math.min(pooled.pool[k],roll.quantity);if(quantity&&!roll.unique&&String(material.rarity).toLowerCase()==="common"&&backgroundId(tx.s)==="street-urchin"&&Math.random()<.05)quantity=Math.min(pooled.pool[k],quantity+1);rolls.push({id:k,...roll,quantity});if(!quantity)continue;if(roll.unique)unique.push(k);counts[k]=quantity;grantMaterial(tx,k,quantity,material);discover(tx.s,"harvesting",k,material);if(harvestRank(p.talents,"appraisal"))learnMaterialProperties(tx.s,k,material); }
    if(crystal)tx.add(crystal,1);
    const crystalReward=crystal?rewardRow(crystal.flags[ID].consumable.key,{name:crystal.name,rarity:crystal.flags[ID].consumable.tier??crystal.system.rarity},1,crystal.img):null;
    earned(tx.s,"harvesting",harvestXP(rank,info.cr));const xp=p.xp-before;tx.s.claims[harvestClaimKey(id)]={requestId,counts,unique,xp,...(crystalReward?{crystal:crystalReward}:{})};return {counts,rolls,rank,xp,unique,crystal:crystalReward};
   });
-  await doc.setFlag(ID,"harvested",finishHarvestClaim(claim,requestId,result.unique));
+  await doc.setFlag(ID,"harvested",finishHarvestClaim(claim,requestId,result.unique,result.counts));
   const loot=Object.entries(result.counts).map(([k,n])=>"<li>"+esc(mats[k].name)+" ("+esc(mats[k].rarity)+") ×"+n+"</li>").join("")+(result.crystal?"<li><strong>"+esc(result.crystal.name)+"</strong> ("+esc(result.crystal.rarity)+") ×1</li>":"");
   try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<h3>Harvest — "+esc(info.name||doc.name)+"</h3><p>"+esc(info.type||"Unknown type")+" · CR "+esc(info.cr??"unavailable")+" · The System "+esc(game.modules.get(ID).version)+"</p><p>Harvesting Rank "+result.rank+" · +"+result.xp+" PXP</p>"+(loot?"<ul>"+loot+"</ul>":"<p>No usable materials recovered.</p>")});}catch(error){console.warn(ID,"Harvest completed but chat message failed",error);}
   return {...result,rewards:[...Object.entries(result.counts).map(([k,n])=>rewardRow(k,mats[k],n,materialIcon(k,mats[k]))),...(result.crystal?[result.crystal]:[])]};
@@ -373,7 +373,7 @@ export async function reviewHarvestClaim(){
   if(!sameProfessionState(readHarvestClaims(doc.getFlag(ID,"harvested")),state))throw Error("The corpse changed during review. Reopen the review.");
   // If a legacy receipt cannot identify specific unique items, reserve possible unique drops conservatively.
   const unique=proven?.receipt?.unique??(result.resolution==="complete"?rows.filter(({rule,material})=>rule.unique??material.tags?.includes("boss")).map(r=>r.id):[]);
-  await doc.setFlag(ID,"harvested",recoverHarvestClaim(state,pending.requestId,result.resolution,unique));
+  await doc.setFlag(ID,"harvested",recoverHarvestClaim(state,pending.requestId,result.resolution,unique,proven?.receipt?.counts??(result.resolution==="complete"?state.pool??{}:{})));
   ui.notifications.info(result.resolution==="retry"?"Pending attempt released; harvest again.":"Harvest claim completed without granting duplicate loot.");
  }finally{harvestLocks.delete(id);}
 }
