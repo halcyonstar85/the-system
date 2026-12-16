@@ -1,3 +1,4 @@
+import {packBagIcon,packBeltIcon} from "./profession-icon-pack.mjs";
 import {GIZZARD_BAIT_ID} from "./gizzard-bait.mjs";
 import {isFishingStorageBag,fishingStorageBagData,fishingTackle,fishingBait,tackleBoxData,tackleBoxCapacity,tackleBoxArtwork,tackleNeedsSource,originalTackleSource} from "./fishing-equipment.mjs";
 import {cookedStackKey} from "./profession-stacking.mjs";
@@ -38,7 +39,7 @@ export function isPotionBelt(i){return i?.type==="equipment"&&!!flag(i,BELT);}
 export function potionBeltCapacity(i){if(!isPotionBelt(i))return 0;return Math.max(1,Math.min(6,Number(flag(i,BELT)?.slots)||1));}
 export function potionBeltData(rank=0,equipped=false){
  const n=Math.max(0,Math.min(5,Math.floor(Number(rank)||0))),r=BAG_TIERS[n],name=n===0?"Basic Potion Belt":BAG_NAMES[n]+" Potion Belt",slots=n+1;
- return {name,type:"equipment",img:"modules/the-system/assets/potion-belt.svg",effects:[],system:{identifier:"potion-belt-"+r,description:{value:"<p>Holds "+slots+" individual potion"+(slots===1?"":"s")+" in immediately accessible waist storage. Potions kept in the packed bag must be transferred to an equipped potion belt before use.</p>"},type:{value:"trinket"},quantity:1,equipped,attuned:false,attunement:"",properties:[],activities:{},weight:{value:0.5},price:{value:[2,10,40,100,250,600][n],denomination:"gp"},rarity:r,rarities:[r]},flags:{[ID]:{[BELT]:{slots},...(equipped?{gearSlot:"waist"}:{})}}};
+ return {name,type:"equipment",img:packBeltIcon(n)??"modules/the-system/assets/potion-belt.svg",effects:[],system:{identifier:"potion-belt-"+r,description:{value:"<p>Holds "+slots+" individual potion"+(slots===1?"":"s")+" in immediately accessible waist storage. Potions kept in the packed bag must be transferred to an equipped potion belt before use.</p>"},type:{value:"trinket"},quantity:1,equipped,attuned:false,attunement:"",properties:[],activities:{},weight:{value:0.5},price:{value:[2,10,40,100,250,600][n],denomination:"gp"},rarity:r,rarities:[r]},flags:{[ID]:{[BELT]:{slots},...(equipped?{gearSlot:"waist"}:{})}}};
 }
 function waistEquipment(i){return i?.system?.equipped&&(flag(i,"gearSlot")==="waist"||!flag(i,"gearSlot")&&/belt|girdle|sash/i.test(i.name??""));}
 export function equippedPotionBelt(items){const worn=Array.from(items??[]).filter(waistEquipment),belt=worn.find(i=>flag(i,"gearSlot")==="waist")??worn[0];return isPotionBelt(belt)?belt:null;}
@@ -46,16 +47,16 @@ export function zoneAccepts(zone,item,api){if(!zone)return false;if(zone.potionB
 export function bagCapacity(i){if(fishingTackle(i))return tackleBoxCapacity(i);const b=flag(i,BAG);if(!b)return 0;if(isBaseBackpack(i))return BASE_BACKPACK_CAPACITY;return tierBagCapacity(BAG_TIERS.indexOf(tier(i)),b.profession);}
 const BAG_ART_ROOT="modules/the-system/assets/bags/";
 export const BAG_ART=Object.freeze(Object.fromEntries(["backpack","packed","overflow","coin-purse","fishing","harvesting","cooking","alchemy","blacksmithing","enchanting"].map(k=>[k,BAG_ART_ROOT+k+".webp"])));
-export function bagArtwork(profession=null){return BAG_ART[profession??"backpack"]??"icons/svg/item-bag.svg";}
+export function bagArtwork(profession=null,rank=0){return packBagIcon(profession,rank)??BAG_ART[profession??"backpack"]??"icons/svg/item-bag.svg";}
 export function storageItemArtwork(item){
  if(!isStorageBag(item))return fishArtwork(item)??"icons/svg/item-bag.svg";
  if(isFishingStorageBag(item))return bagArtwork("fishing");
  if(fishingTackle(item))return tackleBoxArtwork(item);
  const old=item.img;
  // Preserve deliberately customized bag artwork; replace the former default.
- return !old||old==="icons/svg/item-bag.svg"?bagArtwork(flag(item,BAG)?.profession):old;
+ return !old||old==="icons/svg/item-bag.svg"||Object.values(BAG_ART).includes(old)?bagArtwork(flag(item,BAG)?.profession,BAG_TIERS.indexOf(tier(item))):old;
 }
-export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=tierBagCapacity(rank,profession);return {name,type:"loot",img:bagArtwork(profession),system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for all Harvesting rewards, including creature parts, plants and rare harvest loot. Equip in an additional bag slot.":profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches; storage only, does not replace a Tackle Box":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession,...(profession==="fishing"?{storageOnly:true}:{})}}}};}
+export function bagData(rank=0,profession=null){const r=BAG_TIERS[rank]??"common",label=BAG_NAMES[rank]??"Common",name=profession?label+" "+SPECIAL_BAGS[profession]:label+" Backpack",capacity=tierBagCapacity(rank,profession);return {name,type:"loot",img:bagArtwork(profession,rank),system:{quantity:1,source:{rules:"2014"},rarity:r,rarities:[r],description:{value:"<p>"+capacity+" inventory slots. "+(profession==="harvesting"?"Prepared storage for all Harvesting rewards, including creature parts, plants and rare harvest loot. Equip in an additional bag slot.":profession?"Prepared storage for materials used by "+profession+(profession==="fishing"?" and fishing catches; storage only, does not replace a Tackle Box":"")+". Equip in an additional bag slot.":"General-purpose prepared storage. Equip in an additional bag slot.")+"</p>"}},flags:{[ID]:{[BAG]:{tier:r,profession,...(profession==="fishing"?{storageOnly:true}:{})}}}};}
 // Plain bait has one fishing function regardless of whether it was crafted as a
 // material or imported as the native fishing module's consumable.
 function basicFishingBait(i){
