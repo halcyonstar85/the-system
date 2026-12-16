@@ -78,13 +78,13 @@ export function rollLootPlan(info,total,{materials={},recipes={},runes={}}={},rn
  const p=lootProfile(info),{band,dc,odds}=lootOdds(info,total),cr=Math.max(0,Number(info.cr)||0),rows=[];
  const chance=k=>rng()*100<odds[k],qty=(a,b)=>a+Math.floor(rng()*(b-a+1));
  if(chance("coins")){
-  const [currency,amount]=band===0?["sp",qty(2,12)*(cr>=1?2:1)]:band===1?["gp",qty(2,10)*(1+Math.floor(cr/2))]:band===2?["gp",qty(15,45)*(1+Math.floor(cr/4))]:band===3?["gp",qty(40,100)*(1+Math.floor(cr/4))]:["gp",qty(100,250)*(1+Math.floor(cr/4))];
+  const [currency,amount]=band===0?["sp",qty(2,12)*(cr>=1?2:1)]:band===1?["gp",qty(2,10)*(1+Math.floor(cr/2))]:band===2?["gp",qty(15,45)*(1+Math.floor(cr/4))]:band===3?["gp",qty(40,100)*(1+Math.floor(cr/4))]:band===4?["gp",qty(100,250)*(1+Math.floor(cr/4))]:["gp",qty(150,350)*(1+Math.floor(cr/4))];
   rows.push({kind:"currency",currency,quantity:amount});
  }
  if(chance("mundane"))rows.push({kind:"native",candidates:shuffle(p.items,rng),cap:0,quantity:1});
  if(chance("crafted")){
   const maxRank=[2,4,6,8,10,10][band],all=Object.entries(recipes).filter(([id,r])=>!id.startsWith("create-rune-")&&!r.output?.material&&["weapon","equipment","consumable","loot"].includes(r.output?.type)&&r.rank<=(r.progressionVersion===1?[4,14,24,34,44,50][band]:maxRank)&&lootTier(r.output?.system?.rarity)<=band);
-  const preferred=all.filter(([id])=>p.recipes.includes(id));rows.push({kind:"crafted",candidates:[...shuffle(preferred,rng),...shuffle(all.filter(([id])=>!p.recipes.includes(id)),rng)].map(([id])=>id),cap:band,quantity:1});
+  const target=all.filter(([,r])=>lootTier(r.standardGrade??r.output?.system?.rarity)===band),preferred=all.filter(([id,r])=>p.recipes.includes(id)&&lootTier(r.standardGrade??r.output?.system?.rarity)>=Math.max(0,band-1));const ordered=[...shuffle(target,rng),...shuffle(preferred,rng),...shuffle(all,rng)];rows.push({kind:"crafted",candidates:[...new Set(ordered.map(([id])=>id))],cap:band,quantity:1});
  }
  if(chance("runes")){
   const eligible=Object.entries(runes).filter(([,r])=>lootTier(r.tier)<=band&&(!r.ancient||band>=4));
@@ -98,7 +98,7 @@ export function rollLootPlan(info,total,{materials={},recipes={},runes={}}={},rn
  const recipeCandidates=themedRecipeDrops(info,recipes);if(recipeCandidates.length&&chance("recipe"))rows.push({kind:"recipe",id:pick(recipeCandidates,rng),cap:band,quantity:1});
  if(chance("magic")){
   // Higher bands have access to higher tiers, but low-tier rewards remain more frequent.
-  const weighted=[0];for(let i=1;i<=band;i++)for(let j=0;j<Math.max(1,5-i);j++)weighted.push(i);
+  const available=Math.min(band,nativeMagic.length-1),weighted=[];for(let i=0;i<=available;i++)for(let j=0;j<1+2*i;j++)weighted.push(i);
   const selected=Math.min(nativeMagic.length-1,pick(weighted,rng));rows.push({kind:"native",magic:true,candidates:shuffle(nativeMagic[selected],rng).concat(...nativeMagic.slice(0,selected).reverse().map(t=>shuffle(t,rng))),cap:band,quantity:1});
  }
  return {band,dc,odds,rows};
