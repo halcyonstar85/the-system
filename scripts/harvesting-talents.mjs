@@ -1,3 +1,4 @@
+import {SEARCH_RADIUS} from "./foraging-rules.mjs";
 import {rankForMaterialLevel} from "./harvesting-foundation.mjs";
 // Harvesting uses rank-based talents; rank 1 training costs no points.
 const node=(name,rank,max,description,icon)=>({name,rank:({2:2,3:5,4:8,5:15,7:28,8:35,10:50})[rank]??rank,max,description,icon});
@@ -8,7 +9,7 @@ export const HARVEST_BRANCHES=[
 ];
 export const HARVEST_NEUTRALS={
  // Preserve the saved talent ID so an existing Woodcraft point becomes rank 1.
- woodcraft:node("Forage Range",10,4,"Upgrade active Forage from 15 to 25, 35, 45 and 60 feet at ranks 10, 20, 30 and 40.","eye"),
+ woodcraft:node("Forage Range",10,4,"Upgrade active Forage from 30 to 40, 50, 60 and 75 feet at ranks 10, 20, 30 and 40.","eye"),
  manifest:node("Resource Exploit: Flora",25,1,"Exploit a discrepancy in the System’s botanical resource ledger to force a duplicate allocation, instantiating a local plant node appropriate to your Harvesting rank. One dungeon turn; effective DC 15 Nature or Perception. One attempt per dawn, when the allocation cache refreshes (6 AM in-game).","seedling"),
  resourceful:node("Resourceful",3,1,"15% chance per creature harvest to recover one extra randomly selected non-unique material from a successful recovery.","hand-holding"),
  appraisal:node("Material Appraisal",5,1,"Discover the inherent properties of materials you successfully harvest, without crafting with them.","magnifying-glass"),
@@ -17,7 +18,7 @@ export const HARVEST_NEUTRALS={
 export const HARVEST_CAPSTONE=node("Perfect Harvest",10,1,"+10 percentage points to creature material recovery, +1 maximum non-unique yield and +1 botanical yield.","crown");
 export const HARVEST_NODES=Object.freeze({...Object.fromEntries(HARVEST_BRANCHES.flatMap((branch,i)=>branch.nodes.map((n,j)=>[i+"-"+j,n]))),...HARVEST_NEUTRALS,capstone:HARVEST_CAPSTONE});
 export const harvestRank=(talents,key)=>Math.min(HARVEST_NODES[key]?.max??0,Math.max(0,Math.floor(Number(talents?.[key])||0)));
-export const resourceDetectionRange=talents=>[15,25,35,45,60][harvestRank(talents,"woodcraft")];
+export const resourceDetectionRange=talents=>SEARCH_RADIUS[harvestRank(talents,"woodcraft")];
 export const harvestPoints=(p,rank)=>Math.max(0,rank-1-Object.keys(HARVEST_NODES).reduce((sum,k)=>sum+harvestRank(p.talents,k),0));
 export const forkSpent=(p,i)=>harvestRank(p.talents,i+"-1")+harvestRank(p.talents,i+"-2");
 export function harvestTalentReady(p,k,rank){
