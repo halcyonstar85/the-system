@@ -1,5 +1,5 @@
 import {tokenPositionOnly} from "./refresh-scope.mjs";
-import {paceRecipe} from "./profession-rank-band.mjs";
+import {professionTierRank,paceRecipe} from "./profession-rank-band.mjs";
 import {bindAdvancementQuests,advancementXP,pendingAdvancementGate,advancementQuestRecords} from "./profession-advancement.mjs";
 import {GIZZARD_BAIT_ID,gizzardBaitMaterial} from "./gizzard-bait.mjs";
 import {isPotion,stackSize,inventoryStackKey,splitStackWrites,inventoryStackBusy,routeInventoryWrites,inventoryView,PACKED_KEY,bagsOpen,acquisitionPlan,isInventoryItem,fishingCatch,markFishingCatch,harvestedReward,markHarvestReward,queueOverflowEffect,sameInventoryStack,fishingInventory,requireResourceInventory,hasOverflow} from "./inventory-storage.mjs";
@@ -260,6 +260,10 @@ function allocations(items,s,r,q,minQuality="",options={}){
  const keys=Object.keys(r.ingredients).sort((a,b)=>{const weight=k=>k.startsWith("tag:")?100-tierIndex(k.split(":")[2]):0;return weight(a)-weight(b);});
  const slots=ingredientSlots(costs,r.ingredients,keys),candidates=items.map(i=>({id:i._id,material:defs.get(i._id),materialId:i.flags?.[ID]?.material,quantity:Number(i.system.quantity??0),item:i})).filter(i=>i.material&&i.quantity>0);
  const {use,records}=allocateIngredientSlots({slots,candidates,quantity:q,selections:options.slots,legacy:options.ingredients,eligible:(slot,i)=>eligibleIngredient(r,slot.key,i.item,i.material,minQuality),rank:i=>tierIndex(i.material.rarity),label:slot=>ingredientLabel(slot.key,mats)});
+ // Reject incompatible refining batches before starting the crafting challenge.
+ if(r.output?.material)for(let run=0;run<q;run++)refinedMaterial(r,mats[r.output.material],records.filter(row=>row.run===run));
+ const cap=professionTierRank(rankOf(s.learned?.[r.profession]?.xp??0,r.profession));
+ if(outputCategory(r)&&records.some(row=>(r.runeStructure??[]).includes(row.key)&&tierIndex(row.material.rarity)>cap))throw Error("Your profession rank is too low to work that grade of structural material.");
  const structure=records.filter(x=>(r.runeStructure??[]).includes(x.key)).map(x=>x.material.rarity??"common");
  use.inputs=records.map(x=>x.material);use.records=records;use.options=options;use.quantity=q;use.quality=structure.length?MATERIAL_TIERS[Math.min(...structure.map(tierIndex))]:"common";use.capacity=outputCategory(r)?runeCapacity(use.quality):0;return use;
 }
