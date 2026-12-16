@@ -1,18 +1,41 @@
-import {harvestedFrom,creatureKey,creatureProfile,crLabel,defeatedCreatures,mergeHuntLog,knowledgeLevel,visibleKnowledge,BOSS_VISION_KEY,bossVisionBook} from "./hunting-rules.mjs";
+import {observedAttack,addObservedAttack,harvestedFrom,creatureKey,creatureProfile,crLabel,defeatedCreatures,mergeHuntLog,knowledgeLevel,visibleKnowledge,BOSS_VISION_KEY,bossVisionBook} from "./hunting-rules.mjs";
 import {encounterRole} from "./progression-loot.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
 import {mapToClient,canvasView} from "./map-geometry.mjs";
-const ID="the-system",LOG="huntingLog",VISION="bossVisionTargets";
+const ID="the-system",LOG="huntingLog",VISION="bossVisionTargets",ATTACKS="huntingObservedAttacks";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const gm=()=>game.users.activeGM??game.users.find(u=>u.active&&u.isGM);
 const authority=()=>game.user.isGM&&gm()?.id===game.user.id;
 const log=a=>a?.getFlag(ID,LOG)??{entries:{},credited:{}};
 const windows=new Map(),snapshots=new Map(),pending=new Map(),overlays=new Map(),nativeBars=new Map();
 let queued=false;
-function snapshot(c){if(!c?.started&&!(Number(c?.round)>0))return null;const rows=[...c.combatants],profiles=defeatedCreatures(rows,t=>encounterRole(t)==="boss"),actors=[...new Map(rows.filter(x=>x.actor?.type==="character").map(x=>[x.actor.uuid,x.actor])).values()];return {id:c.uuid??c.id,profiles,actors};}
+const encounterAttacks=new Map(),attackWrites=new Map();
+function observations(c){
+ const persisted=c.getFlag(ID,ATTACKS)??{},local=encounterAttacks.get(c.id)??{},merged={...persisted};
+ for(const [token,attacks] of Object.entries(local))merged[token]={...merged[token],...attacks};
+ return merged;
+}
+Hooks.on("createChatMessage",message=>{
+ if(!authority())return;
+ const sceneId=message.speaker?.scene;
+ const encounters=Array.from(game.combats??[]).filter(c=>c.started&&(!sceneId||(c.scene?.id??c.scene)===sceneId));
+ const matches=encounters.map(c=>({c,observation:observedAttack(message,c.combatants,c.scene?.id??c.scene)})).filter(x=>x.observation);
+ if(matches.length!==1)return;
+ const {c,observation}=matches[0];
+ encounterAttacks.set(c.id,addObservedAttack(observations(c),observation));
+ // Serialize writes and retain the local snapshot so immediate combat deletion
+ // cannot race the last observation. Persist for reloads and GM handover.
+ const previous=attackWrites.get(c.id)??Promise.resolve();
+ const task=previous.catch(()=>{}).then(async()=>{
+  if(!game.combats.get(c.id)||!authority())return;
+  await c.setFlag(ID,ATTACKS,observations(c));
+ }).catch(e=>console.warn(ID,"Hunting Log attack observation",e));
+ attackWrites.set(c.id,task);task.finally(()=>{if(attackWrites.get(c.id)===task)attackWrites.delete(c.id);});
+});
+function snapshot(c){if(!c?.started&&!(Number(c?.round)>0))return null;const rows=[...c.combatants],profiles=defeatedCreatures(rows,t=>encounterRole(t)==="boss",observations(c)),actors=[...new Map(rows.filter(x=>x.actor?.type==="character").map(x=>[x.actor.uuid,x.actor])).values()];return {id:c.uuid??c.id,profiles,actors};}
 function award(s){if(!authority()||!s?.profiles.length)return;for(const a of s.actors){const key=a.uuid,previous=pending.get(key)??Promise.resolve(),task=previous.catch(()=>{}).then(async()=>{const next=mergeHuntLog(log(a),s.profiles,s.id);if(next)await a.setFlag(ID,LOG,next);}).catch(e=>console.error(ID,"Hunting Log award",e));pending.set(key,task);task.finally(()=>{if(pending.get(key)===task)pending.delete(key);});}}
 Hooks.on("preDeleteCombat",c=>{if(authority()){const s=snapshot(c);if(s)snapshots.set(c.id,s);}});
-Hooks.on("deleteCombat",c=>{if(authority()){award(snapshots.get(c.id)??snapshot(c));snapshots.delete(c.id);}schedule();});
+Hooks.on("deleteCombat",c=>{if(authority()){award(snapshots.get(c.id)??snapshot(c));snapshots.delete(c.id);}encounterAttacks.delete(c.id);schedule();});
 Hooks.on("combatEnd",c=>{if(authority())award(snapshots.get(c.id)??snapshot(c));schedule();});
 function currentCombat(){const c=game.combat;return c?.started&&(!c.scene||c.scene.id===canvas?.scene?.id)?c:null;}
 function viewer(){const controlled=[...new Map((canvas?.tokens?.controlled??[]).filter(t=>t.actor?.type==="character"&&t.actor.isOwner).map(t=>[t.actor.uuid,t.actor])).values()];if(controlled.length===1)return controlled[0];if(controlled.length>1||game.user.isGM)return null;const a=game.user.character;return a?.type==="character"&&a.isOwner?a:null;}
@@ -47,11 +70,15 @@ function refresh(){
  }
 }
 function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{try{refresh();}catch(e){queued=false;console.warn(ID,"Hunting Log markers",e);}});}
+function attacksHTML(entry){
+ const attacks=entry.attacks??[];
+ return '<div class="ts-hunt-harvest"><h4>Observed Attacks</h4>'+(attacks.length?'<div class="ts-hunt-materials">'+attacks.map(m=>'<div class="ts-hunt-material"><img src="'+esc(m.img??"icons/svg/sword.svg")+'" alt=""><div><b>'+esc(m.name)+'</b><small>'+esc(m.kind==="save"?"Saving throw ability":"Attack")+'</small></div></div>').join("")+'</div>':'<small>No attacks observed against the party yet.</small>')+'</div>';
+}
 function harvestHTML(a,key){
  const materials=harvestedFrom(a.getFlag(ID,"professions")?.claims,key);
  return '<div class="ts-hunt-harvest"><h4>Harvested Materials</h4>'+(materials.length?'<div class="ts-hunt-materials">'+materials.map(m=>'<div class="ts-hunt-material"><img src="'+esc(m.img??"icons/svg/item-bag.svg")+'" alt=""><div><b>'+esc(m.name)+'</b><small>'+esc(m.rarity)+' · Total recovered: '+esc(m.quantity)+'</small></div></div>').join("")+'</div>':'<small>No materials personally recovered and recorded yet.</small>')+'</div>';
 }
-function renderLog(w){const rows=Object.values(log(w.actor).entries??{}).filter(r=>String(r.name).toLowerCase().includes(w.search.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));w.root.querySelector(".ts-hunt-count").textContent=Object.keys(log(w.actor).entries??{}).length+" discovered creatures";w.root.querySelector(".ts-hunt-list").innerHTML=rows.map(r=>{const k=knowledgeLevel(r.count),next=k===1?5:k===2?10:null;return '<article><img src="'+esc(r.img)+'" alt=""><div><h3>'+esc(r.name)+'</h3><small>'+esc([r.type,r.size,r.boss?"Boss":null].filter(Boolean).join(" · "))+'</small><p>CR '+esc(crLabel(r.cr))+' · '+r.count+' defeated'+(k>=2?' · AC '+esc(r.ac):'')+'</p>'+(k>=3?'<div class="ts-hunt-details"><span>Resistances: '+esc(r.resistances.map(damageLabel).join(", ")||"None")+'</span><span>Weaknesses: '+esc(r.weaknesses.map(damageLabel).join(", ")||"None")+'</span><span>Immunities: '+esc(r.immunities.map(damageLabel).join(", ")||"None")+'</span></div>':'<small>'+ (next-r.count)+' more defeat'+(next-r.count===1?'':'s')+' to unlock '+(k===1?'Armor Class':'resistances & weaknesses')+'</small>')+harvestHTML(w.actor,r.key)+'</div></article>';}).join("")||'<p>No matching defeated creatures recorded.</p>';}
+function renderLog(w){const rows=Object.values(log(w.actor).entries??{}).filter(r=>String(r.name).toLowerCase().includes(w.search.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));w.root.querySelector(".ts-hunt-count").textContent=Object.keys(log(w.actor).entries??{}).length+" discovered creatures";w.root.querySelector(".ts-hunt-list").innerHTML=rows.map(r=>{const k=knowledgeLevel(r.count),next=k===1?5:k===2?10:null;return '<article><img src="'+esc(r.img)+'" alt=""><div><h3>'+esc(r.name)+'</h3><small>'+esc([r.type,r.size,r.boss?"Boss":null].filter(Boolean).join(" · "))+'</small><p>CR '+esc(crLabel(r.cr))+' · '+r.count+' defeated'+(k>=2?' · AC '+esc(r.ac):'')+'</p>'+(k>=3?'<div class="ts-hunt-details"><span>Resistances: '+esc(r.resistances.map(damageLabel).join(", ")||"None")+'</span><span>Weaknesses: '+esc(r.weaknesses.map(damageLabel).join(", ")||"None")+'</span><span>Immunities: '+esc(r.immunities.map(damageLabel).join(", ")||"None")+'</span></div>':'<small>'+ (next-r.count)+' more defeat'+(next-r.count===1?'':'s')+' to unlock '+(k===1?'Armor Class':'resistances & weaknesses')+'</small>')+attacksHTML(r)+harvestHTML(w.actor,r.key)+'</div></article>';}).join("")||'<p>No matching defeated creatures recorded.</p>';}
 export function openHuntingLog(a){if(!a?.isOwner)return;const old=windows.get(a.uuid);if(old?.root.isConnected){old.root.classList.remove("collapsed");raiseWindow(old.root);return old.root;}
  const root=document.createElement("section");root.className="ccs-cs ts-hunt-window";root.style.left=Math.max(8,(innerWidth-520)/2)+"px";root.style.top=Math.max(8,(innerHeight-600)/2)+"px";
  root.innerHTML='<header><span>◆ HUNTING LOG · '+esc(a.name)+'</span><div><button type="button" data-hunt="min" title="Minimize"><i class="fas fa-minus"></i></button><button type="button" data-hunt="close" title="Close"><i class="fas fa-xmark"></i></button></div></header><div class="ts-hunt-body"><input type="search" placeholder="Search creatures"><small class="ts-hunt-count"></small><div class="ts-hunt-list"></div></div>';
