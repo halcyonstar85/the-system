@@ -18,7 +18,7 @@ test("class and attribute requirements are both reported",()=>{
 });
 test("background and birthplace requirements remain independent",()=>{
  const s={step:"background",name:"Ada",race:{},class:{},scores:[15,15,15,8,8,8],group:"Extraplanar",bornOnOrenthis:false,background:{training:{kit:true}}};
- assert.deepEqual(missingStageRequirements(s),["Choose an artisan's kit.","Select your universe.","Enter your homeworld's name."]);
+ assert.deepEqual(missingStageRequirements(s),["Choose an artisan’s kit.","Select your universe.","Enter your homeworld's name."]);
  s.kit="kit";s.bornOnOrenthis=true;assert.equal(stageValid(s),true);
 });
 test("background hints identify missing or conflicting specific slots",()=>{

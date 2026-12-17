@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 globalThis.Hooks??={once(){},on(){}};
+globalThis.window??={addEventListener(){}};
 const {trackedQuestRecord,staleQuestTrackerPatch}=await import("../scripts/quests.mjs");
 const actor=(records,id)=>({getFlag:(_m,k)=>k==="quests"?records:k==="trackedQuest"?id:undefined});
 const active={status:"active",objectives:[{text:"Find it",done:false}]};

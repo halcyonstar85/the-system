@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {actorNameWords,actorNameFontSize,actorNameHTML} from "../scripts/actor-action-hud.mjs";
+globalThis.Hooks??={once(){},on(){}};
+globalThis.window??={addEventListener(){}};
+const {actorNameWords,actorNameFontSize,actorNameHTML}=await import("../scripts/actor-action-hud.mjs");
 test("name wraps only between complete words",()=>{
  assert.deepEqual(actorNameWords("Belinda Veldrova"),["Belinda","Veldrova"]);
  assert.deepEqual(actorNameWords("  Sir   Jean-Luc  "),["Sir","Jean-Luc"]);

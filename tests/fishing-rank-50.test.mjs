@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {FISHING_NODES,fishingPoints,purchaseFishingRank,fishingTalentReady,fishingWeather,fishingSalvage} from "../scripts/fishing-talents.mjs";
 import {FISHING_THRESHOLDS,fishingRank,fishingTalentBonus,fishingTableBonus,fishingXP} from "../scripts/fishing-progression.mjs";
-test("fishing has fifty ranks with old XP thresholds preserved",()=>{
+test("fishing has fifty ranks on the calibrated XP curve",()=>{
  assert.equal(FISHING_THRESHOLDS.length,50);
- assert.deepEqual(FISHING_THRESHOLDS.slice(0,10),[0,30,70,120,180,250,330,420,520,630]);
- assert.equal(fishingRank(16000),50);
+ assert.deepEqual(FISHING_THRESHOLDS.slice(0,10),[0,30,60,90,120,168,216,264,312,360]);
+ assert.equal(fishingRank(8199),49);
+ assert.equal(fishingRank(8200),50);
  assert.ok(fishingXP(1,50)>0);
 });
 test("49 PTP can fully fund the tree and existing boolean talents cost one point",()=>{

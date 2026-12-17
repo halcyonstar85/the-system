@@ -44,7 +44,7 @@ test("editing repeated objective text never creates duplicate IDs",()=>{
 
 test("finishing the last objective clears the tracker and saves completed status",()=>{
  const a=actor("Actor.a",{},"q"),objectives=[{id:"x",done:true}];
- assert.deepEqual(questObjectivePatch(a,"q",objectives),{"flags.the-system.quests.q.objectives":objectives,"flags.the-system.quests.q.status":"completed","flags.the-system.trackedQuest":""});
+ assert.deepEqual(questObjectivePatch(a,"q",objectives),{"flags.the-system.quests.q.objectives":[{id:"x",done:true,state:"completed"}],"flags.the-system.quests.q.status":"completed","flags.the-system.trackedQuest":""});
  assert.equal(questObjectivePatch(a,"q",[{id:"x",done:false}])["flags.the-system.quests.q.status"],"active");
 });
 test("deleted completed advancement history still unlocks the next rank",async()=>{
@@ -76,14 +76,14 @@ test("Select All toggles eligible recipients and reflects partial selection",()=
 test("shared objectives aggregate mixed progress across existing recipients, including pending offers",()=>{
  const rec=(status,done)=>({q:{status,objectives:[{id:"shared",done},{id:"other",done:false}]}});
  const a=actor("a",rec("active",true)),b=actor("b",rec("active",false)),c=actor("c",rec("offered",false)),d=actor("d",rec("declined",false)),e=actor("e",{q:{status:"active",objectives:[{id:"personal",done:false}]}}),f=actor("f",{});
- assert.deepEqual(sharedObjectiveProgress([a,b,c,d,e,f],"q","shared"),{total:3,done:1,checked:false,mixed:true});
- assert.deepEqual(sharedObjectiveProgress([a],"q","shared"),{total:1,done:1,checked:true,mixed:false});
- assert.deepEqual(sharedObjectiveProgress([d,e,f],"q","shared"),{total:0,done:0,checked:false,mixed:false});
+ assert.deepEqual(sharedObjectiveProgress([a,b,c,d,e,f],"q","shared"),{total:3,counts:{hidden:0,active:2,completed:1},state:"",done:1,checked:false,mixed:true});
+ assert.deepEqual(sharedObjectiveProgress([a],"q","shared"),{total:1,counts:{hidden:0,active:0,completed:1},state:"completed",done:1,checked:true,mixed:false});
+ assert.deepEqual(sharedObjectiveProgress([d,e,f],"q","shared"),{total:0,counts:{hidden:0,active:0,completed:0},state:"",done:0,checked:false,mixed:false});
  const patch=sharedObjectivePatch(b,"q","shared",true);
- assert.deepEqual(patch["flags.the-system.quests.q.objectives"],[{id:"shared",done:true},{id:"other",done:false}]);
+ assert.deepEqual(patch["flags.the-system.quests.q.objectives"],[{id:"shared",state:"completed",done:true},{id:"other",state:"active",done:false}]);
  assert.equal(patch["flags.the-system.quests.q.status"],"active");
  for(const x of [a,d,e,f])assert.equal(sharedObjectivePatch(x,"q","shared",true),null);
- assert.deepEqual(sharedObjectivePatch(c,"q","shared",true),{"flags.the-system.quests.q.objectives":[{id:"shared",done:true},{id:"other",done:false}]});
+ assert.deepEqual(sharedObjectivePatch(c,"q","shared",true),{"flags.the-system.quests.q.objectives":[{id:"shared",state:"completed",done:true},{id:"other",state:"active",done:false}]});
 });
 test("shared final objective completes accepted quests, clears tracking, and pending offers complete on acceptance",()=>{
  const a=actor("a",{q:{status:"active",objectives:[{id:"last",done:false}]}},"q");

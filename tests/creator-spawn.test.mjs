@@ -19,8 +19,12 @@ test("only finalized, owned characters trigger placement",()=>{
  assert.equal(isCreatorSpawnRequest(actor,change,"other",{id:"other"}),false);
  flags.draft=true;assert.equal(isCreatorSpawnRequest(actor,change,"player",{id:"player"}),false);
 });
-test("linked, visible token uses the actor prototype and is not duplicated",async()=>{
- const tokens=[],actor={id:"a",getTokenDocument:async()=>({width:1,height:1,toObject:()=>({_id:"prototype",texture:{src:"portrait.webp"}})})};
+test("linked, visible token uses the actor prototype and is not duplicated",async t=>{
+ const previous=globalThis.game;
+ t.after(()=>{if(previous===undefined)delete globalThis.game;else globalThis.game=previous;});
+ const flags={draft:false,nativeAdvancementComplete:true};
+ const tokens=[],actor={id:"a",getFlag:(_id,key)=>flags[key],getTokenDocument:async()=>({width:1,height:1,toObject:()=>({_id:"prototype",texture:{src:"portrait.webp"}})})};
+ globalThis.game={actors:new Map([[actor.id,actor]])};
  const scene={grid:{size:100},dimensions:{sceneX:200,sceneY:100,sceneWidth:1000,sceneHeight:800},tokens,createEmbeddedDocuments:async(type,docs)=>{assert.equal(type,"Token");const token={...docs[0],id:"spawned"};tokens.push(token);return [token];}};
  const token=await spawnCreatedActor(actor,scene);assert.equal(token.actorId,"a");assert.equal(token.actorLink,true);assert.equal(token.hidden,false);assert.equal(token.texture.src,"portrait.webp");assert.equal(token._id,undefined);
  assert.equal(await spawnCreatedActor(actor,scene),token);assert.equal(tokens.length,1);

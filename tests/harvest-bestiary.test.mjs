@@ -7,7 +7,7 @@ import {ingredientMatches} from "../scripts/material-origins.mjs";
 const c={materials:MATERIALS,profiles:PROFILES};
 const info={name:"Adult Red Dragon",type:"dragon",cr:17,dragonAge:"adult",size:"huge"};
 const rows=bestiaryRows(info,c,resolveBestiary(info,c).profile),by=Object.fromEntries(rows.map(x=>[x.key,x]));
-assert.equal(by.meat.material.rarity,"uncommon");assert.equal(by.heart.material.rarity,"legendary");assert.equal(by.scale.material.rarity,"epic");assert.equal(by.meat.material.materialLevel,17);assert.equal(harvestStats(by.heart.material,1,{},by.heart.rule).unique,true);
+assert.equal(by.meat.material.rarity,"legendary");assert.equal(by.heart.material.rarity,"legendary");assert.equal(by.scale.material.rarity,"legendary");assert.equal(by.meat.material.materialLevel,17);assert.equal(harvestStats(by.heart.material,1,{},by.heart.rule).unique,true);
 assert.equal(resolveBestiary({name:"Unknown creature",type:"beast",cr:2},c).kind,"Automatic fallback");
 const override=validateBestiaryProfile({meat:{quantity:2,minimum:1,chance:80,rarity:"common",name:"Custom Meat"}},c,info);
 assert.equal(bestiaryRows(info,c,resolveBestiary(info,c,{overrides:{[creatureKey(info)]:override}}).profile)[0].material.name,"Custom Meat");

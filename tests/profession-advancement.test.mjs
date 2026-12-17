@@ -4,14 +4,14 @@ import {PROFESSIONS,thresholdsFor,rankOf,professionTitle} from "../scripts/profe
 import {advancementOptions,advancementMilestones,advancementBinding,bindAdvancementQuests,advancementXP,pendingAdvancementGate,pendingAdvancementOffers} from "../scripts/profession-advancement.mjs";
 const state=(k,xp)=>({learned:{[k]:{xp}}});
 const template=(g,id="q")=>({id,title:"Trial",type:"profession",advancement:{profession:g.profession,rank:g.rank},objectives:[{id:"1",text:"Do the trial"}]});
-test("all professions have fifty ranks, preserve previous thresholds and share titles",()=>{
+test("all professions have fifty ranks, use calibrated XP thresholds and share titles",()=>{
  assert.equal(advancementOptions().length,Object.keys(PROFESSIONS).length*2);
  for(const k of Object.keys(PROFESSIONS)){
   const t=thresholdsFor(k);
-  assert.equal(t.length,50);assert.equal(t.at(-1),16000);
+  assert.equal(t.length,50);assert.equal(t.at(-1),8200);
   assert.ok(t.every((x,i)=>!i||x>t[i-1]));
   assert.equal(professionTitle(20,k),"Expert");assert.equal(professionTitle(50,k),"Legendary");
-  assert.deepEqual(t.slice(0,k==="cooking"?20:10),k==="cooking"?[0,20,45,75,110,150,195,245,300,360,425,495,570,650,735,825,920,1020,1125,1235]:[0,30,70,120,180,250,330,420,520,630]);
+  assert.deepEqual([1,5,10,15,20,25,30,35,40,45,50].map(rank=>t[rank-1]),[0,120,360,720,1200,1850,2650,3650,4900,6400,8200]);
   const gs=advancementMilestones(k);
   assert.deepEqual(gs.map(g=>g.rank),[20,50]);
   for(const g of gs){assert.equal(rankOf(g.threshold-1,k),g.rank-1);assert.equal(rankOf(g.threshold,k),g.rank);assert.equal(advancementBinding(g.key).key,g.key);}

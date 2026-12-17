@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {botanicalDC,botanicalYield} from "../scripts/botanical-gathering.mjs";
 const plant={rank:6,minimum:2,maximum:5,definition:{rarity:"epic"},chance:0};
-for(const [rank,dc] of [[7,0],[6,0],[5,15],[4,20],[3,25],[2,35],[1,40]])assert.equal(botanicalDC(plant,rank),dc);
+for(const [gap,dc] of [[-1,0],[0,0],[1,15],[4,15],[5,20],[9,25],[13,30],[17,35],[21,40],[49,40]]){
+ assert.equal(botanicalDC({...plant,rank:50},50-gap),dc);
+}
 assert.equal(botanicalYield(plant,6,{},null,()=>0).quantity,2);
 assert.equal(botanicalYield(plant,6,{},null,()=>.999).quantity,5);
 assert.equal(botanicalYield(plant,6,{"2-0":true,"2-3":true,capstone:true},null,()=>.999).quantity,7);

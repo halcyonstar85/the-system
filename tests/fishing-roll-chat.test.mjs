@@ -17,7 +17,8 @@ test("fishing posts rendered results, never structured roll data, and preserves 
 });
 test("all fishing check paths use the nonanimated helper",()=>{
  const professions=readFileSync(new URL("../scripts/professions.mjs",import.meta.url),"utf8"),io=readFileSync(new URL("../scripts/io-fishing.mjs",import.meta.url),"utf8");
- assert.equal((professions.match(/await postFishingRoll\(/g)??[]).length,3);
- assert.equal((professions.match(/await evaluateFishingRoll\(/g)??[]).length,3);
+ assert.equal((professions.match(/await postFishingRoll\(/g)??[]).length,4);
+ assert.equal((professions.match(/await evaluateFishingRoll\(/g)??[]).length,4);
+ assert.match(professions,/await postFishingRoll\(a,r\.roll,r\.label\)/);
  assert.match(io,/await evaluateFishingRoll\(formula,\{mod\}\)/);
 });

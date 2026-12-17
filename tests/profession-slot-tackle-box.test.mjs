@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {bagData,bagSlotAccepts,packedBagCapacity,equippedBagSlots,bagCapacity,inventoryView,compatible,fishingInventory,stackNormalizationPlan} from "../scripts/inventory-storage.mjs";
+import {bagData,universalBagData,bagSlotAccepts,packedBagCapacity,equippedBagSlots,bagCapacity,inventoryView,compatible,fishingInventory,stackNormalizationPlan} from "../scripts/inventory-storage.mjs";
 import {basicFishingTackleItem,tackleBoxData,fishingLoadout,resolveFishingLoadout,fishingGearRecipes} from "../scripts/fishing-equipment.mjs";
 const ID="the-system";
 const equipped=(row,id,slot)=>({...row,_id:id,flags:{[ID]:{...row.flags[ID],inventoryBagEquipped:true,inventoryBagSlot:slot}}});
 test("minimum extra slot is profession-only, additional strength slots accept general bags",()=>{
- const general=equipped(bagData(),"general",0),prof=equipped(bagData(0,"harvesting"),"harvest",1);
+ assert.equal(bagSlotAccepts(bagData(),1),false);
+ const general=equipped(universalBagData(),"general",0),prof=equipped(bagData(0,"harvesting"),"harvest",1);
  assert.equal(bagSlotAccepts(general,0),false);assert.equal(bagSlotAccepts(prof,0),true);
  assert.equal(bagSlotAccepts(general,1),true);
  assert.deepEqual(equippedBagSlots([general],1).slots,[null]);
