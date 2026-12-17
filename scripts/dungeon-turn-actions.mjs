@@ -1,8 +1,8 @@
-import {DUNGEON_ACTIONS,actionKey,turnEntry,changeTurnEntry,spendTurnEntry} from "./dungeon-turn-rules.mjs";
+import {DUNGEON_ACTIONS,actionKey,turnEntry,changeTurnEntry,spendTurnEntry,roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
 import {createResourceQueue} from "./shared-resource-uses.mjs";
 const ID="the-system",FLAG="dungeonTurnActions",REQUEST="dungeonTurnRequest",CHANNEL="module.the-system";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const serialize=createResourceQueue(),advancing=new Set(),requests=new Map();
+const serialize=createResourceQueue(),clientQueue=createResourceQueue(),advancing=new Set(),requests=new Map();
 const gm=()=>game.users.activeGM??game.users.find(u=>u.active&&u.isGM);
 const authority=()=>game.user.id===gm()?.id;
 const state=scene=>scene?.getFlag(ID,FLAG)??{};
@@ -45,29 +45,58 @@ export function syncDungeonTurn(scene){if(!scene||!authority())return Promise.re
 function assertOpen(scene,p,expected){
  if(!authority()||!p||Number(p.turn??0)!==expected||advancing.has(scene.id)||inCombat(scene))throw Error("This dungeon turn is no longer accepting actions.");
 }
-async function applyChoice(scene,tokenId,user,expected,action,ready){
+function searchMessage(scene,t,turn,messageId,authorId=null){
+ const m=game.messages.get(messageId),tag=m?.getFlag(ID,"dungeonNatureCheck"),author=m?.author?.id??m?.user?.id??m?.author??m?.user;
+ if(!m||!tag||tag.sceneId!==scene.id||tag.journalId!==scene.getFlag(ID,"expeditionJournal")||tag.turn!==turn||tag.actor!==t.actor.uuid||tag.tokenId!==t.id||(authorId&&author!==authorId)||m.type!=="check"||m.system?.skill!=="nat"||!Number.isFinite(m.rolls?.[0]?.total))return null;
+ return m;
+}
+async function rollNature(scene,t,turn){
+ const id=foundry.utils.randomID(24),tag={id,sceneId:scene.id,journalId:scene.getFlag(ID,"expeditionJournal"),turn,actor:t.actor.uuid,tokenId:t.id};
+ const rolls=await t.actor.rollSkill({skill:"nat",ability:"int"},{configure:true,options:{chooseAbility:false}},{data:{flavor:"Search Area · Nature",flags:{[ID]:{dungeonNatureCheck:tag}}}});
+ if(!rolls?.length)return null;
+ const m=[...game.messages].find(m=>m.getFlag(ID,"dungeonNatureCheck")?.id===id);
+ if(!m)throw Error("Nature check message unavailable. Use a public or GM-visible roll.");
+ return m.id;
+}
+async function applyChoice(scene,tokenId,user,expected,action,ready,messageId=null){
  return serialize(scene.id,async()=>{
   const p=activePlan(scene);assertOpen(scene,p,expected);
   if(!user?.active)throw Error("Player unavailable.");
   const t=eligible(scene,p).find(t=>t.id===tokenId);
   if(!t||!t.actor.testUserPermission(user,"OWNER"))throw Error("Choose an owned character on this expedition.");
   if(ready&&busy(t.actor,scene))throw Error("Finish the current gathering interaction first.");
-  const r=changeTurnEntry(entry(scene,t,expected,scene.getFlag(ID,"expeditionJournal")),action,ready);
+  const previous=entry(scene,t,expected,scene.getFlag(ID,"expeditionJournal"));
+  let r=changeTurnEntry(previous,action,ready);
+  if(action==="search"&&ready&&!previous.spent){
+   const m=searchMessage(scene,t,expected,messageId,user.id);if(!m)throw Error("A GM-visible Nature check is required before marking this search ready.");
+   const origin=tokenOrigin(t,p),room=roomAtPoint(p,origin);
+   if(room===null)throw Error("Move into a defined expedition room before searching.");
+   r={...r,spent:true,searchMessage:m.id,searchRoom:room,searchElevation:origin.elevation};
+  }
   await writeEntry(scene,t.actor,r);
  });
 }
 async function requestChoice(scene,tokenId,action,ready){
  const turn=dungeonTurnNumber(scene);if(turn===null)throw Error("No active dungeon turn.");
- if(authority())return applyChoice(scene,tokenId,game.user,turn,action,ready);
+ return clientQueue(game.user.id,async()=>{
+ if(dungeonTurnNumber(scene)!==turn)throw Error("The dungeon turn advanced; choose again.");
  if(!gm())throw Error("An active GM is required.");
+ const t=scene.tokens.get(tokenId);if(!t?.actor?.testUserPermission(game.user,"OWNER"))throw Error("Choose an owned character.");
+ const previous=entry(scene,t,turn,scene.getFlag(ID,"expeditionJournal"));
+ let messageId=null;
+ if(action==="search"&&ready&&!previous.spent){
+  messageId=await rollNature(scene,t,turn);if(!messageId)return;
+ }
+ if(authority())return applyChoice(scene,tokenId,game.user,turn,action,ready,messageId);
  const id=foundry.utils.randomID(24);
  const reply=new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{requests.delete(id);reject(Error("No GM response. Check the dungeon-turn panel before retrying."));},15000);
   requests.set(id,{resolve,reject,timer});
  });
- try{await game.user.setFlag(ID,REQUEST,{id,sceneId:scene.id,tokenId,turn,action,ready:!!ready});}
+ try{await game.user.setFlag(ID,REQUEST,{id,sceneId:scene.id,tokenId,turn,action,ready:!!ready,messageId});}
  catch(e){const pending=requests.get(id);if(pending){clearTimeout(pending.timer);requests.delete(id);pending.reject(e);}}
  return reply;
+ });
 }
 // User-document writes provide the authenticated initiator through the update hook.
 // Only the active GM may change the shared scene readiness state.
@@ -77,7 +106,7 @@ Hooks.on("updateUser",(user,changes,options,userId)=>{
  if(!foundry.utils.hasProperty(changes,path)&&!Object.hasOwn(changes,path)&&!Object.hasOwn(changes,path+".id"))return;
  const r=user.getFlag(ID,REQUEST);if(!r?.id)return;
  void (async()=>{
-  let error;try{const scene=game.scenes.get(r.sceneId);if(!scene)throw Error("Expedition scene unavailable.");await applyChoice(scene,r.tokenId,user,Number(r.turn),r.action,!!r.ready);}
+  let error;try{const scene=game.scenes.get(r.sceneId);if(!scene)throw Error("Expedition scene unavailable.");await applyChoice(scene,r.tokenId,user,Number(r.turn),r.action,!!r.ready,r.messageId);}
   catch(e){error=e.message;}
   game.socket.emit(CHANNEL,{type:"dungeonTurnReply",id:r.id,userId:user.id,error});
  })();
@@ -106,7 +135,7 @@ export async function beginDungeonAdvance(scene,p,{force=false}={}){
   advancing.add(scene.id);
   try{await scene.update({["flags."+ID+"."+FLAG+".locked"]:true});}
   catch(e){advancing.delete(scene.id);throw e;}
-  return rows.filter(r=>r.record.ready&&r.record.action==="search"&&!r.record.spent).map(r=>({tokenId:r.token.id,actor:r.actor.uuid}));
+  return rows.filter(r=>r.record.ready&&r.record.action==="search"&&r.record.searchMessage).map(r=>({tokenId:r.token.id,actor:r.actor.uuid,total:searchMessage(scene,r.token,Number(current.turn??0),r.record.searchMessage)?.rolls?.[0]?.total??null,room:r.record.searchRoom,elevation:r.record.searchElevation}));
  });
 }
 export async function endDungeonAdvance(scene){
@@ -124,7 +153,7 @@ export function bindDungeonControls(root,getScene){
   const select=e.target.closest("[data-dt-select]");if(!select)return;
   const scene=getScene();if(!scene)return;
   const action=select.value;select.disabled=true;
-  void requestChoice(scene,select.dataset.dtSelect,action,false).catch(err=>ui.notifications.warn(err.message)).finally(()=>{if(select.isConnected)select.disabled=false;});
+  void requestChoice(scene,select.dataset.dtSelect,action,false).catch(err=>{ui.notifications.warn(err.message);const t=scene.tokens.get(select.dataset.dtSelect);if(t?.actor)select.value=entry(scene,t,dungeonTurnNumber(scene),scene.getFlag(ID,"expeditionJournal")).action;}).finally(()=>{if(select.isConnected)select.disabled=false;});
  });
  root.addEventListener("click",e=>{
   const b=e.target.closest("[data-dt-ready]");if(!b||b.disabled)return;
@@ -147,7 +176,7 @@ function paint(){
  }
  panel.classList.toggle("collapsed",collapsed);
  const s=state(scene),body=panel.querySelector("[data-dt-body]");
- body.innerHTML='<div class="ts-dt-heading"><span>TURN '+(turn+1)+'</span><span>'+rows.filter(r=>r.record.ready).length+' / '+rows.length+' ready</span></div>'+controls(rows,!!s.locked)+'<small>Choose an action, complete any manual interaction, then mark ready. Search resolves when the GM advances.</small>';
+ body.innerHTML='<div class="ts-dt-heading"><span>NEXT TURN '+(turn+1)+'</span><span>'+rows.filter(r=>r.record.ready).length+' / '+rows.length+' ready</span></div>'+controls(rows,!!s.locked)+'<small>Choose an action, complete any manual interaction, then mark ready. Search opens a Nature roll; discoveries resolve on advancement.</small>';
 }
 function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;paint();});}
 function syncViewed(){if(authority()&&canvas?.scene)void syncDungeonTurn(canvas.scene).catch(e=>console.warn(ID,"Dungeon turn sync",e));schedule();}
