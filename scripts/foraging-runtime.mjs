@@ -13,7 +13,7 @@ import {createResourceQueue} from "./shared-resource-uses.mjs";
 import {requireResourceInventory} from "./inventory-storage.mjs";
 import {professionBookIcon} from "./item-icons.mjs";
 import {dungeonTurnNumber,chooseDungeonSearch,recordDungeonActivity} from "./dungeon-turn-actions.mjs";
-import {roomAtPoint,sameRoomResources,natureSearchDC} from "./dungeon-turn-rules.mjs";
+import {roomAtPoint,tokenOrigin,sameRoomResources,natureSearchDC} from "./dungeon-turn-rules.mjs";
 const ID="the-system",TURNS="foragingTurns",REVEALS="resourceDiscoveryReveals",USES="forageManifestUses";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const gm=()=>game.users.activeGM??game.users.find(u=>u.active&&u.isGM);
@@ -49,14 +49,15 @@ async function rollCheck(a,skill,name){
 export function createForaging(api){
  // A normal Nature check discovers all resource categories. Expedition rooms
  // are authoritative, including virtual outdoor rooms and distinct elevations.
- async function completeArea(a,scene,token,plan=null){
+ async function completeArea(a,scene,token,plan=null,check=null){
   if(!token||Number(a.system?.attributes?.hp?.value??1)<=0)return "Search interrupted.";
   if(canvas?.scene?.id!==scene.id)throw Error("The active GM must be viewing the search scene.");
-  const origin=originOf(token,scene),nodes=api.nodes(scene);
+  const origin=plan?tokenOrigin(token,plan):originOf(token,scene),nodes=api.nodes(scene);
   let candidates;
   if(plan){
    const room=roomAtPoint(plan,origin);
    if(room===null)return "Search Area: character is outside a defined expedition room; no resources searched.";
+   if(check&&(room!==check.room||origin.elevation!==check.elevation))return "Search interrupted by movement to another room or floor.";
    const assigned=new Map((plan.nodes??[]).map(n=>[n.id,n.room]));
    candidates=sameRoomResources(nodes,{plan,origin,
     nodeElevation:n=>scene.tiles.get(n.tileId)?.elevation??n.elevation??0,
@@ -66,7 +67,8 @@ export function createForaging(api){
    const learned=api.state(a).learned;
    candidates=GATHERING.flatMap(k=>searchCandidates(nodes,{profession:k,origin,range:searchRadius(learned[k],k),gridSize:Number(scene.grid?.size)||100,gridDistance:Number(scene.grid?.distance)||5,used:n=>api.used(n,scene),revealed:n=>globallyRevealed(n,scene),reachable:n=>reachable(scene,token,origin,n)}));
   }
-  const total=await rollCheck(a,"nat","Search Area");
+  const total=check?check.total:await rollCheck(a,"nat","Search Area");
+  if(!Number.isFinite(total))throw Error("The recorded Nature check is unavailable; GM review required. No resources revealed.");
   const found=candidates.filter(n=>total>=natureSearchDC(n.rank??1));
   await reveal(scene,found.map(n=>n.id));
   return "Search Area: "+(found.length?found.length+" resource node"+(found.length===1?"":"s")+" discovered.":"No new resources discovered.")+" (Nature "+total+").";
@@ -159,7 +161,7 @@ export function createForaging(api){
     const t=scene.tokens.get(search.tokenId),a=t?.actor;
     if(!a||a.uuid!==search.actor||t.hidden)continue;
     processed.add(a.uuid);
-    try{const message=await completeArea(a,scene,t,plan);await say(a,message);results.push(a.name+": "+message);}
+    try{const message=await completeArea(a,scene,t,plan,search);await say(a,message);results.push(a.name+": "+message);}
     catch(e){results.push(a.name+": "+e.message);await say(a,e.message);}
    }
    return results;
