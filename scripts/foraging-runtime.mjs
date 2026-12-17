@@ -191,6 +191,7 @@ async function syncExpertise(a){
  syncing.add(a.uuid);try{
   const records=advancementQuestRecords(a),items=GATHERING.filter(k=>expertiseReward(records,k)&&!Array.from(a.items??[]).some(i=>i.getFlag?.(ID,"gatheringExpert")===k)).map(k=>({name:EXPERT_NAMES[k],type:"feat",img:professionBookIcon(k),system:{type:{value:"feat"},source:{rules:"2014"},description:{value:"<p>Expert "+k+" advancement. Dungeon resource discovery now uses the shared Search Area action and a Nature check; your earned advancement remains recorded.</p>"}},flags:{[ID]:{gatheringExpert:k}}}));
   if(items.length)await a.createEmbeddedDocuments("Item",items);
+  const updates=Array.from(a.items??[]).flatMap(i=>{const k=i.getFlag?.(ID,"gatheringExpert");if(!GATHERING.includes(k))return [];const old="<p>Your "+SEARCH_NAMES[k]+" search becomes a minor dungeon-turn action. You can also gather in the same turn. One minor search per turn.</p>";return i.system?.description?.value===old?[{_id:i.id,"system.description.value":"<p>Expert "+k+" advancement. Dungeon resource discovery now uses the shared Search Area action and a Nature check; your earned advancement remains recorded.</p>"}]:[];});if(updates.length)await a.updateEmbeddedDocuments("Item",updates);
  }finally{syncing.delete(a.uuid);}
 }
 export function installForagingHooks(){
