@@ -838,7 +838,7 @@ function passiveFeaturePanel(a){
  }).join("")||'<div class="ccs-feature-empty">No learned features or feats.</div>');
 }
 
-function gatheringActionCards(a){return (game.modules.get(ID)?.api?.gatheringActions?.(a)??[]).map(r=>btn(r.action,r.name+" · Rank "+r.rank+" · "+r.radius+" ft · "+(r.minor?"Minor dungeon-turn action":"1 dungeon turn")+" · Nature or Perception",'<img src="'+esc(r.img)+'" alt=""><span>'+esc(r.name)+'</span>')).join("");}
+function gatheringActionCards(a){return (game.modules.get(ID)?.api?.gatheringActions?.(a)??[]).map(r=>btn(r.action,"Search Area · Nature check · One dungeon-turn action",'<img src="'+esc(r.img)+'" alt=""><span>'+esc(r.name)+'</span>')).join("");}
 function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  if(page==="passive")return passiveFeaturePanel(a);
  if(page==="skills"){return '<div class="ccs-cs-skills">'+Object.entries(s.skills??{}).sort((a,b)=>label(c.skills[a[0]]).localeCompare(label(c.skills[b[0]]))).map(([k,v])=>btn("skill:"+k,label(c.skills[k])+(Number(v.value)>=2?" (Expertise)":Number(v.value)>=1?" (Proficient)":""),'<span class="'+(v.value?"trained":"")+'">'+'<i aria-hidden="true" class="ccs-skill-proficiency '+skillProficiencyClass(v.value)+'"></i> '+esc(label(c.skills[k]))+'</span><b>'+sign(v.total??v.mod)+'</b>')).join("")+'</div><div class="ccs-cs-traits">'+[["Armor",trait(s.traits?.armorProf,c.armorProficiencies)],["Weapons",trait(s.traits?.weaponProf,c.weaponProficiencies)],["Tools",Object.entries(s.tools??{}).filter(([,v])=>v.value).map(([k,v])=>label(v.label??c.toolProficiencies?.[k]??k)).join(", ")||"—"]].map(([k,v])=>'<div><small>'+k+'</small> '+esc(v)+'</div>').join("")+'</div>';}
