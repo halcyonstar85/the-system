@@ -99,6 +99,7 @@ function basicFishingBait(i){
 }
 export const BAIT_STACK_LIMIT=100;
 export function stackSize(i){
+ if(flag(i,"systemCache"))return 1;
  if(basicFishingBait(i))return BAIT_STACK_LIMIT;
  if(isPotion(i)||isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;
  const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();
