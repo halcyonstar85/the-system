@@ -12,14 +12,13 @@ import {globallyRevealed} from "./resource-discovery.mjs";
 import {createResourceQueue} from "./shared-resource-uses.mjs";
 import {requireResourceInventory} from "./inventory-storage.mjs";
 import {professionBookIcon} from "./item-icons.mjs";
+import {dungeonTurnNumber,chooseDungeonSearch,recordDungeonActivity} from "./dungeon-turn-actions.mjs";
+import {roomAtPoint,sameRoomResources,natureSearchDC} from "./dungeon-turn-rules.mjs";
 const ID="the-system",TURNS="foragingTurns",REVEALS="resourceDiscoveryReveals",USES="forageManifestUses";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const gm=()=>game.users.activeGM??game.users.find(u=>u.active&&u.isGM);
 const queue=createResourceQueue();
-export function expeditionTurn(scene){
- const j=game.journal.get(scene?.getFlag(ID,"expeditionJournal")),p=j?.getFlag(ID,"expedition");
- return p&&["active","cleared"].includes(p.status)&&p.sceneId===scene.id?Number(p.turn??0):null;
-}
+export const expeditionTurn=dungeonTurnNumber;
 export function expertForage(a,k){return Array.from(a.items??[]).some(i=>i.getFlag?.(ID,"gatheringExpert")===k)||expertiseReward(advancementQuestRecords(a),k);}
 export const manifestTalent=(p,k)=>k==="harvesting"?harvestRank(p.talents,"manifest"):k==="mining"?miningRank(p.talents,"manifest"):fishingTalentRank(p.talents,"manifest");
 export const manifestationUsed=(a,k)=>manifestationSpent(a.getFlag(ID,USES)?.[k],game.time.worldTime);
@@ -41,13 +40,37 @@ async function reveal(scene,ids){if(ids.length)await scene.setFlag(ID,REVEALS,[.
 async function say(a,message){try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:"<p>"+esc(message)+"</p>"});}catch(e){console.warn(ID,"Foraging chat",e);}}
 export async function spendGatherTurn(a,scene){
  if(expeditionTurn(scene)===null)return;
- return queue(scene.id,async()=>{const turn=expeditionTurn(scene);if(turn===null)return;const prior=scene.getFlag(ID,TURNS)?.[forageActorKey(a.uuid)];if(prior?.pending)throw Error("Complete the pending search before gathering.");await write(scene,a,spendForageAction(forageTurnRecord(scene,a,turn),"gather"));});
+ return queue(scene.id,async()=>{const turn=expeditionTurn(scene);if(turn===null)return;const prior=scene.getFlag(ID,TURNS)?.[forageActorKey(a.uuid)];if(prior?.pending)throw Error("Complete the pending search before gathering.");const next=spendForageAction(forageTurnRecord(scene,a,turn),"gather");await recordDungeonActivity(a,scene,"gather");await write(scene,a,next);});
 }
 async function rollCheck(a,skill,name){
  const rolls=await a.rollSkill({skill,ability:skill==="nat"?"int":"wis"},{configure:false,options:{chooseAbility:false}},{data:{flavor:name}});
  const roll=Array.isArray(rolls)?rolls[0]:rolls;if(!Number.isFinite(roll?.total))throw Error("No search check was returned.");return roll.total;
 }
 export function createForaging(api){
+ // A normal Nature check discovers all resource categories. Expedition rooms
+ // are authoritative, including virtual outdoor rooms and distinct elevations.
+ async function completeArea(a,scene,token,plan=null){
+  if(!token||Number(a.system?.attributes?.hp?.value??1)<=0)return "Search interrupted.";
+  if(canvas?.scene?.id!==scene.id)throw Error("The active GM must be viewing the search scene.");
+  const origin=originOf(token,scene),nodes=api.nodes(scene);
+  let candidates;
+  if(plan){
+   const room=roomAtPoint(plan,origin);
+   if(room===null)return "Search Area: character is outside a defined expedition room; no resources searched.";
+   const assigned=new Map((plan.nodes??[]).map(n=>[n.id,n.room]));
+   candidates=sameRoomResources(nodes,{plan,origin,
+    nodeElevation:n=>scene.tiles.get(n.tileId)?.elevation??n.elevation??0,
+    assignedRoom:n=>assigned.get(scene.tiles.get(n.tileId)?.getFlag(ID,"expeditionEntity"))??null,
+    used:n=>api.used(n,scene),revealed:n=>globallyRevealed(n,scene)});
+  }else{
+   const learned=api.state(a).learned;
+   candidates=GATHERING.flatMap(k=>searchCandidates(nodes,{profession:k,origin,range:searchRadius(learned[k],k),gridSize:Number(scene.grid?.size)||100,gridDistance:Number(scene.grid?.distance)||5,used:n=>api.used(n,scene),revealed:n=>globallyRevealed(n,scene),reachable:n=>reachable(scene,token,origin,n)}));
+  }
+  const total=await rollCheck(a,"nat","Search Area");
+  const found=candidates.filter(n=>total>=natureSearchDC(n.rank??1));
+  await reveal(scene,found.map(n=>n.id));
+  return "Search Area: "+(found.length?found.length+" resource node"+(found.length===1?"":"s")+" discovered.":"No new resources discovered.")+" (Nature "+total+").";
+ }
  async function manifestNode(a,scene,token,k,rank){
   const origin=originOf(token,scene),size=Number(scene.grid?.size)||100,c=api.catalog();
   const local=api.nodes(scene).filter(n=>n.profession===k&&!n.leviathan&&Number(n.rank??1)<=rank&&n.tileId&&Number(scene.tiles.get(n.tileId)?.elevation??0)===origin.elevation).sort((x,y)=>Number(y.rank??1)-Number(x.rank??1));
@@ -94,11 +117,16 @@ export function createForaging(api){
  }
  async function resolve(a,scene,k,userId,options={}){
   const user=game.users.get(userId);
-  if(gm()?.id!==game.user.id||!user?.active||a?.type!=="character"||!a.testUserPermission(user,"OWNER")||!GATHERING.includes(k)||scene?.documentName!=="Scene"||canvas.scene?.id!==scene.id)throw Error("An owned character on the active GM scene is required.");
+  if(gm()?.id!==game.user.id||!user?.active||a?.type!=="character"||!a.testUserPermission(user,"OWNER")||scene?.documentName!=="Scene"||canvas.scene?.id!==scene.id)throw Error("An owned character on the active GM scene is required.");
   if(game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===scene.id))throw Error("Search outside combat.");
   if(Number(a.system?.attributes?.hp?.value??1)<=0)throw Error("An unconscious character cannot search.");
-  requireResourceInventory(a);
   const token=getToken(a,scene,options.tokenId);if(!token)throw Error("Select one of your character tokens.");
+  if(options.mode!=="manifest"){
+   if(expeditionTurn(scene)!==null)throw Error("Choose Search Area in the dungeon-turn panel and mark ready.");
+   return queue(scene.id,async()=>{const message=await completeArea(a,scene,token);await say(a,message);return {message};});
+  }
+  requireResourceInventory(a);
+  if(!GATHERING.includes(k))throw Error("Choose a gathering profession for this resource exploit.");
   const p=api.state(a).learned[k];if(!p)throw Error("Learn this profession first.");
   const skill=options.skill;if(!["nat","prc"].includes(skill))throw Error("Choose Nature or Perception.");
   const mode=options.mode==="manifest"?"manifest":"search",rank=rankOf(p.xp,k),range=searchRadius(p,k),minor=mode==="search"&&expertForage(a,k);
@@ -106,33 +134,49 @@ export function createForaging(api){
    const turn=expeditionTurn(scene),pending={actor:a.uuid,tokenId:token.id,origin:originOf(token,scene),profession:k,skill,mode,rank,range,turn};
    if(mode==="manifest"){if(!manifestTalent(p,k)||rank<25)throw Error("Requires the Rank 25 Resource Exploit talent.");if(manifestationUsed(a,k))throw Error("// REQUEST DENIED // Daily resource allocation limit reached. Cache refresh at dawn.");}
    const queued=turn!==null&&!minor;
-   if(turn!==null){const old=scene.getFlag(ID,TURNS)?.[forageActorKey(a.uuid)];if(old?.pending)throw Error("Finish your pending search first.");await write(scene,a,spendForageAction(forageTurnRecord(scene,a,turn),mode,minor,queued?pending:null));}
+   if(turn!==null){const old=scene.getFlag(ID,TURNS)?.[forageActorKey(a.uuid)];if(old?.pending)throw Error("Finish your pending search first.");const next=spendForageAction(forageTurnRecord(scene,a,turn),mode,minor,queued?pending:null);await recordDungeonActivity(a,scene,"other");await write(scene,a,next);}
    if(mode==="manifest")await a.update({["flags."+ID+"."+USES+"."+k]:dawnCycle(game.time.worldTime)});
    if(queued)return {message:(mode==="manifest"?MANIFEST_NAMES[k]:SEARCH_NAMES[k])+" queued for the end of this dungeon turn.",queued:true};
    const message=await complete(a,scene,pending);await say(a,message);return {message};
   });
  }
- async function completeTurn(scene,completedTurn){
+ async function completeTurn(scene,completedTurn,{plan=null,searches=[]}={}){
+  if(gm()?.id!==game.user.id)throw Error("Only the active GM can resolve dungeon searches.");
   return queue(scene.id,async()=>{
-   const results=[];
+   const results=[],processed=new Set();
    for(const [key,row] of Object.entries(scene.getFlag(ID,TURNS)??{})){
     if(!row.pending||Number(row.turn)>=completedTurn)continue;
     const p=row.pending;
     // Consume the queue before resolving; repeated advancement cannot duplicate loot.
     await scene.update({["flags."+ID+"."+TURNS+"."+key]:{...row,pending:null}});
     const a=await fromUuid(p.actor);if(!a)continue;
-    try{const message=await complete(a,scene,p);await say(a,message);results.push(a.name+": "+message);}
+    processed.add(a.uuid);
+    try{const message=p.mode==="manifest"?await complete(a,scene,p):plan?await completeArea(a,scene,getToken(a,scene,p.tokenId),plan):"Legacy search interrupted: expedition room context unavailable.";await say(a,message);results.push(a.name+": "+message);}
     catch(e){results.push(a.name+": "+e.message);await say(a,e.message);}
-   }return results;
+   }
+   for(const search of searches){
+    if(!plan||processed.has(search.actor))continue;
+    const t=scene.tokens.get(search.tokenId),a=t?.actor;
+    if(!a||a.uuid!==search.actor||t.hidden)continue;
+    processed.add(a.uuid);
+    try{const message=await completeArea(a,scene,t,plan);await say(a,message);results.push(a.name+": "+message);}
+    catch(e){results.push(a.name+": "+e.message);await say(a,e.message);}
+   }
+   return results;
   });
  }
  async function use(a,k=null,mode="search"){
   if(!a?.isOwner||a.type!=="character")throw Error("Owned character required.");
   const scene=canvas?.scene;if(!scene)throw Error("Open the gathering scene.");
-  const s=api.state(a),choices=GATHERING.filter(key=>s.learned[key]&&(!k||key===k));if(!choices.length)throw Error("No selected gathering profession learned.");
   const tokens=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden),selected=tokens.find(t=>canvas.tokens?.get(t.id)?.controlled)??(tokens.length===1?tokens[0]:null);
   if(!selected)throw Error("Select one of your character tokens.");
-  const chosen=await foundry.applications.api.DialogV2.wait({window:{title:mode==="manifest"?"S.I.D.E. // Resource Allocation Exploit":k?SEARCH_NAMES[k]:"Foraging · Search Area"},content:(k?'<p><strong>'+esc(mode==="manifest"?MANIFEST_NAMES[k]:SEARCH_NAMES[k])+'</strong> · '+searchRadius(s.learned[k],k)+' ft · '+(expertForage(a,k)&&mode!=="manifest"?"Minor action":"1 dungeon turn")+'</p><input type="hidden" name="profession" value="'+esc(k)+'">':'<label>Profession <select name="profession">'+choices.map(key=>'<option value="'+key+'">'+esc(mode==="manifest"?MANIFEST_NAMES[key]:SEARCH_NAMES[key])+' · '+searchRadius(s.learned[key],key)+' ft</option>').join("")+'</select></label>')+'<label>Check <select name="skill"><option value="nat">Nature (INT)</option><option value="prc">Perception (WIS)</option></select></label><p>'+(mode==="manifest"?"An inconsistency in the System’s resource ledger permits a duplicate allocation request. Exploit it to instantiate a local resource appropriate to your profession rank. One dungeon turn; effective DC 15. One attempt per dawn (6 AM in-game), when the allocation cache refreshes.":"Normal search: one dungeon turn. Expert search: minor action.")+'</p>',buttons:[{action:"search",label:mode==="manifest"?"Execute Exploit":"Search",callback:(_e,b)=>({profession:b.form.elements.profession.value,skill:b.form.elements.skill.value})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
+  if(mode!=="manifest"){
+   if(expeditionTurn(scene)!==null)return chooseDungeonSearch(a);
+   const result=await api.request(a,scene,"area",{mode:"search",skill:"nat",tokenId:selected.id});
+   if(result?.message)ui.notifications.info(result.message);return result;
+  }
+  const s=api.state(a),choices=GATHERING.filter(key=>s.learned[key]&&(!k||key===k));if(!choices.length)throw Error("No selected gathering profession learned.");
+  const chosen=await foundry.applications.api.DialogV2.wait({window:{title:mode==="manifest"?"S.I.D.E. // Resource Allocation Exploit":k?SEARCH_NAMES[k]:"Foraging · Search Area"},content:(k?'<p><strong>'+esc(mode==="manifest"?MANIFEST_NAMES[k]:SEARCH_NAMES[k])+'</strong> · '+searchRadius(s.learned[k],k)+' ft · '+(expertForage(a,k)&&mode!=="manifest"?"Minor action":"1 dungeon turn")+'</p><input type="hidden" name="profession" value="'+esc(k)+'">':'<label>Profession <select name="profession">'+choices.map(key=>'<option value="'+key+'">'+esc(mode==="manifest"?MANIFEST_NAMES[key]:SEARCH_NAMES[key])+' · '+searchRadius(s.learned[key],key)+' ft</option>').join("")+'</select></label>')+'<label>Check <select name="skill"><option value="nat">Nature (INT)</option><option value="prc">Perception (WIS)</option></select></label><p>'+(mode==="manifest"?"An inconsistency in the System’s resource ledger permits a duplicate allocation request. Exploit it to instantiate a local resource appropriate to your profession rank. One dungeon turn; effective DC 15. One attempt per dawn (6 AM in-game), when the allocation cache refreshes.":"Search Area uses Nature.")+'</p>',buttons:[{action:"search",label:mode==="manifest"?"Execute Exploit":"Search",callback:(_e,b)=>({profession:b.form.elements.profession.value,skill:b.form.elements.skill.value})},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
   if(!chosen)return;
   const result=await api.request(a,scene,chosen.profession,{mode,skill:chosen.skill,tokenId:selected.id});
   if(result?.message)ui.notifications.info(result.message);return result;
@@ -143,7 +187,7 @@ const syncing=new Set();
 async function syncExpertise(a){
  if(game.user.id!==gm()?.id||a?.type!=="character"||syncing.has(a.uuid))return;
  syncing.add(a.uuid);try{
-  const records=advancementQuestRecords(a),items=GATHERING.filter(k=>expertiseReward(records,k)&&!Array.from(a.items??[]).some(i=>i.getFlag?.(ID,"gatheringExpert")===k)).map(k=>({name:EXPERT_NAMES[k],type:"feat",img:professionBookIcon(k),system:{type:{value:"feat"},source:{rules:"2014"},description:{value:"<p>Your "+SEARCH_NAMES[k]+" search becomes a minor dungeon-turn action. You can also gather in the same turn. One minor search per turn.</p>"}},flags:{[ID]:{gatheringExpert:k}}}));
+  const records=advancementQuestRecords(a),items=GATHERING.filter(k=>expertiseReward(records,k)&&!Array.from(a.items??[]).some(i=>i.getFlag?.(ID,"gatheringExpert")===k)).map(k=>({name:EXPERT_NAMES[k],type:"feat",img:professionBookIcon(k),system:{type:{value:"feat"},source:{rules:"2014"},description:{value:"<p>Expert "+k+" advancement. Dungeon resource discovery now uses the shared Search Area action and a Nature check; your earned advancement remains recorded.</p>"}},flags:{[ID]:{gatheringExpert:k}}}));
   if(items.length)await a.createEmbeddedDocuments("Item",items);
  }finally{syncing.delete(a.uuid);}
 }
