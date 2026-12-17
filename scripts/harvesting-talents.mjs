@@ -9,7 +9,7 @@ export const HARVEST_BRANCHES=[
 ];
 export const HARVEST_NEUTRALS={
  // Preserve the saved talent ID so an existing Woodcraft point becomes rank 1.
- woodcraft:node("Forage Range",10,4,"Upgrade active Forage from 30 to 40, 50, 60 and 75 feet at ranks 10, 20, 30 and 40.","eye"),
+ woodcraft:node("Flora Search Range",10,4,"Outside expeditions, upgrade Search Area for flora from 30 to 40, 50, 60 and 75 feet at ranks 10, 20, 30 and 40. Expedition searches use the current room.","eye"),
  manifest:node("Resource Exploit: Flora",25,1,"Exploit a discrepancy in the System’s botanical resource ledger to force a duplicate allocation, instantiating a local plant node appropriate to your Harvesting rank. One dungeon turn; effective DC 15 Nature or Perception. One attempt per dawn, when the allocation cache refreshes (6 AM in-game).","seedling"),
  resourceful:node("Resourceful",3,1,"15% chance per creature harvest to recover one extra randomly selected non-unique material from a successful recovery.","hand-holding"),
  appraisal:node("Material Appraisal",5,1,"Discover the inherent properties of materials you successfully harvest, without crafting with them.","magnifying-glass"),
