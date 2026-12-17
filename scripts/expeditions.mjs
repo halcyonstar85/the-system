@@ -5,7 +5,7 @@ import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
 import {activityRoll,drawActivity} from "./expedition-activity.mjs";
 import {dungeonReadyRows,dungeonReadyHTML,bindDungeonControls,beginDungeonAdvance,endDungeonAdvance,syncDungeonTurn} from "./dungeon-turn-actions.mjs";
 import {roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
-import {findExpeditionRoute} from "./expedition-movement.mjs";
+import {findExpeditionRoute,findImportedExpeditionRoute,expeditionDestinationFree} from "./expedition-movement.mjs";
 import {ROOM_GUIDES} from "./expedition-room-guides.mjs";
 import {SCENARIOS,MISSION_LABELS,chooseScenario,composeScenario} from "./expedition-scenarios.mjs";
 import {SCHEMA,validateAdventure,customLayout} from "./expedition-import-format.mjs";
@@ -272,30 +272,51 @@ function movement(p,e,behavior,disturbance){
  const floor=p.layout.rooms.find(r=>r.id===from)?.elevation;const territory=(e.territory??(e.role==="boss"?p.bossProfile?.territory??p.layout.rooms.map(r=>r.id):p.layout.rooms.map(r=>r.id))).filter(id=>p.layout.rooms.find(r=>r.id===id)?.elevation===floor);let target=from;if(behavior===2)target=nextRoom(p,from,e.role==="boss"?(p.bossProfile?.lair??4):e.room,territory);else if(behavior===3||behavior===6)target=pick(adjacent(p,from,territory))??from;else if(behavior===4||behavior===5)target=disturbance&&(!territory||territory.includes(disturbance))?nextRoom(p,from,disturbance,territory):pick(adjacent(p,from,territory))??from;
  return target===from?null:{entity:e.id,from,to:target};
 }
+// A proposed move is a GM decision, not an automatic extra combat action.
+function expeditionInCombat(scene){return game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===scene.id);}
 async function movePending(j,p){
  const pending=p.pending;if(!pending)throw Error("No pending movement.");
  const e=p.enemies.find(e=>e.id===pending.entity),t=liveToken(p,e),scene=game.scenes.get(p.sceneId);
- if(!alive(t)||positionRoom(p,t)!==pending.from)throw Error("Creature moved or died; dismiss the stale movement.");
- if(!t.hidden)throw Error("Creature is visible. Move it manually along the corridor, then dismiss the suggestion.");
- if(game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===scene.id))throw Error("Resolve movement in initiative while combat is active.");
+ if(!alive(t)||positionRoom(p,t)!==pending.from)throw Error("Creature moved or died. Confirm its manual arrival or dismiss the suggestion.");
+ if(expeditionInCombat(scene))throw Error("Resolve movement in initiative while combat is active.");
  if(canvas.scene?.id!==scene.id)throw Error("Open the expedition scene before applying movement.");
- const r=p.layout.rooms.find(r=>r.id===pending.to),g=geometry(p),others=[...scene.tokens].filter(o=>o.id!==t.id);
- if(p.sourceSceneId)throw Error("Completed map: move along the actual route manually. Imported room zones are not a collision mesh.");
- const route=findExpeditionRoute(p.layout,g,t,r,others);
- if(!route?.length)throw Error("No traversable route for this creature's footprint. Move manually or dismiss.");
- const before={x:t.x,y:t.y};
- if(typeof t.move!=="function")throw Error("Foundry token movement API unavailable.");
- const moved=await t.move(route,{animate:false,pan:false,showRuler:false,constrainOptions:{ignoreCost:true}});
- const actual=scene.tokens.get(t.id);
- if(!moved||!actual||positionRoom(p,actual)!==pending.to||actual.x===before.x&&actual.y===before.y){
-  const current=positionRoom(p,actual);
-  p.log.unshift("Movement stopped: "+e.name+" · current location "+(current?"room "+current:"corridor")+".");
-  if(current!==pending.from)p.pending=null;
+ if(t.locked)throw Error("The creature token is locked. Unlock it or move manually.");
+ if(typeof t.move!=="function")throw Error("Foundry token movement API unavailable. Move manually.");
+ const r=p.layout.rooms.find(r=>r.id===pending.to),g=geometry(p),others=()=>[...scene.tokens].filter(o=>o.id!==t.id),before={x:t.x,y:t.y,elevation:t.elevation,level:t.level};
+ if(!r||r.elevation!=null&&Number(r.elevation)!==Number(t.elevation??0))throw Error("Automatic movement between elevations is not supported. Move manually.");
+ let route;
+ if(p.sourceSceneId){
+  if(typeof t.object?.findMovementPath!=="function")throw Error("Foundry canvas pathfinding is unavailable. Move manually.");
+  route=await findImportedExpeditionRoute(p.layout,g,t,pending.from,r,others(),async waypoints=>{
+   if(canvas.scene?.id!==scene.id||expeditionInCombat(scene))return null;
+   const job=t.object.findMovementPath(waypoints,{constrainOptions:{ignoreWalls:false,ignoreCost:false,history:false}});
+   const timeout=setTimeout(()=>job.cancel(),1500);
+   try{return await job.promise;}finally{clearTimeout(timeout);}
+  });
+ }else route=findExpeditionRoute(p.layout,g,t,r,others().filter(o=>Number(o.elevation??0)===Number(t.elevation??0)));
+ if(!route?.length)throw Error("No complete traversable route found. The suggestion remains pending; move manually or dismiss.");
+ const current=scene.tokens.get(t.id);
+ if(canvas.scene?.id!==scene.id||expeditionInCombat(scene)||!alive(current)||current.locked||current.x!==before.x||current.y!==before.y||current.elevation!==before.elevation||current.level!==before.level)throw Error("The scene, encounter, or token changed while finding a route. Check the movement and retry.");
+ if(!expeditionDestinationFree(g,current,route.at(-1),r,others()))throw Error("The destination is now occupied. Retry or move manually.");
+ let moved=false;
+ try{moved=await current.move(route,{animate:true,pan:false,showRuler:false,constrainOptions:{ignoreWalls:false,ignoreCost:false}});}
+ catch(error){console.warn(ID,"Expedition token movement",error);}
+ const actual=scene.tokens.get(t.id),arrived=alive(actual)&&positionRoom(p,actual)===pending.to&&expeditionDestinationFree(g,actual,actual,r,others());
+ if(!moved||!arrived||actual.x===before.x&&actual.y===before.y){
+  const room=positionRoom(p,actual);
+  p.log.unshift("Movement stopped: "+(e.label||e.name)+" · current location "+(room?"room "+room:"corridor or missing")+".");
   await j.setFlag(ID,FLAG,p);
-  throw Error("Foundry stopped the movement. Current location: "+(current?"room "+current:"corridor")+". Check walls, regions, token size or movement restrictions.");
+  throw Error("Movement stopped or was prevented. The suggestion remains pending; confirm manual arrival or dismiss.");
  }
  p.log.unshift("Moved "+(e.label||e.name)+" from room "+pending.from+" to "+pending.to+" · "+actual.x+", "+actual.y+" px.");
  p.pending=null;await j.setFlag(ID,FLAG,p);ui.notifications.info((e.label||e.name)+" moved to room "+pending.to+".");
+}
+async function confirmManualMove(j,p){
+ const pending=p.pending;if(!pending)throw Error("No pending movement.");
+ const e=p.enemies.find(e=>e.id===pending.entity),t=liveToken(p,e);
+ if(!alive(t)||positionRoom(p,t)!==pending.to)throw Error("Move the existing creature token into Room "+pending.to+" before confirming, or dismiss the suggestion.");
+ p.log.unshift("Manual movement confirmed · "+(e?.label||e?.name||"Creature")+" · Room "+pending.to);
+ p.pending=null;await j.setFlag(ID,FLAG,p);
 }
 function livingPatrols(p){return p.enemies.filter(e=>e.role!=="boss"&&e.role!=="npc"&&alive(liveToken(p,e)));}
 // Activated stabilizer draws surviving hostiles; use real tokens, not random waves.
@@ -416,7 +437,7 @@ function paintTracker(){
  (p.challenges??[]).filter(x=>x.room===w.room).map(x=>'<div class="ts-exp-event"><strong>'+esc(x.name)+'</strong><p>'+esc(p.challengeState?.[x.id]?.solved?x.success:"Puzzle ready · choose the players’ actions") +'</p>'+tb("challenge-"+x.id,p.challengeState?.[x.id]?.solved?"Review Puzzle":"Operate Puzzle")+'</div>').join("")+
  (p.nextJournalId?tb("next-chapter","Continue to Next Map",p.status==="completed"? "": "disabled"):"")+(p.previousJournalId&&p.status==="cleared"?tb("return-portal","Return to Forest Map"):"")+
  (p.entry?tb("place-party","Place Party at Entry"):"")+
- (move?'<div class="ts-exp-pending"><b>'+esc(entity?.label||entity?.name||"Creature")+'</b><small>Proposed movement: Room '+move.from+' → Room '+move.to+'</small><div class="ts-exp-actions">'+(!p.sourceSceneId&&mt?.hidden?tb("move","Apply Hidden Move"):"")+tb("dismiss",p.sourceSceneId||!mt?.hidden?"Confirm Manual Move / Dismiss":"Dismiss Move")+'</div></div>':"")+
+ (move?'<div class="ts-exp-pending"><b>'+esc(entity?.label||entity?.name||"Creature")+'</b><small>Proposed movement: Room '+move.from+' → Room '+move.to+'</small><div class="ts-exp-actions">'+tb("move","Confirm Automatic Move",!alive(mt)||positionRoom(p,mt)!==move.from||mt.locked||expeditionInCombat(scene)?"disabled":"")+tb("manual-move","Confirm Manual Move")+tb("dismiss","Dismiss Move")+'</div></div>':"")+
  '<div class="ts-exp-actions">'+tb("run-room","Run Room "+w.room)+tb("objective","Objectives / Clearance")+tb("journal","GM Journal")+tb("issue","Issue Quest")+'</div>'+
  '<details data-exp-detail="room" '+(w.details.has("room")?"open":"")+'><summary>Room '+w.room+' · '+esc(room?.name??"")+'</summary><div class="ts-exp-room">'+(room?detail(p,room,{live:true}):"")+'</div></details>'+
  '<details data-exp-detail="settings" '+(w.details.has("settings")?"open":"")+'><summary>Expedition controls</summary><div class="ts-exp-field"><label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Puzzle: '+(p.puzzleTileId?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":"Not placed")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+'<p>Resources: '+(p.nodes??[]).filter(n=>!!resourceTile(scene,n)?.getFlag(ID,resourceFlag(n))).length+' / '+(p.nodes??[]).length+' configured tiles. Deselect tokens for GM inspection.</p>'+tb("repair-resources","Verify / Repair Resource Nodes")+(p.authored&&!p.imported&&p.rooms.some(r=>!r.guideVersion)?tb("expand-guides","Expand Room Journals"):"")+tb("art","Remove GM Blueprint")+'</details>'+
@@ -465,7 +486,8 @@ async function trackerAction(w,actionId){
    p.defense.active=false;p.defense.progress=0;p.defense.completed=false;p.objectiveState.start=false;(p.objectiveDiscovery??={}).start="active";p.log.unshift("Stabilizer interrupted; timer reset.");await updateExpeditionObjective(p.id,"start",false);await j.setFlag(ID,FLAG,p);
   }else if(actionId==="turn"){const waiting=dungeonReadyRows(scene,p).filter(r=>!r.record.ready);let force=false;if(waiting.length){force=await foundry.applications.api.DialogV2.confirm({window:{title:"Advance before everyone is ready?"},content:"<p>Waiting on: "+esc(waiting.map(r=>r.actor.name).join(", "))+". Unready searches will not be resolved. Advance anyway?</p>",rejectClose:false});if(!force)return;}const searches=await beginDungeonAdvance(scene,p,{force});try{p.awareness=w.awareness??p.awareness;await advance(j,p,w.noise,w.room,w.clock,searches);w.awareness=null;}finally{await endDungeonAdvance(scene);}}
   else if(actionId==="move")await movePending(j,p);
-  else if(actionId==="dismiss"){const e=p.enemies.find(e=>e.id===p.pending?.entity),t=liveToken(p,e);p.log.unshift("Movement "+(positionRoom(p,t)===p.pending?.to?"confirmed":"dismissed")+" · "+(e?.label||e?.name||"Creature"));p.pending=null;await j.setFlag(ID,FLAG,p);}
+   else if(actionId==="manual-move")await confirmManualMove(j,p);
+  else if(actionId==="dismiss"){if(!p.pending)return;const e=p.enemies.find(e=>e.id===p.pending.entity);p.log.unshift("Movement dismissed · "+(e?.label||e?.name||"Creature"));p.pending=null;await j.setFlag(ID,FLAG,p);}
   else {
    const result={type:actionId==="run-room"?"room":actionId,room:w.room};
 if(result.type==="art"){if(await foundry.applications.api.DialogV2.confirm({window:{title:"Remove GM Blueprint"},content:"<p>Remove only generated floor drawings? Walls, tokens, nodes and notes are retained.</p>"})){const ids=[...scene.drawings].filter(d=>d.getFlag(ID,"expeditionBlueprint")).map(d=>d.id);if(ids.length)await scene.deleteEmbeddedDocuments("Drawing",ids);}}
@@ -555,7 +577,7 @@ export async function exportAdventurePackage(){
  const {rows,errors}=await installedCreatures(),materials=Object.entries(catalog().materials).filter(([id,m])=>miningNodeMaterial(id,m)).map(([id,m])=>({id,name:m.name,rank:rankForMaterialLevel(materialLevel(m))}));
  let fishing=[];try{fishing=(await ioLocationOptions()).map(x=>({id:x.id,name:x.name,environment:x.environment}));}catch{}
  const size=Number(s.grid.size),d=s.dimensions,grid={size,x:d?.sceneX??0,y:d?.sceneY??0};
- const context={schema:"tower-saga-context-v1",party:partySummary(party),xpThresholds:budget(party),monsters:rows,unreadablePacks:errors,miningMaterials:materials,fishingTables:fishing,legacyFishingEnvironments:Object.keys(catalog().fishTables),map:{id:s.id,name:s.name,width:Math.floor(s.width/size),height:Math.floor(s.height/size),grid,gridType:s.grid.type,distance:s.grid.distance,defaultLevelId:choice.defaultId||null,selectedLevelIds:selectedIds,referenceLevelIds:referenceIds,startingTokens:[...s.tokens].filter(t=>party.some(a=>a.id===t.actorId)).map(t=>({name:t.name,actorName:party.find(a=>a.id===t.actorId)?.name,point:[(t.x-grid.x)/size,(t.y-grid.y)/size],width:t.width,height:t.height,elevation:t.elevation,levelId:t.level??null,hidden:t.hidden})),levels,walls:[...s.walls].map(w=>({c:[...w.c].map((v,i)=>(v-(i%2?grid.y:grid.x))/size),door:w.door,ds:w.ds,levels:[...w.levels??[]]}))},exampleAdventure:exampleAdventure(),importLimit:"Existing map imports support explicit room elevation and defaultLevelId; existing-map movement follows actual walls manually."};
+ const context={schema:"tower-saga-context-v1",party:partySummary(party),xpThresholds:budget(party),monsters:rows,unreadablePacks:errors,miningMaterials:materials,fishingTables:fishing,legacyFishingEnvironments:Object.keys(catalog().fishTables),map:{id:s.id,name:s.name,width:Math.floor(s.width/size),height:Math.floor(s.height/size),grid,gridType:s.grid.type,distance:s.grid.distance,defaultLevelId:choice.defaultId||null,selectedLevelIds:selectedIds,referenceLevelIds:referenceIds,startingTokens:[...s.tokens].filter(t=>party.some(a=>a.id===t.actorId)).map(t=>({name:t.name,actorName:party.find(a=>a.id===t.actorId)?.name,point:[(t.x-grid.x)/size,(t.y-grid.y)/size],width:t.width,height:t.height,elevation:t.elevation,levelId:t.level??null,hidden:t.hidden})),levels,walls:[...s.walls].map(w=>({c:[...w.c].map((v,i)=>(v-(i%2?grid.y:grid.x))/size),door:w.door,ds:w.ds,levels:[...w.levels??[]]}))},exampleAdventure:exampleAdventure(),importLimit:"Existing map imports support explicit room elevation and defaultLevelId; existing-map movements use authored connections and Foundry pathfinding, with manual fallback."};
  ui.notifications.info("Preparing adventure artwork package…");
  const {blob,manifest}=await assembleAdventurePackage(raw,{...choice,selectedIds,referenceIds},context);
  if(manifest.missing.length){
@@ -679,7 +701,7 @@ async function importExpeditionBundle(raw,party){
  if(!Array.isArray(raw.chapters)||raw.chapters.length<2||raw.chapters.length>4)throw Error("A linked expedition requires 2–4 chapters.");
  const selected=await selectAdventureSources(raw.chapters,{always:true});if(!selected)return;const plans=[];for(const ch of selected)plans.push(await prepareImport(ch,party));
  if(plans.some(p=>!p.sourceSceneId||!p.entry)||new Set(plans.map(p=>p.sourceSceneId)).size!==plans.length)throw Error("Linked chapters need distinct existing maps and party entry positions.");for(let i=1;i<plans.length;i++)for(const f of plans[i].followers??[]){if(!plans[i-1].enemies.some(e=>e.role==="npc"&&e.label===f.label))throw Error("Follower not found in preceding chapter: "+f.label);}
- const approved=await dialog("Linked Adventure Preview",plans.map((p,i)=>"<h2>"+esc((i+1)+". "+p.name)+"</h2><p>Source: "+esc(game.scenes.get(p.sourceSceneId)?.name)+"</p><p>"+esc(p.brief)+"</p>"+blueprint(p,false,p.rooms[0].id)+"<p>"+p.enemies.length+" creatures · "+p.nodes.length+" resource nodes · "+p.rooms.length+" journal areas</p><p>"+esc([...p.warnings,...p.errors].join(" • "))+"</p>"+p.rooms.map(r=>detail(p,r)).join("")).join("")+"<p>Creates copies of both maps and linked chapter journals. Existing maps and tokens stay unchanged. Party tokens are placed on the forest copy. Existing-map monster movement remains guided by arrows and must follow the actual walls.</p>",[action("import","Create Linked Adventure",true)],760);
+ const approved=await dialog("Linked Adventure Preview",plans.map((p,i)=>"<h2>"+esc((i+1)+". "+p.name)+"</h2><p>Source: "+esc(game.scenes.get(p.sourceSceneId)?.name)+"</p><p>"+esc(p.brief)+"</p>"+blueprint(p,false,p.rooms[0].id)+"<p>"+p.enemies.length+" creatures · "+p.nodes.length+" resource nodes · "+p.rooms.length+" journal areas</p><p>"+esc([...p.warnings,...p.errors].join(" • "))+"</p>"+p.rooms.map(r=>detail(p,r)).join("")).join("")+"<p>Creates copies of both maps and linked chapter journals. Existing maps and tokens stay unchanged. Party tokens are placed on the forest copy. Existing-map monster movement uses authored connections and Foundry pathfinding when confirmed; manual movement remains available.</p>",[action("import","Create Linked Adventure",true)],760);
  if(!approved)return;const created=[];
  try{for(const p of plans){created.push(await build(p));}
  for(let i=0;i<created.length;i++){const j=created[i].journal,p=foundry.utils.deepClone(j.getFlag(ID,FLAG));p.nextJournalId=created[i+1]?.journal.id??null;p.previousJournalId=created[i-1]?.journal.id??null;await j.setFlag(ID,FLAG,p);}
@@ -695,7 +717,7 @@ export async function openExpeditionImporter(){
  if(raw.startsWith("PK\u0003\u0004"))throw Error("This is a ZIP archive. Extract it and select the adventure JSON file.");const parsed=JSON.parse(raw);if(parsed.schema==="tower-saga-expedition-bundle-v1"){await importExpeditionBundle(parsed,p);return;}
  const selected=await selectAdventureSources([parsed]);if(!selected)return;const plan=await prepareImport(selected[0],p);
  const source=plan.sourceSceneId?game.scenes.get(plan.sourceSceneId):null;
- const approved=await dialog("Import Preview",'<h2>'+esc(plan.name)+'</h2><p>'+esc(source?"Duplicate existing map: "+source.name:"Create new map")+'</p>'+blueprint(plan)+'<p>'+esc(plan.brief)+'</p><p>Party XP thresholds: '+plan.threshold.join(" / ")+'</p>'+plan.rooms.map(r=>detail(plan,r)).join("")+'<p><b>Warnings:</b> '+esc([...plan.warnings,...plan.errors.map(e=>"Unreadable pack: "+e)].join(" • ")||"None")+'</p><p>Review approximate room zones, placements, encounter difficulty and rewards. Existing maps preserve geometry; hidden movement on them is manual. No automatic loot awards or trap execution.</p>',[action("import","Create Expedition",true)],760);
+ const approved=await dialog("Import Preview",'<h2>'+esc(plan.name)+'</h2><p>'+esc(source?"Duplicate existing map: "+source.name:"Create new map")+'</p>'+blueprint(plan)+'<p>'+esc(plan.brief)+'</p><p>Party XP thresholds: '+plan.threshold.join(" / ")+'</p>'+plan.rooms.map(r=>detail(plan,r)).join("")+'<p><b>Warnings:</b> '+esc([...plan.warnings,...plan.errors.map(e=>"Unreadable pack: "+e)].join(" • ")||"None")+'</p><p>Review approximate room zones, placements, encounter difficulty and rewards. Existing maps preserve geometry; automatic movement follows authored connections and Foundry pathfinding, with manual fallback. No automatic loot awards or trap execution.</p>',[action("import","Create Expedition",true)],760);
  if(!approved)return;const {scene}=await build(plan);ui.notifications.info("Adventure imported.");await scene.view();
  }finally{busy=false;}
 }
