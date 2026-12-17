@@ -119,6 +119,8 @@ export function openGMControls(){
    else if(action==="travel")openTravelManager();
    else if(action==="puzzle")await configurePuzzle();
    else if(action==="quests")openQuestManager(actor);
+   else if(action==="systemcaches")api().openSystemCacheManager(actor);
+   else if(action==="systemachievements")api().openAchievementManager(actor);
    else if(action==="generateexpedition")await openExpeditionGenerator();
    else if(action==="importexpedition")await openExpeditionImporter();
    else if(action==="exportexpedition")await exportExpeditionContext();
