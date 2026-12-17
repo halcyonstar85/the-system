@@ -17,6 +17,7 @@ export const GM_GROUPS={
   {title:"S.I.D.E. expedition operations",domain:"world",hint:"Generate a party-scaled portal adventure or manage the current expedition.",actions:[["generateexpedition","Generate Adventure"],["importexpedition","Import Adventure"],["exportexpedition","Export Adventure Context"],["exportpackage","Export Adventure Package (ZIP)"],["expeditiontracker","Dungeon Turn Tracker"],["repairresources","Verify / Repair Expedition Nodes"]]}
  ],
  world:[
+  {title:"System rewards",domain:"world",actions:[["systemcaches","System Cache Allocation"],["systemachievements","Achievement Registry"]]},
   {title:"Quests, vendors & puzzles",domain:"world",actions:[["quests","Quest Manager"],["shop","Create / Manage Shop"],["puzzle","Create / Manage Puzzle"]]},
   {title:"Travel & guild access",domain:"world",actions:[["travel","Travel Network Manager"],["guildbank","Place Guild Obelisk"]]},
   {title:"World setup",domain:"world",actions:[["buildall","Build All Compendiums"],["partyframe","Select Party Folder"],["publishlayout","Publish HUD Layout to Players"]]}
