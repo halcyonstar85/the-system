@@ -22,7 +22,7 @@ export function turnEntry(state,actorUuid,turn,journalId,legacy=null){
  if(r?.turn===turn&&r.journalId===journalId)return r;
  const old=legacy?.turn===turn?legacy:null;
  const action=old?.major==="gather"?"gather":old?.pending?.mode==="manifest"?"other":old?.major==="manifest"?"other":old?.major==="search"||old?.minor==="search"?"search":"";
- return {turn,journalId,action,ready:false,spent:!!action};
+ return {turn,journalId,action,ready:false,spent:!!action,searchMessage:null,searchRoom:null,searchElevation:null};
 }
 export function changeTurnEntry(row,action,ready){
  if(!Object.hasOwn(DUNGEON_ACTIONS,action)&&action!=="")throw Error("Choose a valid dungeon-turn action.");
