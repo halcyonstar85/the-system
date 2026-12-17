@@ -33,7 +33,7 @@ export function dungeonReadyRows(scene,p=activePlan(scene)){
  return eligible(scene,p).map(t=>({token:t,actor:t.actor,record:entry(scene,t,turn,journalId)}));
 }
 const busy=(a,scene)=>!!game.modules.get(ID)?.api?.dungeonGatherBusy?.(a,scene);
-async function writeEntry(scene,a,r){await scene.update({["flags."+ID+"."+FLAG+".entries."+actionKey(a.uuid)]:r});}
+async function writeEntry(scene,a,r){await scene.update({["flags."+ID+"."+FLAG+".entries."+actionKey(a.uuid)]:{searchMessage:null,searchRoom:null,searchElevation:null,...r}});}
 async function syncUnlocked(scene){
  if(!authority()||!scene?.getFlag(ID,"expeditionJournal")||advancing.has(scene.id))return;
  const p=activePlan(scene),s=state(scene),journalId=scene.getFlag(ID,"expeditionJournal"),turn=Number(p?.turn??dungeonPlan(scene)?.turn??0),open=!!p;
@@ -46,7 +46,7 @@ function assertOpen(scene,p,expected){
  if(!authority()||!p||Number(p.turn??0)!==expected||advancing.has(scene.id)||inCombat(scene))throw Error("This dungeon turn is no longer accepting actions.");
 }
 function searchMessage(scene,t,turn,messageId,authorId=null){
- const m=game.messages.get(messageId),tag=m?.getFlag(ID,"dungeonNatureCheck"),author=m?.author?.id??m?.user?.id??m?.author??m?.user;
+ const m=messageId?game.messages.get(messageId):null,tag=m?.getFlag(ID,"dungeonNatureCheck"),author=m?.author?.id??m?.user?.id??m?.author??m?.user;
  if(!m||!tag||tag.sceneId!==scene.id||tag.journalId!==scene.getFlag(ID,"expeditionJournal")||tag.turn!==turn||tag.actor!==t.actor.uuid||tag.tokenId!==t.id||(authorId&&author!==authorId)||m.type!=="check"||m.system?.skill!=="nat"||!Number.isFinite(m.rolls?.[0]?.total))return null;
  return m;
 }
@@ -146,7 +146,7 @@ function controls(rows,locked){
 }
 export function dungeonReadyHTML(scene,p){
  const rows=dungeonReadyRows(scene,p),count=rows.filter(r=>r.record.ready).length;
- return '<div class="ts-dt-gm"><div class="ts-dt-heading"><strong>PARTY READINESS</strong><span>'+count+' / '+rows.length+' ready</span></div>'+(rows.length?controls(rows,!!state(scene).locked||inCombat(scene)):'<small>No participating characters on this scene.</small>')+'</div>';
+ return '<div class="ts-dt-gm"><div class="ts-dt-heading"><strong>PARTY READINESS</strong><span>'+count+' / '+rows.length+' ready</span></div>'+(rows.length?controls(rows,!!state(scene).locked||inCombat(scene)||!["active","cleared"].includes(p.status)):'<small>No participating characters on this scene.</small>')+'</div>';
 }
 export function bindDungeonControls(root,getScene){
  root.addEventListener("change",e=>{
@@ -185,6 +185,7 @@ Hooks.once("ready",()=>{
  syncViewed();
 });
 Hooks.on("canvasReady",syncViewed);
+Hooks.on("userConnected",syncViewed);
 Hooks.on("canvasTearDown",()=>{panel?.remove();panel=null;});
 Hooks.on("updateJournalEntry",j=>{if(authority()&&canvas?.scene?.getFlag(ID,"expeditionJournal")===j.id)syncViewed();});
 Hooks.on("updateScene",(s,changes)=>{if(s.id===canvas?.scene?.id&&(changes.flags?.[ID]?.[FLAG]||Object.keys(changes).some(k=>k.includes(FLAG))))schedule();});
