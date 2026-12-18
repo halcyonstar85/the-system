@@ -1,5 +1,6 @@
 import {nodeDiscovered,discoveryLimited,gmDiscoveryInspection} from "./resource-discovery.mjs";
 import {mapToClient,canvasView} from "./map-geometry.mjs";
+import {visibleNpcToken} from "./npc-token-state.mjs";
 import {miningRank} from "./mining-talents.mjs";
 import {NODE_ART} from "./resource-node-art.mjs";
 import {harvestRank} from "./harvesting-talents.mjs";
@@ -26,16 +27,16 @@ export function installResourceMarkers(api){
  function restore(entry){if(entry.mesh&&!entry.mesh.destroyed)entry.mesh.alpha=entry.base;}
  function restoreDiscovery(entry){if(entry.mesh&&!entry.mesh.destroyed)entry.mesh.renderable=entry.renderable;}
  function clear(){for(const entry of concealed.values())restoreDiscovery(entry);concealed.clear();for(const entry of fades.values())restore(entry);fades.clear();for(const e of overlays.values())e.el.remove();overlays.clear();if(frame)cancelAnimationFrame(frame);if(queued)cancelAnimationFrame(queued);frame=queued=0;activeScene=null;fullRefresh=false;}
- function overlay(key,point,kind,rank,scale){
+ function overlay(key,point,kind,rank,scale,token=null){
   let entry=overlays.get(key);
   if(!entry){const el=document.createElement(kind==="corpse"?"img":"div");el.className=kind==="corpse"?"ts-world-corpse-marker":kind==="leviathan"?"ts-world-leviathan-aura":"ts-world-resource-rank";el.setAttribute("aria-hidden","true");if(kind==="corpse"){el.src=NODE_ART.corpse;el.alt="";}document.body.append(el);entry={el};overlays.set(key,entry);}
-  Object.assign(entry,{point,kind,scale});
+  Object.assign(entry,{point,kind,scale,token});
   if(kind==="rank"&&entry.el.textContent!=="Rank "+rank)entry.el.textContent="Rank "+rank;
   return entry;
  }
  function place(entry,rect){
   const p=screenPoint(entry.point),el=entry.el;
-  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!visible(entry.point)){el.style.visibility="hidden";return;}
+  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(entry.token?visibleNpcToken(entry.token):visible(entry.point))){el.style.visibility="hidden";return;}
   const r=rect;
   if(r&&(p.x<r.left||p.x>r.right||p.y<r.top||p.y>r.bottom)){el.style.visibility="hidden";return;}
   el.style.visibility="visible";el.style.left=p.x+"px";el.style.top=p.y+"px";
@@ -103,10 +104,10 @@ export function installResourceMarkers(api){
   for(const [key,entry] of fades)if(!nodeTiles.has(key)){restore(entry);fades.delete(key);}
   for(const token of canvas.tokens?.placeables??[]){
    const doc=token.document,center=token.center;
-   if(doc.hidden||token.visible===false||!center||!api.corpseAvailable(doc,actor)||!visible(center))continue;
+   if(!visibleNpcToken(token)||!center||!api.corpseAvailable(doc,actor))continue;
    const key="corpse:"+token.id;keep.add(key);
    const size=Number(canvas.scene.grid?.size)||100;
-   overlay(key,{x:center.x,y:center.y},"corpse",0,size);
+   overlay(key,{x:center.x,y:center.y},"corpse",0,size,token);
   }
   for(const [key,entry] of overlays){if(!keep.has(key)){entry.el.remove();overlays.delete(key);}}
   projectOverlays();
@@ -117,7 +118,7 @@ export function installResourceMarkers(api){
   if(!queued)queued=requestAnimationFrame(()=>{queued=0;const full=fullRefresh;fullRefresh=false;try{if(full||activeScene!==canvas?.scene?.id)refresh();else if(canvas?.ready)projectOverlays();}catch(e){console.debug(ID,"Resource marker refresh",e);}});
  }
  Hooks.on("canvasPan",()=>queue(true));
- for(const hook of ["canvasReady","controlToken","updateActor","updateToken","refreshToken","createToken","deleteToken","updateTile","refreshTile","createTile","deleteTile","updateScene","updateWorldTime","updateUser","sightRefresh"])Hooks.on(hook,()=>queue());
+ for(const hook of ["canvasReady","controlToken","updateActor","updateToken","refreshToken","createToken","deleteToken","updateTile","refreshTile","createTile","deleteTile","updateScene","updateWorldTime","updateUser","sightRefresh","visibilityRefresh","createActiveEffect","updateActiveEffect","deleteActiveEffect","updateCombatant","createCombatant","deleteCombatant","deleteCombat"])Hooks.on(hook,()=>queue());
  Hooks.on("canvasTearDown",clear);
  queue();
 }

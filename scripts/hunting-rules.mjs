@@ -1,3 +1,4 @@
+import {npcDefeated} from "./npc-token-state.mjs";
 const ID="the-system";
 const norm=s=>String(s??"").trim().toLowerCase().replace(/\s+/g," ");
 const safe=s=>encodeURIComponent(s).replaceAll(".","%2E");
@@ -7,7 +8,7 @@ export function creatureKey(a){const type=a?.system?.details?.type;return safe([
 function traitValues(t){const raw=t?.value;return [...new Set([...(raw instanceof Set||Array.isArray(raw)?raw:typeof raw==="string"&&raw?[raw]:[]),...(t?.custom?String(t.custom).split(/[;\n]+/).map(s=>s.trim()).filter(Boolean):[])].map(String))];}
 export function creatureProfile(a,boss=false){const s=a.system??{},t=s.traits??{},type=s.details?.type;return {key:creatureKey(a),name:a.name,img:a.img??"icons/svg/mystery-man.svg",cr:creatureCR(a),type:String(type?.value??type??""),size:String(t.size??""),ac:Number(s.attributes?.ac?.value??0),resistances:traitValues(t.dr),weaknesses:traitValues(t.dv),immunities:traitValues(t.di),boss:!!boss};}
 export const knowledgeLevel=count=>Number(count)>=10?3:Number(count)>=5?2:Number(count)>=1?1:0;
-export function defeatedCreatures(combatants,isBoss=()=>false,observed={}){const seen=new Set(),out=[];for(const c of combatants??[]){const a=c.actor??c.token?.actor,id=c.token?.uuid??c.tokenId??c.id;if(!id||seen.has(id)||a?.type!=="npc"||!(c.isDefeated||c.defeated||Number(a.system?.attributes?.hp?.value??1)<=0))continue;seen.add(id);out.push({...creatureProfile(a,isBoss(c.token??c)),attacks:mergeObservedAttacks([],Object.values(observed[safe(id)]??{}))});}return out;}
+export function defeatedCreatures(combatants,isBoss=()=>false,observed={}){const seen=new Set(),out=[];for(const c of combatants??[]){const a=c.actor??c.token?.actor,id=c.token?.uuid??c.tokenId??c.id;if(!id||seen.has(id)||!npcDefeated(c.token,c,a))continue;seen.add(id);out.push({...creatureProfile(a,isBoss(c.token??c)),attacks:mergeObservedAttacks([],Object.values(observed[safe(id)]??{}))});}return out;}
 export function mergeHuntLog(log,profiles,encounterId){const entries={...(log?.entries??{})},credited={...(log?.credited??{})},key=safe(String(encounterId));if(credited[key])return null;for(const p of profiles){const prior=entries[p.key];entries[p.key]={...p,attacks:mergeObservedAttacks(prior?.attacks,p.attacks),boss:p.boss||!!prior?.boss,count:(Number(prior?.count)||0)+1};}credited[key]=true;return {entries,credited};}
 export const BOSS_VISION_KEY="book:bossvision";
 export function bossVisionBook(){

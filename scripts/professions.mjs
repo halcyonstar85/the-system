@@ -48,6 +48,7 @@ import {sceneBotanicalNodes,editBotanicalNodes} from "./botanical-editor.mjs";
 import {registerWindow,windowViewport} from "./window-manager.mjs";
 import {applyStartingTraining,redeemStartingTraining,BACKGROUND_TRAINING,backgroundId,backgroundXP,backgroundQuality} from "./background-training.mjs";
 import {initializeHarvestPool,remainingHarvestRows,harvestAccess,startHarvestClaim,finishHarvestClaim,harvestLimit,harvestClaimKey,harvestReceipt,readHarvestClaims,recoverHarvestClaim} from "./harvest-claims.mjs";
+import {npcDefeated,corpseParticipantToken} from "./npc-token-state.mjs";
 import {enrichMaterial,MATERIAL_FAMILIES} from "./material-families.mjs";
 import {openCatalogWindow} from "./material-catalog-window.mjs";
 import {edibleProfile,edibleMaterial,ingredientBonusText} from "./edible-materials.mjs";
@@ -303,7 +304,7 @@ function bestiaryState(){return game.settings.get(ID,BESTIARY_SETTING)??{};}
 function resolvedCreatureProfile(info,c=catalog()){return resolveBestiary(info,c,bestiaryState(),defaultCreatureProfile(info,c));}
 function creatureProfile(t){const doc=tokenDoc(t),a=doc?.actor??doc,info=creatureInfo(t);const override=doc.getFlag?.(ID,"harvestProfile")??a.getFlag?.(ID,"harvestProfile");if(override&&typeof override==="object")return {kind:"Token / actor override",profile:edibleProfile(info,info.type==="dragon"?{...PROFILES.dragon,...override}:override)};return resolvedCreatureProfile(info);}
 function creatureMaterials(t){const c=catalog(),info=creatureInfo(t);return bestiaryRows(info,c,creatureProfile(t).profile);}
-function defeated(t){const doc=tokenDoc(t),a=doc?.actor;return a?.type==="npc"&&Number(a.system.attributes?.hp?.value??1)<=0;}
+function defeated(t){return npcDefeated(t);}
 export function harvestingAbility(){const id="tsHarvestAction1";return {name:"Harvest",type:"feat",img:professionBookIcon("harvesting"),system:{type:{value:""},source:{rules:"2014"},description:{value:"<p>Target one defeated creature to recover its materials, or clear your targets and use Harvest to choose a nearby plant. Plants do not need to be targeted. Each component has a separate chance to drop. Higher Harvesting ranks and talents improve odds and yields. Tiny, Small and Medium creatures allow one harvest; Large creatures allow two different harvesters; Huge and Gargantuan creatures allow each character one harvest. All harvesters share a finite pool of recoverable materials. Failed rolls still use the attempt.</p>"},activities:{[id]:{_id:id,type:"utility",name:"Harvest",activation:{type:"action",value:1},consumption:{targets:[]},target:{affects:{type:"creature",count:"1"},template:{type:""}},range:{units:"any"}}}},flags:{[ID]:{professionAbility:"harvest"}}};}
 // Harvesting rank 1 is a derived default for every character. Do not write actor data just to expose it.
 export async function initializeProfessions(a){if(!a?.isOwner||a.type!=="character")return;return professionState(a);}
@@ -314,7 +315,7 @@ async function resolveHarvest(a,t,requestId,userId,direct=false){
  gm();const doc=tokenDoc(t),id=doc?.uuid;if(!id||doc.documentName!=="Token")throw Error("Select one defeated enemy.");
  const requester=game.users.get(userId);if(!requester?.active||!a?.testUserPermission(requester,"OWNER")||a.type!=="character")throw Error("You do not own that character.");
  if(!doc.parent?.tokens.some(x=>x.actor?.uuid===a.uuid))throw Error("Your character must be present on the enemy's scene.");
- if(doc.hidden&&!requester.isGM)throw Error("Cannot harvest a hidden enemy.");if(direct&&![...doc.parent.tokens].some(token=>token.actor?.uuid===a.uuid&&token.disposition===1&&!token.hidden&&withinLootRange(token,doc,doc.parent.grid?.size??100)))throw Error("Move a friendly character within two grid squares.");
+ if(doc.hidden&&!requester.isGM)throw Error("Cannot harvest a hidden enemy.");if(direct&&![...doc.parent.tokens].some(token=>corpseParticipantToken(token,a,doc.parent)&&withinLootRange(token,doc,doc.parent.grid?.size??100)))throw Error("Move a friendly character within two grid squares.");
  if(harvestLocks.has(id))throw Error("Another harvest is being resolved. Try again.");if(!defeated(doc))throw Error("This enemy is not defeated.");
  const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.baseActor?.uuid??a.uuid);if(!access.allowed)throw Error(access.reason);
  if(locks.has(a.uuid)||harvestingActors.has(a.uuid))throw Error("This character already has a profession operation in progress.");

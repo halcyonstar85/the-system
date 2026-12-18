@@ -2,6 +2,7 @@ import {observedAttack,addObservedAttack,harvestedFrom,creatureKey,creatureProfi
 import {encounterRole} from "./progression-loot.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
 import {mapToClient,canvasView} from "./map-geometry.mjs";
+import {npcDefeated,visibleNpcToken,huntingViewer,ownedSceneHuntingActors} from "./npc-token-state.mjs";
 const ID="the-system",LOG="huntingLog",VISION="bossVisionTargets",ATTACKS="huntingObservedAttacks";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const gm=()=>game.users.activeGM??game.users.find(u=>u.active&&u.isGM);
@@ -38,8 +39,8 @@ Hooks.on("preDeleteCombat",c=>{if(authority()){const s=snapshot(c);if(s)snapshot
 Hooks.on("deleteCombat",c=>{if(authority()){award(snapshots.get(c.id)??snapshot(c));snapshots.delete(c.id);}encounterAttacks.delete(c.id);schedule();});
 Hooks.on("combatEnd",c=>{if(authority())award(snapshots.get(c.id)??snapshot(c));schedule();});
 function currentCombat(){const c=game.combat;return c?.started&&(!c.scene||c.scene.id===canvas?.scene?.id)?c:null;}
-function viewer(){const controlled=[...new Map((canvas?.tokens?.controlled??[]).filter(t=>t.actor?.type==="character"&&t.actor.isOwner).map(t=>[t.actor.uuid,t.actor])).values()];if(controlled.length===1)return controlled[0];if(controlled.length>1||game.user.isGM)return null;const a=game.user.character;return a?.type==="character"&&a.isOwner?a:null;}
-function visible(t){if(t.document.hidden||t.visible===false||t.isVisible===false||t.mesh?.visible===false)return false;try{return !canvas.visibility?.tokenVision||canvas.visibility.testVisibility(t.center,{tolerance:2});}catch{return false;}}
+function viewer(){return huntingViewer(game.user,canvas?.tokens?.placeables,canvas?.tokens?.controlled);}
+const visible=visibleNpcToken;
 function revealActive(a,t){const c=currentCombat(),r=a?.getFlag(ID,VISION);return !!(c&&r?.combat===(c.uuid??c.id)&&r.targets?.includes(t.document.uuid)&&a.items.some(i=>i.getFlag(ID,"bookKey")===BOSS_VISION_KEY));}
 const damageIcons={acid:"flask",bludgeoning:"hammer",cold:"snowflake",fire:"fire",force:"burst",lightning:"bolt",necrotic:"skull",piercing:"location-arrow",poison:"skull-crossbones",psychic:"brain",radiant:"sun",slashing:"slash",thunder:"cloud-bolt"};
 const damageLabel=k=>CONFIG.DND5E?.damageTypes?.[k]?.label??CONFIG.DND5E?.damageTypes?.[k]??k;
@@ -50,15 +51,20 @@ function remove(t){overlays.get(t)?.remove();overlays.delete(t);restoreBars(t);}
 function clear(){for(const t of new Set([...overlays.keys(),...nativeBars.keys()]))remove(t);}
 function refresh(){
  queued=false;if(!canvas?.ready||!canvas.scene){clear();return;}
- const a=viewer(),live=new Set(canvas.tokens?.placeables??[]);
+ const a=viewer(),live=new Set(canvas.tokens?.placeables??[]),gmOverview=game.user.isGM&&!a;
+ const viewers=a?[a]:gmOverview?ownedSceneHuntingActors(live):[];
  for(const t of new Set([...overlays.keys(),...nativeBars.keys()]))if(!live.has(t)||t.actor?.type!=="npc")remove(t);
  for(const t of live){
   if(t.actor?.type!=="npc")continue;
-  if(game.user.isGM&&!a){remove(t);continue;}
-  // Never let native token HP bars bypass character knowledge.
+  const key=creatureKey(t.actor),boss=encounterRole(t.document)==="boss";
+  const count=Math.max(0,...viewers.map(character=>Number(log(character).entries?.[key]?.count)||0));
+  const k=visibleKnowledge(count,boss,viewers.some(character=>revealActive(character,t)));
+  // GM overview uses the knowledge of characters on the current scene; keep
+  // the existing native GM behavior for undiscovered creatures.
+  if(gmOverview&&!k.hp){remove(t);continue;}
+  // Never let native token HP bars bypass player character knowledge.
   hideBars(t);
-  const entry=log(a).entries?.[creatureKey(t.actor)],boss=encounterRole(t.document)==="boss",k=visibleKnowledge(entry?.count,boss,revealActive(a,t));
-  if(!a||!visible(t)||!k.hp||Number(t.actor.system?.attributes?.hp?.value??1)<=0){overlays.get(t)?.remove();overlays.delete(t);continue;}
+  if(!viewers.length||!visible(t)||!k.hp||npcDefeated(t.document)){overlays.get(t)?.remove();overlays.delete(t);continue;}
   const h=t.actor.system.attributes.hp,pct=Math.max(0,Math.min(100,100*(Number(h.value)||0)/Math.max(1,Number(h.max)||1)));
   const profile=creatureProfile(t.actor,boss),pos=mapToClient(canvas,{x:t.center.x,y:Number(t.y)-8},canvasView(canvas));
   if(!pos){overlays.get(t)?.remove();overlays.delete(t);continue;}
@@ -89,6 +95,6 @@ export async function useBossVision(a){if(!a?.isOwner||!a.items.some(i=>i.getFla
 Hooks.on("dnd5e.preUseActivity",activity=>{const i=activity?.item;if(i?.getFlag(ID,"bookKey")!==BOSS_VISION_KEY)return;useBossVision(i.actor).catch(e=>ui.notifications.error(e.message));return false;});
 Hooks.on("updateActor",a=>{const w=windows.get(a.uuid);if(w?.root.isConnected)renderLog(w);schedule();});
 Hooks.on("deleteActor",a=>{windows.get(a.uuid)?.root.remove();windows.delete(a.uuid);schedule();});
-for(const hook of ["canvasReady","canvasPan","controlToken","updateToken","refreshToken","drawToken","createToken","deleteToken","sightRefresh","updateCombat","createCombatant","updateCombatant","deleteCombatant","updateUser","createItem","deleteItem","updateItem"])Hooks.on(hook,schedule);
+for(const hook of ["canvasReady","canvasPan","controlToken","updateToken","refreshToken","drawToken","createToken","deleteToken","sightRefresh","updateCombat","createCombatant","updateCombatant","deleteCombatant","updateUser","createItem","deleteItem","updateItem","createActiveEffect","updateActiveEffect","deleteActiveEffect","visibilityRefresh"])Hooks.on(hook,schedule);
 Hooks.on("canvasTearDown",clear);
 Hooks.once("ready",()=>{Object.assign(game.modules.get(ID).api??={},{openHuntingLog,useBossVision});schedule();});

@@ -1,4 +1,5 @@
 import {packedItemAccess} from "./inventory-storage.mjs";
+import {npcDefeated,visibleNpcToken,corpseChestFloor,corpseParticipantToken} from "./npc-token-state.mjs";
 import {physicalCorpseItem,validCorpseLootRow,sanitizeCorpseLoot} from "./corpse-item-policy.mjs";
 import {tileContains,tileCenter} from "./map-geometry.mjs";
 import {anchorPartySearch} from "./party-search-position.mjs";
@@ -15,11 +16,11 @@ const ID="the-system",CORPSE="corpseLoot",CHEST="lootChest",CHANNEL="module."+ID
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=x=>foundry.utils.deepClone(x),uid=()=>foundry.utils.randomID(24);
 const currencyNames={cp:"Copper",sp:"Silver",ep:"Electrum",gp:"Gold",pp:"Platinum"};
-const dead=t=>t?.actor?.type==="npc"&&Number(t.actor.system.attributes?.hp?.value??1)<=0;
+const dead=npcDefeated;
 const isFriendly=t=>Number(t.disposition)===1;
 const flag=(d,k)=>d?.getFlag(ID,k);
 const pointIn=(point,t,g,tile=false)=>point.x>=Number(t.x)&&point.x<=Number(t.x)+Number(t.width)*(tile?1:g)&&point.y>=Number(t.y)&&point.y<=Number(t.y)+Number(t.height)*(tile?1:g);
-const tokenVisible=t=>!t.document.hidden&&t.visible!==false;
+const tokenVisible=visibleNpcToken;
 const cap=s=>String(s??"").replace(/^./,c=>c.toUpperCase());
 const chestImage="modules/the-system/assets/professions/loot-chest.svg";
 // NPC equipment and carried goods are fixed drops independent of Investigation.
@@ -57,7 +58,7 @@ export function createCorpseLoot(api){
   const user=game.users.get(userId);if(!user?.active||a?.type!=="character"||!a.testUserPermission(user,"OWNER"))throw Error("An owned character is required.");
   if(!scene||target.hidden&&!user.isGM)throw Error("This target is unavailable.");
   const g=Number(scene.grid?.size)||100;
-  const tokens=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&isFriendly(t)&&!t.hidden);
+  const tokens=[...scene.tokens].filter(t=>corpseParticipantToken(t,a,scene));
   if(!tokens.some(t=>withinLootRange(t,tile?{x:target.x,y:target.y,width:target.width,height:target.height,tile:true}:target,g)))throw Error("Move a friendly character within two grid squares.");
   return true;
  }
@@ -124,7 +125,7 @@ export function createCorpseLoot(api){
    if(!state.rows?.length)return null;
   const g=Number(scene.grid?.size)||100,occupied=[...scene.tokens].map(t=>({x:t.x,y:t.y,width:t.width*g,height:t.height*g})).concat([...scene.tiles].filter(t=>flag(t,CHEST)).map(t=>({x:t.x,y:t.y,width:t.width,height:t.height})));
   const pos=chestPlacement(corpse,scene,occupied),data={version:1,corpse:corpse.uuid,name:state.name,investigation:state.investigation,rows:state.rows,pending:null};
-  const [tile]=await scene.createEmbeddedDocuments("Tile",[{...pos,texture:{src:chestImage},hidden:false,flags:{[ID]:{[CHEST]:data}}}]);if(!tile)throw Error("Loot generated, but chest placement failed. Click the corpse to recover the same loot.");return tile;
+  const [tile]=await scene.createEmbeddedDocuments("Tile",[{...pos,...corpseChestFloor(corpse),texture:{src:chestImage},hidden:false,flags:{[ID]:{[CHEST]:data}}}]);if(!tile)throw Error("Loot generated, but chest placement failed. Click the corpse to recover the same loot.");return tile;
  }
  function searchAccess(a,corpse,userId){
   if(!dead(corpse)||corpse.documentName!=="Token")throw Error("Select a defeated creature.");
@@ -466,7 +467,8 @@ export function createCorpseLoot(api){
   if(tokens.some(t=>!dead(t.document)))return null;
   for(const t of [...scene.tiles].reverse()){
    if(!flag(t,CHEST)||isEmptyLootChest(flag(t,CHEST))||t.hidden||!tileContains(t,point))continue;
-   if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility(tileCenter(t)??{x:t.x,y:t.y},{tolerance:2}))continue;
+   const tile=canvas.tiles?.get(t.id);if(tile?.visible===false||tile?.isVisible===false||tile?.isFilteredOut===true)continue;
+   if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility({...(tileCenter(t)??{x:t.x,y:t.y}),elevation:Number(t.elevation??0)},{tolerance:2}))continue;
    try{accessibleCharacter(a,scene,t,game.user.id,true);return {id:"chest-"+t.id,uuid:t.uuid,profession:"lootChest"};}catch{}
   }
   for(const t of tokens.filter(t=>dead(t.document))){
