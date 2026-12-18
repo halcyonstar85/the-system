@@ -2,6 +2,7 @@ import {PUZZLE_TYPES,DIFFICULTIES,createPuzzle,puzzleMove,publicPuzzle,assistanc
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
+import {authoredPuzzleFlag,resolveAuthoredPuzzle,openAuthoredPuzzle} from "./expedition-challenges.mjs";
 const ID="the-system",FLAG="puzzle",ICON="modules/the-system/assets/professions/puzzle-marker.svg";
 const cfg=t=>t?.getFlag?.(ID,FLAG),esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const opt=(o,v)=>Object.entries(o).map(([k,n])=>'<option value="'+esc(k)+'" '+(v===k?"selected":"")+'>'+esc(n)+'</option>').join("");
@@ -88,11 +89,11 @@ export async function configurePuzzle(){
  }
 }
 export function puzzleInRange(a,t,user=game.user){
- if(!t||t.documentName!=="Tile"||!t.parent?.tiles?.get(t.id)||!cfg(t)||t.hidden&&!user.isGM)return false;
- const b=tileBounds(t);return !!b&&[...t.parent.tokens].some(k=>k.actor?.uuid===a?.uuid&&!k.hidden&&(user.isGM||k.disposition===1)&&withinLootRange(k,{...b,tile:true},Number(t.parent.grid?.size)||100));
+ if(!t||t.documentName!=="Tile"||!t.parent?.tiles?.get(t.id)||(!cfg(t)&&!authoredPuzzleFlag(t))||t.hidden&&!user.isGM)return false;
+ const b=tileBounds(t);return !!b&&[...t.parent.tokens].some(k=>k.actor?.uuid===a?.uuid&&!k.hidden&&(user.isGM||k.disposition===1||!!authoredPuzzleFlag(t)&&a?.testUserPermission?.(user,"OWNER"))&&(!authoredPuzzleFlag(t)||Number(k.elevation??0)===Number(t.elevation??0))&&withinLootRange(k,{...b,tile:true},Number(t.parent.grid?.size)||100));
 }
 export function hitPuzzle(a,point){
- for(const t of canvas.scene?.tiles??[]){if(!cfg(t)||!tileContains(t,point)||!puzzleInRange(a,t))continue;if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility(point,{tolerance:2}))continue;return {profession:"puzzle",tileUuid:t.uuid};}return null;
+ for(const t of canvas.scene?.tiles??[]){if((!cfg(t)&&!authoredPuzzleFlag(t))||!tileContains(t,point)||!puzzleInRange(a,t))continue;if(!game.user.isGM&&canvas.visibility?.tokenVision&&!canvas.visibility.testVisibility(point,{tolerance:2}))continue;return {profession:"puzzle",tileUuid:t.uuid};}return null;
 }
 const sessions=new Map(),locks=new Set();
 const claimKey=(t,p)=>"puzzle:"+t.parent.id+":"+t.id+":"+p.revision;
@@ -118,6 +119,7 @@ async function claimGroup(a,t,p,completion,atomic){
 }
 export async function resolvePuzzleAction(a,t,user,request,atomic){
  if(!user?.active||a?.type!=="character"||!a.testUserPermission(user,"OWNER")||!puzzleInRange(a,t,user)||user.viewedScene&&user.viewedScene!==t.parent.id)throw Error("Select your character near the puzzle.");
+ if(authoredPuzzleFlag(t))return resolveAuthoredPuzzle(t,request);
  const p=cfg(t),claim=claimKey(t,p),group=p.mode==="group",key=group?t.uuid+":group":a.uuid+":"+t.uuid;
  if(locks.has(key))throw Error("Puzzle is processing. Try again.");
  locks.add(key);
@@ -198,6 +200,7 @@ async function showPuzzleCompletion(response){
 }
 export async function openPuzzle(a,t,request){
  if(!puzzleInRange(a,t))throw Error("Move within two grid squares of the puzzle.");
+ if(authoredPuzzleFlag(t))return openAuthoredPuzzle(a,t,request);
  const key=a.uuid+":"+t.uuid;if(open.has(key))return;open.add(key);
  try{
   let response=await request(a,t,{action:"start"}),guess=[];
