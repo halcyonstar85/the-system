@@ -1,4 +1,4 @@
-import {cacheArtworkOverride,hasDefaultCacheArtwork} from "./cache-artwork.mjs";
+import {cacheArtworkOverride} from "./cache-artwork.mjs";
 import {ID,CACHE_FLAG,ACH_FLAG,ERROR_CAPACITY,KINDS,TIERS,BUILTINS,clone,flag,quantity,cacheFlag,cacheSpec,cacheData,cleanItem,checkedQuantity,occupied,depositRows,withdrawRows,matchesReward,loadCacheRewardRows,awardInto,title} from "./system-cache-model.mjs";
 import {cacheInventoryTransaction,catalog,materialData} from "./professions.mjs";
 import {MATERIAL_FAMILIES,materialFamilies} from "./material-families.mjs";
@@ -156,36 +156,40 @@ export function openSystemCacheManager(selected){
  }
  return win("system-cache-manager","SYSTEM · CACHE ALLOCATION",render);
 }
-let building=false;
-async function buildCacheCompendium(){
- if(!game.user.isGM||building)return;building=true;let pack;
- try{
-  pack=game.packs.get("world.ts-system-caches");
-  if(!pack)pack=await foundry.documents.collections.CompendiumCollection.createCompendium({name:"ts-system-caches",label:"The System — System Caches",type:"Item",package:"world",ownership:{PLAYER:"OBSERVER",ASSISTANT:"OWNER"}});
-  if(pack.locked)await pack.configure({locked:false});
-  const presets=[{kind:"error"},{kind:"material",count:3},...Object.keys(MATERIAL_FAMILIES).map(family=>({kind:"material",family,count:3})),...TIERS.map(rarity=>({kind:"equipment",rarity})),...["weapon","armor","accessory","consumable","potion","food","tool","loot","recipe","book","ascension","bag","kit","scroll","rune"].map(kind=>({kind}))];
-  const existing=new Set((await pack.getDocuments()).map(i=>flag(i,"cachePreset")));
-  const rows=presets.map(spec=>{const row=cacheData(spec,MATERIAL_FAMILIES);row.flags[ID].cachePreset=[spec.kind,spec.rarity??"",spec.family??""].join(":");return row;}).filter(row=>!existing.has(row.flags[ID].cachePreset));
-  if(rows.length)await Item.createDocuments(rows,{pack:pack.collection});
- }finally{try{if(pack&&!pack.locked)await pack.configure({locked:true});}finally{building=false;}}
-}
-async function refreshCacheArtwork(pack){
- const updatesFor=items=>Array.from(items).flatMap(item=>{
+function cacheArtworkUpdates(items){
+ return Array.from(items).flatMap(item=>{
   const img=cacheArtworkOverride(item);
   return img?[{_id:item.id,img}]:[];
  });
- const worldUpdates=updatesFor(game.items);
- if(worldUpdates.length)await Item.updateDocuments(worldUpdates);
- if(!pack)return;
- const index=await pack.getIndex();
- const ids=Array.from(index).filter(row=>hasDefaultCacheArtwork(row.img)).map(row=>row._id);
- if(!ids.length)return;
- const packUpdates=updatesFor(await pack.getDocuments({_id__in:ids}));
- if(!packUpdates.length)return;
- const locked=pack.locked;
- if(locked)await pack.configure({locked:false});
- try{await Item.updateDocuments(packUpdates,{pack:pack.collection});}
- finally{if(locked)await pack.configure({locked:true});}
+}
+async function refreshWorldCacheArtwork(){
+ const updates=cacheArtworkUpdates(game.items);
+ if(updates.length)await Item.updateDocuments(updates);
+}
+let building=false;
+async function buildCacheCompendium(){
+ if(!game.user.isGM||building)return;building=true;
+ let pack,created=false;
+ try{
+  pack=game.packs.get("world.ts-system-caches");
+  if(!pack){
+   pack=await foundry.documents.collections.CompendiumCollection.createCompendium({name:"ts-system-caches",label:"The System — System Caches",type:"Item",package:"world",ownership:{PLAYER:"OBSERVER",ASSISTANT:"OWNER"}});
+   created=true;
+   if(pack.locked)await pack.configure({locked:false});
+  }
+  const presets=[{kind:"error"},{kind:"material",count:3},...Object.keys(MATERIAL_FAMILIES).map(family=>({kind:"material",family,count:3})),...TIERS.map(rarity=>({kind:"equipment",rarity})),...["weapon","armor","accessory","consumable","potion","food","tool","loot","recipe","book","ascension","bag","kit","scroll","rune"].map(kind=>({kind}))];
+  const documents=await pack.getDocuments();
+  const existing=new Set(documents.map(i=>flag(i,"cachePreset")));
+  const rows=presets.map(spec=>{const row=cacheData(spec,MATERIAL_FAMILIES);row.flags[ID].cachePreset=[spec.kind,spec.rarity??"",spec.family??""].join(":");return row;}).filter(row=>!existing.has(row.flags[ID].cachePreset));
+  const updates=cacheArtworkUpdates(documents);
+  if(!rows.length&&!updates.length)return;
+  if(pack.locked)throw Error("Unlock The System — System Caches in the Compendium sidebar, then run Build Cache Compendium.");
+  if(rows.length)await Item.createDocuments(rows,{pack:pack.collection});
+  if(updates.length)await Item.updateDocuments(updates,{pack:pack.collection});
+ }finally{
+  try{if(created&&pack&&!pack.locked)await pack.configure({locked:true});}
+  finally{building=false;}
+ }
 }
 function definitions(){return {...BUILTINS,...game.settings.get(ID,SETTING)};}
 function announce(a,record){if(!record)return;ChatMessage.create({speaker:ChatMessage.getSpeaker({alias:"The System"}),content:'<h3><i class="fas fa-trophy"></i> Achievement Unlocked: '+esc(record.title)+'</h3><p>'+esc(a.name)+' — '+esc(record.description)+'</p>'+(record.reward?'<p>Reward: '+esc(record.reward)+'</p>':"")}).catch(e=>console.warn(ID,"Achievement notification",e));}
@@ -232,7 +236,7 @@ Hooks.once("ready",()=>{
  game.socket.on(CHANNEL,message=>void onSocket(message).catch(fail));
  if(isGM()){
   const pack=game.packs.get("world.ts-system-caches");
-  void refreshCacheArtwork(pack).catch(e=>console.warn(ID,"Cache artwork update",e));
+  void refreshWorldCacheArtwork().catch(e=>console.warn(ID,"Cache artwork update",e));
   if(!pack)void buildCacheCompendium().catch(e=>console.warn(ID,"Cache compendium initialization",e));
  }
  for(const combat of game.combats)observeCombat(combat,false);

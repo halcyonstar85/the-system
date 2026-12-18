@@ -130,5 +130,5 @@ for(const event of ["createItem","updateItem","deleteItem","createActiveEffect",
 // Actor Directory folder context entry. Accept both native HTMLElement and legacy jQuery input.
 Hooks.on("getActorDirectoryFolderContext",(_html,entries)=>{
  if(!game.user.isGM||!Array.isArray(entries))return;
- entries.push({name:"Set as Party Folder",icon:'<i class="fas fa-users"></i>',condition:()=>game.user.isGM,callback:entry=>{const el=entry instanceof HTMLElement?entry:entry?.[0];const id=el?.dataset?.folderId??el?.dataset?.entryId??el?.closest("[data-folder-id]")?.dataset?.folderId;if(!id){configurePartyFrame().catch(e=>ui.notifications.error(e.message));return;}setPartyFolder(id).catch(e=>ui.notifications.error(e.message));}});
+ entries.push({label:"Set as Party Folder",icon:'<i class="fas fa-users"></i>',visible:()=>game.user.isGM,onClick:(_event,target)=>{const el=target instanceof HTMLElement?target:target?.[0];const id=el?.dataset?.folderId??el?.dataset?.entryId??el?.closest("[data-folder-id]")?.dataset?.folderId;if(!id){configurePartyFrame().catch(e=>ui.notifications.error(e.message));return;}setPartyFolder(id).catch(e=>ui.notifications.error(e.message));}});
 });
