@@ -1,3 +1,4 @@
+import {cacheArtwork} from "./cache-artwork.mjs";
 import {stackSize,sameInventoryStack,isInventoryItem,isEquippedStorageBag} from "./inventory-storage.mjs";
 import {itemRarity,setNativeRarity,normalizeRarity} from "./item-rarity-frame.mjs";
 export const ID="the-system",CACHE_FLAG="systemCache",ACH_FLAG="systemAchievements",ERROR_CAPACITY=12;
@@ -32,7 +33,7 @@ export function cacheData(raw,materialFamilies={}){
  const label=spec.name||((kind==="material"&&materialFamilies[family])?prefix+materialFamilies[family]+" Cache":prefix+KINDS[kind]);
  const description=kind==="error"?"An isolated, stable error in the System. Open and close freely. Holds 12 internal inventory slots. Cannot hold another Error Cache.":kind==="custom"?"Sealed System allocation. Opening delivers its stored items and permanently consumes this cache.":"An isolated System allocation containing "+(kind==="material"?"a stack of materials":"one or more matching rewards")+". Opening permanently consumes this cache.";
  const system={quantity:1,source:{rules:"2014"},description:{value:"<p>"+description+"</p>"}};setNativeRarity(system,rarity||"common");
- return {name:label,type:"loot",img:"icons/svg/item-bag.svg",system,flags:{[ID]:{[CACHE_FLAG]:spec}}};
+ return {name:label,type:"loot",img:cacheArtwork(kind),system,flags:{[ID]:{[CACHE_FLAG]:spec}}};
 }
 export const occupied=rows=>rows.reduce((n,row)=>n+Math.ceil(quantity(row)/stackSize(row)),0);
 export function depositRows(rows,item,q,capacity=ERROR_CAPACITY){

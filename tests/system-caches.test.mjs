@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {ID,CACHE_FLAG,ACH_FLAG,BUILTINS,cacheData,cacheSpec,cacheFlag,cleanItem,depositRows,withdrawRows,occupied,matchesReward,loadCacheRewardRows,qualifiesCraft,awardInto} from "../scripts/system-cache-model.mjs";
-import {inventoryView,acquisitionPlan,stackSize,slotCost,sameInventoryStack} from "../scripts/inventory-storage.mjs";
+import {inventoryView,acquisitionPlan,stackSize,slotCost,sameInventoryStack,storageItemArtwork} from "../scripts/inventory-storage.mjs";
 const item=(name,type="loot",q=1,rarity="common",extra={})=>({name,type,system:{quantity:q,rarities:[rarity],source:{rules:"2014"}},flags:{[ID]:extra}});
 test("sealed and persistent caches each consume one nonstackable inventory slot",()=>{
  for(const kind of ["error","custom","equipment","recipe","book","ascension","material"]){const c=cacheData({kind});assert.equal(stackSize(c),1);assert.equal(slotCost(c),1);assert.equal(sameInventoryStack(c,c),false);}
@@ -82,4 +82,16 @@ test("legacy index projection failures fall back to full documents",async()=>{
  };
  assert.deepEqual(await loadCacheRewardRows(pack),[doc]);
  await assert.rejects(loadCacheRewardRows({...pack,getIndex:async()=>{throw Error("Permission denied");}}),/Permission denied/);
+});
+
+test("caches use category artwork and existing custom icons are preserved",()=>{
+ const icon=kind=>cacheData({kind}).img;
+ assert.match(icon("book"),/assets\/caches\/book\.webp$/);
+ assert.notEqual(icon("book"),icon("error"));
+ assert.equal(icon("equipment"),icon("armor"));
+ const old={...cacheData({kind:"book"}),img:"icons/svg/item-bag.svg"};
+ assert.equal(storageItemArtwork(old),icon("book"));
+ const custom="worlds/my-world/custom-book.webp";
+ assert.equal(storageItemArtwork({...old,img:custom}),custom);
+ assert.equal(storageItemArtwork({type:"loot",img:"icons/svg/item-bag.svg"}),"icons/svg/item-bag.svg");
 });

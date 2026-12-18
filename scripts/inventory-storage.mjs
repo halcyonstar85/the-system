@@ -1,3 +1,4 @@
+import {cacheArtworkOverride} from "./cache-artwork.mjs";
 import {packBagIcon,packBeltIcon} from "./profession-icon-pack.mjs";
 import {GIZZARD_BAIT_ID} from "./gizzard-bait.mjs";
 import {isFishingStorageBag,fishingStorageBagData,fishingTackle,fishingBait,tackleBoxData,tackleBoxCapacity,tackleBoxArtwork,tackleNeedsSource,originalTackleSource} from "./fishing-equipment.mjs";
@@ -68,6 +69,8 @@ const BAG_ART_ROOT="modules/the-system/assets/bags/";
 export const BAG_ART=Object.freeze(Object.fromEntries(["backpack","packed","overflow","coin-purse","fishing","harvesting","cooking","alchemy","blacksmithing","enchanting"].map(k=>[k,BAG_ART_ROOT+k+".webp"])));
 export function bagArtwork(profession=null,rank=0){return packBagIcon(profession,rank)??BAG_ART[profession??"backpack"]??"icons/svg/item-bag.svg";}
 export function storageItemArtwork(item){
+ const cacheImg=cacheArtworkOverride(item);
+ if(cacheImg)return cacheImg;
  if(!isStorageBag(item))return fishArtwork(item)??"icons/svg/item-bag.svg";
  if(isFishingStorageBag(item))return bagArtwork("fishing");
  if(fishingTackle(item))return tackleBoxArtwork(item);
@@ -419,6 +422,7 @@ export function stackNormalizationPlan(a,{acquiredIds=[],tackleSources=new Map()
   if(!isInventoryItem(item))continue;
   const quantity=quantities.get(id(item))??item.system?.quantity,parts=stackQuantities(quantity,stackSize(item)),img=storageItemArtwork(item),patch={_id:id(item)};
   if(quantity!==item.system?.quantity)patch["system.quantity"]=quantity;
+  if(flag(item,"systemCache")&&img!==item.img)patch.img=img;
   if(isStorageBag(item)){
    if(img!==item.img)patch.img=img;
    if(isFishingStorageBag(item)){

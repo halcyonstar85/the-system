@@ -1,3 +1,4 @@
+import {cacheArtworkOverride,hasDefaultCacheArtwork} from "./cache-artwork.mjs";
 import {ID,CACHE_FLAG,ACH_FLAG,ERROR_CAPACITY,KINDS,TIERS,BUILTINS,clone,flag,quantity,cacheFlag,cacheSpec,cacheData,cleanItem,checkedQuantity,occupied,depositRows,withdrawRows,matchesReward,loadCacheRewardRows,awardInto,title} from "./system-cache-model.mjs";
 import {cacheInventoryTransaction,catalog,materialData} from "./professions.mjs";
 import {MATERIAL_FAMILIES,materialFamilies} from "./material-families.mjs";
@@ -56,7 +57,7 @@ async function operate(a,op,args){
   if(op==="open"){
    const {item,spec}=actualCache(a,args.cache),configured=cacheSpec(spec);if(configured.kind==="error")throw Error("Open the Error Cache as storage.");
    const result=await rewards(configured);
-   const outcome=await cacheInventoryTransaction(a,tx=>{const fresh=actualCache(a,item.id);if(JSON.stringify(fresh.spec)!==JSON.stringify(spec))throw Error("Cache contents changed. Retry.");tx.take(rowFor(tx,fresh.item),1);for(const row of result)tx.add(row,quantity(row));return {name:item.name,rewards:result.map(i=>({name:i.name,img:i.img,quantity:quantity(i),rarity:itemRarity(i,true)}))};});
+   const outcome=await cacheInventoryTransaction(a,tx=>{const fresh=actualCache(a,item.id);if(JSON.stringify(fresh.spec)!==JSON.stringify(spec))throw Error("Cache contents changed. Retry.");tx.take(rowFor(tx,fresh.item),1);for(const row of result)tx.add(row,quantity(row));return {name:item.name,rewards:result.map(i=>({name:i.name,img:cacheArtworkOverride(i)??i.img,quantity:quantity(i),rarity:itemRarity(i,true)}))};});
    if(a.items.has(item.id))throw Error("Cache removal could not be verified. Ask the GM to inspect the inventory before retrying.");return outcome;
   }
   if(!["deposit","withdraw"].includes(op))throw Error("Unknown cache operation.");
@@ -106,7 +107,7 @@ function win(key,heading,render){
  const head=root.querySelector("header");head.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button"))return;const r=root.getBoundingClientRect(),x=e.clientX,y=e.clientY;head.setPointerCapture(e.pointerId);head.onpointermove=ev=>{root.style.left=Math.max(0,Math.min(innerWidth-80,r.left+ev.clientX-x))+"px";root.style.top=Math.max(0,Math.min(innerHeight-45,r.top+ev.clientY-y))+"px";};head.onpointerup=head.onpointercancel=()=>{head.onpointermove=null;};});
  document.body.append(root);windows.set(key,root);registerWindow(root,key);render(root.querySelector(".ts-cache-body"));return root;
 }
-const rowArt=(row)=>'<img '+rarityAttribute(itemRarity(row,true))+' src="'+esc(row.img||"icons/svg/item-bag.svg")+'" alt=""><span>'+esc(row.name)+'</span>';
+const rowArt=(row)=>'<img '+rarityAttribute(itemRarity(row,true))+' src="'+esc(cacheArtworkOverride(row)||row.img||"icons/svg/item-bag.svg")+'" alt=""><span>'+esc(row.name)+'</span>';
 function rewardWindow(a,result){win("system-cache-result:"+a.uuid,"SYSTEM · CACHE RESOLVED",body=>{body.innerHTML='<h3>'+esc(result.name)+'</h3><p>Rewards transferred to inventory. Any excess has been routed to overflow.</p>'+result.rewards.map(row=>'<div class="ts-cache-row"><img '+rarityAttribute(row.rarity)+' src="'+esc(row.img)+'" alt=""><span>'+esc(row.name)+'</span><b>×'+row.quantity+'</b></div>').join("");});}
 function errorWindow(a,id){
  let busy=false;
@@ -168,6 +169,24 @@ async function buildCacheCompendium(){
   if(rows.length)await Item.createDocuments(rows,{pack:pack.collection});
  }finally{try{if(pack&&!pack.locked)await pack.configure({locked:true});}finally{building=false;}}
 }
+async function refreshCacheArtwork(pack){
+ const updatesFor=items=>Array.from(items).flatMap(item=>{
+  const img=cacheArtworkOverride(item);
+  return img?[{_id:item.id,img}]:[];
+ });
+ const worldUpdates=updatesFor(game.items);
+ if(worldUpdates.length)await Item.updateDocuments(worldUpdates);
+ if(!pack)return;
+ const index=await pack.getIndex();
+ const ids=Array.from(index).filter(row=>hasDefaultCacheArtwork(row.img)).map(row=>row._id);
+ if(!ids.length)return;
+ const packUpdates=updatesFor(await pack.getDocuments({_id__in:ids}));
+ if(!packUpdates.length)return;
+ const locked=pack.locked;
+ if(locked)await pack.configure({locked:false});
+ try{await Item.updateDocuments(packUpdates,{pack:pack.collection});}
+ finally{if(locked)await pack.configure({locked:true});}
+}
 function definitions(){return {...BUILTINS,...game.settings.get(ID,SETTING)};}
 function announce(a,record){if(!record)return;ChatMessage.create({speaker:ChatMessage.getSpeaker({alias:"The System"}),content:'<h3><i class="fas fa-trophy"></i> Achievement Unlocked: '+esc(record.title)+'</h3><p>'+esc(a.name)+' — '+esc(record.description)+'</p>'+(record.reward?'<p>Reward: '+esc(record.reward)+'</p>':"")}).catch(e=>console.warn(ID,"Achievement notification",e));}
 async function award(a,key){
@@ -211,7 +230,11 @@ Hooks.once("init",()=>game.settings.register(ID,SETTING,{scope:"world",config:fa
 Hooks.once("ready",()=>{
  Object.assign(game.modules.get(ID).api??={}, {openSystemCache,openSystemCacheManager,openAchievementLog,openAchievementManager,canOpenSystemCache:accessible,announceSystemAchievement:announce});
  game.socket.on(CHANNEL,message=>void onSocket(message).catch(fail));
- if(isGM()&&!game.packs.get("world.ts-system-caches"))void buildCacheCompendium().catch(e=>console.warn(ID,"Cache compendium initialization",e));
+ if(isGM()){
+  const pack=game.packs.get("world.ts-system-caches");
+  void refreshCacheArtwork(pack).catch(e=>console.warn(ID,"Cache artwork update",e));
+  if(!pack)void buildCacheCompendium().catch(e=>console.warn(ID,"Cache compendium initialization",e));
+ }
  for(const combat of game.combats)observeCombat(combat,false);
 });
 Hooks.on("updateCombat",combat=>observeCombat(combat));
