@@ -1,0 +1,76 @@
+/* Shared gesture overlays are purely visual and never capture map or HUD input. */
+.ts-gesture-overlay{position:fixed;inset:0;z-index:95;pointer-events:none;overflow:hidden;background:none;border:0}
+.ts-gesture-active,.ts-gesture-active *{cursor:none!important}
+.ts-gesture-hand,.ts-gesture-pull{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
+.ts-gesture-hand[hidden],.ts-gesture-pull[hidden]{display:none!important}
+.ts-gesture-hand svg{position:absolute;width:52px;height:64px;left:-24.5px;top:-4.5px;overflow:visible;filter:drop-shadow(0 0 3px currentColor) drop-shadow(0 0 5px currentColor)}
+.ts-gesture-name{position:absolute;top:59px;left:0;transform:translateX(-50%);font:600 10px/1.1 system-ui,sans-serif;white-space:nowrap;color:inherit;text-shadow:0 1px 3px #000,0 0 5px #000}
+.ts-gesture-pull{filter:drop-shadow(0 0 5px currentColor)}
+.ts-gesture-pull-symbol{position:absolute;display:block;left:-27px;top:-27px;width:54px;height:54px;background:currentColor;mask:url("../assets/side-ping.svg") center/contain no-repeat;animation:ts-gesture-pulse 2.4s ease-out both}
+@keyframes ts-gesture-pulse{0%{opacity:0;transform:scale(.65)}12%{opacity:1;transform:scale(1.13)}30%{transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:scale(1.12)}}
+@media(prefers-reduced-motion:reduce){.ts-gesture-pull-symbol{animation:ts-gesture-fade 2.4s linear both}@keyframes ts-gesture-fade{0%,80%{opacity:1}100%{opacity:0}}}
+
+/* GM cursors use the user color for the projection and System gold for authority details. */
+.ts-gesture-hand[data-gesture-style="avatar"] svg,.ts-gesture-hand[data-gesture-style="designator"] svg{width:72px;height:72px;left:-36px;top:-36px}
+.ts-gesture-hand[data-gesture-style="gauntlet"] svg{width:59.5px;height:81.6px;left:-28.05px;top:-5.95px}
+.ts-gesture-hand[data-gesture-style="avatar"] .ts-gesture-name,.ts-gesture-hand[data-gesture-style="designator"] .ts-gesture-name{top:40px}
+.ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-name{top:79px}
+.ts-gesture-hand:not([data-gesture-style="player"]) .ts-gesture-name{color:#efc16b;font-size:10px;letter-spacing:1.2px}
+.ts-gesture-orbit{transform-origin:55px 55px;animation:ts-gesture-orbit 12s linear infinite}
+.ts-gesture-orbit-reverse{animation-direction:reverse;animation-duration:9s}
+@keyframes ts-gesture-orbit{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ts-gesture-orbit{animation:none}}
+
+/* Bounded, recycled GM trail motes; browser animates opacity/transform only. */
+.ts-gesture-particle{position:absolute;left:0;top:0;width:5px;height:5px;background:currentColor;box-shadow:0 0 5px currentColor;opacity:0;pointer-events:none;transform:translate(-50%,-50%) rotate(45deg)}
+@media(prefers-reduced-motion:reduce){.ts-gesture-particle{display:none!important}}
+
+/* Rotate only the artwork around the exact pointing hotspot. The label remains upright. */
+.ts-gesture-art{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform:rotate(var(--ts-gesture-angle,0deg)) scaleY(var(--ts-gesture-stretch,1))}
+/* Approved scanline hologram artwork, cropped from the accepted pose sheet.
+   Per-pose offsets align the index tip or grab contact with the shared cursor.
+   Baked alpha masks retain the original scanlines and accept any user's color. */
+.ts-gesture-hand[data-gesture-style="player"]{--ts-hand-scale:.85}
+.ts-gesture-hand[data-gesture-style="gauntlet"]{--ts-hand-scale:1}
+.ts-gesture-hand .ts-gesture-mesh{position:absolute;display:block;width:calc(var(--ts-mask-w)*var(--ts-hand-scale));height:calc(var(--ts-mask-h)*var(--ts-hand-scale));left:calc(-1*var(--ts-mask-x)*var(--ts-hand-scale));top:calc(-1*var(--ts-mask-y)*var(--ts-hand-scale));transform-origin:calc(var(--ts-mask-x)*var(--ts-hand-scale)) calc(var(--ts-mask-y)*var(--ts-hand-scale));pointer-events:none;transition:opacity 180ms ease-in-out}
+ /* A second, partially transparent copy of the baked mask increases the actual
+    interior alpha without adding glow, filling transparent areas, or losing scanlines.
+    Both layers share the existing parent pose animation. */
+.ts-gesture-hand .ts-gesture-mesh::before,.ts-gesture-hand .ts-gesture-mesh::after{content:"";position:absolute;inset:0;pointer-events:none;background:currentColor;background:color-mix(in srgb,currentColor 80%,#d1efff);mask-image:var(--ts-hand-mask);mask-position:center;mask-size:100% 100%;mask-repeat:no-repeat;mask-mode:alpha}
+.ts-gesture-hand .ts-gesture-mesh::after{opacity:.4}
+.ts-gesture-neutral{--ts-hand-mask:url("../assets/gesture-hands/idle-approved.png");--ts-mask-w:112px;--ts-mask-h:104px;--ts-mask-x:5.91px;--ts-mask-y:10.28px}
+.ts-gesture-point{--ts-hand-mask:url("../assets/gesture-hands/point-approved.png");--ts-mask-w:73.92px;--ts-mask-h:125.44px;--ts-mask-x:23.3856px;--ts-mask-y:5.1072px}
+.ts-gesture-grab{--ts-hand-mask:url("../assets/gesture-hands/grab-approved.png");--ts-mask-w:108px;--ts-mask-h:112px;--ts-mask-x:51.69px;--ts-mask-y:10.98px}
+.ts-gesture-middle{--ts-hand-mask:url("../assets/gesture-hands/middle-approved.png");--ts-mask-w:76.16px;--ts-mask-h:125.44px;--ts-mask-x:37.32px;--ts-mask-y:2.28px}
+.ts-gesture-drop{--ts-hand-mask:url("../assets/gesture-hands/drop-approved.png");--ts-mask-w:132px;--ts-mask-h:108px;--ts-mask-x:26px;--ts-mask-y:56px}
+.ts-gesture-pinch{--ts-hand-mask:url("../assets/gesture-hands/pinch-approved.png");--ts-mask-w:120px;--ts-mask-h:91px;--ts-mask-x:12px;--ts-mask-y:34px}
+.ts-gesture-hand .ts-gesture-point,.ts-gesture-hand .ts-gesture-grab,.ts-gesture-hand .ts-gesture-middle,.ts-gesture-hand .ts-gesture-drop,.ts-gesture-hand .ts-gesture-pinch{opacity:0}
+.ts-gesture-hand.ts-gesture-pinching .ts-gesture-pinch{opacity:1}
+.ts-gesture-hand.ts-gesture-pinching .ts-gesture-neutral{opacity:0}
+.ts-gesture-hand.ts-gesture-drop-active .ts-gesture-drop{opacity:1}
+.ts-gesture-hand.ts-gesture-drop-active .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-drop-active .ts-gesture-point,.ts-gesture-hand.ts-gesture-drop-active .ts-gesture-grab,.ts-gesture-hand.ts-gesture-drop-active .ts-gesture-middle{opacity:0}
+.ts-gesture-hand.ts-gesture-middle-active .ts-gesture-middle{opacity:1}
+.ts-gesture-hand.ts-gesture-middle-active .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-middle-active .ts-gesture-point,.ts-gesture-hand.ts-gesture-middle-active .ts-gesture-grab{opacity:0}
+.ts-gesture-hand.ts-gesture-pointing .ts-gesture-point,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{opacity:1}
+.ts-gesture-hand.ts-gesture-pointing .ts-gesture-neutral,.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-neutral{opacity:0}
+.ts-gesture-hand .ts-gesture-grab{transform:scale(1.12,.87);transition:opacity 150ms ease-out,transform 220ms cubic-bezier(.2,.8,.35,1)}
+.ts-gesture-hand.ts-gesture-grabbing .ts-gesture-grab{transform:scale(1,1)}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]) .ts-gesture-name{top:calc(120.3328px*var(--ts-hand-scale) + 4px);transition:top 180ms ease-in-out}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]):not(.ts-gesture-pointing):not(.ts-gesture-grabbing) .ts-gesture-name{top:calc(93.72px*var(--ts-hand-scale) + 4px)}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-grabbing .ts-gesture-name{top:calc(101.02px*var(--ts-hand-scale) + 4px)}
+.ts-gesture-hand[data-gesture-style="gauntlet"] .ts-gesture-name{color:inherit;color:color-mix(in srgb,currentColor 80%,#d1efff)}
+.ts-gesture-hand:is([data-gesture-style="player"],[data-gesture-style="gauntlet"]).ts-gesture-middle-active .ts-gesture-name{top:calc(123.16px*var(--ts-hand-scale) + 4px)}
+.ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-drop-active .ts-gesture-name{top:calc(52px*var(--ts-hand-scale) + 4px)}
+.ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-pinching .ts-gesture-name{top:calc(57px*var(--ts-hand-scale) + 4px)}
+@media(prefers-reduced-motion:reduce){.ts-gesture-hand .ts-gesture-mesh,.ts-gesture-hand .ts-gesture-name{transition:none!important}}
+
+/* Small compositor-friendly drift on the relaxed GM artwork only.
+   The pointer, shared coordinates and all contact poses stay unchanged. */
+.ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-floating .ts-gesture-neutral{animation:ts-gm-hand-float 4.4s ease-in-out infinite}
+@keyframes ts-gm-hand-float{
+ 0%,100%{transform:translate(0,0) rotate(0deg)}
+ 25%{transform:translate(-1.5px,-2px) rotate(-2.5deg)}
+ 50%{transform:translate(0,-3px) rotate(0deg)}
+ 75%{transform:translate(1.5px,-1px) rotate(2.5deg)}
+}
+@media(prefers-reduced-motion:reduce){.ts-gesture-hand[data-gesture-style="gauntlet"].ts-gesture-floating .ts-gesture-neutral{animation:none}}

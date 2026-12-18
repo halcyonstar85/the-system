@@ -1,10 +1,45 @@
-import {focusDetached} from "./window-popouts.mjs";
+import {raiseWindow,registerWindow,windowViewport,characterWindowRoots} from "./window-manager.mjs";
+import {abilityArtwork} from "./ability-artwork.mjs";
+import {renderItemTooltip,placeItemTooltip} from "./native-item-tooltip.mjs";
+import {wrapTemplatePlacement} from "./template-window.mjs";
 const ID="compact-character-sheet";
 const windows=new Map();
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sign=v=>Number(v??0)>=0?"+"+Number(v??0):String(v);
 const icon=n=>'<i class="fas fa-'+n+'"></i>';
-const draggableAction=action=>/^(activity|item|gearitem|useitem|basicattack|rule|unarmed|check|save|skill|rest|initiative|deathroll|tool):/.test(action);
+export function shortcutParts(action){
+ if(typeof action!=="string")return null;
+ const [op,k,i,...extra]=action.split(":");if(extra.length)return null;
+ if(["activity","basicattack"].includes(op))return k&&i?[op,k,i]:null;
+ if(["item","inspectitem","gearitem","useitem","rule","announce","check","save","skill","tool"].includes(op))return k&&!i?[op,k]:null;
+ if(op==="rest")return ["short","long"].includes(k)&&!i?[op,k]:null;
+ if(op==="unarmed")return ["action","reaction"].includes(k)&&!i?[op,k]:null;
+ if(["initiative","deathroll","endturn"].includes(op))return (!k||k==="roll")&&!i?[op,"roll"]:null;
+ return null;
+}
+const draggableAction=action=>!!shortcutParts(action);
+export const END_TURN_ICON="modules/compact-character-sheet/assets/end-turn.svg";
+export function shortcutArtwork(action,img){return shortcutParts(action)?.[0]==="endturn"?END_TURN_ICON:img||"icons/svg/d20.svg";}
+export function shortcutDragData(a,action,name,img,native=null){
+ if(!a?.uuid||!shortcutParts(action))return null;
+ return {type:"CompactSheetAction",actorUuid:a.uuid,action,name:name||"Character Action",img:shortcutArtwork(action,img),...(native?{native}:{})};
+}
+export function shortcutCommand(actorUuid,action){
+ if(typeof actorUuid!=="string"||!actorUuid||!shortcutParts(action))throw Error("Invalid character shortcut.");
+ return "await game.modules.get(\"compact-character-sheet\").api.runShortcut("+JSON.stringify(actorUuid)+","+JSON.stringify(action)+");";
+}
+export function combatTurnState(actor,combat=game.combat,user=game.user,scene=canvas?.scene){
+ const current=combat?.combatant,active=!!(combat&&(combat.started??Number(combat.round)>0)&&(!combat.scene||combat.scene.id===scene?.id));
+ const mine=!!(active&&actor?.uuid&&current?.actor?.uuid===actor.uuid);
+ return {active,mine,allowed:!!(mine&&actor.isOwner&&(user?.isGM||current?.actor?.isOwner))};
+}
+const turnPending=new Set();
+export async function endActorTurn(actor){
+ const combat=game.combat,state=combatTurnState(actor,combat);
+ if(!state.allowed){ui.notifications.warn(state.active?"It is not this character's turn.":"No active combat.");return;}
+ if(turnPending.has(combat.id))return;turnPending.add(combat.id);
+ try{return await combat.nextTurn();}finally{turnPending.delete(combat.id);}
+}
 const btn=(action,label,body,extra="")=>'<button type="button" data-do="'+esc(action)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" '+(draggableAction(action)?'draggable="true" ':"")+extra+'>'+body+'</button>';
 const categories=[["skills","book","Proficiencies"],["action","swords","Actions"],["bonus","bolt","Bonus Actions"],["reaction","shield","Reactions"],["passive","sparkles","Passive Abilities"],["conditions","heart-pulse","Conditions"]];
 const legacyExhaustionEffects=["Disadvantage on ability checks","Movement speed halved","Disadvantage on attacks and saving throws","Maximum HP halved","Movement speed reduced to zero","Death"];
@@ -31,9 +66,11 @@ const actionPopups=new Map();
 function closeActionPopup(a){const el=actionPopups.get(a.uuid);if(el){el.remove();actionPopups.delete(a.uuid);}}
 function pickAction(w,name,choices,event){
  const a=w.actor;closeActionPopup(a);
- const root=document.createElement("section");root.className="ccs-cs ccs-action-popup";root.style.zIndex=String(nextWindowZ());
+ const doc=event?.target?.ownerDocument??w.root?.ownerDocument??document;
+ const {innerWidth,innerHeight}=doc.defaultView;
+ const root=doc.createElement("section");root.className="ccs-cs ccs-action-popup";
  root.innerHTML='<header><span>'+esc(name)+'</span><div>'+btn("popupclose","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-cs-items">'+choices.map(([action,title,img])=>'<div>'+btn(action,title,(img?'<img src="'+esc(img)+'">':icon("dice-d20"))+'<span>'+esc(title)+'</span>')+'</div>').join("")+'</div></div>';
- document.body.append(root);actionPopups.set(a.uuid,root);moveWindow(root);
+ doc.body.append(root);actionPopups.set(a.uuid,root);moveWindow(root);registerWindow(root,null,{actor:a,restore:false});
  const anchor=event?.target?.closest?.("button")?.getBoundingClientRect()??w.root?.getBoundingClientRect();
  const r=root.getBoundingClientRect();root.style.left=Math.max(4,Math.min(innerWidth-r.width-4,anchor?anchor.right+6:(innerWidth-r.width)/2))+"px";root.style.top=Math.max(4,Math.min(innerHeight-r.height-4,anchor?.top??(innerHeight-r.height)/2))+"px";
  const popup={actor:a,root,paint:()=>{}};installDragDrop(popup);
@@ -50,7 +87,7 @@ async function useItemOptions(item,event,w){
  if(!item?.isOwner)return;
  const choices=item.system.activities?.filter(a=>a.canUse)??[];
  if(choices.length<=1||event?.shiftKey)return item.use({event});
- return pickAction(w??{actor:item.actor},item.name,choices.map(a=>["activity:"+item.id+":"+a.id,a.name||item.name,a.img||item.img]),event);
+ return pickAction(w??{actor:item.actor},item.name,choices.map(a=>["activity:"+item.id+":"+a.id,a.name||item.name,abilityArtwork(item,a)]),event);
 }
 async function basicAction(w,name,event){const a=w.actor;
  if(name==="Attack"||name==="Opportunity Attack"){
@@ -143,8 +180,8 @@ function toggleBag(a){const w=bags.get(a.uuid);if(w?.root.isConnected){w.root.re
 function openBag(a,filter="all"){
  if(!a?.isOwner)return;
  if(!game.settings.get(ID,"compactInventory"))return showNative(a,"inventory");
- let w=bags.get(a.uuid);if(w){w.filter=filter;if(!focusDetached(w.root))w.root.style.zIndex=String(nextWindowZ());w.root.classList.remove("collapsed");paintBag(w);return;}
- const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.style.zIndex=String(nextWindowZ());root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);
+ let w=bags.get(a.uuid);if(w?.root.isConnected){w.filter=filter;raiseWindow(w.root);w.root.classList.remove("collapsed");paintBag(w);return;}
+ const root=document.createElement("section");root.className="ccs-cs ccs-bag";root.innerHTML='<header><span>◆ INVENTORY · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-bag-wallet ccs-cs-money"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search inventory" aria-label="Search inventory"><nav class="ccs-bag-filters"></nav>'+btn("newitem","Create Item",icon("plus"))+'</div><small class="ccs-bag-count"></small><div class="ccs-bag-grid"></div></div>';document.body.append(root);w={actor:a,root,filter,search:"",paint:()=>paintBag(w)};bags.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintBag(w);registerWindow(root,"inventory:"+a.uuid,{actor:a});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintBag(w);});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){case "close":bags.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "filter":w.filter=k;paintBag(w);break;case "newitem":await createInventoryItem(a);break;case "item":i?.sheet.render(true);break;case "equip":await toggleEquip(a,i);break;case "attune":await toggleAttune(a,i);break;case "useitem":await useItemOptions(i,e,w);break;case "deleteitem":if(i&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
@@ -187,16 +224,10 @@ function installItemTips(w){
  const title=item?(visible?item.name:item.system.unidentified?.name||"Unidentified item"):k;
  const activity=visible&&i?item.system.activities?.get(i):null;
  const desc=item?(visible?item.system.description?.value:item.system.unidentified?.description):rule;
- const el=document.createElement("aside");el.className="ccs-item-tooltip";
- const h=document.createElement("strong");h.textContent=title+(activity?.name&&activity.name!==title?" — "+activity.name:"");el.append(h);
- const meta=document.createElement("small");meta.textContent=[item?.type,visible?item?.system.rarity:null,activity?.activation?.type].filter(Boolean).join(" · ");if(meta.textContent)el.append(meta);
- const d=document.createElement("div");d.className="ccs-tip-description";
- // Render the permitted description as text; strip embedded markup and secrets.
- if(desc){const parsed=new DOMParser().parseFromString(String(desc),"text/html");parsed.querySelectorAll("section.secret, .secret, script, style").forEach(n=>n.remove());d.textContent=parsed.body.textContent.trim();}
- if(d.textContent)el.append(d);
- if(activeTooltip)activeTooltip.el.remove();document.body.append(el);activeTooltip={el,owner:root};
- const r=b.getBoundingClientRect(),t=el.getBoundingClientRect();el.style.left=Math.max(6,Math.min(innerWidth-t.width-6,r.right+8))+"px";el.style.top=Math.max(6,Math.min(innerHeight-t.height-6,r.top))+"px";
- if(r.right+t.width+8>innerWidth&&r.left>t.width+8)el.style.left=(r.left-t.width-8)+"px";
+ const el=renderItemTooltip({item,visible,title,activity,desc,doc:root.ownerDocument});
+ if(activeTooltip)activeTooltip.el.remove();
+ root.ownerDocument.body.append(el);activeTooltip={el,owner:root};
+ placeItemTooltip(el,b);
  }
  root.addEventListener("pointerover",e=>{const b=e.target.closest("button[data-do]");if(!b||b===hover)return;hide();hover=b;const s=serial;timer=setTimeout(()=>{if(serial===s&&b.isConnected)show(b);},350);});
  root.addEventListener("pointerout",e=>{if(hover&&!hover.contains(e.relatedTarget))hide();});
@@ -223,10 +254,10 @@ function paintSpellbook(w){
 function openSpellbook(a){
  if(!a?.isOwner)return;
  if(!game.settings.get(ID,"compactSpellbook"))return showNative(a,"spells");
- let w=spellbooks.get(a.uuid);if(w?.root.isConnected){w.root.classList.remove("collapsed");if(!focusDetached(w.root))w.root.style.zIndex=String(nextWindowZ());return;}
- const root=document.createElement("section");root.className="ccs-cs ccs-bag ccs-spellbook";root.style.zIndex=String(nextWindowZ());
+ let w=spellbooks.get(a.uuid);if(w?.root.isConnected){w.root.classList.remove("collapsed");raiseWindow(w.root);return;}
+ const root=document.createElement("section");root.className="ccs-cs ccs-bag ccs-spellbook";
  root.innerHTML='<header><span>◆ SPELLBOOK · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-spell-slots"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search spells" aria-label="Search spells"><nav class="ccs-spell-filters"></nav><label class="ccs-spell-prepared"><input type="checkbox"> Prepared / available</label></div><small class="ccs-spell-count"></small><div class="ccs-bag-grid"></div></div>';
- document.body.append(root);w={actor:a,root,level:"all",search:"",prepared:false,paint:()=>paintSpellbook(w)};spellbooks.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintSpellbook(w);
+ document.body.append(root);w={actor:a,root,level:"all",search:"",prepared:false,paint:()=>paintSpellbook(w)};spellbooks.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintSpellbook(w);registerWindow(root,"spellbook:"+a.uuid,{actor:a});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;paintSpellbook(w);});
  root.querySelector('input[type=checkbox]').addEventListener("change",e=>{w.prepared=e.target.checked;paintSpellbook(w);});
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){
@@ -275,21 +306,31 @@ async function dropOnCharacter(w,event){
  try{const created=await sheet._onDropCreateItems(event,[item],"copy");if(slot&&created?.length===1)await equipToSlot(a,created[0],slot);}
  finally{if(tabs)tabs.primary=previous;}
 }
-async function runShortcut(actorUuid,action){
- const a=await fromUuid(actorUuid);if(!a?.isOwner||a.type!=="character")throw Error("Character unavailable.");
- const [op,k,i]=action.split(":");
- if(op==="check")return a.rollAbilityCheck({ability:k});
- if(op==="save")return a.rollSavingThrow({ability:k});
- if(op==="skill")return a.rollSkill({skill:k});
- if(op==="tool")return a.rollToolCheck({tool:k});
+export async function runActorShortcut(a,action,event){
+ if(!a?.isOwner||a.type!=="character")throw Error("Character unavailable.");
+ const parts=shortcutParts(action);
+ if(!parts)throw Error("Invalid character shortcut.");
+ const [op,k,i]=parts,w=windows.get(a.uuid)??{actor:a};
+ if(op==="check")return a.rollAbilityCheck({ability:k,event});
+ if(op==="save")return a.rollSavingThrow({ability:k,event});
+ if(op==="skill")return a.rollSkill({skill:k,event});
+ if(op==="tool")return a.rollToolCheck({tool:k,event});
  if(op==="initiative")return a.rollInitiative();
  if(op==="deathroll")return a.rollDeathSave();
+ if(op==="endturn")return endActorTurn(a);
  if(op==="rest")return k==="short"?a.shortRest():a.longRest();
- if(op==="unarmed")return unarmed(a);
- if(op==="activity"||op==="basicattack")return a.items.get(k)?.system.activities.get(i)?.use();
- if(op==="useitem"||op==="item")return useItemOptions(a.items.get(k),undefined,windows.get(a.uuid));
- if(op==="rule")return basicAction(windows.get(a.uuid)??{actor:a},k);
+ if(op==="unarmed")return unarmed(a,event);
+ if(op==="rule")return basicAction(w,k,event);
+ if(op==="announce")return announce(a,k,actionText[k]??k);
+ const item=a.items.get(k);
+ if(!item?.isOwner)throw Error("Item unavailable.");
+ if(op==="activity"||op==="basicattack")return item.system.activities?.get(i)?.use({event});
+ if(op==="gearitem")return gearMenu(item,event);
+ if(op==="useitem"||op==="item")return useItemOptions(item,event,w);
+ if(op==="inspectitem")return item.sheet?.render(true);
 }
+async function runShortcut(actorUuid,action){return runActorShortcut(await fromUuid(actorUuid),action);}
+export async function equipHUDItem(a,id){if(a?.isOwner)return toggleEquip(a,a.items.get(id));}
 Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.runShortcut=async(...args)=>{try{return await runShortcut(...args);}catch(e){console.error(ID,e);ui.notifications.error(e.message);}};m.api.openCharacter=openCharacter;m.api.openBag=openBag;m.api.openSpellbook=openSpellbook;});
 Hooks.on("hotbarDrop",(bar,data,slot)=>{
  if(data.type!=="CompactSheetAction")return;
@@ -550,7 +591,7 @@ function installCharacterScaling(root){
  grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",end,{once:true});
  });
 }
-export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(!game.settings.get(ID,"compactSheet"))return showNative(a);if(windows.has(a.uuid)){const w=windows.get(a.uuid);if(!focusDetached(w.root))w.root.style.zIndex=String(nextWindowZ());return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.style.zIndex=String(nextWindowZ());root.innerHTML='<header><span>◆ CHARACTER</span><div>'+(game.user.isGM?btn("levelup","Advance one level",icon("arrow-up")):"")+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);
+export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(!game.settings.get(ID,"compactSheet"))return showNative(a);if(windows.has(a.uuid)){const w=windows.get(a.uuid);raiseWindow(w.root);return;}const root=document.createElement("section");root.className="ccs-cs ccs-character-window";root.innerHTML='<header><span>◆ CHARACTER</span><div>'+(game.user.isGM?btn("levelup","Advance one level",icon("arrow-up")):"")+btn("sheetoptions","Character Sheet Options",icon("gear"))+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"></div>';document.body.append(root);const w={actor:a,root,page:"skills"};windows.set(a.uuid,w);
  root.addEventListener("contextmenu",async e=>{if(!e.target.closest(".ccs-gear-portrait"))return;e.preventDefault();e.stopPropagation();try{await editEquipmentArt(a);}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  const header=root.querySelector("header");
  const addon=document.createElement("span");addon.className="ccs-datapad-addon";addon.setAttribute("aria-hidden","true");root.append(addon);
@@ -569,25 +610,8 @@ export function openCharacter(a){if(!a?.isOwner||a.type!=="character")return;if(
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k,i]=b.dataset.do.split(":");try{switch(op){case "close":windows.delete(a.uuid);root.remove();break;case "minimize":root.classList.toggle("collapsed");break;case "native":showNative(a);break;case "sheetoptions":await sheetOptions(a);break;case "inspiration":await a.update({"system.attributes.inspiration":!a.system.attributes.inspiration});break;case "effecttoggle":{const effect=[...a.allApplicableEffects()].find(e=>e.uuid===decodeURIComponent(k));if(effect?.isOwner)await effect.update({disabled:!effect.disabled});break;}case "art":await editCharacterArt(a);break;case "levelup":await advanceCharacter(a);break;case "page":w.page=k;paint(w);break;case "bag":toggleBag(a);break;case "spellbook":toggleSpellbook(a);break;case "slot":openBag(a);break;case "gearitem":await gearMenu(a.items.get(k),e);break;case "check":await a.rollAbilityCheck({ability:k,event:e});break;case "save":await a.rollSavingThrow({ability:k,event:e});break;case "skill":await a.rollSkill({skill:k,event:e});break;case "death":await a.update({["system.attributes.death."+k]:Number(a.system.attributes.death[k])===Number(i)?Number(i)-1:Number(i)});break;case "fatigue":await a.update({"system.attributes.exhaustion":a.system.attributes.exhaustion===Number(k)?Number(k)-1:Number(k)});break;case "item":a.items.get(k)?.sheet.render(true);break;case "equip":await toggleEquip(a,a.items.get(k));break;case "attune":{const item=a.items.get(k);if(item?.system.attunement){const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");break;}await item.update({"system.attuned":!item.system.attuned});}break;}case "deleteitem":{const item=a.items.get(k);if(item&&await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+item.name},content:"<p>Remove "+esc(item.name)+" from "+esc(a.name)+"?</p>"}))await item.delete();break;}case "rest":await (k==="short"?a.shortRest():a.longRest());break;case "initiative":await a.rollInitiative();break;case "deathroll":await a.rollDeathSave();break;case "tool":await a.rollToolCheck({tool:k,event:e});break;case "activity":{const activity=a.items.get(k)?.system.activities.get(i);if(activity?.use)await activity.use({event:e});break;}case "rule":await basicAction(w,k,e);break;case "announce":await announce(a,k,actionText[k]??k);break;case "basicattack":await a.items.get(k)?.system.activities.get(i)?.use({event:e});break;case "unarmed":await unarmed(a,e);break;case "useitem":await useItemOptions(a.items.get(k),e,w);break;}}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
  try{installDragDrop(w);installWindowLock(root);installCharacterScaling(root);}catch(err){console.error(ID,"Character controls setup failed",err);root.classList.remove("ccs-locked");}
  paint(w);
+ registerWindow(root,"character:"+a.uuid,{actor:a});
 }
-let z=110;
-const CCS_STACK_SELECTOR=".ccs-cs,.ccs-floating-chat.application,.ccs-sidebar-panel.application";
-function nextWindowZ(){
- const roots=[...document.querySelectorAll(CCS_STACK_SELECTOR)].sort((a,b)=>(Number(getComputedStyle(a).zIndex)||36)-(Number(getComputedStyle(b).zIndex)||36));
- // Normalize the shared stack while leaving native dialogs above module windows.
- const step=Math.min(1,49/(roots.length+1));
- roots.forEach((el,i)=>setModuleWindowZ(el,Math.floor(40+i*step)));
- return Math.floor(40+roots.length*step)+1;
-}
-function setModuleWindowZ(root,z){root.style.setProperty("--ccs-window-z",String(z));if(root.matches(".ccs-cs"))root.style.zIndex=String(z);}
-function raiseModuleWindow(root){if(focusDetached(root))return;if(root?.isConnected)setModuleWindowZ(root,nextWindowZ());}
-Hooks.once("ready",()=>{
- document.addEventListener("pointerdown",e=>{
- const root=e.target instanceof Element?e.target.closest(CCS_STACK_SELECTOR):null;
- if(root)raiseModuleWindow(root);
- },true);
-});
-
 const pendingRefresh=new Map();let refreshFrame=false;
 function refresh(a){
  if(!a?.uuid||![windows,bags,spellbooks].some(map=>map.get(a.uuid)?.root.isConnected))return;
@@ -610,6 +634,22 @@ Hooks.on("renderApplicationV2",(app,html)=>{if(!game.settings.get(ID,"compactShe
 Hooks.once("init",()=>{game.settings.register(ID,"showXP",{name:"Show XP bar",hint:"Hide for milestone advancement.",scope:"client",config:true,type:Boolean,default:true,onChange:()=>{for(const w of windows.values())paint(w);}});registerCompactSheet();game.keybindings.register(ID,"character",{name:"Open compact character sheet",editable:[{key:"KeyC",modifiers:["Alt"]}],onDown:()=>{if(!game.settings.get(ID,"compactSheet"))return false;const a=canvas?.tokens?.controlled?.[0]?.actor??game.user.character;if(a?.isOwner)openCharacter(a);else{const actors=game.actors.filter(a=>a.type==="character"&&a.isOwner);if(actors.length===1)openCharacter(actors[0]);else ui.notifications.info("Select a character or open its sheet.");}return true;}});});
 
 Hooks.once("init",()=>{
+ for(const [key,name,code,enabled,toggle] of [
+  ["inventoryShortcut","Toggle compact inventory","KeyB","compactInventory",toggleBag],
+  ["spellbookShortcut","Toggle compact spellbook","KeyK","compactSpellbook",toggleSpellbook]
+ ]){
+  game.keybindings.register(ID,key,{name,editable:[{key:code}],onDown:()=>{
+   if(!game.settings.get(ID,enabled))return false;
+   const selected=canvas?.tokens?.controlled??[];
+   if(selected.length>1)return false;
+   const actor=selected[0]?.actor??game.user.character;
+   if(actor?.type!=="character"||!actor.isOwner)return false;
+   toggle(actor);
+   return true;
+  }});
+ }
+});
+Hooks.once("init",()=>{
  game.settings.register(ID,"windowLocks",{scope:"client",config:false,type:Object,default:{}});
  game.settings.register(ID,"characterScale",{scope:"client",config:false,type:Number,default:1});
  const clearWindows=collection=>{for(const w of collection.values())w.root.remove();collection.clear();};
@@ -625,7 +665,7 @@ function characterScreenSize(){return document.body.dataset.ccsSkin==="datapad"?
 function fitCharacterScreen(root){
  if(root.ownerDocument!==document)return;
  const b=root.getBoundingClientRect(),[width,height]=characterScreenSize();
- const z=Math.max(.1,Math.min(Number(root.style.zoom)||1,(innerWidth-8)/width,(innerHeight-8)/height));
+ const z=Math.max(.1,Math.min(Number(game.settings.get(ID,"characterScale"))||1,(innerWidth-8)/width,(innerHeight-8)/height));
  root.style.zoom=String(z);const next=root.getBoundingClientRect();
  root.style.left=Math.max(0,Math.min(innerWidth-next.width-(document.body.dataset.ccsSkin==="datapad"?61*z:0),b.left))/z+"px";
  root.style.top=Math.max(0,Math.min(innerHeight-next.height,b.top))/z+"px";
@@ -637,3 +677,12 @@ Hooks.once("init",()=>game.settings.register(ID,"windowSkin",{name:"Interface sk
 Hooks.once("ready",()=>applySkin(game.settings.get(ID,"windowSkin")));
 
 Hooks.once("init",()=>game.settings.register(ID,"hpDisplayStyle",{name:"HP display style",hint:"Choose hearts representing 10 HP each or the standard liquid health bar.",scope:"client",config:true,type:String,choices:{hearts:"Hearts",tube:"Standard"},default:"hearts",onChange:()=>{for(const w of windows.values())paint(w);}}));
+
+Hooks.once("ready",()=>{
+ const roots=()=>[...characterWindowRoots(),...document.querySelectorAll(".ts-actor-hud")];
+ const placement=globalThis.dnd5e?.canvas;
+ if(!wrapTemplatePlacement(placement?.BasePlacement?.prototype,roots)){
+  wrapTemplatePlacement(placement?.TemplatePlacement?.prototype,roots);
+  wrapTemplatePlacement(placement?.TokenPlacement?.prototype,roots);
+ }
+});

@@ -1,3 +1,4 @@
+import {adaptPartyLayout} from "./party-layout.mjs";
 const ID="compact-character-sheet";
 let applying=Promise.resolve();
 function capture(){
@@ -17,6 +18,7 @@ function adapt(snapshot){
  for(const [k,p] of Object.entries(copy.hud??{}))copy.hud[k]=geometry(p,true);
  for(const [k,p] of Object.entries(copy.sidebar??{}))copy.sidebar[k]=geometry(p,k==="toolbar");
  copy.chat=geometry(copy.chat);
+ if(copy.party)copy.party=adaptPartyLayout(copy.party,sx,sy);
  // Preserve a toolbar stacked directly above the chat window, including on a smaller display.
  const t=snapshot.sidebar?.toolbar,c=snapshot.chat;
  if(t?.width&&t.height&&c?.width&&Math.abs(t.top+t.height-c.top)<32&&Math.abs(t.left-c.left)<48){
@@ -24,6 +26,11 @@ function adapt(snapshot){
  copy.sidebar.toolbar.top=copy.chat.top-t.height*scale+(t.top+t.height-c.top)*sy;
  }
  return copy;
+}
+export async function publishGMLayout(){
+ if(!game.user.isGM)throw Error("GM only.");
+ if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Publish HUD Layout"},content:"<p>Replace all players’ HUD positions, sizes and orientations with your current layout? Players can customize them afterward.</p>"}))return;
+ await game.settings.set(ID,"publishedLayout",capture());ui.notifications.info("HUD layout published to all players.");
 }
 function receive(snapshot){
  if(!game.ready||game.user.isGM||!snapshot?.revision)return;
@@ -45,4 +52,4 @@ Hooks.once("init",()=>{
  }
  game.settings.registerMenu(ID,"publishLayout",{name:"GM HUD Layout",label:"Push HUD Layout to Players",hint:"Share your current floating interface arrangement with all players.",icon:"fas fa-share",type:PublishLayout,restricted:true});
 });
-Hooks.once("ready",()=>receive(game.settings.get(ID,"publishedLayout")));
+Hooks.once("ready",()=>{Object.assign(game.modules.get(ID).api??={},{publishGMLayout});receive(game.settings.get(ID,"publishedLayout"));});

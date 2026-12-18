@@ -1,8 +1,8 @@
 {
   "id": "compact-character-sheet",
   "title": "Compact Character Sheet",
-  "description": "A compact holographic character interface for D&D 5e: equipment, inventory, spellbook, and native activities.",
-  "version": "0.1.55",
+  "description": "Compact character sheet and holographic HUD for standard D&D 5e actors, with floating tools, chat, party frames, and ping gestures.",
+  "version": "0.1.56",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -18,6 +18,13 @@
           "verified": "6.0.6"
         }
       }
+    ],
+    "recommends": [
+      {
+        "id": "lib-wrapper",
+        "type": "module",
+        "manifest": "https://github.com/ruipin/fvtt-lib-wrapper/releases/latest/download/module.json"
+      }
     ]
   },
   "esmodules": [
@@ -25,12 +32,29 @@
     "scripts/floating-chat.mjs",
     "scripts/floating-sidebar.mjs",
     "scripts/floating-hud.mjs",
-    "scripts/publish-layout.mjs"
+    "scripts/publish-layout.mjs",
+    "scripts/actor-action-hud.mjs",
+    "scripts/party-frame.mjs",
+    "scripts/side-gestures.mjs",
+    "scripts/side-petitions.mjs",
+    "scripts/combat-carousel.mjs",
+    "scripts/npc-facing-ring.mjs",
+    "scripts/side-pause.mjs",
+    "scripts/background-loading.mjs",
+    "scripts/side-turn-marker.mjs"
   ],
   "styles": [
-    "styles/character-sheet.css"
+    "styles/character-sheet.css",
+    "styles/hud.css",
+    "styles/actor-action-hud.css",
+    "styles/side-gestures.css",
+    "styles/side-petitions.css",
+    "styles/combat-carousel.css",
+    "styles/side-pause.css",
+    "styles/background-loading.css"
   ],
   "url": "https://github.com/halcyonstar85/the-system/tree/compact-character-sheet",
   "manifest": "https://raw.githubusercontent.com/halcyonstar85/the-system/compact-character-sheet/module.json",
-  "download": "https://github.com/halcyonstar85/the-system/archive/refs/heads/compact-character-sheet.zip"
+  "download": "https://github.com/halcyonstar85/the-system/archive/refs/heads/compact-character-sheet.zip",
+  "socket": true
 }
