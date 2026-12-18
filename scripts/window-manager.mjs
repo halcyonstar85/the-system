@@ -40,7 +40,7 @@ function headerButton(root){
  const header=root.querySelector(":scope > header,:scope > .window-header");
  if(!header||!root.matches(".ccs-cs,.ccs-floating-chat"))return;
  if(root.ownerDocument!==document&&!detached.has(root))return;
- if(isCharacterChild(root)||root.matches(".ts-obelisk-window")){header.querySelectorAll(".ccs-window-detach").forEach(b=>b.remove());return;}
+ if(isCharacterChild(root)||root.matches(".ts-obelisk-window,.ts-dt-panel")){header.querySelectorAll(".ccs-window-detach").forEach(b=>b.remove());return;}
  if(header.querySelector(".ccs-window-detach"))return;
  // Keep transient modal workflows and action menus in the main workspace.
  if(root.matches("dialog,[aria-modal='true'],.ccs-action-popup"))return;
