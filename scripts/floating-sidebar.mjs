@@ -3,7 +3,7 @@ import {raiseWindow,installNorthwestResize} from "./window-manager.mjs";
 import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
 const ID="the-system";
-let toolbar,layout={},timer,active=false;
+let toolbar,layout={},timer,active=false,draggingToolbar=false;
 const panels=new Map(),pending=new Set();
 const definitions={chat:["Chat","comments"],combat:["Combat","swords"],scenes:["Scenes","map"],actors:["Actors","users"],items:["Items","suitcase"],journal:["Journals","book-open"],tables:["Roll Tables","dice-d20"],playlists:["Playlists","music"],compendium:["Compendiums","books"],settings:["Settings","gear"],cards:["Cards","cards"],macros:["Macros","code"]};
 const save=()=>{clearTimeout(timer);timer=setTimeout(()=>game.settings.set(ID,"sidebarLayout",foundry.utils.deepClone(layout)).catch(console.error),200);};
@@ -21,16 +21,34 @@ function available(){
 }
 function button(name,ico,action){const b=document.createElement("button");b.type="button";b.title=name;b.setAttribute("aria-label",name);b.innerHTML='<i class="fas fa-'+ico+'"></i>';b.addEventListener("click",action);return b;}
 function paintButtons(){if(!toolbar)return;const body=toolbar.querySelector(".ccs-launcher-buttons");body.replaceChildren();for(const {k,name,ico} of available()){const b=button(name,ico,()=>toggle(k));b.dataset.tabKey=k;b.classList.toggle("selected",!!ui.sidebar.popouts[k]?.rendered);body.append(b);}}
-function updatePosition(){if(!toolbar)return;const r=rect(toolbar);const left=Math.max(0,Math.min(innerWidth-r.width,r.left)),top=Math.max(0,Math.min(innerHeight-r.height,r.top)),scale=Number(toolbar.style.zoom)||1;toolbar.style.left=left/scale+"px";toolbar.style.top=top/scale+"px";layout.toolbar={...layout.toolbar,left,top,scale,locked:toolbar.classList.contains("ccs-locked")};save();}
+// Fitting the current viewport must never overwrite the user's preferred coordinates.
+function placeToolbar(){
+ if(!toolbar?.isConnected||draggingToolbar||toolbar.classList.contains("ccs-hud-scaling"))return;
+ const {left,top,scale}=layout.toolbar;
+ toolbar.style.zoom=String(scale);
+ const {width,height}=rect(toolbar);
+ toolbar.style.left=Math.max(0,Math.min(innerWidth-width,left))/scale+"px";
+ toolbar.style.top=Math.max(0,Math.min(innerHeight-height,top))/scale+"px";
+}
+function saveToolbar(changes){
+ layout.toolbar={...layout.toolbar,...changes};
+ placeToolbar();
+ save();
+}
 function build(){
  if(toolbar?.isConnected)return;
  toolbar=document.createElement("section");toolbar.className="ccs-launcher";toolbar.classList.toggle("vertical",!!layout.toolbar?.vertical);
- toolbar.style.zoom=String(Math.max(.55,Math.min(2.2,Number(layout.toolbar?.scale)||1)));toolbar.style.left=(layout.toolbar?.left??Math.max(8,innerWidth-520))/Number(toolbar.style.zoom)+"px";toolbar.style.top=(layout.toolbar?.top??75)/Number(toolbar.style.zoom)+"px";
+ const stored=layout.toolbar??{};
+ layout.toolbar={...stored,left:stored.left??Math.max(8,innerWidth-520),top:stored.top??75,scale:Math.max(.55,Math.min(2.2,Number(stored.scale)||1))};
  const grip=document.createElement("div");grip.className="ccs-launcher-grip";grip.title="Move toolbar";grip.innerHTML='<i class="fas fa-grip"></i>';
  const body=document.createElement("div");body.className="ccs-launcher-buttons";
- toolbar.append(grip,body,button("Change orientation","arrows-rotate",()=>{toolbar.classList.toggle("vertical");layout.toolbar={...layout.toolbar,vertical:toolbar.classList.contains("vertical")};updatePosition();}));
- const lock=button("Lock toolbar","lock-open",()=>{toolbar.classList.toggle("ccs-locked");lock.innerHTML='<i class="fas fa-'+(toolbar.classList.contains("ccs-locked")?"lock":"lock-open")+'"></i>';updatePosition();});lock.classList.add("ccs-lock");toolbar.classList.toggle("ccs-locked",!!layout.toolbar?.locked);lock.innerHTML='<i class="fas fa-'+(layout.toolbar?.locked?"lock":"lock-open")+'"></i>';toolbar.prepend(lock);const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";toolbar.append(resize);installScaleGrip(toolbar,resize,updatePosition);document.body.append(toolbar);paintButtons();updatePosition();
- grip.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();const r=rect(toolbar),x=e.clientX-r.left,y=e.clientY-r.top;grip.setPointerCapture(e.pointerId);const move=e=>{toolbar.style.left=(e.clientX-x)/(Number(toolbar.style.zoom)||1)+"px";toolbar.style.top=(e.clientY-y)/(Number(toolbar.style.zoom)||1)+"px";};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);updatePosition();},{once:true});});
+ toolbar.append(grip,body,button("Change orientation","arrows-rotate",()=>{toolbar.classList.toggle("vertical");saveToolbar({vertical:toolbar.classList.contains("vertical")});}));
+ const lock=button("Lock toolbar","lock-open",()=>{toolbar.classList.toggle("ccs-locked");lock.innerHTML='<i class="fas fa-'+(toolbar.classList.contains("ccs-locked")?"lock":"lock-open")+'"></i>';saveToolbar({locked:toolbar.classList.contains("ccs-locked")});});lock.classList.add("ccs-lock");toolbar.classList.toggle("ccs-locked",!!layout.toolbar?.locked);lock.innerHTML='<i class="fas fa-'+(layout.toolbar?.locked?"lock":"lock-open")+'"></i>';toolbar.prepend(lock);const resize=document.createElement("span");resize.className="ccs-toolbar-scale-grip";resize.title="Resize icons";toolbar.append(resize);installScaleGrip(toolbar,resize,()=>saveToolbar({scale:Number(toolbar.style.zoom)||1}));document.body.append(toolbar);paintButtons();placeToolbar();
+ grip.addEventListener("pointerdown",e=>{if(e.button!==0||toolbar.classList.contains("ccs-locked"))return;e.preventDefault();const r=rect(toolbar),x=e.clientX-r.left,y=e.clientY-r.top;draggingToolbar=true;grip.setPointerCapture(e.pointerId);const move=e=>{toolbar.style.left=(e.clientX-x)/(Number(toolbar.style.zoom)||1)+"px";toolbar.style.top=(e.clientY-y)/(Number(toolbar.style.zoom)||1)+"px";};grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",()=>{grip.removeEventListener("pointermove",move);
+ draggingToolbar=false;
+ const {left,top,width,height}=rect(toolbar);
+ if(left!==r.left||top!==r.top)saveToolbar({left:Math.max(0,Math.min(innerWidth-width,left)),top:Math.max(0,Math.min(innerHeight-height,top))});
+ else placeToolbar();},{once:true});});
 }
 function track(k,app){
  const el=app.element;if(!el?.isConnected)return;
@@ -61,26 +79,25 @@ async function apply(){
  active=game.settings.get(ID,"floatingSidebar");
  document.body.classList.toggle("ccs-sidebar-replaced",active);
  if(active){layout=game.settings.get(ID,"sidebarLayout")??{};ui.sidebar.collapse();build();if(!toolbar.querySelector(".ccs-launcher-buttons").children.length){document.body.classList.remove("ccs-sidebar-replaced");toolbar.remove();toolbar=null;active=false;ui.sidebar.expand();ui.notifications.warn("Floating sidebar tabs unavailable.");return;}for(const [k,app] of Object.entries(ui.sidebar.popouts))if(app?.rendered)track(k,app);}
- else{toolbar?.remove();toolbar=null;for(const [k,s] of [...panels]){if(k==="chat")continue;try{await s.app.close();}catch(e){console.error(ID,e);}}panels.clear();ui.sidebar.expand();}
+ else{draggingToolbar=false;toolbar?.remove();toolbar=null;for(const [k,s] of [...panels]){if(k==="chat")continue;try{await s.app.close();}catch(e){console.error(ID,e);}}panels.clear();ui.sidebar.expand();}
 }
 Hooks.once("init",()=>{
  game.settings.register(ID,"sidebarLayout",{scope:"client",config:false,type:Object,default:{}});
  game.settings.register(ID,"floatingSidebar",{name:"System sidebar",hint:"Use independent holographic sidebar windows. Uncheck to restore the original Foundry sidebar.",scope:"client",config:true,type:Boolean,default:true,onChange:apply});
 });
-Hooks.once("ready",()=>{apply();window.addEventListener("resize",updatePosition);});
+Hooks.once("ready",()=>{apply();window.addEventListener("resize",placeToolbar);});
 Hooks.on("renderApplicationV2",app=>{if(!active)return;for(const [k,p] of Object.entries(ui.sidebar.popouts))if(p===app){track(k,p);break;}});
 Hooks.on("closeApplicationV2",app=>{if(!active)return;for(const [k,s] of panels)if(s.app===app)panels.delete(k);queueMicrotask(paintButtons);});
 Hooks.on("renderSidebar",()=>{if(active)paintButtons();});
 
 Hooks.on("ccsCaptureLayout",snapshot=>{
- if(toolbar?.isConnected)layout.toolbar={...layout.toolbar,...rect(toolbar),scale:Number(toolbar.style.zoom)||1,vertical:toolbar.classList.contains("vertical")};
  for(const [k,s] of panels)if(k!=="chat"&&s.app.element?.isConnected&&!s.collapsed)layout[k]=rect(s.app.element);
  snapshot.sidebar=foundry.utils.deepClone(layout);
 });
 Hooks.on("ccsApplyLayout",snapshot=>{
  if(!snapshot.sidebar)return;
  clearTimeout(timer);layout=foundry.utils.deepClone(snapshot.sidebar);
- if(toolbar?.isConnected){toolbar.remove();toolbar=null;}
+ if(toolbar?.isConnected){draggingToolbar=false;toolbar.remove();toolbar=null;}
  if(active)build();
  for(const [k,s] of panels)if(k!=="chat"&&layout[k]&&s.app.element?.isConnected){s.collapsed=false;s.app.element.classList.remove("ccs-panel-collapsed");const b=s.app.element.querySelector(".ccs-panel-minimize");if(b){b.innerHTML='<i class="fas fa-minus"></i>';b.title="Minimize";}s.app.setPosition(fit(layout[k]));}
  save();
