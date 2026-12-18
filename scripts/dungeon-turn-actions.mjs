@@ -1,5 +1,6 @@
 import {DUNGEON_ACTIONS,actionKey,turnEntry,changeTurnEntry,spendTurnEntry,roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
 import {createResourceQueue} from "./shared-resource-uses.mjs";
+import {registerWindow,windowViewport,clampWindowPosition} from "./window-manager.mjs";
 const ID="the-system",FLAG="dungeonTurnActions",REQUEST="dungeonTurnRequest",CHANNEL="module.the-system";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const serialize=createResourceQueue(),clientQueue=createResourceQueue(),advancing=new Set(),requests=new Map();
@@ -164,19 +165,22 @@ export function bindDungeonControls(root,getScene){
  });
 }
 let panel=null,collapsed=false,queued=false;
+function clampPanel(root){if(!root?.isConnected)return;const b=root.getBoundingClientRect(),v=windowViewport(root),p=clampWindowPosition({left:b.left,top:b.top},b.width,b.height,v.innerWidth,v.innerHeight);if(p){root.style.left=p.left+"px";root.style.top=p.top+"px";}}
+function installPanelDrag(root){const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button")||root.classList.contains("ccs-external-window"))return;const rect=root.getBoundingClientRect(),dx=e.clientX-rect.left,dy=e.clientY-rect.top;header.setPointerCapture(e.pointerId);const move=event=>{const b=root.getBoundingClientRect(),v=windowViewport(root),p=clampWindowPosition({left:event.clientX-dx,top:event.clientY-dy},b.width,b.height,v.innerWidth,v.innerHeight);if(p){root.style.left=p.left+"px";root.style.top=p.top+"px";}};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});}
+window.addEventListener("resize",()=>clampPanel(panel));
 function paint(){
  if(game.user.isGM)return;
  const scene=canvas?.scene,turn=dungeonTurnNumber(scene),rows=turn===null?[]:dungeonReadyRows(scene).filter(r=>r.actor.testUserPermission(game.user,"OWNER"));
  if(!rows.length||inCombat(scene)){panel?.remove();panel=null;return;}
  if(!panel){
-  panel=document.createElement("section");panel.className="ts-dt-panel";
+  panel=document.createElement("section");panel.className="ccs-cs ts-dt-panel";panel.style.left=Math.max(12,(innerWidth-360)/2)+"px";panel.style.top=Math.max(12,Math.min(100,innerHeight-80))+"px";
   panel.innerHTML='<header><strong><i class="fas fa-hourglass-half"></i> S.I.D.E. · DUNGEON TURN</strong><button type="button" data-dt-collapse aria-label="Minimize"><i class="fas fa-minus"></i></button></header><div data-dt-body></div>';
   panel.querySelector("[data-dt-collapse]").addEventListener("click",()=>{collapsed=!collapsed;paint();});
-  bindDungeonControls(panel,()=>canvas?.scene);document.body.append(panel);
+  bindDungeonControls(panel,()=>canvas?.scene);document.body.append(panel);registerWindow(panel,"dungeon-turn-actions");installPanelDrag(panel);
  }
  panel.classList.toggle("collapsed",collapsed);
  const s=state(scene),body=panel.querySelector("[data-dt-body]");
- body.innerHTML='<div class="ts-dt-heading"><span>NEXT TURN '+(turn+1)+'</span><span>'+rows.filter(r=>r.record.ready).length+' / '+rows.length+' ready</span></div>'+controls(rows,!!s.locked)+'<small>Choose an action, complete any manual interaction, then mark ready. Search opens a Nature roll; discoveries resolve on advancement.</small>';
+ body.innerHTML='<div class="ts-dt-heading"><span>NEXT TURN '+(turn+1)+'</span><span>'+rows.filter(r=>r.record.ready).length+' / '+rows.length+' ready</span></div>'+controls(rows,!!s.locked)+'<small>Choose an action, complete any manual interaction, then mark ready. Search opens a Nature roll; discoveries resolve on advancement.</small>';clampPanel(panel);
 }
 function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;paint();});}
 function syncViewed(){if(authority()&&canvas?.scene)void syncDungeonTurn(canvas.scene).catch(e=>console.warn(ID,"Dungeon turn sync",e));schedule();}
