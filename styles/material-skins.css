@@ -1,0 +1,232 @@
+/* The material skins share UI selectors, with their own frame, surface and
+   control treatments. Holographic and Datapad keep their existing CSS. */
+
+body[data-ccs-skin="basic"] {
+ --ccs-material-ink:#edf2f7;
+ --ccs-material-muted:#bbc7d3;
+ --ccs-material-accent:#c4dcf0;
+ --ccs-material-edge:#62758a;
+ --ccs-material-rule:#3b4b5e;
+ --ccs-material-well:#151e29;
+ --ccs-material-radius:5px;
+ --ccs-material-frame:#222e3b;
+ --ccs-material-head:#303f50;
+ --ccs-material-button:#2b3a4b;
+ --ccs-material-active:#405b73;
+ --ccs-material-shadow:0 5px 16px #080e1670;
+ --ccs-material-type:system-ui,sans-serif;
+}
+
+body[data-ccs-skin="goblin"] {
+ --ccs-material-ink:#f3edda;
+ --ccs-material-muted:#c8c5a3;
+ --ccs-material-accent:#e6e1a6;
+ --ccs-material-edge:#8b8052;
+ --ccs-material-rule:#615e3c;
+ --ccs-material-well:#25291c;
+ --ccs-material-radius:3px 10px 4px 8px;
+ --ccs-material-frame:
+  radial-gradient(ellipse at 87% 12%,#626b3740,transparent 65%),
+  repeating-linear-gradient(157deg,transparent 0 29px,#adba7d12 30px,#14171135 32px,transparent 34px),
+  linear-gradient(145deg,#4b4c32,#272b20 53%,#353925);
+ --ccs-material-head:
+  radial-gradient(circle at 9px 9px,#b5a477 0 1px,#514327 2px 3px,transparent 4px),
+  radial-gradient(circle at calc(100% - 9px) calc(100% - 8px),#ad9c6b 0 1px,#4d4228 2px 3px,transparent 4px),
+  repeating-linear-gradient(163deg,transparent 0 13px,#d8de8f17 14px,transparent 16px 27px),
+  linear-gradient(170deg,#606943,#3a412c 55%,#303525);
+ --ccs-material-button:linear-gradient(166deg,#4f5738,#303629 58%,#3e412b);
+ --ccs-material-active:linear-gradient(166deg,#67714b,#444f32);
+ --ccs-material-shadow:0 5px 13px #12150cb3,inset 0 0 0 1px #d7cf8c32,inset 0 0 0 3px #22261694;
+ --ccs-material-type:Georgia,serif;
+}
+
+body[data-ccs-skin="spellcaster"] {
+ --ccs-material-ink:#f6eeff;
+ --ccs-material-muted:#d5c6e5;
+ --ccs-material-accent:#f3dca6;
+ --ccs-material-edge:#a89ac5;
+ --ccs-material-rule:#675784;
+ --ccs-material-well:#211a36;
+ --ccs-material-radius:12px 12px 5px 5px;
+ --ccs-material-frame:
+  radial-gradient(ellipse at 80% 0,#7252a968,transparent 62%),
+  radial-gradient(ellipse at 8% 100%,#58468644,transparent 64%),
+  linear-gradient(153deg,#382957,#21192f 69%);
+ --ccs-material-head:
+  repeating-linear-gradient(135deg,transparent 0 13px,#b09cda19 14px,transparent 16px 21px),
+  radial-gradient(ellipse at 51% 110%,#9674c256,transparent 61%),
+  linear-gradient(165deg,#594177,#342748 70%);
+ --ccs-material-button:linear-gradient(152deg,#4d3b68,#2d233e);
+ --ccs-material-active:linear-gradient(152deg,#715992,#4a3964);
+ --ccs-material-shadow:0 6px 18px #110d19b0,inset 0 0 0 1px #ccb4eb46,inset 0 0 0 4px #322943;
+ --ccs-material-type:Georgia,serif;
+}
+
+body[data-ccs-skin="fighter"] {
+ --ccs-material-ink:#f5f2e9;
+ --ccs-material-muted:#cfc9bd;
+ --ccs-material-accent:#f8dba4;
+ --ccs-material-edge:#9c927e;
+ --ccs-material-rule:#686361;
+ --ccs-material-well:#24282c;
+ --ccs-material-radius:2px;
+ --ccs-material-frame:
+  repeating-linear-gradient(0deg,#e0ebf00c 0 1px,transparent 1px 4px),
+  linear-gradient(122deg,#5b6265,#30373d 38%,#23282d 75%,#3e4243);
+ --ccs-material-head:
+  radial-gradient(circle at 9px 9px,#d9c39a 0 1px,#645436 2px 3px,transparent 4px),
+  radial-gradient(circle at calc(100% - 9px) calc(100% - 8px),#d9c39a 0 1px,#645436 2px 3px,transparent 4px),
+  repeating-linear-gradient(0deg,#d1dae518 0 1px,transparent 1px 4px),
+  linear-gradient(180deg,#63676a,#41484d 20%,#292f35 86%,#626364);
+ --ccs-material-button:linear-gradient(180deg,#535b60,#393f46 19%,#2b3138 79%,#41464b);
+ --ccs-material-active:linear-gradient(180deg,#686560,#524b40 26%,#41392e);
+ --ccs-material-shadow:0 5px 13px #0c0e10bf,inset 0 0 0 1px #fff4d544,inset 0 0 0 3px #161b20a8;
+ --ccs-material-type:system-ui,sans-serif;
+}
+
+body[data-ccs-skin="devil"] {
+ --ccs-material-ink:#ffebe2;
+ --ccs-material-muted:#dbb6a8;
+ --ccs-material-accent:#ffbc8b;
+ --ccs-material-edge:#b57454;
+ --ccs-material-rule:#774233;
+ --ccs-material-well:#24171a;
+ --ccs-material-radius:2px 7px 2px 7px;
+ --ccs-material-frame:
+  radial-gradient(ellipse at 44% 112%,#b6442645,transparent 63%),
+  repeating-linear-gradient(127deg,transparent 0 27px,#a1493528 28px,#1d1317 30px,transparent 32px),
+  linear-gradient(152deg,#4a2b2a,#251a1e 56%,#362124);
+ --ccs-material-head:
+  repeating-linear-gradient(122deg,transparent 0 17px,#f38c592b 18px,#23141965 20px,transparent 22px 30px),
+  linear-gradient(180deg,#67372e,#3c2226 78%,#6c3729);
+ --ccs-material-button:linear-gradient(149deg,#59332e,#322025 67%);
+ --ccs-material-active:linear-gradient(149deg,#814a37,#50312e 70%);
+ --ccs-material-shadow:0 6px 17px #1a0f11bf,inset 0 0 0 1px #e59f6670,inset 0 0 0 3px #20151bc9;
+ --ccs-material-type:Georgia,serif;
+}
+
+body[data-ccs-skin="leather"] {
+ --ccs-material-ink:#fff0db;
+ --ccs-material-muted:#dec6aa;
+ --ccs-material-accent:#f6d4a2;
+ --ccs-material-edge:#ad8152;
+ --ccs-material-rule:#8b5c37;
+ --ccs-material-well:#302117;
+ --ccs-material-radius:8px;
+ --ccs-material-frame:var(--ccs-leather-surface);
+ --ccs-material-head:
+  var(--ccs-leather-grain),
+  linear-gradient(180deg,#7b5638,#56361f 22%,#40291b 88%,#755035);
+ --ccs-material-button:
+  var(--ccs-leather-grain),linear-gradient(165deg,#69492e,#453020 60%,#503420);
+ --ccs-material-active:
+  var(--ccs-leather-grain),linear-gradient(165deg,#85603d,#5c3c25 66%);
+ --ccs-material-shadow:0 5px 15px #1b100abc,inset 0 0 0 1px #d2a67857,inset 0 0 0 4px #322013c0;
+ --ccs-material-type:Georgia,serif;
+}
+
+/* These surfaces take the material frame without changing their dimensions,
+   positioning, scroll areas, or the placement of their controls. */
+body[data-ccs-skin]:is([data-ccs-skin="basic"],[data-ccs-skin="goblin"],[data-ccs-skin="spellcaster"],[data-ccs-skin="fighter"],[data-ccs-skin="devil"],[data-ccs-skin="leather"])
+ :is(.ccs-cs,.ccs-launcher,.ccs-hud-handle,.ccs-hud-native,.ccs-floating-chat.application,.ccs-sidebar-panel.application,.ts-ah-panel,.ts-ah-portrait-menu) {
+ background:var(--ccs-material-frame);
+ border-color:var(--ccs-material-edge);
+ border-radius:var(--ccs-material-radius);
+ box-shadow:var(--ccs-material-shadow);
+ color:var(--ccs-material-ink);
+}
+body[data-ccs-skin]:is([data-ccs-skin="basic"],[data-ccs-skin="goblin"],[data-ccs-skin="spellcaster"],[data-ccs-skin="fighter"],[data-ccs-skin="devil"],[data-ccs-skin="leather"])
+ :is(.ccs-cs>header,.ccs-floating-chat>.window-header,.ccs-sidebar-panel>.window-header,.ccs-hud-frame>.ccs-hud-handle,.ts-ah-panel>header,.ts-ah-handle) {
+ background:var(--ccs-material-head);
+ border-color:var(--ccs-material-edge);
+ color:var(--ccs-material-ink);
+ box-shadow:inset 0 1px 0 #ffffff28,inset 0 -1px 0 #0006;
+}
+body[data-ccs-skin]:is([data-ccs-skin="basic"],[data-ccs-skin="goblin"],[data-ccs-skin="spellcaster"],[data-ccs-skin="fighter"],[data-ccs-skin="devil"],[data-ccs-skin="leather"])
+ :is(.ccs-cs>header>span,.ccs-floating-chat .window-title,.ccs-sidebar-panel .window-title,.ts-ah-panel>header strong,.ts-ah-handle strong) {
+ font-family:var(--ccs-material-type);
+ color:var(--ccs-material-accent);
+ text-shadow:0 1px 2px #0009;
+}
+
+/* Visible to both the mini-HUD and its separately mounted portrait menu. */
+body[data-ccs-skin]:is([data-ccs-skin="basic"],[data-ccs-skin="goblin"],[data-ccs-skin="spellcaster"],[data-ccs-skin="fighter"],[data-ccs-skin="devil"],[data-ccs-skin="leather"])
+ :is(.ts-actor-hud,.ts-ah-portrait-menu) {
+ --ah-text:var(--ccs-material-ink);
+ --ah-muted:var(--ccs-material-muted);
+ --ah-bright:var(--ccs-material-accent);
+ --ah-edge:var(--ccs-material-edge);
+ --ah-rule:var(--ccs-material-rule);
+ --ah-panel:var(--ccs-material-frame);
+ --ah-header:var(--ccs-material-head);
+ --ah-control:var(--ccs-material-button);
+ --ah-active:var(--ccs-material-active);
+ --ah-dark:var(--ccs-material-well);
+ --ah-raised:var(--ccs-material-rule);
+ --ah-glow:transparent;
+}
+body[data-ccs-skin]:is([data-ccs-skin="basic"],[data-ccs-skin="goblin"],[data-ccs-skin="spellcaster"],[data-ccs-skin="fighter"],[data-ccs-skin="devil"],[data-ccs-skin="leather"])
+ :is(.ccs-cs>header button,.ccs-cs-footer button,.ccs-bag-filters button,.ccs-launcher button,.ccs-hud-handle button,.ccs-floating-chat>.window-header button,.ccs-sidebar-panel>.window-header button) {
+ background:var(--ccs-material-button);
+ color:var(--ccs-material-ink);
+ border-color:var(--ccs-material-rule);
+ border-radius:var(--ccs-material-radius);
+ box-shadow:inset 0 1px 0 #ffffff20,inset 0 -1px 0 #0006;
+}
+body[data-ccs-skin]:is([data-ccs-skin="basic"],[data-ccs-skin="goblin"],[data-ccs-skin="spellcaster"],[data-ccs-skin="fighter"],[data-ccs-skin="devil"],[data-ccs-skin="leather"])
+ :is(.ccs-cs>header button,.ccs-cs-footer button,.ccs-bag-filters button,.ccs-launcher button,.ccs-hud-handle button,.ccs-floating-chat>.window-header button,.ccs-sidebar-panel>.window-header button):is(:hover,:focus-visible,.selected,[aria-pressed="true"]):not(:disabled) {
+ background:var(--ccs-material-active);
+ color:var(--ccs-material-accent);
+ border-color:var(--ccs-material-accent);
+}
+body[data-ccs-skin]:is([data-ccs-skin="basic"],[data-ccs-skin="goblin"],[data-ccs-skin="spellcaster"],[data-ccs-skin="fighter"],[data-ccs-skin="devil"],[data-ccs-skin="leather"])
+ :is(.ccs-cs-content,.ccs-bag-grid,.ccs-sidebar-panel>.window-content,.ccs-floating-chat>.window-content,.ts-ah-tabs) {
+ background-color:var(--ccs-material-well);
+ border-color:var(--ccs-material-rule);
+}
+body[data-ccs-skin]:is([data-ccs-skin="basic"],[data-ccs-skin="goblin"],[data-ccs-skin="spellcaster"],[data-ccs-skin="fighter"],[data-ccs-skin="devil"],[data-ccs-skin="leather"])
+ :is(.ccs-cs,.ccs-floating-chat,.ccs-sidebar-panel,.ts-actor-hud) button:focus-visible {
+ outline:1px solid var(--ccs-material-accent);
+ outline-offset:2px;
+}
+
+/* Skin signatures carried into the compact rail without changing hit areas. */
+body[data-ccs-skin="basic"] :is(.ts-ah-rail>nav button,.ts-ah-rail>nav button>*,.ts-ah-handle button) {
+ transform:none;
+}
+body[data-ccs-skin="basic"] .ts-ah-handle::after {
+ opacity:0;
+}
+body[data-ccs-skin][data-ccs-skin="goblin"] .ts-actor-hud .ts-ah-rail>nav button {
+ border-radius:var(--ccs-material-radius);
+ border-right-color:#9c8c59;
+}
+body[data-ccs-skin="spellcaster"] :is(.ts-ah-rail>nav button,.ts-ah-rail>nav button>*) {
+ transform:none;
+}
+body[data-ccs-skin][data-ccs-skin="spellcaster"] .ts-actor-hud .ts-ah-rail>nav button {
+ border-radius:10px 2px 10px 2px;
+ border-right-color:#cfb283;
+}
+body[data-ccs-skin="fighter"] :is(.ts-ah-rail>nav button,.ts-ah-rail>nav button>*,.ts-ah-handle button) {
+ transform:none;
+}
+body[data-ccs-skin][data-ccs-skin="fighter"] .ts-actor-hud .ts-ah-rail>nav button {
+ border-radius:2px;
+ border-right-color:#b4a181;
+}
+body[data-ccs-skin][data-ccs-skin="devil"] .ts-actor-hud .ts-ah-rail>nav button {
+ border-radius:2px 7px;
+ border-right-color:#d29162;
+}
+body[data-ccs-skin="leather"] :is(.ts-ah-rail>nav button,.ts-ah-rail>nav button>*) {
+ transform:none;
+}
+body[data-ccs-skin][data-ccs-skin="leather"] .ts-actor-hud .ts-ah-rail>nav button {
+ border-radius:6px;
+ border-right-width:1px;
+}
+body[data-ccs-skin="leather"] :is(.ccs-cs-content,.ccs-bag-grid,.ccs-floating-chat>.window-content,.ccs-sidebar-panel>.window-content,.ts-ah-panel .ts-ah-content){
+ outline:1px dashed #d2a26d82;
+ outline-offset:-4px;
+}
