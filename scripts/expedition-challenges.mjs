@@ -1,5 +1,4 @@
 import {challengeView,challengeProgress,challengeInput} from "./expedition-challenge-model.mjs";
-import {updateExpeditionObjective} from "./quests.mjs";
 const ID="the-system",FLAG="expedition",CHALLENGE="expeditionChallenge";
 const inFlight=new Set();
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -26,7 +25,7 @@ export async function operateAuthoredChallenge(journal,id,request,{lockHeld=fals
   const result=challengeInput(ch,p.challengeState?.[id],request.move,request.expected),view={...challengeView(ch,result.state),message:result.message,kind:result.kind,loud:!!result.loud};
   if(["stale","solved"].includes(result.kind))return view;
   const prefix="flags."+ID+"."+FLAG+".",patch={[prefix+"challengeState."+id]:result.state,[prefix+"log"]:[ch.name+": "+result.message,...p.log??[]].slice(0,100)};
-  if(result.kind==="success"&&ch.objective){await updateExpeditionObjective(p.id,ch.objective,true);patch[prefix+"objectiveState."+ch.objective]=true;}
+  if(result.kind==="success"&&ch.objective){const {updateExpeditionObjective}=await import("./quests.mjs");await updateExpeditionObjective(p.id,ch.objective,true);patch[prefix+"objectiveState."+ch.objective]=true;}
   if(result.loud){patch[prefix+"noise"]="Loud";patch[prefix+"challengeNoiseTurn"]=p.turn;}
   await journal.update(patch);
   return view;
@@ -49,6 +48,6 @@ export async function openAuthoredPuzzle(actor,tile,request){
   const result=await request(actor,tile,{action:"move",move:choice,expected:{progress:state.progress,attempts:state.attempts}});
   if(result.kind==="failure"||result.kind==="stale")ui.notifications.warn(result.message);else ui.notifications.info(result.message);
   // One click is one interaction, not an automatic dungeon-turn advance.
-  if(result.solved)await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-puzzle-dialog"],window:{title:state.name},content:"<h3>Authorization complete</h3><p>"+esc(result.message)+"</p>",buttons:[{action:"close",label:"Close"}],rejectClose:false});
+  if(result.solved)await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-puzzle-dialog"],window:{title:state.name},content:"<h3>Puzzle complete</h3><p>"+esc(result.message)+"</p>",buttons:[{action:"close",label:"Close"}],rejectClose:false});
  }finally{open.delete(key);}
 }
