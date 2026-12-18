@@ -1,3 +1,4 @@
+import {installItemContext} from "./item-context.mjs";
 import {raiseWindow,registerWindow,windowViewport,characterWindowRoots} from "./window-manager.mjs";
 import {abilityArtwork} from "./ability-artwork.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./native-item-tooltip.mjs";
@@ -344,6 +345,11 @@ Hooks.on("hotbarDrop",(bar,data,slot)=>{
 });
 function installDragDrop(w){
  const {root,actor:a}=w;installItemTips(w);
+ installItemContext(root,a,{
+  use:(item,event)=>useItemOptions(item,event,w),
+  equip:item=>toggleEquip(a,item),
+  attune:item=>toggleAttune(a,item)
+ });
  root.addEventListener("dragstart",e=>{
  const b=e.target.closest("button[data-do]");if(!b||!draggableAction(b.dataset.do))return;
  const [op,k,i]=b.dataset.do.split(":");const item=a.items.get(k),activity=item?.system.activities?.get(i);let data;
@@ -365,7 +371,7 @@ function installDragDrop(w){
 
 function effectsPanel(a){
  const effects=[...a.allApplicableEffects()];
- return '<div class="ccs-effects">'+effects.map(e=>'<div class="ccs-effect-row"><img src="'+esc(e.img||"icons/svg/aura.svg")+'"><span>'+esc(e.name)+'</span>'+btn("effecttoggle:"+encodeURIComponent(e.uuid),e.disabled?"Enable effect":"Disable effect",icon(e.disabled?"toggle-off":"toggle-on"),e.disabled?'':'class="selected"')+'</div>').join("")+'</div>';
+ return '<div class="ccs-effects">'+effects.map(e=>'<div class="ccs-effect-row" data-ccs-effect="'+esc(e.uuid)+'"><img src="'+esc(e.img||"icons/svg/aura.svg")+'"><span>'+esc(e.name)+'</span>'+btn("effecttoggle:"+encodeURIComponent(e.uuid),e.disabled?"Enable effect":"Disable effect",icon(e.disabled?"toggle-off":"toggle-on"),e.disabled?'':'class="selected"')+'</div>').join("")+'</div>';
 }
 function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  if(page==="skills"){return '<div class="ccs-cs-skills">'+Object.entries(s.skills??{}).sort((a,b)=>label(c.skills[a[0]]).localeCompare(label(c.skills[b[0]]))).map(([k,v])=>btn("skill:"+k,label(c.skills[k]),'<span class="'+(v.value?"trained":"")+'">'+(v.value?"●":"○")+' '+esc(label(c.skills[k]))+'</span><b>'+sign(v.total??v.mod)+'</b>')).join("")+'</div><div class="ccs-cs-traits">'+[["Armor",trait(s.traits?.armorProf,c.armorProficiencies)],["Weapons",trait(s.traits?.weaponProf,c.weaponProficiencies)],["Tools",Object.entries(s.tools??{}).filter(([,v])=>v.value).map(([k,v])=>label(v.label??c.toolProficiencies?.[k]??k)).join(", ")||"—"]].map(([k,v])=>'<div><small>'+k+'</small> '+esc(v)+'</div>').join("")+'</div>';}
