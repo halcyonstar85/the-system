@@ -56,3 +56,7 @@
 .ts-expedition-tracker .ts-exp-check {display:flex;align-items:center;gap:5px;}
 .ts-expedition-tracker .ts-exp-log {padding-left:20px;margin:5px 0;}
 .ts-expedition-tracker .ts-exp-log li {font-size:11px;color:#acbeca;padding:5px 0;border-bottom:1px solid #293d4a;}
+
+.ts-exp-challenges .ts-exp-challenge-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px 0;border-bottom:1px solid #405867;margin-bottom:5px;}
+.ts-exp-challenges .ts-exp-challenge-row small{font-size:11px;color:#a4c3d2;}
+.ts-exp-challenges .ts-exp-challenge-row button{min-height:30px;}

@@ -1294,3 +1294,8 @@ body[data-ccs-skin="holographic"].ccs-controls-enabled :is(#scene-controls,#cont
 .ccs-compact-navigation :is(.scene-list,.scenes){min-width:0!important;width:max-content!important;max-width:calc(100vw - 12px)!important}
 .ccs-compact-navigation [data-action="toggleExpand"]{min-width:0!important;min-height:0!important;width:22px!important;height:23px!important;padding:0!important}
 .ccs-navigation-grip{width:15px!important;height:23px!important}
+
+
+/* Keep native roll/card component sizing identical in the main and detached chat. */
+.ccs-floating-chat :is(.dice-roll,.dice-result,.dice-formula,.dice-total,.dice-tooltip,.dice-formulas,.chat-card,.card-buttons){overflow-wrap:normal;word-break:normal}
+.ccs-floating-chat :is(.dice-roll,.dice-result,.chat-card){min-width:0;max-width:100%}

@@ -1,6 +1,7 @@
 import {forageActorKey,gatheringBand} from "./foraging-rules.mjs";
 
-export const DUNGEON_ACTIONS=Object.freeze({search:"Search Area",gather:"Harvest / Gather",interact:"Interact",watch:"Keep Watch",move:"Move / Explore",other:"Other Action",wait:"Wait"});
+export const DUNGEON_ACTIONS=Object.freeze({move:"Explore",inspect:"Search · Perception",investigate:"Search · Investigation",listen:"Listen · Perception",watch:"Keep watch · Passive Perception",interact:"Interact",rest:"Rest",search:"Nature Survey",gather:"Harvest / Gather",other:"Other action",wait:"Wait"});
+export const dungeonSkill=action=>({search:"nat",inspect:"prc",investigate:"inv",listen:"prc"})[action]??null;
 export const actionKey=forageActorKey;
 export function roomAtPoint(plan,point){
  const g=plan?.grid??{size:100,x:0,y:0},size=Number(g.size),x=(Number(point.x)-Number(g.x??0))/size,y=(Number(point.y)-Number(g.y??0))/size,z=Number(point.elevation??0);
@@ -35,4 +36,20 @@ export function spendTurnEntry(row,action){
  if(row.spent)throw Error("This character has already taken their action this turn.");
  if(row.action&&row.action!==action)throw Error("This character selected a different dungeon-turn action.");
  return {...row,action,ready:false,spent:true};
+}
+
+
+// Only completed, consecutive ten-minute rest actions count. A different
+// action or an unready participant interrupts the streak.
+export function advanceRestStreak(previous,rows,turn){
+ const next={};
+ for(const {actor,record} of rows){
+  const key=actionKey(actor.uuid);
+  if(record.ready&&record.action==="rest"){
+   const prior=previous?.[key];
+   const turns=prior?.lastTurn===turn-1?Number(prior.turns)+1:1;
+   next[key]={turns,lastTurn:turn};
+  }
+ }
+ return next;
 }

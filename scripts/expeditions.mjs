@@ -5,6 +5,8 @@ import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
 import {activityRoll,drawActivity} from "./expedition-activity.mjs";
 import {dungeonReadyRows,dungeonReadyHTML,bindDungeonControls,beginDungeonAdvance,endDungeonAdvance,syncDungeonTurn} from "./dungeon-turn-actions.mjs";
 import {roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
+import {authoredPuzzleStats,challengeProgress} from "./expedition-challenge-model.mjs";
+import {authoredPuzzleFlag,authoredPuzzleTile,authoredPuzzleTileData,operateAuthoredChallenge,lockExpedition,unlockExpedition} from "./expedition-challenges.mjs";
 import {findExpeditionRoute,findImportedExpeditionRoute,expeditionDestinationFree} from "./expedition-movement.mjs";
 import {ROOM_GUIDES} from "./expedition-room-guides.mjs";
 import {SCENARIOS,MISSION_LABELS,chooseScenario,composeScenario} from "./expedition-scenarios.mjs";
@@ -227,6 +229,28 @@ export async function repairExpeditionResources(){
  const result=await ensureResourceTiles(scene,p,{repair:true});await j.setFlag(ID,FLAG,p);ui.notifications.info("Expedition resources: "+result.total+" verified, "+result.created+" created, "+result.corrected+" corrected. Deselect tokens to inspect every node.");
 }
 
+// Authored consoles have physical tiles and retain journal progress.
+async function ensureChallengeTiles(scene,p,{repair=false}={}){
+ let created=0,corrected=0;
+ for(const ch of p.challenges??[]){
+  const grid=geometry(p),elevation=elevationOf(p,ch,scene),sort=Math.max(0,...[...scene.tiles].map(t=>Number(t.sort)||0))+1;
+  const data=authoredPuzzleTileData(p,ch,grid,elevation,sort);let tile=authoredPuzzleTile(scene,p,ch);
+  if(!tile){[tile]=await scene.createEmbeddedDocuments("Tile",[data]);created++;}
+  else if(repair){
+   const patch={};for(const k of ["x","y","width","height","anchorX","anchorY","elevation"])if(Number(tile[k])!==data[k])patch[k]=data[k];
+   if(tile.hidden)patch.hidden=false;if(tile.alpha===0)patch.alpha=1;if(tile.texture?.src!==data.texture.src)patch["texture.src"]=data.texture.src;
+   const highestArt=Math.max(-1,...[...scene.tiles].filter(t=>!t.getFlag(ID,"expeditionEntity")&&Number(t.elevation)===elevation).map(t=>Number(t.sort)||0));if(Number(tile.sort)<=highestArt)patch.sort=sort;
+   if(Object.keys(patch).length){await tile.update(patch);corrected++;}
+  }
+  if(!tile?.id||!authoredPuzzleTile(scene,p,ch))throw Error("Could not verify puzzle placement: "+ch.name);
+ }
+ return {created,corrected,total:p.challenges?.length??0};
+}
+async function prepareExistingChallengeTiles(j){
+ const p=j?.getFlag(ID,FLAG),scene=game.scenes.get(p?.sceneId);if(!scene||!(p.challenges??[]).some(ch=>!authoredPuzzleTile(scene,p,ch)))return;
+ let locked=false;try{lockExpedition(j);locked=true;const result=await ensureChallengeTiles(scene,p);if(result.created)ui.notifications.info(result.created+" authored puzzle console(s) placed. Existing progress retained.");}
+ catch(e){console.warn(ID,"Authored puzzle placement",e);ui.notifications.warn("Puzzle placement could not complete. Use Place / Repair Puzzles in the tracker.");}finally{if(locked)unlockExpedition(j);}
+}
 async function build(plan){
  gm();const createdActors=[];let scene,journal,questCreated=false;
  try{
@@ -249,6 +273,7 @@ async function build(plan){
   const floor=new Set(plan.layout.cells),drawings=[];for(let y=0;y<(plan.layout.height??H);y++){let x=0;while(x<(plan.layout.width??W)){if(!floor.has(x+","+y)){x++;continue;}const start=x;while(x<(plan.layout.width??W)&&floor.has(x+","+y))x++;drawings.push({author:game.user.id,x:start*G,y:y*G,shape:{type:"r",width:(x-start)*G,height:G},fillType:1,fillColor:"#466779",fillAlpha:.28,strokeWidth:0,strokeAlpha:0,hidden:true,locked:true,flags:{[ID]:{expeditionBlueprint:true}}});}}
   await scene.createEmbeddedDocuments("Drawing",drawings);}
   const resourceReport=await ensureResourceTiles(scene,plan);
+  await ensureChallengeTiles(scene,plan);
   const config=plan.imported||plan.authored?plan.puzzle:{point:roomPos(plan.layout,plan.beatRooms?.[4]??4,0,3),name:"Anomaly Stabilizer",type:"signal",dc:plan.dc};if(config){const puzzlePoint=config.point,[puzzleTile]=await scene.createEmbeddedDocuments("Tile",[{x:g.x+puzzlePoint[0]*g.size,y:g.y+puzzlePoint[1]*g.size,width:g.size,height:g.size,elevation:elevationOf(plan,config,scene),hidden:false,anchorX:0,anchorY:0,texture:{src:"modules/the-system/assets/professions/"+(config.type==="crate"?"crate-marker.svg":config.type==="whack"?"whack-marker.svg":"puzzle-marker.svg")},flags:{[ID]:{expeditionEntity:"stabilizer",puzzle:{name:config.name,type:config.type,difficulty:plan.difficulty==="severe"?"hard":plan.difficulty==="standard"?"easy":"normal",mode:"group",whackHits:0,crateDC:0,skill:"arc",dc:config.dc,recipients:"all",rewardMode:"none",gold:0,item:"",quantity:1,revision:uid()}}}}]);plan.puzzleTileId=puzzleTile.id;}
   const pages=[{name:"Dispatch & GM Overview",type:"text",text:{content:"<h1>"+esc(plan.name)+"</h1><p>"+esc(plan.brief)+"</p><p>GM: "+esc(plan.omen)+"</p><p>"+esc(plan.overview??"")+"</p><h2>Success conditions</h2><ol>"+plan.objectives.map(o=>"<li>"+esc(o.text)+"</li>").join("")+"</ol><p><b>Rewards:</b> "+esc(plan.rewards??"")+"</p><p><b>Boss behavior:</b> "+esc(plan.bossProfile?.behavior??"")+"</p><p><b>Special behavior:</b> "+esc(plan.bossProfile?.special??"")+"</p><p>Difficulty estimates use 2014 XP thresholds; review equipment, party resources and actual compendium stat blocks.</p>",format:1}},...plan.rooms.map(r=>({name:r.id+" · "+r.name,type:"text",text:{content:detail(plan,r),format:1}})),...(plan.markers??[]).map((m,i)=>({name:"Marker "+(i+1)+" · "+m.name,type:"text",text:{content:"<h2>"+esc(m.name)+"</h2><p>"+esc(m.notes)+"</p>",format:1}}))];
   plan.sceneId=scene.id;plan.actorIds=createdActors.map(a=>a.id);
@@ -334,13 +359,13 @@ export function defenseActivity(p,hostiles,position,step){
  if(d.progress===d.turns)events.push("Thirty minutes elapsed. Verify the device stayed intact and uninterrupted before confirming the objective.");
  return events;
 }
-async function advance(j,p,noise,room,worldClock,searches=[]){
+async function advance(j,p,noise,room,worldClock,{searches=[],rest={},restNames={}}={}){
  if(p.status==="completed")throw Error("Continue to the next map.");if(p.status==="closed")throw Error("The expedition clearance window has expired.");
  if(p.pending)throw Error("Resolve or dismiss the existing movement first.");
  if(p.defense?.active&&p.defense.progress>=p.defense.turns)throw Error("Defense timer complete. Confirm clearance or reset the interrupted device.");
  if(game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===p.sceneId))throw Error("Finish combat before advancing exploration time.");
  const {a,b,r,apex:apexCheck,kind}=activityRoll(noise),apex=p.enemies.find(e=>e.id===p.bossId);
- p.turn++;p.noise=noise;p.partyRoom=room;const events=[];let category="Quiet";
+ p.turn++;p.noise=noise;p.partyRoom=room;const events=[];let category="Quiet";p.restStreak=rest;for(const [key,row] of Object.entries(rest)){if(row.turns===6)events.push((restNames[key]??"Character")+" has rested for 60 minutes; GM may approve a short rest if uninterrupted.");}
  if(p.status==="cleared"){category="Cleared";events.push("The anomaly is extinguished. Exploration and gathering may continue until the portal closes.");}
  else if(p.defense?.active){
   category="Stabilizer defense";const threats=p.enemies.filter(e=>e.role!=="npc"&&alive(liveToken(p,e)));events.push(...defenseActivity(p,threats,e=>positionRoom(p,liveToken(p,e)),(e,target)=>{const from=positionRoom(p,liveToken(p,e)),to=nextRoom(p,from,target);return to!==from?{entity:e.id,from,to}:null;}));
@@ -421,6 +446,9 @@ function paintTracker(){
  const boss=p.enemies.find(e=>e.id===p.bossId),t=liveToken(p,boss),loc=positionRoom(p,t),last=p.lastActivity,move=p.pending,entity=move&&p.enemies.find(e=>e.id===move.entity),mt=move&&liveToken(p,entity);
  if(!p.rooms.some(r=>r.id===w.room))w.room=p.partyRoom??p.rooms[0].id;
  const room=p.rooms.find(r=>r.id===w.room);
+ if(p.challengeNoiseTurn===p.turn&&["Normal","Quiet"].includes(w.noise))w.noise="Loud";
+ const challenges=authoredPuzzleStats(p.challenges,p.challengeState,[...scene.tiles].map(authoredPuzzleFlag).filter(Boolean),p.id);
+ const challengeHTML=challenges.total?'<div class="ts-exp-event ts-exp-challenges"><div class="ts-exp-event-head"><strong>EXPEDITION PUZZLES</strong><small>'+challenges.solved+' / '+challenges.total+' solved</small></div>'+challenges.rows.map(({challenge:ch,placed,state})=>'<div class="ts-exp-challenge-row"><b>'+esc(ch.name)+'</b><small>Room '+ch.room+' · '+esc(p.rooms.find(r=>r.id===ch.room)?.name??"")+' · '+(state.solved?"Solved":state.progress+" / "+ch.order.length+" accepted")+' · '+(placed?"Map console placed":"Map console missing")+'</small>'+tb("challenge-"+ch.id,state.solved?"Review Puzzle":"Operate Puzzle")+'</div>').join("")+tb("repair-puzzles","Place / Repair Puzzles")+'</div>':"";
  const heading=(label,value,cls="")=>'<div><small>'+esc(label)+'</small><strong class="'+cls+'">'+esc(value)+'</strong></div>';
  const body=w.root.querySelector("[data-exp-body]"),scroll=body.scrollTop;
  const activity=last?'<div class="ts-exp-event '+(/apex|patrol/i.test(last.category)?"threat":"")+'"><div class="ts-exp-event-head"><strong>'+esc(last.category.toUpperCase())+'</strong><small>Turn '+last.turn+' · d6 '+esc(last.dice.join(" / "))+'</small></div><p>'+esc(last.description)+'</p></div>':p.log.length?'<div class="ts-exp-event"><p>'+esc(p.log[0])+'</p></div>':'<div class="ts-exp-event"><small>Ready for the next dungeon turn.</small></div>';
@@ -430,23 +458,22 @@ function paintTracker(){
  '<div class="ts-exp-field"><label>Party / disturbance room</label><select data-exp-field="room">'+choices(p.rooms.map(r=>[r.id,r.id+" · "+r.name+(r.elevation==null?"":" ["+r.elevation+" ft]")]),w.room)+'</select></div>'+
  '<div class="ts-exp-field"><label>Noise level</label><div class="ts-exp-noise">'+["Quiet","Normal","Loud","Extreme"].map(n=>tb("noise-"+n,n,'aria-pressed="'+(w.noise===n)+'" class="'+(w.noise===n?"selected":"")+'"')).join("")+'</div></div>'+
  (p.defense?'<div class="ts-exp-event"><strong>STABILIZER DEFENSE</strong><p>'+esc(p.defense.completed?"Complete":p.defense.active?p.defense.progress+" / "+p.defense.turns+" turns · "+p.defense.progress*10+" minutes":"Inactive — prepare defenses or clear threats first.")+'</p><div class="ts-exp-actions">'+(!p.defense.active&&!p.defense.completed&&p.status==="active"?tb("defense-start","Start Defense"):"")+(p.defense.active?tb("defense-reset","Interrupt / Reset Device"):"")+'</div></div>':"")+
- dungeonReadyHTML(scene,p)+tb("turn","Advance Dungeon Turn",'class="ts-exp-primary" '+(move||p.status==="closed"||p.status==="completed"||p.defense?.active&&p.defense.progress>=p.defense.turns?"disabled":""))+
- '<div class="ts-exp-event"><strong>RESOURCE ACTIONS</strong><p>Search Area prompts a standard Nature check when ready; discoveries are revealed in that character’s current room when the turn advances. Gather through existing resource interactions before marking ready.</p>'+Object.values(scene.getFlag(ID,"foragingTurns")??{}).filter(r=>r.turn===p.turn&&r.pending).map(r=>'<small>'+esc(scene.tokens.get(r.pending.tokenId)?.name??"Character")+' · '+esc(r.pending.mode==="manifest"?"Resource exploit":"Search Area")+' queued</small>').join("<br>")+"</div>"+
+ dungeonReadyHTML(scene,p)+tb("turn","Advance Dungeon Turn",'class="ts-exp-primary" '+(move||p.status==="closed"||p.status==="completed"||p.defense?.active&&p.defense.progress>=p.defense.turns?"disabled":""))+challengeHTML+
+ '<div class="ts-exp-event"><strong>RESOURCE ACTIONS</strong><p>Nature Survey prompts a standard Intelligence (Nature) check when ready; discoveries are revealed in that character’s current room when the turn advances. Gather through existing resource interactions before marking ready.</p>'+Object.values(scene.getFlag(ID,"foragingTurns")??{}).filter(r=>r.turn===p.turn&&r.pending).map(r=>'<small>'+esc(scene.tokens.get(r.pending.tokenId)?.name??"Character")+' · '+esc(r.pending.mode==="manifest"?"Resource exploit":"Nature Survey")+' queued</small>').join("<br>")+"</div>"+
   activity+
  (p.markers??[]).map((m,i)=>({m,i})).filter(({m})=>m.room===w.room&&m.kind==="loot").map(({m,i})=>'<div class="ts-exp-event"><strong>'+esc(m.name)+'</strong><p>'+esc(m.notes)+'</p>'+(p.claimedLoot?.includes(i)?"<small>Claimed</small>":tb("loot-"+i,"Mark Loot Claimed"))+'</div>').join("")+
- (p.challenges??[]).filter(x=>x.room===w.room).map(x=>'<div class="ts-exp-event"><strong>'+esc(x.name)+'</strong><p>'+esc(p.challengeState?.[x.id]?.solved?x.success:"Puzzle ready · choose the players’ actions") +'</p>'+tb("challenge-"+x.id,p.challengeState?.[x.id]?.solved?"Review Puzzle":"Operate Puzzle")+'</div>').join("")+
  (p.nextJournalId?tb("next-chapter","Continue to Next Map",p.status==="completed"? "": "disabled"):"")+(p.previousJournalId&&p.status==="cleared"?tb("return-portal","Return to Forest Map"):"")+
  (p.entry?tb("place-party","Place Party at Entry"):"")+
  (move?'<div class="ts-exp-pending"><b>'+esc(entity?.label||entity?.name||"Creature")+'</b><small>Proposed movement: Room '+move.from+' → Room '+move.to+'</small><div class="ts-exp-actions">'+tb("move","Confirm Automatic Move",!alive(mt)||positionRoom(p,mt)!==move.from||mt.locked||expeditionInCombat(scene)?"disabled":"")+tb("manual-move","Confirm Manual Move")+tb("dismiss","Dismiss Move")+'</div></div>':"")+
  '<div class="ts-exp-actions">'+tb("run-room","Run Room "+w.room)+tb("objective","Objectives / Clearance")+tb("journal","GM Journal")+tb("issue","Issue Quest")+'</div>'+
  '<details data-exp-detail="room" '+(w.details.has("room")?"open":"")+'><summary>Room '+w.room+' · '+esc(room?.name??"")+'</summary><div class="ts-exp-room">'+(room?detail(p,room,{live:true}):"")+'</div></details>'+
- '<details data-exp-detail="settings" '+(w.details.has("settings")?"open":"")+'><summary>Expedition controls</summary><div class="ts-exp-field"><label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Puzzle: '+(p.puzzleTileId?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":"Not placed")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+'<p>Resources: '+(p.nodes??[]).filter(n=>!!resourceTile(scene,n)?.getFlag(ID,resourceFlag(n))).length+' / '+(p.nodes??[]).length+' configured tiles. Deselect tokens for GM inspection.</p>'+tb("repair-resources","Verify / Repair Resource Nodes")+(p.authored&&!p.imported&&p.rooms.some(r=>!r.guideVersion)?tb("expand-guides","Expand Room Journals"):"")+tb("art","Remove GM Blueprint")+'</details>'+
+ '<details data-exp-detail="settings" '+(w.details.has("settings")?"open":"")+'><summary>Expedition controls</summary><div class="ts-exp-field"><label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Puzzles: '+(challenges.total?challenges.placed+" / "+challenges.total+" authored consoles placed · "+challenges.solved+" solved":p.puzzleTileId&&scene.tiles.get(p.puzzleTileId)?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":p.puzzle?"Native puzzle missing":"None planned")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+'<p>Resources: '+(p.nodes??[]).filter(n=>!!resourceTile(scene,n)?.getFlag(ID,resourceFlag(n))).length+' / '+(p.nodes??[]).length+' configured tiles. Deselect tokens for GM inspection.</p>'+tb("repair-resources","Verify / Repair Resource Nodes")+(p.authored&&!p.imported&&p.rooms.some(r=>!r.guideVersion)?tb("expand-guides","Expand Room Journals"):"")+tb("art","Remove GM Blueprint")+'</details>'+
  '<details data-exp-detail="history" '+(w.details.has("history")?"open":"")+'><summary>Activity log ('+p.log.length+')</summary><ol class="ts-exp-log">'+p.log.slice(0,30).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol></details>';
  body.scrollTop=scroll;w.root.querySelector("[data-exp-state]").textContent=w.working?"WORKING":"CONNECTED";
 }
 async function trackerAction(w,actionId){
  if(w.working||!game.user.isGM)return;gm();
- const j=w.journal,p=foundry.utils.deepClone(j.getFlag(ID,FLAG)),scene=game.scenes.get(p.sceneId);if(!scene)throw Error("Expedition scene no longer exists.");
+ const j=w.journal;lockExpedition(j);try{const p=foundry.utils.deepClone(j.getFlag(ID,FLAG)),scene=game.scenes.get(p.sceneId);if(!scene)throw Error("Expedition scene no longer exists.");
  if(actionId.startsWith("noise-")){w.noise=actionId.slice(6);paintTracker();return;}
  if(actionId==="journal"){j.sheet.render(true);return;}
  if(actionId==="forage"){const actors=[...new Map([...scene.tokens].filter(t=>!t.hidden&&t.actor?.type==="character").map(t=>[t.actor.uuid,t.actor])).values()];if(!actors.length)throw Error("No characters on this scene.");const uuid=await dialog("Foraging",field("Character",select("actor",actors.map(a=>[a.uuid,a.name]))),[{action:"search",label:"Search",callback:(_e,b)=>b.form.elements.actor.value}]);if(uuid){const a=actors.find(a=>a.uuid===uuid);await game.modules.get(ID).api.useForaging(a);paintTracker();}return;}
@@ -456,15 +483,18 @@ async function trackerAction(w,actionId){
  for(const b of w.root.querySelectorAll("[data-expedition-action]"))b.disabled=true;
  try{
   if(actionId.startsWith("loot-")){const index=Number(actionId.slice(5)),m=p.markers?.[index];if(!m||m.room!==w.room||m.kind!=="loot"||p.claimedLoot?.includes(index))throw Error("Cache unavailable.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Claim "+m.name},content:"<p>"+esc(m.notes)+"</p><p>Confirm after awarding its contents. This marks the cache claimed; it does not modify inventories.</p>",rejectClose:false}))return;p.claimedLoot=[...new Set([...(p.claimedLoot??[]),index])];p.log.unshift("Claimed "+m.name);await j.setFlag(ID,FLAG,p);}
+  else if(actionId==="repair-puzzles"){
+   const report=await ensureChallengeTiles(scene,p,{repair:true});
+   ui.notifications.info("Authored puzzles: "+report.total+" verified · "+report.created+" placed · "+report.corrected+" corrected. Puzzle progress retained.");
+  }
   else if(actionId.startsWith("challenge-")){
-   const ch=(p.challenges??[]).find(x=>x.id===actionId.slice(10));if(!ch||ch.room!==w.room)throw Error("Select the puzzle's room.");
-   p.challengeState??={};const state=p.challengeState[ch.id]??={progress:0,attempts:0,solved:false};
+   const ch=(p.challenges??[]).find(x=>x.id===actionId.slice(10));if(!ch)throw Error("Puzzle unavailable.");
+   const state=challengeProgress(ch,p.challengeState?.[ch.id]);
    if(state.solved){await dialog(ch.name,"<p>"+esc(ch.success)+"</p>",[]);return;}
-   const value=await dialog(ch.name,"<p>"+esc(ch.prompt)+"</p><p>Accepted actions: "+state.progress+" / "+ch.order.length+"</p>"+field("Action",select("control",ch.controls.map((x,i)=>[String(i+1),x]))),[{action:"perform",label:"Perform Action",callback:(_e,b)=>Number(b.form.elements.control.value)}],540);
-   if(!value)return;const i=value-1;
-   if(i===ch.order[state.progress]){state.progress++;if(state.progress===ch.order.length){state.solved=true;p.log.unshift(ch.name+": "+ch.success);if(ch.objective){p.objectiveState[ch.objective]=true;await updateExpeditionObjective(p.id,ch.objective,true);}ui.notifications.info(ch.success);}else{p.log.unshift(ch.name+": step "+state.progress+" accepted.");ui.notifications.info("The mechanism accepts the action.");}}
-   else{state.progress=0;state.attempts++;p.log.unshift(ch.name+": "+ch.failure);if(/clang|noise|loud/i.test(ch.failure))w.noise="Loud";ui.notifications.warn(ch.failure);}
-   await j.setFlag(ID,FLAG,p);
+   const value=await dialog(ch.name,"<p>Room "+ch.room+" · "+esc(p.rooms.find(r=>r.id===ch.room)?.name??"")+"</p><p>"+esc(ch.prompt)+"</p><p>Accepted actions: "+state.progress+" / "+ch.order.length+"</p>"+field("Action",select("control",ch.controls.map((x,i)=>[String(i+1),x]))),[{action:"perform",label:"Perform Action",callback:(_e,b)=>Number(b.form.elements.control.value)}],540);
+   if(!value)return;const result=await operateAuthoredChallenge(j,ch.id,{action:"move",move:value-1,expected:{progress:state.progress,attempts:state.attempts}},{lockHeld:true});
+   if(result.kind==="failure"||result.kind==="stale")ui.notifications.warn(result.message);else ui.notifications.info(result.message);
+   if(result.loud)w.noise="Loud";
   }else if(actionId==="place-party"){await placeExpeditionParty(p);ui.notifications.info("Party placed at the entry point.");}
   else if(actionId==="return-portal"){if(p.status!=="cleared"||p.pending)throw Error("Confirm clearance and resolve pending movement first.");const prev=game.journal.get(p.previousJournalId),pp=foundry.utils.deepClone(prev?.getFlag(ID,FLAG));if(!pp)throw Error("Forest chapter missing.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Return to forest"},content:"<p>Return to the forest approach? The existing forest party tokens are retained. Continue to the portal before the clearance window expires.</p>",rejectClose:false}))return;pp.status="cleared";pp.turn=p.turn;pp.portalClosesTurn=p.portalClosesTurn;pp.portalClosesAt=p.portalClosesAt;pp.clearedAt=p.clearedAt;pp.pending=null;pp.log.unshift("Lighthouse cleared. Party returned to the forest; portal countdown is active.");await prev.setFlag(ID,FLAG,pp);w.journal=prev;w.room=pp.rooms.at(-1).id;await game.scenes.get(pp.sceneId).activate();}
   else if(actionId==="next-chapter"){
@@ -484,7 +514,7 @@ async function trackerAction(w,actionId){
    if(!p.defense?.active)throw Error("Defense is not active.");
    if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Interrupt defense"},content:"<p>Reset the interrupted timer to zero? Repair the device or restore its operation before restarting.</p>",rejectClose:false}))return;
    p.defense.active=false;p.defense.progress=0;p.defense.completed=false;p.objectiveState.start=false;(p.objectiveDiscovery??={}).start="active";p.log.unshift("Stabilizer interrupted; timer reset.");await updateExpeditionObjective(p.id,"start",false);await j.setFlag(ID,FLAG,p);
-  }else if(actionId==="turn"){const waiting=dungeonReadyRows(scene,p).filter(r=>!r.record.ready);let force=false;if(waiting.length){force=await foundry.applications.api.DialogV2.confirm({window:{title:"Advance before everyone is ready?"},content:"<p>Waiting on: "+esc(waiting.map(r=>r.actor.name).join(", "))+". Unready searches will not be resolved. Advance anyway?</p>",rejectClose:false});if(!force)return;}const searches=await beginDungeonAdvance(scene,p,{force});try{p.awareness=w.awareness??p.awareness;await advance(j,p,w.noise,w.room,w.clock,searches);w.awareness=null;}finally{await endDungeonAdvance(scene);}}
+  }else if(actionId==="turn"){const waiting=dungeonReadyRows(scene,p).filter(r=>!r.record.ready);let force=false;if(waiting.length){force=await foundry.applications.api.DialogV2.confirm({window:{title:"Advance before everyone is ready?"},content:"<p>Waiting on: "+esc(waiting.map(r=>r.actor.name).join(", "))+". Unready surveys will not be resolved. Advance anyway?</p>",rejectClose:false});if(!force)return;}const actions=await beginDungeonAdvance(scene,p,{force});try{p.awareness=w.awareness??p.awareness;await advance(j,p,w.noise,w.room,w.clock,actions);w.awareness=null;}finally{await endDungeonAdvance(scene);}}
   else if(actionId==="move")await movePending(j,p);
    else if(actionId==="manual-move")await confirmManualMove(j,p);
   else if(actionId==="dismiss"){if(!p.pending)return;const e=p.enemies.find(e=>e.id===p.pending.entity);p.log.unshift("Movement dismissed · "+(e?.label||e?.name||"Creature"));p.pending=null;await j.setFlag(ID,FLAG,p);}
@@ -500,15 +530,17 @@ if(result.type==="art"){if(await foundry.applications.api.DialogV2.confirm({wind
 
   }
  }finally{w.working=false;if(w===tracker&&w.root.isConnected)paintTracker();}
+ }finally{unlockExpedition(j);}
 }
 export async function openExpeditionTracker(){
  gm();if(trackerOpening)return;let j=linked();
- if(tracker?.root.isConnected&&(!j||tracker.journal.id===j.id)){tracker.root.classList.remove("collapsed");raiseWindow(tracker.root);paintTracker();return tracker.root;}
+ if(tracker?.root.isConnected&&(!j||tracker.journal.id===j.id)){tracker.root.classList.remove("collapsed");raiseWindow(tracker.root);await prepareExistingChallengeTiles(tracker.journal);paintTracker();return tracker.root;}
  if(tracker?.working)throw Error("Finish the current tracker action first.");
  trackerOpening=true;
  try{
   if(!j){const rows=plans();if(!rows.length)throw Error("Generate an expedition first.");const id=await dialog("Select Expedition",field("Expedition",select("journal",rows.map(j=>[j.id,j.name]))),[{action:"open",label:"Open",callback:(_e,b)=>b.form.elements.journal.value}]);if(!id)return;j=game.journal.get(id);}
   if(!j?.getFlag(ID,FLAG))throw Error("Expedition not found.");
+  await prepareExistingChallengeTiles(j);
   closeTracker();
   const root=document.createElement("section");root.className="ccs-cs ts-expedition-tracker";root.style.left=Math.max(8,(innerWidth-540)/2)+"px";root.style.top=Math.max(8,(innerHeight-760)/2)+"px";
   root.innerHTML='<header><span><i class="fas fa-hourglass-half"></i> S.I.D.E. · DUNGEON TURN TRACKER</span><div><button type="button" data-minimize title="Minimize"><i class="fas fa-minus"></i></button><button type="button" data-close title="Close"><i class="fas fa-xmark"></i></button></div></header><div class="ts-exp-status"><span>EXPEDITION MONITOR</span><span data-exp-state>CONNECTED</span></div><div class="ts-exp-body" data-exp-body></div>';
@@ -531,6 +563,7 @@ Hooks.on("deleteToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)schedule
 Hooks.on("createToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)scheduleTracker();});
 Hooks.on("updateActor",doc=>{const p=trackerPlan();if(p&&(doc.parent?.parent?.id===p.sceneId||p.enemies.some(e=>liveToken(p,e)?.actor?.id===doc.id)||[...game.scenes.get(p.sceneId)?.tokens??[]].some(t=>t.actor?.id===doc.id)))scheduleTracker();});
 Hooks.on("updateScene",doc=>{if(doc.id===trackerPlan()?.sceneId)scheduleTracker();});
+for(const hook of ["createTile","updateTile","deleteTile"])Hooks.on(hook,doc=>{if(doc.parent?.id===trackerPlan()?.sceneId&&authoredPuzzleFlag(doc))scheduleTracker();});
 Hooks.on("updateJournalEntry",doc=>{if(doc.id===tracker?.journal.id)scheduleTracker();});
 Hooks.on("canvasReady",()=>{if(!tracker)return;const current=linked();if(current&&current.id!==tracker.journal.id&&!tracker.working){tracker.journal=current;tracker.room=trackerPlan()?.partyRoom??trackerPlan()?.rooms[0]?.id;tracker.noise="Normal";}scheduleTracker();});
 

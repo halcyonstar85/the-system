@@ -50,7 +50,7 @@ function makeFrame(row,index){
  const el=document.createElement("article");el.className="ts-party-member";el.dataset.actorId=row.id;
  const content=document.createElement("div");content.className="ts-party-member-content";
  const grip=document.createElement("span");grip.className="ts-party-scale ccs-toolbar-scale-grip";grip.title="Scale this party member";el.append(content,grip);root.append(el);
- const frame={el,content,signature:""};frames.set(row.id,frame);
+ const frame={el,content,signature:"",index};frames.set(row.id,frame);
  place(el,partyMemberLayout(layout,row.id,index));
  installScaleGrip(el,grip,()=>{dragging.delete(row.id);remember(row.id,el);});
  grip.addEventListener("pointerdown",()=>{if(editing)dragging.add(row.id);},true);
@@ -70,8 +70,8 @@ function paint(){
  for(const [id,f] of frames)if(!keep.has(id)){f.el.remove();frames.delete(id);dragging.delete(id);}
  for(const [index,row] of data.rows.entries()){
   const f=frames.get(row.id)??makeFrame(row,index),sig=JSON.stringify(row);
-  if(sig===f.signature)continue;f.signature=sig;f.el.classList.toggle("out-of-range",!row.inRange);f.content.innerHTML=rowContent(row);
-  if(!dragging.has(row.id))clamp(f.el);
+  f.index=index;if(sig===f.signature)continue;f.signature=sig;f.el.classList.toggle("out-of-range",!row.inRange);f.content.innerHTML=rowContent(row);
+  if(!dragging.has(row.id))place(f.el,partyMemberLayout(layout,row.id,index));
  }
  root.querySelector("[data-party-empty]").hidden=!!data.rows.length;
  root.querySelector("[data-party-empty]").textContent=data.missing?"Party folder unavailable.":"No characters in this folder.";
@@ -111,8 +111,8 @@ Hooks.once("init",()=>{
  game.keybindings.register(ID,"partyFrame",{name:"Toggle party frame",editable:[{key:"KeyP",modifiers:["Alt"]}],onDown:()=>{togglePartyFrame().catch(e=>ui.notifications.error(e.message));return true;}});
  game.keybindings.register(ID,"arrangePartyFrame",{name:"Arrange party frames",editable:[{key:"KeyP",modifiers:["Alt","Shift"]}],onDown:()=>{togglePartyLayout().catch(e=>ui.notifications.error(e.message));return true;}});
 });
-Hooks.once("ready",()=>{ready=true;layout=foundry.utils.deepClone(settings());Object.assign(game.modules.get(ID).api??={},{configurePartyFrame,togglePartyFrame,togglePartyLayout});refresh();window.addEventListener("resize",()=>{for(const f of frames.values())clamp(f.el);});});
-Hooks.on("ccsCaptureLayout",snapshot=>{const members={...layout.members};for(const [id,f] of frames){const b=f.el.getBoundingClientRect();members[id]={left:b.left,top:b.top,scale:Number(f.el.style.zoom)||1};}snapshot.party={...layout,members};});
+Hooks.once("ready",()=>{ready=true;layout=foundry.utils.deepClone(settings());Object.assign(game.modules.get(ID).api??={},{configurePartyFrame,togglePartyFrame,togglePartyLayout});refresh();window.addEventListener("resize",()=>{for(const [id,f] of frames)if(!dragging.has(id))place(f.el,partyMemberLayout(layout,id,f.index));});});
+Hooks.on("ccsCaptureLayout",snapshot=>{const members={...layout.members};for(const [id,f] of frames){members[id]=partyMemberLayout(layout,id,f.index);}snapshot.party={...layout,members};});
 Hooks.on("ccsApplyLayout",snapshot=>{if(!snapshot.party)return;layout=foundry.utils.deepClone(snapshot.party);for(const [i,[id,f]] of [...frames].entries())place(f.el,partyMemberLayout(layout,id,i));save();});
 // Only party members can change the displayed vitals; keep roster and
 // presence refreshes for membership changes, scene changes, and user status.
@@ -132,3 +132,4 @@ Hooks.on("getActorDirectoryFolderContext",(_html,entries)=>{
  if(!game.user.isGM||!Array.isArray(entries))return;
  entries.push({name:"Set as Party Folder",icon:'<i class="fas fa-users"></i>',condition:()=>game.user.isGM,callback:entry=>{const el=entry instanceof HTMLElement?entry:entry?.[0];const id=el?.dataset?.folderId??el?.dataset?.entryId??el?.closest("[data-folder-id]")?.dataset?.folderId;if(!id){configurePartyFrame().catch(e=>ui.notifications.error(e.message));return;}setPartyFolder(id).catch(e=>ui.notifications.error(e.message));}});
 });
+

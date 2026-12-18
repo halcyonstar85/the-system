@@ -24,12 +24,18 @@ function moveChild(root,doc){
 function routeChild(root){if(!isCharacterChild(root)||!actorOf(root))return;const parent=parentFor(actorOf(root)),state=parent&&detached.get(parent);if(state&&!state.popup.closed)moveChild(root,state.popup.document);else if(root.ownerDocument!==document)moveChild(root,document);}
 export function characterWindowRoots(){return [...new Set([...document.querySelectorAll(".ccs-character-window,"+childSelector),...order.filter(root=>root.isConnected&&(root.matches(".ccs-character-window")||isCharacterChild(root)))])];}
 let serial=0;
+function mirrorStyles(doc){
+ const old=doc.head.querySelectorAll("[data-ts-mirrored-style]");for(const node of old)node.remove();
+ function copySheet(sheet){try{const css=[...sheet.cssRules].map(rule=>rule.cssText).join("\n");if(!css)return;const el=doc.createElement("style");el.dataset.tsMirroredStyle="true";el.textContent=css;doc.head.append(el);}catch{}}
+ for(const node of document.querySelectorAll("style"))if(node.sheet){copySheet(node.sheet);}
+ for(const sheet of document.adoptedStyleSheets??[])copySheet(sheet);
+}
 function copyStyles(doc){
  const base=doc.createElement("base");base.href=document.baseURI;doc.head.append(base);
- for(const node of document.head.querySelectorAll('link[rel="stylesheet"],style')){
-  const clone=node.cloneNode(true);if(node.tagName==="LINK")clone.href=node.href;doc.head.append(clone);
+ for(const node of document.head.querySelectorAll('link[rel="stylesheet"]')){
+  const clone=node.cloneNode(true);if(node.tagName==="LINK"){clone.href=node.href;clone.dataset.tsSourceLink="true";}doc.head.append(clone);
  }
- for(const node of document.body.querySelectorAll(':scope > style'))doc.head.append(node.cloneNode(true));
+ mirrorStyles(doc);
  for(const [src,dst] of [[document.documentElement,doc.documentElement],[document.body,doc.body]]){
   dst.className=src.className;for(const attr of src.attributes)if(attr.name.startsWith("data-"))dst.setAttribute(attr.name,attr.value);
   const computed=getComputedStyle(src);for(const name of computed)if(name.startsWith("--"))dst.style.setProperty(name,computed.getPropertyValue(name));
@@ -40,7 +46,7 @@ function headerButton(root){
  const header=root.querySelector(":scope > header,:scope > .window-header");
  if(!header||!root.matches(".ccs-cs,.ccs-floating-chat"))return;
  if(root.ownerDocument!==document&&!detached.has(root))return;
- if(isCharacterChild(root)||root.matches(".ts-obelisk-window")){header.querySelectorAll(".ccs-window-detach").forEach(b=>b.remove());return;}
+ if(isCharacterChild(root)||root.matches(".ts-obelisk-window,.ts-dt-panel")){header.querySelectorAll(".ccs-window-detach").forEach(b=>b.remove());return;}
  if(header.querySelector(".ccs-window-detach"))return;
  // Keep transient modal workflows and action menus in the main workspace.
  if(root.matches("dialog,[aria-modal='true'],.ccs-action-popup"))return;
@@ -52,7 +58,7 @@ function headerButton(root){
 }
 function paintDetach(root,external){const b=root.querySelector(".ccs-window-detach");if(!b)return;b.title=external?"Return to Foundry":"Pop out to another monitor";b.setAttribute("aria-label",b.title);b.innerHTML='<i class="fas fa-'+(external?"down-left-and-up-right-to-center":"up-right-from-square")+'"></i>';}
 function redock(root,{close=true,restoreRoot=true}={}){
- const state=detached.get(root);if(!state)return;detached.delete(root);state.observer.disconnect();state.skinObserver.disconnect();clearInterval(state.poll);
+ const state=detached.get(root);if(!state)return;detached.delete(root);state.observer.disconnect();state.skinObserver.disconnect();state.stylesObserver?.disconnect();clearInterval(state.poll);
  state.popup.removeEventListener("pagehide",state.onClose);state.popup.removeEventListener("beforeunload",state.onClose);
  state.popup.removeEventListener("resize",state.onResize);state.stopEvents?.();
  if(root.matches(".ccs-character-window"))for(const child of familyChildren(actorOf(root)))if(child.ownerDocument!==document)moveChild(child,document);
@@ -77,7 +83,9 @@ function popout(root){
   const observer=new MutationObserver(()=>{if(!root.isConnected&&detached.has(root))redock(root,{restoreRoot:false});});
   const onResize=()=>{for(const child of familyChildren(actorOf(root)))if(child.ownerDocument===doc)clampChild(child);};
   const skinObserver=new MutationObserver(()=>{if(popup.closed)return;for(const [src,dst] of [[document.documentElement,doc.documentElement],[document.body,doc.body]]){dst.className=src.className;for(const a of src.attributes)if(a.name.startsWith("data-"))dst.setAttribute(a.name,a.value);const c=getComputedStyle(src);for(const k of c)if(k.startsWith("--"))dst.style.setProperty(k,c.getPropertyValue(k));}});
-  state={popup,position,observer,skinObserver,onClose,onResize,poll:null,stopEvents:null};detached.set(root,state);
+  const stylesObserver=new MutationObserver(records=>{if(popup.closed)return;if(!records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&n.matches?.('style,link[rel="stylesheet"]'))))return;for(const n of doc.head.querySelectorAll("[data-ts-source-link]"))n.remove();for(const link of document.head.querySelectorAll('link[rel="stylesheet"]')){const copy=link.cloneNode(true);copy.href=link.href;copy.dataset.tsSourceLink="true";doc.head.append(copy);}mirrorStyles(doc);});
+  stylesObserver.observe(document.head,{childList:true});
+  state={popup,position,observer,skinObserver,stylesObserver,onClose,onResize,poll:null,stopEvents:null};detached.set(root,state);
   root.classList.add("ccs-external-window");clearTransient(document);doc.body.append(root);paintDetach(root,true);Hooks.callAll("ccsWindowDocumentChanged",root);
   if(root.matches(".ccs-character-window"))for(const child of familyChildren(actorOf(root)))moveChild(child,doc);
   state.stopEvents=installStackEvents(doc);popup.addEventListener("resize",onResize);applyStack();
@@ -87,7 +95,7 @@ function popout(root){
   popup.focus();
  }catch(err){console.error(ID,"Popout failed",err);if(state)redock(root);else popup.close();ui.notifications.error("Could not pop out this window.");}
 }
-window.addEventListener("beforeunload",()=>{for(const [root,state] of [...detached]){state.observer.disconnect();state.skinObserver.disconnect();clearInterval(state.poll);detached.delete(root);state.popup.close();}});
+window.addEventListener("beforeunload",()=>{for(const [root,state] of [...detached]){state.observer.disconnect();state.skinObserver.disconnect();state.stylesObserver?.disconnect();clearInterval(state.poll);detached.delete(root);state.popup.close();}});
 
 const selector=".ccs-cs,.application,.window-app";
 export function raiseOrder(list,root){return [...list.filter(x=>x!==root),root];}

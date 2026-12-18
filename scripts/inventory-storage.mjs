@@ -1,3 +1,4 @@
+import {EXTERNAL_GEAR,externalGearKey,expeditionStackLimit} from "./expedition-gear.mjs";
 import {packBagIcon,packBeltIcon} from "./profession-icon-pack.mjs";
 import {GIZZARD_BAIT_ID} from "./gizzard-bait.mjs";
 import {isFishingStorageBag,fishingStorageBagData,fishingTackle,fishingBait,tackleBoxData,tackleBoxCapacity,tackleBoxArtwork,tackleNeedsSource,originalTackleSource} from "./fishing-equipment.mjs";
@@ -60,7 +61,7 @@ export function potionBeltData(rank=0,equipped=false){
 }
 function waistEquipment(i){return i?.system?.equipped&&(flag(i,"gearSlot")==="waist"||!flag(i,"gearSlot")&&/belt|girdle|sash/i.test(i.name??""));}
 export function equippedPotionBelt(items){const worn=Array.from(items??[]).filter(waistEquipment),belt=worn.find(i=>flag(i,"gearSlot")==="waist")??worn[0];return isPotionBelt(belt)?belt:null;}
-export function zoneAccepts(zone,item,api){if(!zone)return false;if(zone.potionBelt)return isPotion(item);if(zone.prepared&&isPotion(item))return false;return !zone.bag||compatible(zone.bag,item,api);}
+export function zoneAccepts(zone,item,api){if(!zone)return false;if(zone.external)return zone.external===externalGearKey(item);if(zone.potionBelt)return isPotion(item);if(zone.prepared&&isPotion(item))return false;return !zone.bag||compatible(zone.bag,item,api);}
 export function bagCapacity(i){if(isPrimaryBackpack(i))return backpackCapacity(i);if(fishingTackle(i))return tackleBoxCapacity(i);const b=flag(i,BAG);if(!b)return 0;return tierBagCapacity(BAG_TIERS.indexOf(tier(i)),b.profession);}
 export function primaryStorageDescription(i){return "<p>"+backpackCapacity(i)+" inventory slots. Equip only in the primary backpack slot."+(utilityBackpack(i)?" Grants one additional universal bag slot while equipped.":"")+"</p>";}
 export function universalStorageDescription(i){return "<p>"+tierBagCapacity(BAG_TIERS.indexOf(tier(i)))+" inventory slots. General-purpose prepared storage. Equip in a universal bag slot; cannot replace the primary backpack.</p>";}
@@ -100,6 +101,7 @@ function basicFishingBait(i){
 export const BAIT_STACK_LIMIT=100;
 export function stackSize(i){
  if(flag(i,"systemCache"))return 1;
+ const expeditionLimit=expeditionStackLimit(i);if(expeditionLimit)return expeditionLimit;
  if(basicFishingBait(i))return BAIT_STACK_LIMIT;
  if(isPotion(i)||isStorageBag(i)||["weapon","equipment","container","backpack","tool"].includes(i.type)||flag(i,"consumable"))return 1;
  const tags=flag(i,"materialDefinition")?.tags??[],n=String(i.name??"").toLowerCase();
@@ -199,7 +201,7 @@ export function acquisitionTargets(v,item,api=globalThis.game?.modules?.get(ID)?
  const matches=v.extras.filter(b=>isProfessionBag(b)&&compatible(b,item,api));
  if(fishingCatch(item)||flag(item,"material")===GIZZARD_BAIT_ID)return [...matches.filter(b=>flag(b,BAG)?.profession==="fishing"||fishingTackle(b)).map(id),"prepared"];
  if(harvestedReward(item))return [...matches.filter(b=>flag(b,BAG)?.profession==="harvesting").map(id),"prepared"];
- return [...matches.map(id),"prepared",...v.extras.filter(b=>!isProfessionBag(b)&&compatible(b,item,api)).map(id)];
+ return [...matches.map(id),...(externalGearKey(item)?[externalGearKey(item)]:[]),"prepared",...v.extras.filter(b=>!isProfessionBag(b)&&compatible(b,item,api)).map(id)];
 }
 export function markFishingCatch(item){item.flags??={};item.flags[ID]??={};item.flags[ID][CATCH]="fishing";return item;}
 // Stable equipment positions: legacy bags without a slot are assigned the
@@ -227,7 +229,7 @@ export function inventoryView(a,options={}){
  const cap=Math.max(1,Number(options.prepared??backpackCapacity(base))||BASE_BACKPACK_CAPACITY);
  const {slots,inactive}=equippedBagSlots(equipped,bagSlots(a)),extras=slots.filter(Boolean),active=[...(base?[base]:[]),...extras];
  const belt=equippedPotionBelt(items);
- const zones=new Map([["prepared",{name:base?.name??"Base Backpack",capacity:cap,used:0,items:[],prepared:true}],...extras.map(i=>[id(i),{name:i.name,bag:i,capacity:bagCapacity(i),used:0,items:[],prepared:true}]),...(belt?[[POTION_BELT_KEY,{name:belt.name,capacity:potionBeltCapacity(belt),used:0,items:[],prepared:true,potionBelt:true}]]:[]),[PACKED_KEY,{name:"Packed Bag",capacity:packedBagCapacity(a),used:0,items:[],prepared:false}]]),where=new Map(),overflow=[];
+ const zones=new Map([["prepared",{name:base?.name??"Base Backpack",capacity:cap,used:0,items:[],prepared:true}],...extras.map(i=>[id(i),{name:i.name,bag:i,capacity:bagCapacity(i),used:0,items:[],prepared:true}]),...(belt?[[POTION_BELT_KEY,{name:belt.name,capacity:potionBeltCapacity(belt),used:0,items:[],prepared:true,potionBelt:true}]]:[]),...EXTERNAL_GEAR.map(([key,name])=>[key,{name,capacity:1,used:0,items:[],prepared:true,external:key}]),[PACKED_KEY,{name:"Packed Bag",capacity:packedBagCapacity(a),used:0,items:[],prepared:false}]]),where=new Map(),overflow=[];
  const place=(i,key)=>{const z=zones.get(key),n=slotCost(i);if(!zoneAccepts(z,i,options.api)||z.used+n>z.capacity)return false;z.items.push(i);z.used+=n;where.set(id(i),key);return true;};
  const spill=i=>{overflow.push(i);where.set(id(i),"overflow");};
  const pending=[];
@@ -703,6 +705,20 @@ function checkObeliskRequest(a,user,sceneId,tileId,tokenId){
  return true;
 }
 function checkTarget(a,item,destination){const v=inventoryView(a),z=v.zones.get(destination),from=v.where.get(id(item));if(destination==="overflow"||!z||from==="bag"||from==="equipped")throw Error("Unequip this item first.");if(from===destination)return false;if(!zoneAccepts(z,item))throw Error(isPotion(item)?"Potions can only be stored on an equipped potion belt or in the packed bag.":"This storage cannot hold that item.");if(z.used+slotCost(item)>z.capacity)throw Error("Not enough free inventory slots.");return true;}
+export async function moveInventorySelection(a,itemIds,destination){
+ ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);
+ if(busy.has(a.uuid)||inventoryJob(a)||game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Another inventory operation is in progress.");
+ const v=inventoryView(a),zone=v.zones.get(destination),ids=[...new Set(itemIds)],items=ids.map(k=>a.items.get(k));
+ if(!zone||!ids.length||items.some(i=>!i||!isInventoryItem(i)))throw Error("Selection changed.");
+ let used=zone.used;const patches=[];
+ for(const item of items){const from=v.where.get(id(item));if(from===destination)continue;
+  if(["bag","equipped"].includes(from)||!zoneAccepts(zone,item))throw Error("One or more selected items cannot be moved to that storage.");
+  if(from===PACKED_KEY||destination===PACKED_KEY)requirePackedTransferAccess(a);
+  used+=slotCost(item);if(used>zone.capacity)throw Error("Not enough free slots for all selected items.");
+  patches.push({_id:id(item),["flags."+ID+"."+LOC]:destination,["flags."+ID+"."+POSITION]:null});
+ }
+ if(patches.length){busy.add(a.uuid);try{await a.updateEmbeddedDocuments("Item",patches);}finally{busy.delete(a.uuid);queueOverflowEffect(a);}}
+}
 export async function moveInventory(a,itemId,destination,refresh=()=>{},slot=null,targetId=null){
  ensure(a);if(normalizing.has(a.uuid))await normalizing.get(a.uuid);if(busy.has(a.uuid)||game.modules.get(ID)?.api?.inventoryProfessionBusy?.(a))throw Error("Another inventory operation is in progress.");const item=a.items.get(itemId);if(!item||!isInventoryItem(item))throw Error("Item unavailable.");
  const view=inventoryView(a),from=view.where.get(itemId);
@@ -980,7 +996,7 @@ export function chooseStorage(w,v){
  if(w.storage==="overflow")return {key:"overflow",items:[...v.overflow,...v.inactive],used:[...v.overflow,...v.inactive].reduce((n,i)=>n+slotCost(i),0),capacity:0,name:"Overflow Pouch"};
  if(w.storage==="packed")return {key:PACKED_KEY,...v.zones.get(PACKED_KEY)};
  if(w.storage===POTION_BELT_KEY&&v.zones.has(POTION_BELT_KEY))return {key:POTION_BELT_KEY,...v.zones.get(POTION_BELT_KEY)};
- if(w.storage==="bag"&&v.extras.some(b=>id(b)===w.bagId))return {key:w.bagId,...v.zones.get(w.bagId)};
+ if(w.storage==="bag"&&(v.extras.some(b=>id(b)===w.bagId)||v.zones.get(w.bagId)?.external))return {key:w.bagId,...v.zones.get(w.bagId)};
  w.storage="prepared";w.bagId=null;return {key:"prepared",...v.zones.get("prepared")};
 }
 // The main backpack view includes active equipped bags, but never packed
@@ -1011,7 +1027,7 @@ export function inventoryDragScrollVelocity(y,top,bottom){
 export function displayedInventoryZones(w,v){
  const zone=chooseStorage(w,v);
  if(zone.key!=="prepared")return [zone];
- return [zone,...v.extras.map(b=>({key:id(b),...v.zones.get(id(b))})).filter(z=>v.zones.has(z.key))];
+ return [zone,...v.extras.map(b=>({key:id(b),...v.zones.get(id(b))})).filter(z=>v.zones.has(z.key)),...EXTERNAL_GEAR.map(([key])=>({key,...v.zones.get(key)}))];
 }
 export function stackRoom(zone,item){return (zone?.items??[]).filter(i=>sameInventoryStack(i,item)).reduce((n,i)=>n+Math.max(0,stackSize(i)-Number(i.system.quantity??1)),0);}
 export function storageFits(zone,item,api){return zoneAccepts(zone,item,api)&&zone.used+Math.ceil(Math.max(0,Number(item.system?.quantity??1)-stackRoom(zone,item))/stackSize(item))<=zone.capacity;}
@@ -1029,3 +1045,4 @@ globalThis.Hooks?.once("ready",async()=>{
  try{if(setting("inventoryUnpackSeconds",DEFAULT_PACKING_SECONDS)===30)await game.settings.set(ID,"inventoryUnpackSeconds",DEFAULT_PACKING_SECONDS);await game.settings.set(ID,"packing15Migration",true);}
  catch(e){console.error(ID,"Packing duration migration",e);}
 });
+

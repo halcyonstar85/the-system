@@ -145,6 +145,10 @@ async function atomic(a,fn,{fishing=false}={}){ensure(a);if(inventoryStackBusy(a
  if(tx.achievementRecords===null&&!shopReceipt&&tempHP===null&&!creates.length&&!updates.size&&!deletes.size&&!Object.keys(currencyDelta).length){await persistProfessionFlags(a,ID,KEY,raw,s);return value;}
  // Inventory operations send a complete actor snapshot, not a partial flags object.
  const d=a.toObject();delete d.items;d.flags??={};d.flags[ID]??={};d.flags[ID][KEY]=s;if(tx.achievementRecords!==null)d.flags[ID][ACH_FLAG]=tx.achievementRecords;if(tempHP!==null)d.system.attributes.hp.temp=tempHP;if(shopReceipt){d.flags[ID].shopReceipts??={};d.flags[ID].shopReceipts[shopReceipt]=true;}if(Object.keys(currencyDelta).length){d.system.currency??={};for(const [k,n] of Object.entries(currencyDelta))d.system.currency[k]=Number(d.system.currency[k]??0)+n;}
+ // Actor5e.performBulkUpdate uses keepId:true for create operations in 6.0.6.
+ // Assign every independently split/granted row a unique concrete ID.
+ const reservedIds=new Set([...a.items].map(i=>i.id));
+ for(const row of creates){let key=row._id;while(!key||reservedIds.has(key))key=foundry.utils.randomID();row._id=key;reservedIds.add(key);}
  const craftChecks=creates.filter(row=>row.flags?.[ID]?.craftRarity).map(row=>{const key=foundry.utils.randomID();row.flags[ID].craftWriteId=key;return {key,name:row.name,tier:row.flags[ID].craftRarity};});
  if(fishing&&activeFishingActors.has(a.uuid))fishingWritesAttempted.add(a.uuid);
   await a.performBulkUpdate({actor:d,create:creates,item:[...updates.values()],delete:[...deletes]},{updateOptions:{diff:false,recursive:false,tsStackNormalization:true}});
@@ -535,7 +539,7 @@ async function requestArtisanService(a,token,row){
   const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required for artisan services.");
   const id=foundry.utils.randomID(24);
   const result=gmUser.id===game.user.id?await resolveArtisanService(a,token,game.user.id,request,id):await new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>{pendingHarvest.delete(id);reject(Error("No GM response. Check inventory and gold before retrying."));},30000);
+   const timer=setTimeout(()=>{pendingHarvest.delete(id);reject(Error("No GM response. Check inventory and gold before retrying."));},90000);
    pendingHarvest.set(id,{resolve,reject,timer});game.socket.emit(CHANNEL,{type:"artisanRequest",id,user:game.user.id,actor:a.uuid,target:token.uuid,request});
   });
   if(session)session.reveal(result);else revealCraftResult(result);return result;
@@ -1572,3 +1576,4 @@ async function processResourceRespawns(){
  respawnScanRunning=true;try{const now=Date.now();for(const scene of game.scenes){const records=scene.getFlag(ID,"resourceUses")??{};if(!Object.values(records).some(r=>r?.respawnAt>0&&r.respawnAt<=now))continue;for(const spot of spots(scene,true)){const record=resourceRecord(scene,spot,day());if(record.respawnAt>0&&record.respawnAt<=now&&!sharedNodeLocks.has(scene.id+":"+spot.id))await retireResource(scene,spot,record);}}}finally{respawnScanRunning=false;}
 }
 Hooks.once("ready",()=>{setInterval(()=>{if(activeGM()?.id===game.user.id)processResourceRespawns().catch(e=>console.warn(ID,"Resource respawn",e));},5000);});
+

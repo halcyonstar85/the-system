@@ -10,7 +10,9 @@ function coloredMoney(cp){return showMoney(cp).replace(/([\d,]+) (gp|sp|cp)\b/g,
 
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {isFishingStorageBag,fishingStorageBagData,tackleBoxData,tackleBoxName,tackleBoxArtwork,originalTackleSource,fishingGear,fishingBait,namedFishingTackle,ordinaryFishingTackle,withoutOrdinaryTackle} from "./fishing-equipment.mjs";
-import {isExplorerPack,explorerContents} from "./playtest-rewards.mjs";
+import {equipmentPackContents} from "./playtest-rewards.mjs";
+import {rangeSelection} from "./expedition-gear.mjs";
+import {inventoryView,PACKED_KEY,bagsOpen} from "./inventory-storage.mjs";
 import {playerSoldStock,prepareRestockStock,restockShop} from "./shop-restock.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
@@ -216,29 +218,28 @@ async function purchaseSource(row){
  }
  return source;
 }
-async function expandPackContents(source,shop,name){
- let expanded=[];
- if(typeof Item.implementation.createWithContents==="function"&&source instanceof Item){
-  try{expanded=await Item.implementation.createWithContents([source])??[];}catch(e){console.warn(ID,"Native pack expansion failed",name,e);}
+async function expandPackContents(source,shop,name,loadAvailable=()=>stockSources(shop)){
+ // dnd5e 6.0.6 createWithContents returns item data, not created documents.
+ // Prefer actual imported contents, with the 2014 catalog as a fallback.
+ if(source instanceof Item&&typeof Item.implementation.createWithContents==="function"){
+  const rows=await Item.implementation.createWithContents([source]);
+  if(rows?.length>1)return rows.slice(1).filter(d=>String(d.name).toLowerCase()!=="backpack").map(d=>({data:cleanItem(d),quantity:Math.max(1,Number(d.system?.quantity)||1)}));
  }
- if(expanded.length>1)return expanded.slice(1).map(d=>({data:cleanItem(d),quantity:Math.max(1,Number(d.system?.quantity)||1)}));
- if(!isExplorerPack(name))throw Error("Equipment pack is missing its contents. Ask the GM to check the compendium.");
- const available=await stockSources(shop);
- return explorerContents(available).map(({source,q})=>({data:cleanItem(source),quantity:q}));
+ return equipmentPackContents(name,await loadAvailable()).map(({source,q})=>({data:cleanItem(source),quantity:q}));
 }
 async function buyBasket(actor,tile,requester,request,atomic,old,shop){
  const deal=currentDeal(shop,actor.uuid,now()),quote=base=>backgroundShopQuote(base,deal,actor,shop).buy;
  const {lines,total}=validatePurchaseBasket(request.entries,shop.stock,quote,walletValue(actor.system.currency));
- const grants=[];
+ const grants=[];let packSources;
  for(const line of lines){
   const source=await purchaseSource(line.row);
   if(!source||!PHYSICAL.includes(source.type))throw Error("Source item missing. Ask the GM to restock.");
   const data=cleanItem(source);
   const pack=sidePackName(line.row.name);
   data.system.price={value:pack?0:line.base/100,denomination:"gp"};
-  grants.push({item:data,q:line.q});
+  if(!pack)grants.push({item:data,q:line.q});
   if(pack){
-   for(const entry of await expandPackContents(source,shop,line.row.name)){
+   for(const entry of await expandPackContents(source,shop,line.row.name,()=>packSources??=stockSources(shop))){
     const q=entry.quantity*line.q;
     if(!Number.isSafeInteger(q)||q<1)throw Error("Invalid equipment pack quantity.");
     grants.push({item:entry.data,q});
@@ -314,14 +315,14 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   else{next.gold-=total;if(!ordinaryFishingTackle(data))next.stock.push({id:foundry.utils.randomID(),name:data.name,img:data.img,type:data.type,category:itemCategory(data),tier:rarityTier(data),base,quantity:q,data,stockOrigin:"player",restockQuantity:0});else next.restockCredit=(next.restockCredit??0)+base*q;}
   // Preserve the exact sale/buy price basis across resales, including books and crystals.
   data.system.price={value:packContents?0:base/100,denomination:"gp"};
-  const id=foundry.utils.randomID(24),check=buy&&packContents?{groups:basketGroups([{item:data,q},...packContents.map(e=>({item:e.data,q:e.quantity*q}))])}:{name:data.name,type:data.type,itemId:buy?null:item.id};
+  const id=foundry.utils.randomID(24),check=buy&&packContents?{groups:basketGroups(packContents.map(e=>({item:e.data,q:e.quantity*q})))}:{name:data.name,type:data.type,itemId:buy?null:item.id};
   check.before=actorTradeState(actor,check);
   check.after=check.groups?{wallet:check.before.wallet-total,quantities:check.before.quantities.map((v,i)=>v+check.groups[i].quantity)}:{wallet:check.before.wallet+(buy?-total:total),quantity:check.before.quantity+(buy?q:-q)};
   const pending={id,actor:actor.uuid,description:(buy?"Buy ":"Sell ")+q+" × "+data.name+" for "+showMoney(total),before:shop,after:next,check};
   if(JSON.stringify(cfg(tile))!==JSON.stringify(old)||!shopInRange(actor,tile,requester))throw Error("Shop changed. Reopen the offer.");
   await tile.setFlag(ID,FLAG,{...shop,pending});
   try{await atomic(actor,tx=>{
-    if(buy){tx.shopMoney(-total);if(packContents){tx.add(data,q);for(const entry of packContents)tx.add(entry.data,entry.quantity*q);}else if(data.flags?.[ID]?.artificialFly){for(let n=0;n<q;n++)tx.add(data,1);}else tx.add(data,q);}else{const live=tx.items.find(i=>i._id===item.id);if(!live||Number(live.system.quantity)<q||marketPrice(live)!==base)throw Error("Item changed.");tx.shopMoney(total);tx.take(live,q);}
+    if(buy){tx.shopMoney(-total);if(packContents){for(const entry of packContents)tx.add(entry.data,entry.quantity*q);}else if(data.flags?.[ID]?.artificialFly){for(let n=0;n<q;n++)tx.add(data,1);}else tx.add(data,q);}else{const live=tx.items.find(i=>i._id===item.id);if(!live||Number(live.system.quantity)<q||marketPrice(live)!==base)throw Error("Item changed.");tx.shopMoney(total);tx.take(live,q);}
     tx.shopReceipt(id);
   });}catch(e){
    console.error(ID,"Shop transaction interrupted",id,e);
@@ -379,6 +380,7 @@ function selectedTrade(form,rows,deal,sell,actor,shop){
  });
 }
 function installTradeTotal(scope,rows,deal,sell,actor,shop){
+ let anchor=null;
  const selector='[data-shop-sale-scope="'+scope+'"]';
  const update=e=>{
   const catalog=e.target?.closest?.(selector);if(!catalog)return;
@@ -388,23 +390,36 @@ function installTradeTotal(scope,rows,deal,sell,actor,shop){
   try{const entries=selectedTrade(catalog,rows,deal,sell,actor,shop);out.innerHTML=coloredMoney(entries.reduce((n,r)=>n+r.unit*r.quantity,0));catalog.querySelector("[data-sale-count]").textContent=entries.length+" selected";}
   catch{out.textContent="Invalid quantity";}
  };
- document.addEventListener("input",update,true);document.addEventListener("change",update,true);
- return ()=>{document.removeEventListener("input",update,true);document.removeEventListener("change",update,true);};
+ const selectRange=e=>{
+  const catalog=e.target?.closest?.(selector),input=e.target?.closest?.('input[name="item"]');
+  if(!catalog||!input)return;
+  const checks=[...catalog.querySelectorAll('input[name="item"]')];
+  if(e.shiftKey&&anchor){const ids=rangeSelection(checks.map(c=>c.value),anchor,input.value,checks.filter(c=>c.checked).map(c=>c.value));for(const c of checks)c.checked=ids.includes(c.value);}
+  else anchor=input.value;
+  update(e);
+ };
+ const labelRange=e=>{const label=e.target?.closest?.(".ts-shop-sale-item"),catalog=label?.closest(selector);if(!catalog||!e.shiftKey||!anchor)return;const input=label.closest(".ts-shop-row")?.querySelector('input[name="item"]');if(!input)return;e.preventDefault();const checks=[...catalog.querySelectorAll('input[name="item"]')],ids=rangeSelection(checks.map(c=>c.value),anchor,input.value,checks.filter(c=>c.checked).map(c=>c.value));for(const c of checks)c.checked=ids.includes(c.value);update({target:input});};
+ document.addEventListener("click",labelRange,true);document.addEventListener("click",selectRange,true);document.addEventListener("input",update,true);document.addEventListener("change",update,true);
+ return ()=>{document.removeEventListener("click",labelRange,true);document.removeEventListener("click",selectRange,true);document.removeEventListener("input",update,true);document.removeEventListener("change",update,true);};
+}
+function saleAccessible(actor,item,v){
+ const loc=v.where.get(item.id);
+ return loc!=="overflow"&&loc!=="bag"&&(loc!==PACKED_KEY||bagsOpen(actor))&&!item.system?.container&&!actor.items.some(i=>i.system?.container===item.id);
 }
 async function browse(actor,tile,category,request){
  let selected=new Map();
  while(tile.parent?.tiles?.get(tile.id)&&shopInRange(actor,tile)){
   if(cfg(tile)?.pending){try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);return;}if(cfg(tile)?.pending){ui.notifications.warn("Shop is synchronizing. Reopen to retry.");return;}}
-  const s=refreshedShop(cfg(tile),now()),deal=currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>r.category===category&&r.quantity>0);
+  const s=refreshedShop(cfg(tile),now()),deal=currentDeal(s,actor.uuid,now()),sell=category==="sell",saleView=sell?inventoryView(actor):null,rows=sell?[...actor.items].filter(i=>PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0&&saleAccessible(actor,i,saleView)).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>r.category===category&&r.quantity>0);
   const tipScope=foundry.utils.randomID(24);
-  const html='<section class="ts-shop-catalog ts-shop-sale-catalog" data-shop-sale-scope="'+tipScope+'"><div class="ts-shop-catalog-meta"><span>'+rows.length+' '+(rows.length===1?"item type":"item types")+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise</span><span>'+(sell?"Owned":"Stock")+'</span>'+'<span>'+(sell?"Sell qty":"Buy qty")+'</span>'+'<span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{
+  const html='<section class="ts-shop-catalog ts-shop-sale-catalog" data-shop-sale-scope="'+tipScope+'"><div class="ts-shop-catalog-meta"><span>'+rows.length+' '+(rows.length===1?"item type":"item types")+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise · Shift-click to select a range</span><span>'+(sell?"Owned":"Stock")+'</span>'+'<span>'+(sell?"Sell qty":"Buy qty")+'</span>'+'<span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{
    const unit=backgroundShopQuote(r.base,deal,actor,s)[sell?"sell":"buy"],saved=selected.get(r.id),name=esc(r.name),id=tipScope+"-"+r.id,img='<img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt="">',nameMarkup='<b style="color:'+rarityColor(r.tier)+'">'+name+'</b>';
    return '<div class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="checkbox" id="'+esc(id)+'" name="item" value="'+esc(r.id)+'" aria-label="'+name+'" '+(saved?"checked":"")+'><label class="ts-shop-sale-item" for="'+esc(id)+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span></label><span class="ts-shop-stock-count">'+r.quantity+'</span><input class="ts-shop-sale-quantity" aria-label="Quantity to '+(sell?"sell":"buy")+': '+name+'" data-sale-quantity type="number" min="1" max="'+Math.min(r.quantity,10000)+'" step="1" value="'+Math.max(1,Math.min(r.quantity,10000,saved?.quantity??1))+'"><strong>'+coloredMoney(unit)+'</strong></div>';
   }).join(""):'<div class="ts-shop-empty"><i class="fas fa-box-open"></i><p>No items available.</p></div>')+'</div>'+'<div class="ts-shop-catalog-controls ts-shop-sale-total"><small data-sale-count>'+rows.filter(r=>selected.has(r.id)).length+' selected</small><label>'+(sell?"Total payout":"Total cost")+'</label><strong data-sale-total>'+coloredMoney(rows.filter(r=>selected.has(r.id)).reduce((n,r)=>n+Math.min(r.quantity,10000,selected.get(r.id).quantity)*backgroundShopQuote(r.base,deal,actor,s)[sell?"sell":"buy"],0))+'</strong></div>'+(!sell?'<small>Available: '+coloredMoney(walletValue(actor.system.currency))+'</small>':"")+'</section>';
   const disposeTips=installShopTips(tipScope,actor,id=>{const row=rows.find(r=>r.id===id);return row?(sell?actor.items.get(id):row.data??fromUuid(row.uuid)):null;});
   const disposeSale=installTradeTotal(tipScope,rows,deal,sell,actor,s);
   let v;try{v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-catalog-dialog"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:650},content:html,buttons:[{action:"trade",label:sell?"Sell Selected":"Purchase Selected",callback:(_e,b)=>{
-   try{return {entries:selectedTrade(b.form,rows,deal,sell,actor,s)};}catch(e){return {error:e.message};}
+   try{const catalog=document.querySelector('[data-shop-sale-scope="'+tipScope+'"]');if(!catalog)throw Error("Shop catalog unavailable.");return {entries:selectedTrade(catalog,rows,deal,sell,actor,s)};}catch(e){return {error:e.message};}
   }},{action:"close",label:"Back",callback:()=>null}],close:()=>null});}finally{disposeTips();disposeSale();}
   if(!v)return;
   try{
@@ -543,3 +558,4 @@ export async function openShop(actor,tile,request){
 
 function actorBackground(actor){return actor?.getFlag("the-system","professions")?.backgroundTraining?.id;}
 function backgroundShopQuote(base,deal,actor,shop){const q=shopQuote(base,deal),id=actorBackground(actor);if(id==="merchant"){q.buy=Math.max(1,Math.ceil(q.buy*.95));q.sell=Math.max(1,Math.floor(q.sell*1.05));}if(id==="criminal"&&shop?.vendor==="fence")q.sell=Math.max(1,Math.floor(q.sell*1.15));if(id==="guild-retainer"&&shop?.guildAffiliated===true)q.buy=Math.max(1,Math.ceil(q.buy*.95));return q;}
+

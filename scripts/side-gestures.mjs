@@ -572,7 +572,7 @@ Hooks.once("init",()=>{
  game.settings.register(ID,"gmGestureTrail",{name:"S.I.D.E. GM gesture particle trail",hint:"Render a lightweight local particle trail for GM gestures. No additional network traffic; disabled for reduced motion.",scope:"client",config:true,type:Boolean,default:true,onChange:value=>{trailEnabled=!!value;clearTrails();}});
  game.settings.register(ID,"gmGestureStyle",{name:"S.I.D.E. GM gesture style",hint:"Choose how The System appears to everyone when a GM activates the X gesture. Changes apply immediately.",scope:"world",config:true,type:String,choices:GM_GESTURE_STYLES,default:"avatar",onChange:refreshGestureStyles});
  game.settings.register(ID,"gesturePlayerPull",{name:"Allow players to pull cameras with S.I.D.E. gestures",hint:"When disabled, player right-click gestures become ordinary pings. GMs can always pull cameras.",scope:"world",config:true,type:Boolean,default:true});
- game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"GM: normal Foundry mouse controls, Shift-click to pull the view. Players: left-click to ping, right-click to pull. Press X again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:()=>toggle()});
+ game.keybindings.register(ID,"sideGesture",{name:"Toggle S.I.D.E. gesture hand",hint:"GM: normal Foundry mouse controls, Shift-click to pull the view. Players: left-click to ping, right-click to pull. Press X again to dismiss.",editable:[{key:"KeyX"}],repeat:false,onDown:context=>context?.event?.ctrlKey||context?.event?.metaKey||context?.isControl||context?.isMeta?false:toggle()});
  game.keybindings.register(ID,"middleGesture",{name:"Toggle S.I.D.E. middle-finger gesture (GM only)",hint:"Hold the middle-finger pose until pressed again. Works with or without X gesture mode.",editable:[{key:"KeyF"}],restricted:true,repeat:false,onDown:toggleMiddle});
  game.keybindings.register(ID,"dropGesture",{name:"Toggle S.I.D.E. drop hand (GM only)",hint:"Hold the holographic cube until pressed again. Works with or without X gesture mode.",editable:[{key:"KeyG"}],restricted:true,repeat:false,onDown:toggleDrop});
  // Replace the native chevron texture without replacing the native ping class.
@@ -603,7 +603,7 @@ Hooks.once("ready",()=>{
  window.addEventListener("blur",stop);window.addEventListener("pagehide",stop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
  window.addEventListener("pointerout",e=>{if(!e.relatedTarget){lastClient=null;if(active)hideLocal();}},true);
- window.addEventListener("keydown",e=>{if(active&&e.code==="Escape"){e.preventDefault();e.stopImmediatePropagation();stop();}},true);
+ window.addEventListener("keydown",e=>{if(active&&!e.ctrlKey&&!e.metaKey&&e.code==="Escape"){e.preventDefault();e.stopImmediatePropagation();stop();}},true);
  board=document.getElementById("board");
 });
 Hooks.on("canvasReady",()=>{clearScene();board=document.getElementById("board");lastClient=null;});
@@ -612,3 +612,4 @@ Hooks.on("canvasPan",()=>{clearTrails();rebaseMotions();if(active&&lastClient&&!
 Hooks.on("userConnected",(user,connected)=>{if(!connected)removeHand(user.id);});
 
 Hooks.on("updateUser",user=>{const color=userColor(user),hand=hands.get(user.id);if(hand)paintHand(hand.node,user,hand.forceHand);for(const marker of markers)if(marker.userId===user.id)marker.node.style.color=color;});
+

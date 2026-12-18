@@ -4,9 +4,9 @@ import {inventoryView,bagData,universalBagData,displayedInventoryZones,inventory
 const ID="the-system",equip=(id,p,slot)=>{const data=p?bagData(0,p):universalBagData(0);return {...data,_id:id,flags:{[ID]:{...data.flags[ID],inventoryBagEquipped:true,inventoryBagSlot:slot}}};};
 const row=(id,loc,quantity=1)=>({_id:id,name:"Fishing Bait",type:"consumable",system:{quantity,rarity:"common"},flags:{[ID]:{inventoryLocation:loc,inventorySlotPosition:0}}});
 const a={items:[equip("fish","fishing",0),equip("general",null,1),row("back","prepared",30),row("extra","fish",20),row("packed",PACKED_KEY,10)],system:{abilities:{str:{mod:2}}}};
-test("default backpack lists only base backpack and active equipped bags in slot order",()=>{
+test("default backpack lists active storage and six external rack slots, never packed storage",()=>{
  const v=inventoryView(a),w={storage:"prepared"};
- assert.deepEqual(displayedInventoryZones(w,v).map(z=>z.key),["prepared","fish","general"]);
+ assert.deepEqual(displayedInventoryZones(w,v).map(z=>z.key),["prepared","fish","general","external-rope","external-bedroll","external-tool","external-utility","external-torch","external-supplies"]);
  assert.deepEqual(displayedInventoryZones({storage:"packed",showAll:true},v).map(z=>z.key),[PACKED_KEY]);
  assert.deepEqual(displayedInventoryZones({storage:"bag",bagId:"fish",showAll:true},v).map(z=>z.key),["fish"]);
 });
@@ -48,4 +48,14 @@ test("compact actions anchor above the item, flip below near top, and stay in bo
  assert.deepEqual(inventoryActionPosition({left:120,right:200,top:240,bottom:320},p,b),{left:70,top:155});
  assert.deepEqual(inventoryActionPosition({left:0,right:80,top:40,bottom:120},p,b),{left:6,top:125});
  assert.equal(inventoryActionPosition({left:340,right:420,top:450,bottom:530},p,b).left,214);
+});
+
+test("external gear rack is bounded and independently addressable",()=>{
+ const torch={_id:"torch",name:"Torch",type:"loot",system:{quantity:10}};
+ const v=inventoryView({...a,items:[...a.items,torch]});
+ assert.equal(v.where.get("torch"),"external-torch");
+ assert.equal(v.zones.get("external-torch").used,1);
+ assert.equal(v.zones.get("external-torch").capacity,1);
+ assert.equal(displayedInventoryZones({storage:"bag",bagId:"external-torch"},v)[0].key,"external-torch");
+ assert.throws(()=>storageSlotDropPlan(v,a.items[2],"external-torch",0,"torch"),/cannot|fit|storage|slot|compatible/i);
 });
