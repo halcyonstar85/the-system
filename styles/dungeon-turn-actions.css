@@ -1,6 +1,6 @@
 /* Player actions and GM readiness share the expedition HUD palette. */
-.ts-dt-panel{position:fixed;right:clamp(12px,4vw,64px);bottom:112px;z-index:95;width:min(360px,calc(100vw - 24px));max-height:45vh;overflow:auto;background:#142630f5;border:1px solid #56899b;border-radius:8px;color:#dfedf3;box-shadow:0 5px 20px #0008;font-family:inherit;font-size:12px;pointer-events:auto;}
-.ts-dt-panel>header{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#213e4b;padding:8px 10px;color:#99e1f0;}
+.ccs-cs.ts-dt-panel{position:fixed;left:12px;top:80px;right:auto;bottom:auto;width:min(360px,calc(100vw - 24px));height:auto;min-height:0;min-width:0;max-width:calc(100vw - 24px);max-height:45vh;resize:none;overflow:auto;background:#142630f5;border:1px solid #56899b;border-radius:8px;color:#dfedf3;box-shadow:0 5px 20px #0008;font-family:inherit;font-size:12px;pointer-events:auto;}
+.ccs-cs.ts-dt-panel>header{position:sticky;top:0;cursor:move;touch-action:none;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#213e4b;padding:8px 10px;color:#99e1f0;}
 .ts-dt-panel>header button{width:24px;min-width:24px;height:24px;padding:0;}
 .ts-dt-panel [data-dt-body]{padding:9px 10px;}
 .ts-dt-panel.collapsed [data-dt-body]{display:none;}
@@ -14,3 +14,6 @@
 .ts-dt-panel .ts-dt-checked,.ts-dt-gm .ts-dt-row .ts-dt-checked{background:#204b40;color:#a8f1ca;border-color:#63ae89;}
 .ts-dt-panel small{color:#a4bdc8;display:block;line-height:1.3;margin-top:8px;}
 .ts-dt-gm{padding:9px 0;border-top:1px solid #405867;margin-top:8px;}
+
+.ccs-cs.ts-dt-panel.collapsed{height:auto!important;min-height:0;resize:none;}
+.ccs-cs.ts-dt-panel > header > strong{font-size:12px;line-height:1.2;}
