@@ -2,7 +2,7 @@
   "id": "compact-character-sheet",
   "title": "Compact Character Sheet",
   "description": "Compact character sheet and holographic HUD for standard D&D 5e actors, with floating tools, chat, party frames, and ping gestures.",
-  "version": "0.1.56",
+  "version": "0.1.57",
   "compatibility": {
     "minimum": "14",
     "verified": "14"

@@ -134,3 +134,106 @@
 .ts-ah-handle .ts-ah-name{width:100%;white-space:normal;word-break:normal;overflow-wrap:normal;text-wrap:balance;line-height:1.08}
 .ts-ah-handle .ts-ah-name>span{display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .ts-ah-handle>.ts-ah-identity>small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.10em}
+
+/* Inherit the selected interface skin through the same body attribute as
+   the sheet. The portrait menu is mounted separately, so it uses it too. */
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-actor-hud,.ts-ah-portrait-menu){
+ --ah-text:var(--ccs-tone-84,#dce7ef);
+ --ah-bright:var(--ccs-tone-11,#b7cddb);
+ --ah-muted:var(--ccs-tone-77,#b0c1cf);
+ --ah-edge:var(--ccs-tone-55,#647e91);
+ --ah-dark:var(--ccs-tone-28,#152737);
+ --ah-surface:var(--ccs-tone-75,#1a2d3c);
+ --ah-raised:var(--ccs-tone-79,#304b60);
+ --ah-header:linear-gradient(145deg,var(--ah-raised),var(--ah-dark));
+ --ah-control:linear-gradient(145deg,var(--ah-surface),var(--ah-dark));
+ --ah-panel:linear-gradient(150deg,var(--ah-surface),var(--ah-dark));
+ --ah-active:linear-gradient(145deg,var(--ah-raised),var(--ah-surface));
+ --ah-glow:color-mix(in srgb,var(--ah-bright) 20%,transparent);
+ --ah-rule:color-mix(in srgb,var(--ah-edge) 35%,transparent);
+ color:var(--ah-text);
+}
+body[data-ccs-skin="datapad"] :is(.ts-actor-hud,.ts-ah-portrait-menu){
+ --ah-text:#d1ffe0;
+ --ah-bright:#b6ffcf;
+ --ah-muted:#a4d9b5;
+ --ah-edge:#81efad;
+ --ah-dark:#071a12;
+ --ah-surface:#102c1e;
+ --ah-raised:#286c43;
+ --ah-panel:repeating-linear-gradient(0deg,#bcffcb08 0 1px,transparent 1px 4px),linear-gradient(150deg,var(--ah-surface),var(--ah-dark));
+}
+body[data-ccs-skin="leather"] :is(.ts-actor-hud,.ts-ah-portrait-menu){
+ --ah-panel:var(--ccs-leather-surface);
+ --ah-header:var(--ccs-leather-grain),linear-gradient(180deg,#70482d,#452816 65%,#362012);
+ --ah-control:var(--ccs-steel-face);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-panel,.ts-ah-portrait-menu){
+ background:var(--ah-panel);
+ border-color:var(--ah-edge);
+ box-shadow:0 0 12px var(--ah-glow),0 4px 16px #0007;
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) .ts-ah-panel>header{
+ background:var(--ah-header);
+ border-color:var(--ah-rule);
+ box-shadow:inset 0 1px 0 var(--ah-glow);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) .ts-ah-handle::after{
+ box-shadow:0 0 8px var(--ah-glow);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-panel>header strong,.ts-ah-list h4,.ts-ah-rail>nav button.primary){
+ color:var(--ah-bright);
+ text-shadow:0 0 6px var(--ah-glow);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-panel>header small,.ts-ah-use small,.ts-ah-empty,.ts-ah-row .ts-ah-star,.ts-ah-portrait-menu button i){
+ color:var(--ah-muted);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-handle button,.ts-ah-rail>nav button,.ts-ah-panel>header button,.ts-ah-search button,.ts-ah-row .ts-ah-equip){
+ background:var(--ah-control);
+ color:var(--ah-text);
+ border-color:var(--ah-edge);
+ box-shadow:0 2px 6px #0005;
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-tabs,.ts-ah-search input){
+ background:var(--ah-dark);
+ border-color:var(--ah-rule);
+ color:var(--ah-text);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-search,.ts-ah-row){
+ border-color:var(--ah-rule);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-tabs button,.ts-ah-list h4){
+ background:color-mix(in srgb,var(--ah-raised) 42%,transparent);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) .ts-ah-tabs button{
+ color:var(--ah-muted);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-actor-hud,.ts-ah-portrait-menu) button:hover:not(:disabled),
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-rail>nav button.active,.ts-ah-tabs button.active,.ts-ah-equip.equipped){
+ color:var(--ah-text);
+ background:var(--ah-active);
+ border-color:var(--ah-bright);
+ box-shadow:inset 0 0 6px var(--ah-glow);
+ text-shadow:none;
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) .ts-ah-row:hover{
+ background:color-mix(in srgb,var(--ah-raised) 20%,transparent);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-star.selected,.ts-ah-search button.active,.ts-ah-use>.ts-ah-symbol){
+ color:var(--ah-bright);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-actor-hud,.ts-ah-portrait-menu) :is(button,input):focus-visible{
+ outline-color:var(--ah-bright);
+ box-shadow:0 0 6px var(--ah-glow);
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) :is(.ts-ah-list,.ts-ah-tabs){
+ scrollbar-color:var(--ah-edge) transparent;
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) .ts-ah-handle .ts-ah-endturn:disabled{
+ background:var(--ah-dark);
+ border-color:var(--ah-edge);
+ box-shadow:none;
+}
+body[data-ccs-skin]:not([data-ccs-skin="holographic"]) .ts-ah-endturn img{
+ filter:grayscale(1);
+}

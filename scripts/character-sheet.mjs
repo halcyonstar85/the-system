@@ -673,7 +673,7 @@ function fitCharacterScreen(root){
 Hooks.once("ready",()=>window.addEventListener("resize",()=>{for(const w of windows.values())fitCharacterScreen(w.root);}));
 
 
-Hooks.once("init",()=>game.settings.register(ID,"windowSkin",{name:"Interface skin",hint:"Choose the appearance of your compact windows, toolbars and hotbar.",scope:"client",config:true,type:String,choices:SKINS,default:"holographic",onChange:applySkin}));
+Hooks.once("init",()=>game.settings.register(ID,"windowSkin",{name:"Interface skin",hint:"Choose the appearance of your compact windows, mini-HUD, toolbars and hotbar.",scope:"client",config:true,type:String,choices:SKINS,default:"holographic",onChange:applySkin}));
 Hooks.once("ready",()=>applySkin(game.settings.get(ID,"windowSkin")));
 
 Hooks.once("init",()=>game.settings.register(ID,"hpDisplayStyle",{name:"HP display style",hint:"Choose hearts representing 10 HP each or the standard liquid health bar.",scope:"client",config:true,type:String,choices:{hearts:"Hearts",tube:"Standard"},default:"hearts",onChange:()=>{for(const w of windows.values())paint(w);}}));
