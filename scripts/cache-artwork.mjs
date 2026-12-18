@@ -1,4 +1,5 @@
 const ROOT = "modules/the-system/assets/caches/";
+const CONTAINMENT_ROOT = ROOT + "containment/";
 const DEFAULTS = new Set(["", "icons/svg/item-bag.svg", "icons/svg/mystery-man.svg"]);
 
 const ARTWORK = Object.freeze({
@@ -21,13 +22,15 @@ const ARTWORK = Object.freeze({
  ascension: "ascension"
 });
 
+const CHEST_ARTWORK = new Set(["sealed", ...Object.values(ARTWORK)].map(name => ROOT + name + ".webp"));
+
 export function cacheArtwork(kind) {
  const name = Object.hasOwn(ARTWORK, kind) ? ARTWORK[kind] : "sealed";
- return ROOT + name + ".webp";
+ return CONTAINMENT_ROOT + name + ".webp";
 }
 
 export function hasDefaultCacheArtwork(img) {
- return DEFAULTS.has(img ?? "");
+ return DEFAULTS.has(img ?? "") || CHEST_ARTWORK.has(img);
 }
 
 export function cacheArtworkOverride(item) {

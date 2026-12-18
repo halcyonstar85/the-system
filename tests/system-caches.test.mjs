@@ -86,11 +86,12 @@ test("legacy index projection failures fall back to full documents",async()=>{
 
 test("caches use category artwork and existing custom icons are preserved",()=>{
  const icon=kind=>cacheData({kind}).img;
- assert.match(icon("book"),/assets\/caches\/book\.webp$/);
+ assert.match(icon("book"),/assets\/caches\/containment\/book\.webp$/);
  assert.notEqual(icon("book"),icon("error"));
  assert.equal(icon("equipment"),icon("armor"));
  const old={...cacheData({kind:"book"}),img:"icons/svg/item-bag.svg"};
  assert.equal(storageItemArtwork(old),icon("book"));
+ assert.equal(storageItemArtwork({...old,img:"modules/the-system/assets/caches/book.webp"}),icon("book"));
  const custom="worlds/my-world/custom-book.webp";
  assert.equal(storageItemArtwork({...old,img:custom}),custom);
  assert.equal(storageItemArtwork({type:"loot",img:"icons/svg/item-bag.svg"}),"icons/svg/item-bag.svg");
