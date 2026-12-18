@@ -1,4 +1,4 @@
-import {ID,CACHE_FLAG,ACH_FLAG,ERROR_CAPACITY,KINDS,TIERS,BUILTINS,clone,flag,quantity,cacheFlag,cacheSpec,cacheData,cleanItem,checkedQuantity,occupied,depositRows,withdrawRows,matchesReward,awardInto,title} from "./system-cache-model.mjs";
+import {ID,CACHE_FLAG,ACH_FLAG,ERROR_CAPACITY,KINDS,TIERS,BUILTINS,clone,flag,quantity,cacheFlag,cacheSpec,cacheData,cleanItem,checkedQuantity,occupied,depositRows,withdrawRows,matchesReward,loadCacheRewardRows,awardInto,title} from "./system-cache-model.mjs";
 import {cacheInventoryTransaction,catalog,materialData} from "./professions.mjs";
 import {MATERIAL_FAMILIES,materialFamilies} from "./material-families.mjs";
 import {inventoryView,PACKED_KEY,packedTransferAccess,inventoryJob,isInventoryItem,isEquippedStorageBag,INVENTORY_DRAG_MIME,readStorageDrag} from "./inventory-storage.mjs";
@@ -13,7 +13,6 @@ function character(a){if(!a?.isOwner||a.type!=="character"||a.getFlag(ID,"draft"
 function accessible(item){const a=item?.actor;if(!a||inventoryJob(a))return false;const loc=inventoryView(a).where.get(item.id);return loc===PACKED_KEY?packedTransferAccess(a):!!loc&&!["equipped","bag","inactive"].includes(loc);}
 function actualCache(a,id){const item=a.items.get(id),spec=cacheFlag(item);if(!item||!spec||!accessible(item)||quantity(item)!==1)throw Error("Cache is unavailable. Check its inventory location.");return {item,spec};}
 function rowFor(tx,item){return tx.items.find(row=>row._id===item.id)??item.toObject();}
-const indexFields=["type","system.type.value","system.rarity","system.rarities","system.source.rules","flags.the-system.consumable","flags.the-system.material","flags.the-system.materialDefinition","flags.the-system.gmOnly","flags.the-system.systemCache","flags.the-system.inventoryBag","flags.the-system.inventoryStarterBackpack","flags.the-system.inventoryBaseBackpack","flags.the-system.artisanKit","flags.the-system.potionBelt","flags.the-system.meal","flags.the-system.potion","flags.the-system.rewardTier","flags.the-system.fishingGear","flags.the-system.materialDefinition.rune"];
 function candidateKey(item,pack){const p=flag(item,"consumable");return p?.key??(p?.kind==="recipe"?"recipe:"+p.recipe:p?.kind==="ascension"?"ascension:"+p.cls+":"+p.name:null)??(item.type+":"+item.name+":"+itemRarity(item,true));}
 function eligiblePack(pack,spec){
  if(pack.documentName!=="Item")return false;
@@ -38,8 +37,8 @@ async function rewards(spec){
  }
  const map=new Map();
  for(const pack of [...game.packs].filter(p=>eligiblePack(p,spec))){
-  let index;try{index=await pack.getIndex({fields:indexFields});}catch(e){console.warn(ID,"Cache index unavailable",pack.collection,e);continue;}
-  for(const row of index){if(!matchesReward(row,spec)||spec.kind==="recipe"&&flag(row,"consumable")?.source==="starter")continue;const key=candidateKey(row,pack);if(!map.has(key))map.set(key,{pack,id:row._id});}
+  let rows;try{rows=await loadCacheRewardRows(pack);}catch(e){console.warn(ID,"Cache reward pack unavailable",pack.collection,e);continue;}
+  for(const row of rows){if(!matchesReward(row,spec)||spec.kind==="recipe"&&flag(row,"consumable")?.source==="starter")continue;const key=candidateKey(row,pack);if(!map.has(key))map.set(key,{pack,id:row.id??row._id});}
  }
  const pool=[...map.values()],out=[];
  // Keep the matching pool reusable; resolve and revalidate each actual source.
@@ -48,7 +47,7 @@ async function rewards(spec){
   if(!doc||!matchesReward(doc,spec)){pool.splice(at,1);continue;}
   out.push(cleanItem(doc,1));
  }
- if(out.length!==spec.count)throw Error("No matching "+KINDS[spec.kind].toLowerCase()+" rewards are available. Rebuild the relevant compendiums; cache retained.");
+ if(out.length!==spec.count)throw Error("No matching "+KINDS[spec.kind].toLowerCase()+" rewards are available. Check the matching compendiums and rarity; cache retained.");
  return out;
 }
 function serial(a,fn){const prev=queues.get(a.uuid)??Promise.resolve(),next=prev.catch(()=>{}).then(fn);queues.set(a.uuid,next);return next.finally(()=>{if(queues.get(a.uuid)===next)queues.delete(a.uuid);});}

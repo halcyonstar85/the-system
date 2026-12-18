@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {ID,CACHE_FLAG,ACH_FLAG,BUILTINS,cacheData,cacheSpec,cacheFlag,cleanItem,depositRows,withdrawRows,occupied,matchesReward,qualifiesCraft,awardInto} from "../scripts/system-cache-model.mjs";
+import {ID,CACHE_FLAG,ACH_FLAG,BUILTINS,cacheData,cacheSpec,cacheFlag,cleanItem,depositRows,withdrawRows,occupied,matchesReward,loadCacheRewardRows,qualifiesCraft,awardInto} from "../scripts/system-cache-model.mjs";
 import {inventoryView,acquisitionPlan,stackSize,slotCost,sameInventoryStack} from "../scripts/inventory-storage.mjs";
 const item=(name,type="loot",q=1,rarity="common",extra={})=>({name,type,system:{quantity:q,rarities:[rarity],source:{rules:"2014"}},flags:{[ID]:extra}});
 test("sealed and persistent caches each consume one nonstackable inventory slot",()=>{
@@ -54,4 +54,32 @@ test("achievement records and reward allocation happen together, only once",()=>
  assert.equal(awardInto(tx,actor,"web-of-regret",d),null);assert.equal(tx.added.length,1);
  const crafted=item("Masterwork","weapon",1,"legendary",{masterwork:true});
  assert(qualifiesCraft({output:crafted}));assert(!qualifiesCraft({output:item("Ordinary","weapon",1,"legendary")}));assert(!qualifiesCraft({output:item("Masterwork","weapon",1,"veryRare",{masterwork:true})}));
+});
+
+test("skill-book lookup avoids projecting nested fields through legacy scalar data",async()=>{
+ const legacy={...item("Skill Book","consumable",1,"rare",{consumable:{kind:"book"}}),_id:"legacy"};
+ legacy.system.source=1;
+ const revised={...item("Revised Book","consumable",1,"rare",{consumable:{kind:"book"}}),_id:"revised"};
+ revised.system.source.rules="2024";
+ const pack={
+  getIndex:async({fields})=>{
+   assert(fields.includes("system.source"));
+   assert(!fields.some(field=>field.startsWith("system.source.")));
+   assert(!fields.some(field=>field.startsWith("flags.the-system.materialDefinition.")));
+   return [legacy,revised];
+  },
+  getDocuments:async()=>assert.fail("A successful index lookup should not load full documents")
+ };
+ const rows=await loadCacheRewardRows(pack);
+ assert.deepEqual(rows.filter(row=>matchesReward(row,{kind:"book",rarity:"rare"})),[legacy]);
+});
+
+test("legacy index projection failures fall back to full documents",async()=>{
+ const doc={...item("Skill Book","consumable",1,"rare",{consumable:{kind:"book"}}),id:"book"};
+ const pack={
+  getIndex:async()=>{throw Error("Cannot use 'in' operator to search for 'rules' in 1");},
+  getDocuments:async()=>[doc]
+ };
+ assert.deepEqual(await loadCacheRewardRows(pack),[doc]);
+ await assert.rejects(loadCacheRewardRows({...pack,getIndex:async()=>{throw Error("Permission denied");}}),/Permission denied/);
 });

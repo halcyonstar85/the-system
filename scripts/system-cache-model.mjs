@@ -47,6 +47,25 @@ export function withdrawRows(rows,index,q){
  if(!Number.isSafeInteger(index)||index<0||index>=rows.length)throw Error("Stored item no longer exists.");
  const next=clone(rows),row=next[index];q=checkedQuantity(q,quantity(row));const reward=cleanItem(row,q);row.system.quantity-=q;if(!row.system.quantity)next.splice(index,1);return {next,reward};
 }
+const REWARD_INDEX_FIELDS=[
+ "type","system.type","system.rarity","system.rarities","system.source",
+ "flags.the-system.consumable","flags.the-system.material","flags.the-system.materialDefinition",
+ "flags.the-system.gmOnly","flags.the-system.systemCache","flags.the-system.inventoryBag",
+ "flags.the-system.inventoryStarterBackpack","flags.the-system.inventoryBaseBackpack",
+ "flags.the-system.artisanKit","flags.the-system.potionBelt","flags.the-system.meal",
+ "flags.the-system.potion","flags.the-system.rewardTier","flags.the-system.fishingGear"
+];
+
+export async function loadCacheRewardRows(pack){
+ try {
+  return await pack.getIndex({fields:REWARD_INDEX_FIELDS});
+ } catch(error) {
+  // An existing index field may still traverse a legacy scalar on Foundry v14.
+  if(!String(error?.message).includes("Cannot use 'in' operator"))throw error;
+  return pack.getDocuments();
+ }
+}
+
 export function matchesReward(item,spec){
  const f=item.flags?.[ID]??{},s=item.system??{},type=item.type,p=f.consumable,k=spec.kind;
  if(f.systemCache||f.gmOnly||f.inventoryStarterBackpack||f.inventoryBaseBackpack||s.source?.rules==="2024"||!isInventoryItem(item))return false;
