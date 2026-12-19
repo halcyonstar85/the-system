@@ -4,7 +4,7 @@ import {useCreatureAvatar} from "./creature-art.mjs";
 import {registerWindow,raiseWindow,windowViewport} from "./window-manager.mjs";
 import {activityRoll,drawActivity} from "./expedition-activity.mjs";
 import {dungeonReadyRows,dungeonReadyHTML,bindDungeonControls,beginDungeonAdvance,endDungeonAdvance,syncDungeonTurn} from "./dungeon-turn-actions.mjs";
-import {roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
+import {DUNGEON_ACTIONS,roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
 import {findExpeditionRoute,findImportedExpeditionRoute,expeditionDestinationFree} from "./expedition-movement.mjs";
 import {ROOM_GUIDES} from "./expedition-room-guides.mjs";
 import {SCENARIOS,MISSION_LABELS,chooseScenario,composeScenario} from "./expedition-scenarios.mjs";
@@ -20,6 +20,8 @@ import {miningNodeMaterial} from "./mining-talents.mjs";
 import {materialLevel,rankForMaterialLevel} from "./harvesting-foundation.mjs";
 import {ROLE_FLAG} from "./progression-loot.mjs";
 import {createExpeditionQuest,issueExpeditionQuest,updateExpeditionObjective,expeditionObjectiveProgress,OBJECTIVE_STATES} from "./quests.mjs";
+import {attachManualExpedition,configureExpedition,editManualRoom,drawManualRoom,unlinkManualRoom,locateManualRoom,manualMapHTML,configureManualObjectives} from "./manual-expedition.mjs";
+import {roomRegion} from "./manual-expedition-model.mjs";
 
 const ID="the-system", FLAG="expedition", G=100, W=58,H=34;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -177,7 +179,8 @@ function detail(plan,r,{live=false}={}){
  const resources=n.map(n=>n.name+" · "+(n.kind==="botanical"?"Harvesting":n.kind==="mining"?"Mining":"Fishing")+" rank "+(n.data.rank??1)+" · "+n.data.uses+" shared attempts");
  const config=plan.puzzle?.room===r.id?plan.puzzle:null;const authored=(plan.challenges??[]).filter(x=>x.room===r.id).map(x=>x.name+" — "+x.prompt+"\nGM solution: "+x.order.map(i=>x.controls[i]).join(" → ")+"\nSuccess: "+x.success+"\nFailure: "+x.failure).join("\n\n");
  const puzzle=config?section("Interactive puzzle",config.name+" — "+({signal:"Signal Synchronization",circuit:"Circuit Restoration",cipher:"Cipher Lock",crate:"Smashable Crate",whack:"Whack-a-Mole"}[config.type]??config.type)+". Use the placed puzzle tile; the alternative approach in the GM notes remains available."):"";
- return '<h2>'+esc(r.name)+'</h2>'+section("Read aloud",r.text)+section("Physical features & map dressing",r.features)+section("What is happening — GM only",r.gm)+section("Running this area",r.actions)+section("NPC dialogue",r.dialogue)+section("Checks & consequences",r.checks)+section("Outcomes & alternatives",r.outcomes)+puzzle+section("Authored puzzle",authored)+section("Map dimensions & connections",(zone?zone.w*5+" × "+zone.h*5+" feet. ":"")+(exits.length?"Connected to: "+exits.join("; ")+".":"No other tracked room connections."))+section(live?"Creatures currently here":"Initial creatures",groups.size?[...groups].map(([name,count])=>count+" × "+name).join("; ")+(live?"":" — check current positions before narrating any creature presence."):"None")+section("Configured resources",resources.length?resources.join("\n"):"None");
+ const map=section("Map dimensions & connections",(zone&&Number.isFinite(zone.w)?zone.w*5+" × "+zone.h*5+" feet. ":"")+(exits.length?"Connected to: "+exits.join("; ")+".":"No other tracked room connections."));
+ return '<h2>'+esc(r.name)+'</h2>'+section("Read aloud",r.text)+section("Physical features & map dressing",r.features)+section("What is happening — GM only",r.gm)+section("Running this area",r.actions)+section("NPC dialogue",r.dialogue)+section("Checks & consequences",r.checks)+section("Outcomes & alternatives",r.outcomes)+puzzle+section("Authored puzzle",authored)+map+(plan.manualMap?"":section(live?"Creatures currently here":"Initial creatures",groups.size?[...groups].map(([name,count])=>count+" × "+name).join("; ")+(live?"":" — check current positions before narrating any creature presence."):"None")+section("Configured resources",resources.length?resources.join("\n"):"None"));
 }
 async function refreshAuthoredRoomGuides(j){
  gm();const p=foundry.utils.deepClone(j.getFlag(ID,FLAG)),guide=ROOM_GUIDES[p.scenarioId];
@@ -260,9 +263,9 @@ async function build(plan){
   ui.notifications.info(resourceReport.total+" functional resource nodes verified.");return {scene,journal};
  }catch(e){if(!questCreated){if(scene)await scene.delete().catch(console.error);if(journal)await journal.delete().catch(console.error);for(const a of createdActors)await a.delete().catch(console.error);}else console.error(ID,"Expedition created but linking failed",scene?.id,journal?.id);throw e;}
 }
-function linked(){const scene=canvas?.scene,j=game.journal.get(scene?.getFlag(ID,"expeditionJournal"));return j?.getFlag(ID,FLAG)?j:null;}
-function plans(){return [...game.journal].filter(j=>j.getFlag(ID,FLAG)?.sceneId&&game.scenes.get(j.getFlag(ID,FLAG).sceneId));}
-function positionRoom(p,t){return t?roomAtPoint(p,tokenOrigin(t,p)):null;}
+function linked(){const scene=canvas?.scene,j=game.journal.get(scene?.getFlag(ID,"expeditionJournal"));return scene&&j?.getFlag(ID,FLAG)?.sceneId===scene.id?j:null;}
+function plans(){return [...game.journal].filter(j=>{const sceneId=j.getFlag(ID,FLAG)?.sceneId;return sceneId&&game.scenes.get(sceneId)?.getFlag(ID,"expeditionJournal")===j.id;});}
+function positionRoom(p,t){return t?roomAtPoint(p,tokenOrigin(t,p),t.parent):null;}
 function liveToken(p,e){if(!e)return null;const tokens=game.scenes.get(p.sceneId)?.tokens;return tokens?.get(e.tokenId)??[...tokens??[]].find(t=>t.getFlag(ID,"expeditionEntity")===e.id)??null;}
 function alive(t){return !!t?.actor&&Number(t.actor.system?.attributes?.hp?.value)>0;}
 function adjacent(p,r,territory=null){return p.layout.paths.filter(x=>x.patrol!==false&&(x.a===r||x.b===r)).map(x=>x.a===r?x.b:x.a).filter(x=>!territory||territory.includes(x));}
@@ -334,17 +337,18 @@ export function defenseActivity(p,hostiles,position,step){
  if(d.progress===d.turns)events.push("Thirty minutes elapsed. Verify the device stayed intact and uninterrupted before confirming the objective.");
  return events;
 }
-async function advance(j,p,noise,room,worldClock,searches=[]){
+async function advance(j,p,noise,room,worldClock,searches=[],manualNote=null){
  if(p.status==="completed")throw Error("Continue to the next map.");if(p.status==="closed")throw Error("The expedition clearance window has expired.");
  if(p.pending)throw Error("Resolve or dismiss the existing movement first.");
  if(p.defense?.active&&p.defense.progress>=p.defense.turns)throw Error("Defense timer complete. Confirm clearance or reset the interrupted device.");
  if(game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===p.sceneId))throw Error("Finish combat before advancing exploration time.");
- const {a,b,r,apex:apexCheck,kind}=activityRoll(noise),apex=p.enemies.find(e=>e.id===p.bossId);
- p.turn++;p.noise=noise;p.partyRoom=room;const events=[];let category="Quiet";
+ const manual=manualNote!==null,activity=manual?null:activityRoll(noise),apex=p.enemies.find(e=>e.id===p.bossId);
+ p.turn++;p.noise=noise;p.partyRoom=room;const events=manualNote?[manualNote]:[];let category=manual?"Manual turn":"Quiet";
  if(p.status==="cleared"){category="Cleared";events.push("The anomaly is extinguished. Exploration and gathering may continue until the portal closes.");}
  else if(p.defense?.active){
-  category="Stabilizer defense";const threats=p.enemies.filter(e=>e.role!=="npc"&&alive(liveToken(p,e)));events.push(...defenseActivity(p,threats,e=>positionRoom(p,liveToken(p,e)),(e,target)=>{const from=positionRoom(p,liveToken(p,e)),to=nextRoom(p,from,target);return to!==from?{entity:e.id,from,to}:null;}));
- }else{
+  category="Stabilizer defense";const threats=p.enemies.filter(e=>e.role!=="npc"&&alive(liveToken(p,e)));events.push(...defenseActivity(p,threats,e=>positionRoom(p,liveToken(p,e)),(e,target)=>{if(manual)return null;const from=positionRoom(p,liveToken(p,e)),to=nextRoom(p,from,target);return to!==from?{entity:e.id,from,to}:null;}));
+ }else if(activity){
+ const {apex:apexCheck,kind}=activity;
  if(apexCheck){
   const behavior=roll();category="Apex activity";
   if(alive(liveToken(p,apex))){
@@ -372,8 +376,9 @@ async function advance(j,p,noise,room,worldClock,searches=[]){
  }
  if(p.pending)events.push("Proposed movement: room "+p.pending.from+" → room "+p.pending.to+".");
  if(p.status==="cleared"&&p.turn>=(p.portalClosesTurn??Infinity)){p.status="closed";events.push("The 24-hour expedition window has expired; close the portal manually.");}
- p.lastActivity={turn:p.turn,dice:[a,...(b===null?[]:[b])],category,description:events.filter(Boolean).join(" ")};
- p.log=["Turn "+p.turn+" · d6 "+a+(b?" / "+b:"")+" · "+p.lastActivity.description,...p.log].slice(0,100);
+ const dice=activity?[activity.a,...(activity.b===null?[]:[activity.b])]:[];
+ p.lastActivity={turn:p.turn,dice,category,description:events.filter(Boolean).join(" ")||"Turn recorded."};
+ p.log=["Turn "+p.turn+(dice.length?" · d6 "+dice.join(" / "):"")+" · "+p.lastActivity.description,...p.log].slice(0,100);
  await j.setFlag(ID,FLAG,p);
  try{const reports=await game.modules.get(ID).api?.completeDungeonForaging?.(game.scenes.get(p.sceneId),p.turn,{plan:p,searches});if(reports?.length){p.log=[...reports.map(s=>"Turn "+p.turn+" · "+s),...p.log].slice(0,100);await j.setFlag(ID,FLAG,p);}}catch(e){console.warn(ID,"Foraging resolution",e);ui.notifications.warn("Dungeon turn advanced; check pending foraging actions.");}
  if(worldClock){try{await game.time.advance(600);}catch(e){ui.notifications.warn("Dungeon turn saved; world clock advance failed. Adjust time manually.");}}
@@ -419,28 +424,38 @@ function paintTracker(){
  const w=tracker,p=trackerPlan();if(!w?.root.isConnected||!p)return;
  const scene=game.scenes.get(p.sceneId);if(!scene){w.root.querySelector("[data-exp-body]").textContent="This expedition scene no longer exists.";return;}
  const boss=p.enemies.find(e=>e.id===p.bossId),t=liveToken(p,boss),loc=positionRoom(p,t),last=p.lastActivity,move=p.pending,entity=move&&p.enemies.find(e=>e.id===move.entity),mt=move&&liveToken(p,entity);
- if(!p.rooms.some(r=>r.id===w.room))w.room=p.partyRoom??p.rooms[0].id;
+ if(w.room!=null&&!p.rooms.some(r=>r.id===w.room))w.room=p.rooms.find(r=>r.id===p.partyRoom)?.id??p.rooms[0]?.id??null;
  const room=p.rooms.find(r=>r.id===w.room);
+ const manualTurns=!!p.tracker?.manualTurns,active=["active","cleared"].includes(p.status),manual=p.manualMap;
  const heading=(label,value,cls="")=>'<div><small>'+esc(label)+'</small><strong class="'+cls+'">'+esc(value)+'</strong></div>';
  const body=w.root.querySelector("[data-exp-body]"),scroll=body.scrollTop;
- const activity=last?'<div class="ts-exp-event '+(/apex|patrol/i.test(last.category)?"threat":"")+'"><div class="ts-exp-event-head"><strong>'+esc(last.category.toUpperCase())+'</strong><small>Turn '+last.turn+' · d6 '+esc(last.dice.join(" / "))+'</small></div><p>'+esc(last.description)+'</p></div>':p.log.length?'<div class="ts-exp-event"><p>'+esc(p.log[0])+'</p></div>':'<div class="ts-exp-event"><small>Ready for the next dungeon turn.</small></div>';
- body.innerHTML='<div class="ts-exp-title"><b>'+esc(p.name)+'</b><small>'+esc(p.biome+" · "+p.mission+" · "+p.difficulty)+'</small></div>'+
- '<div class="ts-exp-stats">'+heading("Dungeon turn",String(p.turn).padStart(2,"0"),"cyan")+heading("Elapsed time",Math.floor(p.turn/6)+"h "+(p.turn%6*10)+"m","cyan")+heading("Apex location",alive(t)?(loc?"Room "+loc:"Corridor"):"Defeated / missing")+heading("Apex awareness",p.awareness??"Unaware","amber")+'</div>'+
- '<div class="ts-exp-map">'+blueprint(p,true,w.room)+'</div><div class="ts-exp-legend"><span><i class="fas fa-circle" style="color:#e98185"></i> Apex</span><span><i class="fas fa-circle" style="color:#e59a83"></i> Enemy</span><span><i class="fas fa-circle-dot" style="color:#7ed9ee"></i> Party</span><span><i class="fas fa-diamond" style="color:#e7bf74"></i> Resource</span></div>'+
- '<div class="ts-exp-field"><label>Party / disturbance room</label><select data-exp-field="room">'+choices(p.rooms.map(r=>[r.id,r.id+" · "+r.name+(r.elevation==null?"":" ["+r.elevation+" ft]")]),w.room)+'</select></div>'+
+ const activity=last?'<div class="ts-exp-event '+(/apex|patrol/i.test(last.category)?"threat":"")+'"><div class="ts-exp-event-head"><strong>'+esc(last.category.toUpperCase())+'</strong><small>Turn '+last.turn+(last.dice?.length?' · d6 '+esc(last.dice.join(" / ")):"")+'</small></div><p>'+esc(last.description)+'</p></div>':"";
+ const rooms=p.rooms.map(r=>[r.id,r.id+" · "+r.name+(p.cleared.includes(r.id)?" ✓":"")+(r.elevation==null?"":" ["+r.elevation+" ft]")]);
+ const map=manual?manualMapHTML(scene,p,w.room):'<div class="ts-exp-map">'+blueprint(p,true,w.room)+'</div><div class="ts-exp-legend"><span><i class="fas fa-circle" style="color:#e98185"></i> Apex</span><span><i class="fas fa-circle" style="color:#e59a83"></i> Enemy</span><span><i class="fas fa-circle-dot" style="color:#7ed9ee"></i> Party</span><span><i class="fas fa-diamond" style="color:#e7bf74"></i> Resource</span></div>';
+ const setup='<div class="ts-exp-actions">'+tb("setup","Configure Dungeon")+(manual?tb("toggle-active",active?"Pause Tracking":"Start Tracking"):"")+
+ (canvas?.scene&&canvas.scene.id!==scene.id&&!linked()?tb("setup-scene","Set Up Viewed Scene"):"")+'</div>';
+ const region=manual?roomRegion(scene,room):null;
+ const roomTools=manual?'<div class="ts-exp-actions">'+tb("draw-room","Draw Room")+tb("link-room","Link Scene Region")+(room?tb("edit-room","Edit Room"):"")+
+ (region?tb("locate-room","Show on Map")+tb("edit-region","Edit Region Shape"):"")+tb("party-here",room?"Set Party Here":"Set Party Outside Rooms")+'</div>':"";
+ const manualObjectives=manual&&p.objectives.length?'<div class="ts-exp-event"><strong>Objectives</strong><ul class="ts-exp-objectives">'+p.objectives.map(o=>'<li>'+esc((p.objectiveState[o.id]?"✓ ":"")+o.text)+'</li>').join("")+'</ul></div>':"";
+ body.innerHTML='<div class="ts-exp-title"><b>'+esc(p.name)+'</b><small>'+esc(manual?scene.name+" · "+(active?"Tracking":"Paused"):[p.biome,p.mission,p.difficulty].join(" · "))+'</small></div>'+setup+
+ (manual&&p.brief?'<details data-exp-detail="overview" '+(w.details.has("overview")?"open":"")+'><summary>GM Overview</summary><p>'+esc(p.brief)+'</p></details>':"")+
+ '<div class="ts-exp-stats">'+heading("Dungeon turn",String(p.turn).padStart(2,"0"),"cyan")+heading("Elapsed time",Math.floor(p.turn/6)+"h "+(p.turn%6*10)+"m","cyan")+
+ (manual?heading("Party location",p.rooms.find(r=>r.id===p.partyRoom)?.name??"Outside tracked rooms"):heading("Apex location",alive(t)?(loc?"Room "+loc:"Corridor"):"Defeated / missing")+heading("Apex awareness",p.awareness??"Unaware","amber"))+'</div>'+
+ '<div class="ts-exp-field"><label>Room</label><select aria-label="Room" data-exp-field="room">'+choices(manual?[["","Outside tracked rooms"],...rooms]:rooms,w.room??"")+'</select></div>'+roomTools+map+
  '<div class="ts-exp-field"><label>Noise level</label><div class="ts-exp-noise">'+["Quiet","Normal","Loud","Extreme"].map(n=>tb("noise-"+n,n,'aria-pressed="'+(w.noise===n)+'" class="'+(w.noise===n?"selected":"")+'"')).join("")+'</div></div>'+
  (p.defense?'<div class="ts-exp-event"><strong>STABILIZER DEFENSE</strong><p>'+esc(p.defense.completed?"Complete":p.defense.active?p.defense.progress+" / "+p.defense.turns+" turns · "+p.defense.progress*10+" minutes":"Inactive — prepare defenses or clear threats first.")+'</p><div class="ts-exp-actions">'+(!p.defense.active&&!p.defense.completed&&p.status==="active"?tb("defense-start","Start Defense"):"")+(p.defense.active?tb("defense-reset","Interrupt / Reset Device"):"")+'</div></div>':"")+
- dungeonReadyHTML(scene,p)+tb("turn","Advance Dungeon Turn",'class="ts-exp-primary" '+(move||p.status==="closed"||p.status==="completed"||p.defense?.active&&p.defense.progress>=p.defense.turns?"disabled":""))+
- '<div class="ts-exp-event"><strong>RESOURCE ACTIONS</strong><p>Search Area prompts a standard Nature check when ready; discoveries are revealed in that character’s current room when the turn advances. Gather through existing resource interactions before marking ready.</p>'+Object.values(scene.getFlag(ID,"foragingTurns")??{}).filter(r=>r.turn===p.turn&&r.pending).map(r=>'<small>'+esc(scene.tokens.get(r.pending.tokenId)?.name??"Character")+' · '+esc(r.pending.mode==="manifest"?"Resource exploit":"Search Area")+' queued</small>').join("<br>")+"</div>"+
+ dungeonReadyHTML(scene,p)+tb("turn",manualTurns?"Record Dungeon Turn":"Advance Dungeon Turn",'class="ts-exp-primary" '+(move||!active||expeditionInCombat(scene)||p.defense?.active&&p.defense.progress>=p.defense.turns?"disabled":""))+
+ '<div class="ts-exp-event"><strong>RESOURCE ACTIONS</strong><p>'+esc(p.tracker?.manualSearch?"The GM resolves searches and surveys.":(manual?"Nature Survey":"Search Area")+" prompts a Nature check when ready. Resource discoveries are checked in the character’s current room when the turn advances.")+'</p>'+Object.values(scene.getFlag(ID,"foragingTurns")??{}).filter(r=>r.turn===p.turn&&r.pending).map(r=>'<small>'+esc(scene.tokens.get(r.pending.tokenId)?.name??"Character")+' · '+esc(r.pending.mode==="manifest"?"Resource exploit":"Search Area")+' queued</small>').join("<br>")+"</div>"+
   activity+
  (p.markers??[]).map((m,i)=>({m,i})).filter(({m})=>m.room===w.room&&m.kind==="loot").map(({m,i})=>'<div class="ts-exp-event"><strong>'+esc(m.name)+'</strong><p>'+esc(m.notes)+'</p>'+(p.claimedLoot?.includes(i)?"<small>Claimed</small>":tb("loot-"+i,"Mark Loot Claimed"))+'</div>').join("")+
  (p.challenges??[]).filter(x=>x.room===w.room).map(x=>'<div class="ts-exp-event"><strong>'+esc(x.name)+'</strong><p>'+esc(p.challengeState?.[x.id]?.solved?x.success:"Puzzle ready · choose the players’ actions") +'</p>'+tb("challenge-"+x.id,p.challengeState?.[x.id]?.solved?"Review Puzzle":"Operate Puzzle")+'</div>').join("")+
  (p.nextJournalId?tb("next-chapter","Continue to Next Map",p.status==="completed"? "": "disabled"):"")+(p.previousJournalId&&p.status==="cleared"?tb("return-portal","Return to Forest Map"):"")+
  (p.entry?tb("place-party","Place Party at Entry"):"")+
  (move?'<div class="ts-exp-pending"><b>'+esc(entity?.label||entity?.name||"Creature")+'</b><small>Proposed movement: Room '+move.from+' → Room '+move.to+'</small><div class="ts-exp-actions">'+tb("move","Confirm Automatic Move",!alive(mt)||positionRoom(p,mt)!==move.from||mt.locked||expeditionInCombat(scene)?"disabled":"")+tb("manual-move","Confirm Manual Move")+tb("dismiss","Dismiss Move")+'</div></div>':"")+
- '<div class="ts-exp-actions">'+tb("run-room","Run Room "+w.room)+tb("objective","Objectives / Clearance")+tb("journal","GM Journal")+tb("issue","Issue Quest")+'</div>'+
- '<details data-exp-detail="room" '+(w.details.has("room")?"open":"")+'><summary>Room '+w.room+' · '+esc(room?.name??"")+'</summary><div class="ts-exp-room">'+(room?detail(p,room,{live:true}):"")+'</div></details>'+
- '<details data-exp-detail="settings" '+(w.details.has("settings")?"open":"")+'><summary>Expedition controls</summary><div class="ts-exp-field"><label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Puzzle: '+(p.puzzleTileId?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":"Not placed")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+'<p>Resources: '+(p.nodes??[]).filter(n=>!!resourceTile(scene,n)?.getFlag(ID,resourceFlag(n))).length+' / '+(p.nodes??[]).length+' configured tiles. Deselect tokens for GM inspection.</p>'+tb("repair-resources","Verify / Repair Resource Nodes")+(p.authored&&!p.imported&&p.rooms.some(r=>!r.guideVersion)?tb("expand-guides","Expand Room Journals"):"")+tb("art","Remove GM Blueprint")+'</details>'+
+ '<div class="ts-exp-actions">'+(room?tb("run-room","Run Room "+w.room):"")+tb("objective",manual?"Edit Objectives":"Objectives / Clearance")+tb("log-event","Log Event")+tb("journal","GM Journal")+(manual?"":tb("issue","Issue Quest"))+'</div>'+manualObjectives+
+ (room?'<details data-exp-detail="room" '+(w.details.has("room")?"open":"")+'><summary>Room '+w.room+' · '+esc(room.name)+'</summary><div class="ts-exp-room">'+detail(p,room,{live:true})+(manual?tb("unlink-room","Remove Room From Tracker"):"")+'</div></details>':"")+
+ (manual?"":'<details data-exp-detail="settings" '+(w.details.has("settings")?"open":"")+'><summary>Expedition controls</summary><div class="ts-exp-field"><label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Puzzle: '+(p.puzzleTileId?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":"Not placed")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+'<p>Resources: '+(p.nodes??[]).filter(n=>!!resourceTile(scene,n)?.getFlag(ID,resourceFlag(n))).length+' / '+(p.nodes??[]).length+' configured tiles. Deselect tokens for GM inspection.</p>'+tb("repair-resources","Verify / Repair Resource Nodes")+(p.authored&&!p.imported&&p.rooms.some(r=>!r.guideVersion)?tb("expand-guides","Expand Room Journals"):"")+tb("art","Remove GM Blueprint")+'</details>')+
  '<details data-exp-detail="history" '+(w.details.has("history")?"open":"")+'><summary>Activity log ('+p.log.length+')</summary><ol class="ts-exp-log">'+p.log.slice(0,30).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol></details>';
  body.scrollTop=scroll;w.root.querySelector("[data-exp-state]").textContent=w.working?"WORKING":"CONNECTED";
 }
@@ -449,13 +464,23 @@ async function trackerAction(w,actionId){
  const j=w.journal,p=foundry.utils.deepClone(j.getFlag(ID,FLAG)),scene=game.scenes.get(p.sceneId);if(!scene)throw Error("Expedition scene no longer exists.");
  if(actionId.startsWith("noise-")){w.noise=actionId.slice(6);paintTracker();return;}
  if(actionId==="journal"){j.sheet.render(true);return;}
+ if(actionId==="setup-scene"){await openExpeditionTracker();return;}
  if(actionId==="forage"){const actors=[...new Map([...scene.tokens].filter(t=>!t.hidden&&t.actor?.type==="character").map(t=>[t.actor.uuid,t.actor])).values()];if(!actors.length)throw Error("No characters on this scene.");const uuid=await dialog("Foraging",field("Character",select("actor",actors.map(a=>[a.uuid,a.name]))),[{action:"search",label:"Search",callback:(_e,b)=>b.form.elements.actor.value}]);if(uuid){const a=actors.find(a=>a.uuid===uuid);await game.modules.get(ID).api.useForaging(a);paintTracker();}return;}
  if(actionId==="expand-guides"){w.working=true;try{await refreshAuthoredRoomGuides(j);}finally{w.working=false;paintTracker();}return;}
  if(actionId==="repair-resources"){w.working=true;try{await repairExpeditionResources();}finally{w.working=false;paintTracker();}return;}
  w.working=true;w.root.querySelector("[data-exp-state]").textContent="WORKING";
  for(const b of w.root.querySelectorAll("[data-expedition-action]"))b.disabled=true;
  try{
-  if(actionId.startsWith("loot-")){const index=Number(actionId.slice(5)),m=p.markers?.[index];if(!m||m.room!==w.room||m.kind!=="loot"||p.claimedLoot?.includes(index))throw Error("Cache unavailable.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Claim "+m.name},content:"<p>"+esc(m.notes)+"</p><p>Confirm after awarding its contents. This marks the cache claimed; it does not modify inventories.</p>",rejectClose:false}))return;p.claimedLoot=[...new Set([...(p.claimedLoot??[]),index])];p.log.unshift("Claimed "+m.name);await j.setFlag(ID,FLAG,p);}
+  if(actionId==="setup"){
+   await configureExpedition(j,p,scene,dialog);
+   w.clock=!!j.getFlag(ID,FLAG).tracker?.worldClock;
+   await syncDungeonTurn(scene);
+  }else if(actionId==="log-event"){
+   const note=await trackerNote("Log Dungeon Event","Save a GM note without advancing time.","Save Event");
+   if(note)await j.update({["flags."+ID+"."+FLAG+".log"]:["Turn "+p.turn+" · "+note,...p.log].slice(0,100)});
+  }else if(p.manualMap&&["toggle-active","draw-room","link-room","edit-room","locate-room","edit-region","unlink-room","party-here","objective"].includes(actionId)){
+   await manualTrackerAction(w,p,scene,actionId);
+  }else if(actionId.startsWith("loot-")){const index=Number(actionId.slice(5)),m=p.markers?.[index];if(!m||m.room!==w.room||m.kind!=="loot"||p.claimedLoot?.includes(index))throw Error("Cache unavailable.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Claim "+m.name},content:"<p>"+esc(m.notes)+"</p><p>Confirm after awarding its contents. This marks the cache claimed; it does not modify inventories.</p>",rejectClose:false}))return;p.claimedLoot=[...new Set([...(p.claimedLoot??[]),index])];p.log.unshift("Claimed "+m.name);await j.setFlag(ID,FLAG,p);}
   else if(actionId.startsWith("challenge-")){
    const ch=(p.challenges??[]).find(x=>x.id===actionId.slice(10));if(!ch||ch.room!==w.room)throw Error("Select the puzzle's room.");
    p.challengeState??={};const state=p.challengeState[ch.id]??={progress:0,attempts:0,solved:false};
@@ -484,7 +509,24 @@ async function trackerAction(w,actionId){
    if(!p.defense?.active)throw Error("Defense is not active.");
    if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Interrupt defense"},content:"<p>Reset the interrupted timer to zero? Repair the device or restore its operation before restarting.</p>",rejectClose:false}))return;
    p.defense.active=false;p.defense.progress=0;p.defense.completed=false;p.objectiveState.start=false;(p.objectiveDiscovery??={}).start="active";p.log.unshift("Stabilizer interrupted; timer reset.");await updateExpeditionObjective(p.id,"start",false);await j.setFlag(ID,FLAG,p);
-  }else if(actionId==="turn"){const waiting=dungeonReadyRows(scene,p).filter(r=>!r.record.ready);let force=false;if(waiting.length){force=await foundry.applications.api.DialogV2.confirm({window:{title:"Advance before everyone is ready?"},content:"<p>Waiting on: "+esc(waiting.map(r=>r.actor.name).join(", "))+". Unready searches will not be resolved. Advance anyway?</p>",rejectClose:false});if(!force)return;}const searches=await beginDungeonAdvance(scene,p,{force});try{p.awareness=w.awareness??p.awareness;await advance(j,p,w.noise,w.room,w.clock,searches);w.awareness=null;}finally{await endDungeonAdvance(scene);}}
+  }else if(actionId==="turn"){
+   const note=p.tracker?.manualTurns?await trackerNote("Record Dungeon Turn","Record the outcome and advance exploration by 10 minutes.","Advance Turn"):null;
+   if(p.tracker?.manualTurns&&typeof note!=="string")return;
+   const rows=dungeonReadyRows(scene,p),waiting=rows.filter(r=>!r.record.ready);
+   let force=p.tracker?.confirmUnready===false;
+   if(waiting.length&&!force){
+    force=await foundry.applications.api.DialogV2.confirm({window:{title:"Advance before everyone is ready?"},content:"<p>Waiting on: "+esc(waiting.map(r=>r.actor.name).join(", "))+". Unready searches will not be resolved. Advance anyway?</p>",rejectClose:false});
+    if(!force)return;
+   }
+   const searches=await beginDungeonAdvance(scene,p,{force});
+   try{
+    const declarations=rows.filter(row=>row.record.ready).map(({actor,record})=>actor.name+" — "+
+     (p.manualMap&&record.action==="search"?"Nature Survey":DUNGEON_ACTIONS[record.action])).join("; ");
+    const outcome=note===null?null:[note,declarations?"Ready: "+declarations+".":""].filter(Boolean).join(" ");
+    p.awareness=w.awareness??p.awareness;await advance(j,p,w.noise,w.room,w.clock,searches,outcome);w.awareness=null;
+   }
+   finally{await endDungeonAdvance(scene);}
+  }
   else if(actionId==="move")await movePending(j,p);
    else if(actionId==="manual-move")await confirmManualMove(j,p);
   else if(actionId==="dismiss"){if(!p.pending)return;const e=p.enemies.find(e=>e.id===p.pending.entity);p.log.unshift("Movement dismissed · "+(e?.label||e?.name||"Creature"));p.pending=null;await j.setFlag(ID,FLAG,p);}
@@ -492,8 +534,13 @@ async function trackerAction(w,actionId){
    const result={type:actionId==="run-room"?"room":actionId,room:w.room};
 if(result.type==="art"){if(await foundry.applications.api.DialogV2.confirm({window:{title:"Remove GM Blueprint"},content:"<p>Remove only generated floor drawings? Walls, tokens, nodes and notes are retained.</p>"})){const ids=[...scene.drawings].filter(d=>d.getFlag(ID,"expeditionBlueprint")).map(d=>d.id);if(ids.length)await scene.deleteEmbeddedDocuments("Drawing",ids);}}
  else if(result.type==="issue"){await issueExpeditionQuest(p);}
- else if(result.type==="room"){const r=p.rooms.find(r=>r.id===result.room),living=p.enemies.map(e=>({e,t:liveToken(p,e)})).filter(({t})=>alive(t)&&positionRoom(p,t)===r.id);
- const choice=await dialog("Run Room "+r.id,detail(p,r,{live:true})+'<p>Currently present: '+esc(living.map(({e,t})=>e.name+(t.hidden?" (hidden)":"")).join(", ")||"None")+'</p>',[action("reveal","Reveal Living Creatures","reveal"),action("resolved","Mark Room Resolved","resolved")]);if(choice==="reveal"&&living.length)await scene.updateEmbeddedDocuments("Token",living.map(({t})=>({_id:t.id,hidden:false})));if(choice==="resolved"){p.cleared=[...new Set([...p.cleared,r.id])];await j.setFlag(ID,FLAG,p);}}
+ else if(result.type==="room"){const r=p.rooms.find(r=>r.id===result.room);if(!r)return;
+ const tokens=p.manualMap?[...scene.tokens].filter(t=>t.actor?.type==="npc"):p.enemies.map(e=>liveToken(p,e));
+ const living=tokens.filter(t=>alive(t)&&positionRoom(p,t)===r.id),resolved=p.cleared.includes(r.id);
+ const choice=await dialog("Run Room "+r.id,detail(p,r,{live:true})+'<p>Currently present: '+esc(living.map(t=>t.name+(t.hidden?" (hidden)":"")).join(", ")||"None")+'</p>',
+  [...(living.some(t=>t.hidden)?[action("reveal","Reveal Living Creatures","reveal")]:[]),action("resolved",resolved?"Mark Room Unresolved":"Mark Room Resolved","resolved")]);
+ if(choice==="reveal")await scene.updateEmbeddedDocuments("Token",living.filter(t=>t.hidden).map(t=>({_id:t.id,hidden:false})));
+ if(choice==="resolved"){p.cleared=resolved?p.cleared.filter(id=>id!==r.id):[...p.cleared,r.id];await j.setFlag(ID,FLAG,p);}}
  else if(result.type==="objective"){const states=p.objectives.map(o=>{const shared=expeditionObjectiveProgress(p.id,o.id);const saved=p.objectiveState[o.id]?"completed":p.objectiveDiscovery?.[o.id]??"hidden";return {id:o.id,text:o.text,state:shared.total?(shared.mixed?"":shared.state):saved};});
  const result=await dialog("Expedition Objectives",states.map((o,i)=>field(o.text,select("objective-"+i,[...(o.state?[]:[["","Mixed — leave unchanged"]]),...OBJECTIVE_STATES],o.state))).join("")+'<p>Hidden objectives appear as ??? to players. Clearance starts the campaign’s 24-hour portal window only when confirmed here. Loot and quest rewards remain GM-awarded.</p>',[{action:"save",label:"Save Objectives",callback:(_e,b)=>states.map((o,i)=>({id:o.id,state:b.form.elements["objective-"+i].value,previous:o.state}))}]);
  if(result){const choice=result.filter(o=>o.state==="completed"||(!o.state&&p.objectiveState[o.id])).map(o=>o.id);if(choice.includes("resolve")&&(p.requiredObjectives??[]).some(id=>!choice.includes(id)))throw Error("Complete the required objectives before resolving this chapter.");if(p.defense&&choice.includes("resolve")&&!p.defense.completed){if(!p.defense.active||p.defense.progress<p.defense.turns||p.pending)throw Error("Finish the uninterrupted defense countdown and resolve any pending creature movement first.");if(!choice.includes("start"))throw Error("The stabilizer activation objective must also be checked.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Confirm stabilizer survived"},content:"<p>Did the stabilizer remain operating for all three turns, with any attacks and damage resolved? Confirm only if the crystal was successfully drained.</p>",rejectClose:false}))return;p.defense.active=false;p.defense.completed=true;}if(p.defense?.completed&&!choice.includes("resolve")){p.defense.completed=false;p.defense.active=false;p.defense.progress=0;}p.objectiveDiscovery??={};for(const o of result){if(!o.state)continue;const done=o.state==="completed";if(o.state!==o.previous||!!p.objectiveState[o.id]!==done||p.objectiveDiscovery[o.id]!==o.state){if(o.state!==o.previous)await updateExpeditionObjective(p.id,o.id,o.state);p.objectiveState[o.id]=done;p.objectiveDiscovery[o.id]=o.state;}}if(p.objectiveState.resolve&&p.nextJournalId&&p.status!=="cleared"&&p.status!=="closed"){p.status="completed";p.log.unshift("Approach complete. Continue to the next map; the anomaly remains active.");}else if(p.objectiveState.resolve&&!p.nextJournalId&&p.status!=="cleared"&&p.status!=="closed"){p.status="cleared";p.clearedAt=game.time.worldTime;p.portalClosesAt=p.clearedAt+86400;p.portalClosesTurn=p.turn+144;p.log.unshift("Anomaly cleared. Portal remains open for 24 in-game hours (GM-managed).");if(p.collapseOnClear){for(const e of p.enemies.filter(e=>e.role!=="npc"&&e.type==="undead")){const t=liveToken(p,e);if(t?.actor&&alive(t)&&!t.actorLink){await t.actor.update({"system.attributes.hp.value":0});await t.update({hidden:false});}}p.log.unshift("All remaining animated dead collapse.");}}else if(!p.objectiveState.resolve&&(p.status==="cleared"||p.status==="completed")){p.status="active";p.clearedAt=null;p.portalClosesAt=null;p.portalClosesTurn=null;}await j.setFlag(ID,FLAG,p);}}
@@ -501,28 +548,71 @@ if(result.type==="art"){if(await foundry.applications.api.DialogV2.confirm({wind
   }
  }finally{w.working=false;if(w===tracker&&w.root.isConnected)paintTracker();}
 }
+function trackerNote(title,description,label){
+ return dialog(title,'<p>'+esc(description)+'</p>'+field("Outcome",'<textarea name="note" rows="4" maxlength="2000"></textarea>'),
+  [{action:"save",label,callback:(_event,button)=>button.form.elements.note.value.trim()}],480);
+}
+async function manualTrackerAction(w,p,scene,actionId){
+ const j=w.journal,room=p.rooms.find(r=>r.id===w.room),path="flags."+ID+"."+FLAG+".";
+ if(actionId==="toggle-active"){
+  if(p.status==="paused")await j.update({[path+"status"]:"active"});
+  else{
+   if(expeditionInCombat(scene))throw Error("Finish combat first.");
+   await j.update({[path+"status"]:"paused"});
+  }
+  await syncDungeonTurn(scene);
+ }else if(actionId==="party-here"){
+  await j.update({[path+"partyRoom"]:room?.id??null});
+ }else if(actionId==="draw-room"){
+  w.room=(await drawManualRoom(j,p,scene,dialog))??w.room;
+ }else if(actionId==="link-room"||actionId==="edit-room"){
+  w.room=(await editManualRoom(j,p,scene,dialog,actionId==="edit-room"?room?.id:null))??w.room;
+ }else if(actionId==="locate-room"){
+  await locateManualRoom(scene,room);
+ }else if(actionId==="edit-region"){
+  const region=roomRegion(scene,room);
+  if(region)region.sheet.render(true);
+ }else if(actionId==="unlink-room"){
+  await unlinkManualRoom(j,p,room?.id);
+ }else if(actionId==="objective"){
+  await configureManualObjectives(j,p,dialog);
+ }
+}
 export async function openExpeditionTracker(){
  gm();if(trackerOpening)return;let j=linked();
- if(tracker?.root.isConnected&&(!j||tracker.journal.id===j.id)){tracker.root.classList.remove("collapsed");raiseWindow(tracker.root);paintTracker();return tracker.root;}
+ if(tracker?.root.isConnected&&(tracker.journal.id===j?.id||!canvas?.scene&&!j)){tracker.root.classList.remove("collapsed");raiseWindow(tracker.root);paintTracker();return tracker.root;}
  if(tracker?.working)throw Error("Finish the current tracker action first.");
  trackerOpening=true;
  try{
-  if(!j){const rows=plans();if(!rows.length)throw Error("Generate an expedition first.");const id=await dialog("Select Expedition",field("Expedition",select("journal",rows.map(j=>[j.id,j.name]))),[{action:"open",label:"Open",callback:(_e,b)=>b.form.elements.journal.value}]);if(!id)return;j=game.journal.get(id);}
+  if(!j){
+   const viewed=canvas?.scene,rows=plans();
+   if(!viewed&&!rows.length)throw Error("Open a scene to set up dungeon turns.");
+   const options=rows.length?field("Existing dungeon",select("journal",rows.map(entry=>[entry.id,entry.getFlag(ID,FLAG).name??entry.name]))):"";
+   const create=viewed?[action("create","Set Up This Scene","create")]:[];
+   const open=rows.length?[{action:"open",label:"Open Existing",callback:(_e,b)=>b.form.elements.journal.value}]:[];
+   const choice=await dialog("Dungeon Turn Tracker",(viewed?'<p>Set up dungeon turns on '+esc(viewed.name)+' using its existing map and tokens.</p>':"")+options,[...create,...open],500);
+   if(!choice)return;
+   if(choice==="create"){
+    if(canvas.scene?.id!==viewed.id)throw Error("The viewed scene changed. Open the tracker again from the intended scene.");
+    j=await attachManualExpedition(viewed);
+   }else j=game.journal.get(choice);
+  }
   if(!j?.getFlag(ID,FLAG))throw Error("Expedition not found.");
   closeTracker();
   const root=document.createElement("section");root.className="ccs-cs ts-expedition-tracker";root.style.left=Math.max(8,(innerWidth-540)/2)+"px";root.style.top=Math.max(8,(innerHeight-760)/2)+"px";
   root.innerHTML='<header><span><i class="fas fa-hourglass-half"></i> S.I.D.E. · DUNGEON TURN TRACKER</span><div><button type="button" data-minimize title="Minimize"><i class="fas fa-minus"></i></button><button type="button" data-close title="Close"><i class="fas fa-xmark"></i></button></div></header><div class="ts-exp-status"><span>EXPEDITION MONITOR</span><span data-exp-state>CONNECTED</span></div><div class="ts-exp-body" data-exp-body></div>';
-  const p=j.getFlag(ID,FLAG),w={root,journal:j,room:p.partyRoom??p.rooms[0].id,noise:p.noise??"Normal",clock:false,awareness:null,working:false,details:new Set()};tracker=w;
-  document.body.append(root);registerWindow(root,"expedition-tracker");bindDungeonControls(root,()=>game.scenes.get(trackerPlan()?.sceneId));await syncDungeonTurn(game.scenes.get(p.sceneId));paintTracker();
+  const p=j.getFlag(ID,FLAG),w={root,journal:j,room:p.manualMap?p.partyRoom??null:p.partyRoom??p.rooms[0]?.id,noise:p.noise??"Normal",clock:!!p.tracker?.worldClock,awareness:null,working:false,details:new Set()};tracker=w;
+  document.body.append(root);registerWindow(root,"expedition-tracker");bindDungeonControls(root,()=>game.scenes.get(trackerPlan()?.sceneId));paintTracker();
   root.addEventListener("click",e=>{
    const b=e.target.closest("button");if(!b||b.disabled)return;
    if(b.hasAttribute("data-close")){closeTracker();return;}
    if(b.hasAttribute("data-minimize")){root.classList.toggle("collapsed");return;}
    if(b.dataset.expeditionAction)void trackerAction(w,b.dataset.expeditionAction).catch(err=>{console.error(ID,"Expedition tracker",err);ui.notifications.error(err.message);});
   });
-  root.addEventListener("change",e=>{const k=e.target.dataset.expField;if(k==="room"){w.room=Number(e.target.value);paintTracker();}else if(k==="awareness")w.awareness=e.target.value;else if(k==="clock")w.clock=e.target.checked;});
+  root.addEventListener("change",e=>{if(w.working)return;const k=e.target.dataset.expField;if(k==="room"){w.room=e.target.value===""?null:Number(e.target.value);paintTracker();}else if(k==="awareness")w.awareness=e.target.value;else if(k==="clock")w.clock=e.target.checked;});
   root.addEventListener("toggle",e=>{if(e.target.dataset?.expDetail){if(e.target.open)w.details.add(e.target.dataset.expDetail);else w.details.delete(e.target.dataset.expDetail);}},true);
   const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button")||root.classList.contains("ccs-external-window"))return;const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;header.setPointerCapture(e.pointerId);const move=e=>{const view=windowViewport(root);root.style.left=Math.max(0,Math.min(view.innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(view.innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
+  await syncDungeonTurn(game.scenes.get(p.sceneId));
   return root;
  }finally{trackerOpening=false;}
 }
@@ -532,7 +622,19 @@ Hooks.on("createToken",doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)schedule
 Hooks.on("updateActor",doc=>{const p=trackerPlan();if(p&&(doc.parent?.parent?.id===p.sceneId||p.enemies.some(e=>liveToken(p,e)?.actor?.id===doc.id)||[...game.scenes.get(p.sceneId)?.tokens??[]].some(t=>t.actor?.id===doc.id)))scheduleTracker();});
 Hooks.on("updateScene",doc=>{if(doc.id===trackerPlan()?.sceneId)scheduleTracker();});
 Hooks.on("updateJournalEntry",doc=>{if(doc.id===tracker?.journal.id)scheduleTracker();});
-Hooks.on("canvasReady",()=>{if(!tracker)return;const current=linked();if(current&&current.id!==tracker.journal.id&&!tracker.working){tracker.journal=current;tracker.room=trackerPlan()?.partyRoom??trackerPlan()?.rooms[0]?.id;tracker.noise="Normal";}scheduleTracker();});
+for(const hook of ["createRegion","updateRegion","deleteRegion"])Hooks.on(hook,doc=>{if(doc.parent?.id===trackerPlan()?.sceneId)scheduleTracker();});
+for(const hook of ["createCombat","updateCombat","deleteCombat"])Hooks.on(hook,scheduleTracker);
+Hooks.on("canvasReady",()=>{
+ if(!tracker)return;
+ const current=linked();
+ if(current&&current.id!==tracker.journal.id&&!tracker.working){
+  tracker.journal=current;
+  const plan=trackerPlan();
+  tracker.room=plan.manualMap?plan.partyRoom??null:plan.partyRoom??plan.rooms[0]?.id;
+  tracker.noise=plan.noise??"Normal";tracker.clock=!!plan.tracker?.worldClock;tracker.awareness=null;
+ }
+ scheduleTracker();
+});
 
 function mapContext(scene){
  if(!scene||scene.grid.type!==CONST.GRID_TYPES.SQUARE)throw Error("Existing map import currently requires a square grid.");

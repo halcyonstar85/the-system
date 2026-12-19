@@ -55,12 +55,13 @@ export function createForaging(api){
   const origin=plan?tokenOrigin(token,plan):originOf(token,scene),nodes=api.nodes(scene);
   let candidates;
   if(plan){
-   const room=roomAtPoint(plan,origin);
+   const room=roomAtPoint(plan,origin,scene);
    if(room===null)return "Search Area: character is outside a defined expedition room; no resources searched.";
    if(check&&(room!==check.room||origin.elevation!==check.elevation))return "Search interrupted by movement to another room or floor.";
    const assigned=new Map((plan.nodes??[]).map(n=>[n.id,n.room]));
-   candidates=sameRoomResources(nodes,{plan,origin,
+   candidates=sameRoomResources(nodes,{plan,origin,scene,
     nodeElevation:n=>scene.tiles.get(n.tileId)?.elevation??n.elevation??0,
+    nodeLevels:n=>[...scene.tiles.get(n.tileId)?.levels??[]],
     assignedRoom:n=>assigned.get(scene.tiles.get(n.tileId)?.getFlag(ID,"expeditionEntity"))??null,
     used:n=>api.used(n,scene),revealed:n=>globallyRevealed(n,scene)});
   }else{

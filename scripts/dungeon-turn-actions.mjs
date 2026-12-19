@@ -1,5 +1,6 @@
 import {DUNGEON_ACTIONS,actionKey,turnEntry,changeTurnEntry,spendTurnEntry,roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
 import {createResourceQueue} from "./shared-resource-uses.mjs";
+import {trackedTokenIds} from "./manual-expedition-model.mjs";
 const ID="the-system",FLAG="dungeonTurnActions",REQUEST="dungeonTurnRequest",CHANNEL="module.the-system";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const serialize=createResourceQueue(),clientQueue=createResourceQueue(),advancing=new Set(),requests=new Map();
@@ -17,9 +18,12 @@ export function dungeonTurnNumber(scene){
 function inCombat(scene){return game.combats?.some(c=>c.started&&(c.scene?.id??c.scene)===scene?.id);}
 function eligible(scene,p=null){
  const configured=new Set((p?.party??[]).map(x=>x.uuid)),seen=new Set(),rows=[];
+ const tokenIds=p?trackedTokenIds(p,scene):state(scene).participantIds;
+ const manualMap=p?.manualMap??state(scene).manualMap;
  for(const t of scene?.tokens??[]){
   const a=t.actor;if(t.hidden||a?.type!=="character"||a.getFlag(ID,"draft")||Number(a.system?.attributes?.hp?.value??1)<=0||seen.has(a.uuid))continue;
-  if(![...game.users].some(u=>!u.isGM&&a.testUserPermission(u,"OWNER"))&&!configured.has(a.uuid)&&!configured.has("Actor."+t.actorId))continue;
+  if(tokenIds&&!tokenIds.includes(t.id))continue;
+  if(!manualMap&&![...game.users].some(u=>!u.isGM&&a.testUserPermission(u,"OWNER"))&&!configured.has(a.uuid)&&!configured.has("Actor."+t.actorId))continue;
   seen.add(a.uuid);rows.push(t);
  }
  return rows;
@@ -37,9 +41,11 @@ async function writeEntry(scene,a,r){await scene.update({["flags."+ID+"."+FLAG+"
 async function syncUnlocked(scene){
  if(!authority()||!scene?.getFlag(ID,"expeditionJournal")||advancing.has(scene.id))return;
  const p=activePlan(scene),s=state(scene),journalId=scene.getFlag(ID,"expeditionJournal"),turn=Number(p?.turn??dungeonPlan(scene)?.turn??0),open=!!p;
- if(s.journalId===journalId&&s.turn===turn&&s.open===open&&!s.locked)return;
+ const manualMap=!!p?.manualMap,manualSearch=!!p?.tracker?.manualSearch,participantIds=p?trackedTokenIds(p,scene):null;
+ if(s.journalId===journalId&&s.turn===turn&&s.open===open&&!s.locked&&s.manualMap===manualMap&&s.manualSearch===manualSearch&&JSON.stringify(s.participantIds)===JSON.stringify(participantIds))return;
  const prefix="flags."+ID+"."+FLAG+".";
- await scene.update({[prefix+"journalId"]:journalId,[prefix+"turn"]:turn,[prefix+"open"]:open,[prefix+"locked"]:false});
+ await scene.update({[prefix+"journalId"]:journalId,[prefix+"turn"]:turn,[prefix+"open"]:open,[prefix+"locked"]:false,
+  [prefix+"manualMap"]:manualMap,[prefix+"manualSearch"]:manualSearch,[prefix+"participantIds"]:participantIds});
 }
 export function syncDungeonTurn(scene){if(!scene||!authority())return Promise.resolve();return serialize(scene.id,()=>syncUnlocked(scene));}
 function assertOpen(scene,p,expected){
@@ -67,9 +73,9 @@ async function applyChoice(scene,tokenId,user,expected,action,ready,messageId=nu
   if(ready&&busy(t.actor,scene))throw Error("Finish the current gathering interaction first.");
   const previous=entry(scene,t,expected,scene.getFlag(ID,"expeditionJournal"));
   let r=changeTurnEntry(previous,action,ready);
-  if(action==="search"&&ready&&!previous.spent){
+  if(action==="search"&&ready&&!previous.spent&&!p.tracker?.manualSearch){
    const m=searchMessage(scene,t,expected,messageId,user.id);if(!m)throw Error("A GM-visible Nature check is required before marking this search ready.");
-   const origin=tokenOrigin(t,p),room=roomAtPoint(p,origin);
+   const origin=tokenOrigin(t,p),room=roomAtPoint(p,origin,scene);
    if(room===null)throw Error("Move into a defined expedition room before searching.");
    r={...r,spent:true,searchMessage:m.id,searchRoom:room,searchElevation:origin.elevation};
   }
@@ -84,7 +90,8 @@ async function requestChoice(scene,tokenId,action,ready){
  const t=scene.tokens.get(tokenId);if(!t?.actor?.testUserPermission(game.user,"OWNER"))throw Error("Choose an owned character.");
  const previous=entry(scene,t,turn,scene.getFlag(ID,"expeditionJournal"));
  let messageId=null;
- if(action==="search"&&ready&&!previous.spent){
+ const manualSearch=authority()?activePlan(scene)?.tracker?.manualSearch:state(scene).manualSearch;
+ if(action==="search"&&ready&&!previous.spent&&!manualSearch){
   messageId=await rollNature(scene,t,turn);if(!messageId)return;
  }
  if(authority())return applyChoice(scene,tokenId,game.user,turn,action,ready,messageId);
@@ -115,7 +122,7 @@ export async function chooseDungeonSearch(a){
  const scene=canvas?.scene,p=activePlan(scene),t=eligible(scene,p).find(t=>t.actor.uuid===a.uuid);
  if(!t)throw Error("An owned character on the expedition is required.");
  await requestChoice(scene,t.id,"search",false);
- ui.notifications.info("Search Area selected. Mark ready in the dungeon-turn panel.");
+ ui.notifications.info((p?.manualMap?"Nature Survey":"Search Area")+" selected. Mark ready in the dungeon-turn panel.");
 }
 export async function recordDungeonActivity(a,scene,action){
  const p=activePlan(scene);if(!p)return;
@@ -141,12 +148,13 @@ export async function beginDungeonAdvance(scene,p,{force=false}={}){
 export async function endDungeonAdvance(scene){
  advancing.delete(scene.id);await syncDungeonTurn(scene);
 }
-function controls(rows,locked){
- return rows.map(({token,actor,record})=>'<div class="ts-dt-row"><b>'+esc(actor.name)+'</b><select aria-label="'+esc(actor.name)+' dungeon action" data-dt-select="'+esc(token.id)+'" '+(locked||record.ready||record.spent?"disabled":"")+'><option value="">Choose action</option>'+Object.entries(DUNGEON_ACTIONS).map(([k,label])=>'<option value="'+k+'" '+(record.action===k?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select><button type="button" data-dt-ready="'+esc(token.id)+'" aria-pressed="'+record.ready+'" class="'+(record.ready?"ts-dt-checked":"")+'" '+(locked||!record.action?"disabled":"")+' title="'+(record.ready?"Mark not ready":"Mark ready")+'"><i class="fas fa-'+(record.ready?"check-circle":"circle")+'"></i> '+(record.ready?"Ready":"Not ready")+'</button></div>').join("");
+function controls(rows,locked,manualMap=false){
+ const actions=Object.entries(DUNGEON_ACTIONS).filter(([key])=>manualMap||!["inspect","rest"].includes(key));
+ return rows.map(({token,actor,record})=>'<div class="ts-dt-row"><b>'+esc(actor.name)+'</b><select aria-label="'+esc(actor.name)+' dungeon action" data-dt-select="'+esc(token.id)+'" '+(locked||record.ready||record.spent?"disabled":"")+'><option value="">Choose action</option>'+actions.map(([k,label])=>'<option value="'+k+'" '+(record.action===k?"selected":"")+'>'+esc(manualMap&&k==="search"?"Nature Survey":label)+'</option>').join("")+'</select><button type="button" data-dt-ready="'+esc(token.id)+'" aria-pressed="'+record.ready+'" class="'+(record.ready?"ts-dt-checked":"")+'" '+(locked||!record.action?"disabled":"")+' title="'+(record.ready?"Mark not ready":"Mark ready")+'"><i class="fas fa-'+(record.ready?"check-circle":"circle")+'"></i> '+(record.ready?"Ready":"Not ready")+'</button></div>').join("");
 }
 export function dungeonReadyHTML(scene,p){
  const rows=dungeonReadyRows(scene,p),count=rows.filter(r=>r.record.ready).length;
- return '<div class="ts-dt-gm"><div class="ts-dt-heading"><strong>PARTY READINESS</strong><span>'+count+' / '+rows.length+' ready</span></div>'+(rows.length?controls(rows,!!state(scene).locked||inCombat(scene)||!["active","cleared"].includes(p.status)):'<small>No participating characters on this scene.</small>')+'</div>';
+ return '<div class="ts-dt-gm"><div class="ts-dt-heading"><strong>PARTY READINESS</strong><span>'+count+' / '+rows.length+' ready</span></div>'+(rows.length?controls(rows,!!state(scene).locked||inCombat(scene)||!["active","cleared"].includes(p.status),!!p.manualMap):'<small>No participating characters on this scene.</small>')+'</div>';
 }
 export function bindDungeonControls(root,getScene){
  root.addEventListener("change",e=>{
@@ -176,7 +184,7 @@ function paint(){
  }
  panel.classList.toggle("collapsed",collapsed);
  const s=state(scene),body=panel.querySelector("[data-dt-body]");
- body.innerHTML='<div class="ts-dt-heading"><span>NEXT TURN '+(turn+1)+'</span><span>'+rows.filter(r=>r.record.ready).length+' / '+rows.length+' ready</span></div>'+controls(rows,!!s.locked)+'<small>Choose an action, complete any manual interaction, then mark ready. Search opens a Nature roll; discoveries resolve on advancement.</small>';
+ body.innerHTML='<div class="ts-dt-heading"><span>NEXT TURN '+(turn+1)+'</span><span>'+rows.filter(r=>r.record.ready).length+' / '+rows.length+' ready</span></div>'+controls(rows,!!s.locked,!!s.manualMap)+'<small>Choose an action and mark ready.'+(s.manualSearch?" The GM resolves searches.":" "+(s.manualMap?"Nature Survey":"Search Area")+" prompts a Nature check.")+'</small>';
 }
 function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;paint();});}
 function syncViewed(){if(authority()&&canvas?.scene)void syncDungeonTurn(canvas.scene).catch(e=>console.warn(ID,"Dungeon turn sync",e));schedule();}
@@ -189,7 +197,8 @@ Hooks.on("userConnected",syncViewed);
 Hooks.on("canvasTearDown",()=>{panel?.remove();panel=null;});
 Hooks.on("updateJournalEntry",j=>{if(authority()&&canvas?.scene?.getFlag(ID,"expeditionJournal")===j.id)syncViewed();});
 Hooks.on("updateScene",(s,changes)=>{if(s.id===canvas?.scene?.id&&(changes.flags?.[ID]?.[FLAG]||Object.keys(changes).some(k=>k.includes(FLAG))))schedule();});
-for(const h of ["createToken","deleteToken"])Hooks.on(h,t=>{if(t.parent?.id===canvas?.scene?.id)schedule();});
-Hooks.on("updateToken",(t,c)=>{if(t.parent?.id===canvas?.scene?.id&&("hidden" in c||"actorId" in c||"actorLink" in c))schedule();});
+function syncTokenScene(t){if(!t.parent)return;if(authority())void syncDungeonTurn(t.parent).catch(e=>console.warn(ID,"Dungeon roster sync",e));if(t.parent.id===canvas?.scene?.id)schedule();}
+for(const h of ["createToken","deleteToken"])Hooks.on(h,syncTokenScene);
+Hooks.on("updateToken",(t,c)=>{if("hidden" in c||"actorId" in c||"actorLink" in c)syncTokenScene(t);});
 Hooks.on("updateActor",a=>{if(a.type==="character")schedule();});
 for(const h of ["createCombat","updateCombat","deleteCombat"])Hooks.on(h,schedule);

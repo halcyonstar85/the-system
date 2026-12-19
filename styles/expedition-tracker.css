@@ -56,3 +56,13 @@
 .ts-expedition-tracker .ts-exp-check {display:flex;align-items:center;gap:5px;}
 .ts-expedition-tracker .ts-exp-log {padding-left:20px;margin:5px 0;}
 .ts-expedition-tracker .ts-exp-log li {font-size:11px;color:#acbeca;padding:5px 0;border-bottom:1px solid #293d4a;}
+
+/* Room setup uses the standard expedition dialog and native form controls. */
+.ts-exp-editor-field {display:grid;gap:4px;margin:10px 0;}
+.ts-exp-editor-field textarea {width:100%;min-height:64px;resize:vertical;}
+.ts-exp-editor-check {display:flex;align-items:center;gap:6px;margin:5px 0;}
+.ts-exp-editor-check input {flex:none;}
+.ts-exp-editor-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px;}
+.ts-exp-objective-line {padding-bottom:8px;border-bottom:1px solid #537182;}
+.ts-exp-objectives {margin:5px 0;padding-left:20px;}
+.ts-exp-objectives li {overflow-wrap:anywhere;}
