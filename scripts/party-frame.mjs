@@ -24,15 +24,22 @@ export async function configurePartyFrame(){
 }
 function model(){
  const id=folderSetting(),folder=game.folders.get(id),actors=partyMembers(game.actors,game.folders,id),tokens=canvas?.ready?canvas.tokens?.placeables??[]:[],users=[...game.users],scene=canvas?.ready?canvas.scene?.id:null;
- const rows=actors.map(a=>{const presence=partyPresence(a,tokens,users,scene),live=presence.actor;return {id:a.id,name:a.name,inRange:presence.inRange,hp:presence.inRange?partyHealth(live):null,resource:presence.inRange?partyResource(live):null};});
+ const combat=game.combat;
+ const inCombat=scene&&combat?.started&&(!combat.scene||combat.scene.id===scene);
+ const combatant=inCombat?combat.combatant:null;
+ const controlled=scene?canvas.tokens?.controlled??[]:[];
+ const active=inCombat
+  ? (combatant&&!combatant.hidden&&!combatant.token?.hidden&&combatant.visible!==false?(combatant.token?.actorId??combatant.actor?.baseActor?.id??combatant.actor?.id):null)
+  : (controlled.length===1?(controlled[0].document?.actorId??controlled[0].actor?.id):null);
+ const rows=actors.map(a=>{const presence=partyPresence(a,tokens,users,scene),live=presence.actor;return {id:a.id,name:a.name,img:a.img,active:a.id===active,inRange:presence.inRange,hp:presence.inRange?partyHealth(live):null,resource:presence.inRange?partyResource(live):null};});
  return {name:folder?.name??"Party",rows,missing:!folder};
 }
 function bar(label,value,max,kind,temp=0){
  const fill=percent(value,max),shield=kind==="hp"?hpShield(value,max,temp):null;
- return '<div class="ts-party-bar '+kind+'" role="img" aria-label="'+esc(label+" "+value+" / "+max+(temp?" plus "+temp+" temporary HP":""))+'" title="'+esc(label+" "+value+" / "+max+(temp?" (+"+temp+" temporary HP)":""))+'"><i class="ts-party-fill" style="width:'+fill+'%"></i>'+(shield?.width?'<i class="ts-party-shield" style="left:'+shield.left+'%;width:'+shield.width+'%"></i>':"")+'<span>'+esc(label)+'</span><strong>'+esc(value)+' / '+esc(max)+(temp?' <em>+'+esc(temp)+'</em>':"")+'</strong></div>';
+ return '<div class="ts-party-bar '+kind+'" role="img" aria-label="'+esc(label+" "+value+" / "+max+(temp?" plus "+temp+" temporary HP":""))+'" title="'+esc(label+" "+value+" / "+max+(temp?" (+"+temp+" temporary HP)":""))+'"><div class="ts-party-track"><i class="ts-party-fill" style="width:'+fill+'%"></i>'+(shield?.width?'<i class="ts-party-shield" style="left:'+shield.left+'%;width:'+shield.width+'%"></i>':"")+'</div><span>'+esc(label)+'</span><strong>'+esc(value)+' / '+esc(max)+(temp?' <em>+'+esc(temp)+'</em>':"")+'</strong></div>';
 }
 function rowContent(row){
- return '<div class="ts-party-vitals"><b class="ts-party-name">'+esc(row.name)+'</b>'+(row.inRange?bar("HP",row.hp.value,row.hp.max,"hp",row.hp.temp)+(row.resource?bar(row.resource.label,row.resource.value,row.resource.max,row.resource.kind):""):'<div class="ts-party-bar ts-party-empty"><span>OUT-OF-RANGE</span></div><div class="ts-party-bar ts-party-empty ts-party-empty-resource"></div>')+'</div>';
+ return '<img class="ts-party-portrait" src="'+esc(row.img||"icons/svg/mystery-man.svg")+'" alt=""><div class="ts-party-vitals"><b class="ts-party-name">'+esc(row.name)+'</b>'+(row.inRange?bar("HP",row.hp.value,row.hp.max,"hp",row.hp.temp)+(row.resource?bar(row.resource.label,row.resource.value,row.resource.max,row.resource.kind):""):'<div class="ts-party-bar ts-party-empty"><span>Out of range</span></div>')+'</div>';
 }
 function place(el,pos){
  el.style.zoom=String(pos.scale);el.style.left=pos.left/pos.scale+"px";el.style.top=pos.top/pos.scale+"px";clamp(el);
@@ -81,6 +88,7 @@ function paint(){
   if(sig===f.signature&&!moved)continue;
   f.signature=sig;
   f.el.classList.toggle("out-of-range",!row.inRange);
+  f.el.classList.toggle("ts-party-active",row.active);
   f.content.innerHTML=rowContent(row);
   if(!dragging.has(row.id))place(f.el,partyMemberLayout(layout,row.id,index));
  }
@@ -129,7 +137,7 @@ Hooks.on("ccsApplyLayout",snapshot=>{if(!snapshot.party)return;layout=foundry.ut
 // presence refreshes for membership changes, scene changes, and user status.
 const displayedActor=a=>!!a&&(frames.has(a.id)||frames.has(a.baseActor?.id));
 const rosterChange=changes=>!changes||Object.keys(changes).some(k=>["name","sort","folder","type","flags","flags.the-system","flags.the-system.draft","flags.the-system.-=draft"].includes(k));
-for(const event of ["canvasReady","canvasTearDown","createFolder","updateFolder","deleteFolder","updateUser","userConnected"])Hooks.on(event,schedule);
+for(const event of ["canvasReady","canvasTearDown","createFolder","updateFolder","deleteFolder","updateUser","userConnected","controlToken","createCombat","updateCombat","deleteCombat","updateCombatant","combatTurn"])Hooks.on(event,schedule);
 for(const event of ["createActor","deleteActor"])Hooks.on(event,a=>{if(a?.type==="character"||displayedActor(a))schedule();});
 Hooks.on("updateActor",(a,changes)=>{if(displayedActor(a)||a?.type==="character"&&rosterChange(changes))schedule();});
 for(const event of ["createToken","deleteToken"])Hooks.on(event,t=>{if(displayedActor(t?.actor)||frames.has(t?.actorId))schedule();});

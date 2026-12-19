@@ -1,0 +1,291 @@
+/* The System's holographic HUD. Keep window positioning and input on the existing elements. */
+body[data-ccs-skin="holographic"] {
+  --ts-holo-text: #edf8ff;
+  --ts-holo-muted: #b4d2e2;
+  --ts-holo-edge: #81b5ce;
+  --ts-holo-rule: #76a9c166;
+  --ts-holo-active: #9af3ff;
+  --ts-holo-glass: linear-gradient(145deg, #233e50f5, #0d202feb 52%, #172e40f5);
+  --ts-holo-button: linear-gradient(155deg, #25475be8, #102636f0);
+  --ts-holo-shadow: 0 3px 12px #0007, inset 0 0 18px #91c6ee14;
+  --ts-holo-glow: 0 0 7px #69e4ff9c;
+  --ts-holo-title: Georgia, "Times New Roman", serif;
+}
+
+.ts-party-portrait { display: none; }
+.ts-party-track { display: contents; }
+
+/* The silhouette lives behind the contents, so the independent movement and scale grips stay usable. */
+body[data-ccs-skin="holographic"] .ts-party-member-content {
+  --ts-party-shape: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 41px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 3px 14px 3px 8px;
+  box-sizing: border-box;
+}
+
+body[data-ccs-skin="holographic"] .ts-party-member-content::before,
+body[data-ccs-skin="holographic"] .ts-party-member-content::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: var(--ts-party-shape);
+}
+
+body[data-ccs-skin="holographic"] .ts-party-member-content::before {
+  inset: 0;
+  background: var(--ts-holo-edge);
+}
+
+body[data-ccs-skin="holographic"] .ts-party-member-content::after {
+  inset: 1px;
+  background: var(--ts-holo-glass);
+}
+
+body[data-ccs-skin="holographic"] .ts-party-active:not(.out-of-range) .ts-party-member-content {
+  filter: drop-shadow(0 0 4px #73e8ff9e);
+}
+
+body[data-ccs-skin="holographic"] .ts-party-active:not(.out-of-range) .ts-party-member-content::before {
+  background: var(--ts-holo-active);
+}
+
+body[data-ccs-skin="holographic"] .ts-party-portrait {
+  display: block;
+  width: 41px;
+  height: 38px;
+  object-fit: cover;
+  object-position: center 25%;
+  border: 0;
+  clip-path: polygon(19% 0, 81% 0, 100% 50%, 81% 100%, 19% 100%, 0 50%);
+  background: #172d3e;
+}
+
+body[data-ccs-skin="holographic"] .ts-party-vitals { gap: 2px; }
+
+body[data-ccs-skin="holographic"] .ts-party-name {
+  padding-left: 0;
+  color: var(--ts-holo-text);
+  font: 600 13px/1.15 var(--ts-holo-title);
+  letter-spacing: normal;
+}
+
+body[data-ccs-skin="holographic"] .ts-party-bar {
+  background: transparent;
+  box-shadow: none;
+  clip-path: none;
+  width: 100%;
+  padding: 0;
+  height: auto;
+  min-height: 10px;
+  color: var(--ts-holo-text);
+  font-size: 9px;
+}
+
+body[data-ccs-skin="holographic"] .ts-party-bar.hp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+body[data-ccs-skin="holographic"] .ts-party-bar.hp > span { display: none; }
+
+body[data-ccs-skin="holographic"] .ts-party-bar.hp .ts-party-track {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #aecfe94a;
+}
+
+body[data-ccs-skin="holographic"] .ts-party-bar.hp .ts-party-fill {
+  background: #84df9f;
+  box-shadow: none;
+}
+
+body[data-ccs-skin="holographic"] .ts-party-bar:is(.resource, .mana) {
+  background: #0c1c2ac9;
+  padding: 1px 3px;
+  border-radius: 2px;
+  font-size: 8px;
+}
+
+body[data-ccs-skin="holographic"] .ts-party-empty { color: var(--ts-holo-muted); }
+
+/* Shared window material, with solid enough surfaces for light and dark maps. */
+body[data-ccs-skin="holographic"] :is(
+  .ccs-cs:is(.ccs-character-window, .ccs-action-popup, .ccs-bag),
+  .ccs-floating-chat.application, .ccs-launcher, .ccs-hud-handle,
+  .ts-actor-hud .ts-ah-panel, .ts-ah-portrait-menu,
+  .ts-combat-carousel, .ts-cc-menu, .ts-dt-panel
+) {
+  color: var(--ts-holo-text);
+  background: var(--ts-holo-glass);
+  border-color: var(--ts-holo-edge);
+  border-radius: 8px;
+  corner-shape: bevel;
+  box-shadow: var(--ts-holo-shadow);
+}
+
+body[data-ccs-skin="holographic"] :is(
+  .ccs-character-window > header, .ccs-action-popup > header, .ccs-bag > header,
+  .ccs-floating-chat > .window-header, .ts-actor-hud .ts-ah-panel > header, .ts-dt-panel > header
+) {
+  color: var(--ts-holo-text);
+  border-bottom-color: var(--ts-holo-rule);
+  background: linear-gradient(90deg, #314f63, #132b3b);
+}
+
+body[data-ccs-skin="holographic"] :is(.ccs-character-window .ccs-cs-identity h2, .ts-ah-handle .ts-ah-name) {
+  font-family: var(--ts-holo-title);
+  color: var(--ts-holo-text);
+  letter-spacing: normal;
+  text-transform: none;
+  text-shadow: none;
+}
+
+body[data-ccs-skin="holographic"] .ccs-character-window .ccs-cs-bar.hp {
+  color: var(--ts-holo-text);
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-ccs-skin="holographic"] :is(.ccs-cs-tabs, .ccs-spell-filters) > button[data-do] {
+  color: var(--ts-holo-muted);
+  background: none;
+  border-width: 0 0 1px;
+  border-color: var(--ts-holo-rule);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+body[data-ccs-skin="holographic"] :is(.ccs-cs-tabs, .ccs-spell-filters) > button[data-do]:is(.selected, :hover, :focus-visible) {
+  color: var(--ts-holo-text);
+  background: linear-gradient(0deg, #66ddff27, transparent);
+  border-color: var(--ts-holo-active);
+  box-shadow: inset 0 -1px var(--ts-holo-active);
+}
+
+body[data-ccs-skin="holographic"] :is(.ccs-action-popup, .ccs-spellbook) .ccs-cs-items button:first-child,
+body[data-ccs-skin="holographic"] .ts-ah-row .ts-ah-use {
+  background: var(--ts-holo-button);
+  border-color: var(--ts-holo-rule);
+  border-radius: 5px;
+  corner-shape: bevel;
+}
+
+/* Retain the rail's saved anchor, full set of categories, and side-opening flyouts. */
+body[data-ccs-skin="holographic"] .ts-ah-handle {
+  border-color: var(--ts-holo-rule);
+  text-shadow: none;
+}
+
+body[data-ccs-skin="holographic"] .ts-ah-handle::after { display: none; }
+
+body[data-ccs-skin="holographic"] .ts-actor-hud .ts-ah-rail > nav button {
+  width: 100%;
+  padding-inline: 13px;
+  gap: 6px;
+  transform: none;
+  border: 1px solid var(--ts-holo-edge);
+  border-radius: 9px;
+  corner-shape: bevel;
+  color: var(--ts-holo-text);
+  background: var(--ts-holo-button);
+  box-shadow: inset 0 0 9px #93ceee17;
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: normal;
+  text-shadow: none;
+}
+
+body[data-ccs-skin="holographic"] .ts-ah-rail > nav button > * { transform: none; }
+body[data-ccs-skin="holographic"] .ts-ah-rail > nav button > i { order: -1; font-size: 14px; }
+body[data-ccs-skin="holographic"] .ts-ah-rail > nav button > span { flex: 1; text-align: start; }
+
+body[data-ccs-skin="holographic"] .ts-actor-hud .ts-ah-rail > nav button:is(.active, :hover, :focus-visible) {
+  border-color: var(--ts-holo-active);
+  background: linear-gradient(145deg, #24526a, #133245);
+  box-shadow: var(--ts-holo-glow), inset 0 0 9px #73e8ff40;
+}
+
+/* Circular initiative portraits sit above the original name, initiative, AC and HP indicators. */
+body[data-ccs-skin="holographic"] .ts-combat-carousel .ts-cc-card {
+  width: 64px;
+  height: 77px;
+  padding: 0;
+  background: #0e2534b3;
+  border-radius: 6px;
+  corner-shape: bevel;
+}
+
+body[data-ccs-skin="holographic"] .ts-cc-card :is(img, video) {
+  width: 43px;
+  height: 43px;
+  position: absolute;
+  inset: 3px auto auto 50%;
+  translate: -50% 0;
+  margin: 0;
+  border: 1px solid var(--ts-holo-edge);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+body[data-ccs-skin="holographic"] .ts-combat-carousel .ts-cc-card:is(.current, :focus-visible) {
+  outline: 1px solid var(--ts-holo-active);
+  box-shadow: var(--ts-holo-glow);
+}
+
+body[data-ccs-skin="holographic"] .ts-cc-card.current :is(img, video) { border-color: var(--ts-holo-active); }
+
+body[data-ccs-skin="holographic"] .ts-cc-card :is(.ts-cc-score, .ts-cc-ac) {
+  top: 48px;
+  padding: 1px 3px;
+  font-size: 9px;
+}
+
+body[data-ccs-skin="holographic"] .ts-cc-card .ts-cc-name {
+  bottom: 4px;
+  padding: 1px 3px;
+  font-size: 9px;
+  background: transparent;
+}
+
+body[data-ccs-skin="holographic"] .ts-cc-mini :is(img, video) { border-radius: 50%; }
+
+/* Decorate existing public roll cards without affecting roll visibility or chat controls. */
+body[data-ccs-skin="holographic"] .ccs-floating-chat .chat-message:has(.dice-roll):not(.whisper, .blind) {
+  color: var(--ts-holo-text);
+  background: var(--ts-holo-glass);
+  border: 1px solid var(--ts-holo-rule);
+  border-radius: 6px;
+  corner-shape: bevel;
+}
+
+body[data-ccs-skin="holographic"] .ccs-floating-chat .chat-message:has(.dice-roll):not(.whisper, .blind) :is(.message-header, .message-sender) {
+  color: var(--ts-holo-muted);
+}
+
+body[data-ccs-skin="holographic"] .ccs-floating-chat .chat-message:not(.whisper, .blind) .dice-roll :is(.dice-formula, .dice-total) {
+  background: #142d3f;
+  border-color: var(--ts-holo-rule);
+  box-shadow: none;
+}
+
+body[data-ccs-skin="holographic"] .ccs-floating-chat .chat-message:not(.whisper, .blind) .dice-roll .dice-total {
+  font-family: var(--ts-holo-title);
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-ccs-skin="holographic"] .ts-dt-panel .ts-dt-heading {
+  color: var(--ts-holo-active);
+  font-variant-numeric: tabular-nums;
+}
