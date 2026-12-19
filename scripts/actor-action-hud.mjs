@@ -1,3 +1,4 @@
+import {beastFormWeapons,isBeastFormWeapon,sorceryPool} from "./native-character-data.mjs";
 import {openCharacter,equipHUDItem,runActorShortcut,shortcutDragData,combatTurnState,endActorTurn,END_TURN_ICON} from "./character-sheet.mjs";
 import {abilityArtwork,standardArtwork,actionGlyph,skillProficiencyClass,basicActionArtwork} from "./ability-artwork.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./native-item-tooltip.mjs";
@@ -29,7 +30,10 @@ function spellLevel(i){const n=Number(i.system.level)||0;return n===0?"Cantrips"
 function getRows(a,cat,sub){
  const needsItems=cat!=="utility"||sub==="tools",items=needsItems?[...a.items]:[],s=a.system,results=[];
  if(cat==="attack"){
-  for(const i of equippedWeapons(items)){const aTypes=itemActions(i).filter(x=>x.type==="attack");const dmg=i.system.damage?.base?.formula??"";results.push(rowItem(i,"Equipped weapons",[dmg,uses(i)].filter(Boolean).join(" · "),aTypes.length||i.system.activities?.size?"use":"inspect"));}
+  for(const i of beastFormWeapons(a)){
+   results.push(rowItem(i,"Beast Form weapons",i.system.equipped?"":"Unequipped",i.system.equipped?"use":"equip"));
+  }
+  for(const i of equippedWeapons(items).filter(i=>!isBeastFormWeapon(i))){const aTypes=itemActions(i).filter(x=>x.type==="attack");const dmg=i.system.damage?.base?.formula??"";results.push(rowItem(i,"Equipped weapons",[dmg,uses(i)].filter(Boolean).join(" · "),aTypes.length||i.system.activities?.size?"use":"inspect"));}
   if(!results.some(r=>r.item.system.identifier==="unarmed-strike"))results.push({id:"unarmed",name:"Unarmed Strike",img:standardArtwork("Unarmed Strike")||"icons/skills/melee/unarmed-punch-fist.webp",group:"Basic attacks",action:"unarmed"});
  }
  if(cat==="magic"){for(const i of availableSpells(items)){const n=Number(i.system.level)||0;if(sub!=="all"&&sub!==String(n))continue;const tags=[i.system.properties?.has("concentration")?"Concentration":"",i.system.properties?.has("ritual")?"Ritual":"",uses(i)].filter(Boolean);results.push(rowItem(i,spellLevel(i),tags.join(" · ")));}}
@@ -134,7 +138,7 @@ function mount(){root=document.createElement("aside");root.className="ts-actor-h
 }
 export function hudShortcut(r){
  if(!r)return null;
- if(r.item)return (r.action==="use"?"useitem:":"inspectitem:")+r.item.id;
+ if(r.item)return r.action==="equip"?null:(r.action==="use"?"useitem:":"inspectitem:")+r.item.id;
  if(r.action==="unarmed")return "unarmed:action";
  if(r.action==="death")return "deathroll:roll";
  if(r.action==="endturn")return "endturn:roll";
@@ -143,10 +147,11 @@ export function hudShortcut(r){
 }
 async function execute(r,e){
  const a=actor;if(!a?.isOwner)return;
+ if(r.action==="equip")return equipHUDItem(a,r.item.id);
  if(r.action==="macro"){const m=game.macros.get(r.k);if(m?.isOwner&&m.canExecute!==false)return m.execute();return;}
  const action=hudShortcut(r);if(action)return runActorShortcut(a,action,e);
 }
-function stats(){if(category==="magic"){const a=actor.system.attributes,atk=a.spell?.attack??a.spellAttack,dc=a.spelldc??a.spell?.dc;return [Number.isFinite(Number(atk))?"ATK "+sign(atk):"",Number.isFinite(Number(dc))?"DC "+dc:""].filter(Boolean).join(" · ");}if(category==="inventory"){const att=actor.system.attributes?.attunement;return att?"ATTUNE "+(att.value??0)+"/"+(att.max??3):"";}return "";}
+function stats(){if(category==="magic"){const points=sorceryPool(actor),a=actor.system.attributes,atk=a.spell?.attack??a.spellAttack,dc=a.spelldc??a.spell?.dc;return [Number.isFinite(Number(atk))?"ATK "+sign(atk):"",Number.isFinite(Number(dc))?"DC "+dc:"",points?points.value+"/"+points.max+" Sorcery Points":""].filter(Boolean).join(" · ");}if(category==="inventory"){const att=actor.system.attributes?.attunement;return att?"ATTUNE "+(att.value??0)+"/"+(att.max??3):"";}return "";}
 export function rowSymbol(r){
  if(r.action==="skill")return '<span class="ts-ah-symbol"><i class="ts-ah-proficiency '+skillProficiencyClass(r.proficiency)+'" aria-hidden="true"></i></span>';
  if(r.glyph)return '<span class="ts-ah-symbol '+(r.action==="save"&&Number(r.proficiency)>=1?"trained":"")+'"><i class="fas fa-'+esc(r.glyph)+'" aria-hidden="true"></i></span>';

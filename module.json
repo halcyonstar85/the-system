@@ -2,7 +2,7 @@
   "id": "compact-character-sheet",
   "title": "Compact Character Sheet",
   "description": "Compact character sheet and holographic HUD for standard D&D 5e actors, with floating tools, chat, party frames, and ping gestures.",
-  "version": "0.1.59",
+  "version": "0.1.60",
   "compatibility": {
     "minimum": "14",
     "verified": "14"
@@ -53,7 +53,8 @@
     "styles/side-pause.css",
     "styles/background-loading.css",
     "styles/material-skins.css",
-    "styles/item-context.css"
+    "styles/item-context.css",
+    "styles/session-fixes.css"
   ],
   "url": "https://github.com/halcyonstar85/the-system/tree/compact-character-sheet",
   "manifest": "https://raw.githubusercontent.com/halcyonstar85/the-system/compact-character-sheet/module.json",

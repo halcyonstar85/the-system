@@ -181,3 +181,13 @@ Hooks.on("ccsAfterNativeLock",(app,key,locked)=>{
  if(locked){constrainChat(app,s);persist();}
  else{constrainChat(app,s);if(geometry&&app.element?.ownerDocument===document&&!s.collapsed){s.changing=true;try{app.setPosition(geometry);}finally{s.changing=false;}}}
 });
+
+
+// dnd5e hides individual roll messages when it folds them into an activity
+// summary. Show the original, permitted roll card inside floating chat.
+Hooks.on("dnd5e.renderChatMessage",(message,html)=>{
+ if(!html?.hidden||message.isContentVisible!==true||!message.rolls?.length)return;
+ if(!game.settings.get("dnd5e","chatCardSummary")||!message.system?.summaryTemplate
+  ||!message.system.origin?.system?.rendersSummaries)return;
+ html.setAttribute("data-ccs-summary-roll","");
+});

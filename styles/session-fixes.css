@@ -1,0 +1,7 @@
+.ccs-floating-chat .chat-message[data-ccs-summary-roll][hidden] { display:block!important; }
+.ccs-sorcery-points {
+ display:flex;align-items:center;gap:5px;margin:2px 0 3px;
+ font-size:11px;color:var(--ccs-material-ink,var(--ccs-tone-0,#d9f2ff));
+}
+.ccs-sorcery-points input { width:45px;height:22px;text-align:center; }
+.ccs-sorcery-points small { opacity:.86; }

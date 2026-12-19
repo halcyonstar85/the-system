@@ -1,3 +1,4 @@
+import {beastFormWeapons,ddbUnarmedStrike,inventoryItemTypes,isBeastFormWeapon,isUnarmedStrike,sheetActivities,sorceryPool,updateSorceryPool} from "./native-character-data.mjs";
 import {installItemContext} from "./item-context.mjs";
 import {raiseWindow,registerWindow,windowViewport,characterWindowRoots} from "./window-manager.mjs";
 import {abilityArtwork} from "./ability-artwork.mjs";
@@ -42,14 +43,14 @@ export async function endActorTurn(actor){
  try{return await combat.nextTurn();}finally{turnPending.delete(combat.id);}
 }
 const btn=(action,label,body,extra="")=>'<button type="button" data-do="'+esc(action)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" '+(draggableAction(action)?'draggable="true" ':"")+extra+'>'+body+'</button>';
-const categories=[["skills","book","Proficiencies"],["action","swords","Actions"],["bonus","bolt","Bonus Actions"],["reaction","shield","Reactions"],["passive","sparkles","Passive Abilities"],["conditions","heart-pulse","Conditions"]];
+const categories=[["skills","book","Proficiencies"],["action","swords","Actions"],["bonus","bolt","Bonus Actions"],["reaction","shield","Reactions"],["other","wand-magic-sparkles","Other Abilities"],["passive","sparkles","Passive Abilities"],["conditions","heart-pulse","Conditions"]];
 const legacyExhaustionEffects=["Disadvantage on ability checks","Movement speed halved","Disadvantage on attacks and saving throws","Maximum HP halved","Movement speed reduced to zero","Death"];
 function exhaustionEffects(){return legacyExhaustionEffects;}
 const label=(x)=>game.i18n.localize(x?.label??x??"");
 function trait(t,config={}){if(!t)return "—";const values=Array.from(t.value??[]).map(k=>label(config[k]??k));return [...values,t.custom].filter(Boolean).join(", ")||"—";}
 function languages(a){const t=a.system.traits?.languages;return t?.labels?.languages?.join(", ")||trait(t,CONFIG.DND5E.languages);}
 function sense(a){const s=a.system.attributes.senses??{};const types=[["truesight","eye-low-vision","Truesight"],["blindsight","satellite-dish","Blindsight"],["tremorsense","wave-square","Tremorsense"],["darkvision","moon","Darkvision"]];const active=types.filter(([k])=>Number(s[k])>0);return {icon:active[0]?.[1]??"eye",title:active.map(([k,,n])=>n+" "+s[k]+" "+(s.units??"ft")).concat(s.special||[]).join(", ")||"Normal vision"};}
-function activities(a,type){const out=[];for(const item of a.items){if(["class","race","background","subclass"].includes(item.type))continue;if(type==="passive"){if(item.type==="feat"&&!item.system.activities?.size)out.push({item});continue;}if(["weapon","equipment"].includes(item.type)&&!item.system.equipped)continue;for(const activity of item.system.activities??[]){if(activity.activation?.type===type)out.push({item,activity});}}return out;}
+
 const universal={action:["Attack","Dash","Disengage","Dodge","Help","Hide","Ready","Search","Use an Object"],reaction:["Opportunity Attack"],bonus:[]};
 
 const actionText={
@@ -87,7 +88,9 @@ function pickAction(w,name,choices,event){
 async function useItemOptions(item,event,w){
  if(!item?.isOwner)return;
  const choices=item.system.activities?.filter(a=>a.canUse)??[];
- if(choices.length<=1||event?.shiftKey)return item.use({event});
+ // Keep the native spell workflow, including its current target snapshot,
+ // choice dialog, consumption, and automation hooks.
+ if(item.type==="spell"||choices.length<=1||event?.shiftKey)return item.use({event});
  return pickAction(w??{actor:item.actor},item.name,choices.map(a=>["activity:"+item.id+":"+a.id,a.name||item.name,abilityArtwork(item,a)]),event);
 }
 async function basicAction(w,name,event){const a=w.actor;
@@ -106,8 +109,8 @@ async function basicAction(w,name,event){const a=w.actor;
  await announce(a,name,actionText[name]??name);
 }
 async function unarmed(a,event){
- let item=a.items.find(i=>i.type==="weapon"&&i.system.identifier==="unarmed-strike");
- if(!item){const source=await fromUuid("Compendium.dnd5e.items.Item.GsuvwoekKZatfKwF");if(!source)throw Error("Unarmed Strike source unavailable.");const data=source.toObject();delete data._id;delete data.folder;delete data.ownership;data.system.equipped=true;data.system.proficient=1;[item]=await a.createEmbeddedDocuments("Item",[data]);}
+ let item=a.items.find(isUnarmedStrike);
+ if(!item){const source=await ddbUnarmedStrike(a)??await fromUuid("Compendium.dnd5e.items.Item.GsuvwoekKZatfKwF");if(!source)throw Error("Unarmed Strike source unavailable.");const data=source.toObject();delete data._id;delete data.folder;delete data.ownership;data.system.equipped=true;data.system.proficient=1;[item]=await a.createEmbeddedDocuments("Item",[data]);}
  if(!item.system.equipped)await item.update({"system.equipped":true});await item.use({event});
 }
 
@@ -116,7 +119,7 @@ async function unarmed(a,event){
 const bags=new Map();
 const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","Back","shirt"],["body","Armor","shield-halved"],["wrists","Wrists","hands"],["hands","Hands","hand"],["waist","Waist","grip-lines"],["feet","Feet","shoe-prints"],["ring1","Ring","ring"],["ring2","Ring","ring"],["main","Main Hand","sword"],["off","Off Hand","shield"],["focus","Focus","wand-sparkles"],["other","Accessory","gem"]];
 const bagTypes=["weapon","equipment","consumable","loot","container","tool","backpack"];
-function isBagItem(i){return bagTypes.includes(i.type)&&i.system.identifier!=="unarmed-strike";}
+function isBagItem(i){return bagTypes.includes(i.type)&&!isUnarmedStrike(i);}
 function possibleSlots(i){
  if(i.type==="weapon")return ["main","off"];
  const t=i.system.type?.value,n=i.name.toLowerCase();
@@ -188,10 +191,9 @@ function openBag(a,filter="all"){
 }
 async function createInventoryItem(a){
  if(!a.isOwner)return;
- const types=bagTypes.filter(t=>game.system.documentTypes.Item.includes(t));
- const data=await foundry.applications.api.DialogV2.wait({window:{title:"Create Item"},content:'<div class="form-group"><label>Name</label><input name="name" value="New Item"></div><div class="form-group"><label>Type</label><select name="type">'+types.map(t=>'<option value="'+esc(t)+'">'+esc(game.i18n.localize(CONFIG.Item.typeLabels[t]??t))+'</option>').join("")+'</select></div>',buttons:[{action:"create",label:"Create",callback:(event,button)=>({name:button.form.elements.name.value.trim(),type:button.form.elements.type.value})}],close:()=>null});
- if(!data?.name||!types.includes(data.type))return;
- const [item]=await a.createEmbeddedDocuments("Item",[data]);item?.sheet.render(true);
+ const types=inventoryItemTypes(CONFIG.Item.dataModels);
+ if(!types.length)throw Error("No inventory item types are available.");
+ return Item.implementation.createDialog({}, {types,parent:a}, {sheet:getNativeSheet(a)});
 }
 async function toggleAttune(a,item){if(!item?.system.attunement)return;const t=a.system.attributes.attunement;if(!item.system.attuned&&t&&t.value>=t.max){ui.notifications.warn("Attunement limit reached.");return;}await item.update({"system.attuned":!item.system.attuned});}
 
@@ -361,11 +363,12 @@ function installDragDrop(w){
  root.addEventListener("dragover",e=>{e.preventDefault();e.dataTransfer.dropEffect="copy";root.classList.add("ccs-cs-drop");});
  root.addEventListener("dragleave",e=>{if(!root.contains(e.relatedTarget))root.classList.remove("ccs-cs-drop");});
  root.addEventListener("drop",e=>{e.preventDefault();e.stopPropagation();root.classList.remove("ccs-cs-drop");dropOnCharacter(w,e).catch(err=>{console.error(ID,err);ui.notifications.error(err.message);});});
- root.addEventListener("change",async e=>{const input=e.target.closest("[data-quantity],[data-currency],[data-hp],[data-xp]");if(!input)return;const value=Number(input.value);if(!Number.isFinite(value)||value<0||!Number.isInteger(value)){(w.paint??(()=>paint(w)))();return;}try{
+ root.addEventListener("change",async e=>{const input=e.target.closest("[data-quantity],[data-currency],[data-hp],[data-xp],[data-sorcery-points]");if(!input)return;const value=Number(input.value);if(!Number.isFinite(value)||value<0||!Number.isInteger(value)){(w.paint??(()=>paint(w)))();return;}try{
  if(input.dataset.quantity)await a.items.get(input.dataset.quantity)?.update({"system.quantity":value});
  else if(input.dataset.currency)await a.update({["system.currency."+input.dataset.currency]:value});
  else if(input.hasAttribute("data-hp"))await a.update({"system.attributes.hp.value":Math.min(value,a.system.attributes.hp.max)});
  else if(input.hasAttribute("data-xp"))await a.update({"system.details.xp.value":value});
+ else if(input.hasAttribute("data-sorcery-points")){await updateSorceryPool(a,value);paint(w);}
  }catch(err){ui.notifications.error(err.message);(w.paint??(()=>paint(w)))();}});
 }
 
@@ -385,7 +388,13 @@ function body(a,page){const s=a.system,attr=s.attributes,c=CONFIG.DND5E;
  return currency+slots+'<div class="ccs-cs-items">'+items.map(i=>inventoryRow(i,page)).join("")+'</div>';
  }
  if(page==="profile")return '<div class="ccs-cs-traits"><div>'+esc(s.details?.background?.name??a.items.find(i=>i.type==="background")?.name??"")+'</div>'+btn("native","Edit character profile","Edit Profile")+'</div>';
- return '<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,icon(page==="reaction"?"shield":"dice-d20")+'<span>'+esc(n)+'</span>')).join("")+activities(a,page).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name??item.name,'<img src="'+esc(activity?.img||item.img)+'"><span>'+esc(activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name)+'</span>')).join("")+'</div>';
+ const beast=page==="action"?beastFormWeapons(a):[];
+ const beastPanel=beast.length?'<div class="ccs-cs-caption">Beast Form weapons</div><div class="ccs-cs-activities">'+beast.map(item=>{
+  const action=item.system.equipped?"useitem:":"equip:";
+  const label=item.system.equipped?item.name:"Equip "+item.name;
+  return btn(action+item.id,label,'<img src="'+esc(abilityArtwork(item))+'"><span>'+esc(label)+'</span>');
+ }).join("")+'</div>':"";
+ return beastPanel+'<div class="ccs-cs-activities">'+(universal[page]??[]).map(n=>btn("rule:"+n,n,icon(page==="reaction"?"shield":"dice-d20")+'<span>'+esc(n)+'</span>')).join("")+sheetActivities(a,page).filter(({item})=>page!=="action"||!isBeastFormWeapon(item)).map(({item,activity})=>btn(activity?"activity:"+item.id+":"+activity.id:"item:"+item.id,activity?.name??item.name,'<img src="'+esc(activity?.img||item.img)+'"><span>'+esc(activity?.name&&activity.name!==item.name?item.name+" — "+activity.name:item.name)+'</span>')).join("")+'</div>';
 }
 
 const nativeSheets=new WeakMap();
@@ -546,7 +555,8 @@ async function editCharacter(a){
 }
 
 function renderCharacter(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x=s.details.xp??{},level=s.details.level??Object.values(a.classes??{}).reduce((n,i)=>n+i.system.levels,0),ancestry=a.items.find(i=>i.type==="race")?.name??"",cls=Object.values(a.classes??{}).map(i=>i.name).join(" / "),v=sense(a),ex=Number(at.exhaustion??0),death=at.death??{},speed=at.movement?.speeds?.walk??at.movement?.speed??at.movement?.walk??0;
- const showXP=game.settings.get(ID,"showXP");
+ const showXP=game.settings.get(ID,"showXP"),sorcery=sorceryPool(a);
+ const sorceryTracker=sorcery?'<label class="ccs-sorcery-points"><span>Sorcery Points</span><input type="number" min="0" max="'+sorcery.max+'" step="1" data-sorcery-points aria-label="Sorcery Points remaining" value="'+sorcery.value+'" '+(sorcery.item&&!sorcery.item.isOwner?"disabled":"")+'><small>/ '+sorcery.max+'</small></label>':"";
  const progress=(value,max,min=0)=>Math.max(0,Math.min(100,100*(value-min)/Math.max(1,max-min)));
  const bar=(name,value,max,kind,min=0)=>{
  const hp=kind==="hp",style=hp?game.settings.get(ID,"hpDisplayStyle"):"standard";
@@ -564,7 +574,7 @@ function renderCharacter(w){const a=w.actor,s=a.system,at=s.attributes,h=at.hp,x
  const stats=abilities.map(([k,name,glyph])=>{const t=s.abilities[k]??{};const check=sign(t.check?.value??t.mod),save=sign(t.save?.value??t.mod);return '<div class="ccs-cs-stat"><div class="ccs-stat-value" title="'+esc(name)+'"><span class="ccs-stat-glyph" aria-label="'+esc(name)+'">'+icon(glyph)+'</span><strong>'+esc(t.value)+'</strong><small>'+sign(t.mod)+'</small></div><aside>'+btn("check:"+k,name+" check ("+check+")",icon("dice-d20"))+btn("save:"+k,name+" saving throw ("+save+")",icon("shield-halved"),(t.save?.prof?.multiplier??t.proficient)>=1?'class="trained"':"")+'</aside></div>';}).join("");
  const dots=(k)=>[1,2,3].map(i=>btn("death:"+k+":"+i,k+" "+i,"",'class="ccs-cs-dot '+k+((death[k]??0)>=i?" filled":"")+'"')).join("");
  w.root.classList.toggle("ccs-hide-xp",!showXP);
- w.root.querySelector(".ccs-cs-main").innerHTML='<div class="ccs-cs-top">'+btn("art","Edit avatar and token",'<img src="'+esc(a.img)+'" alt="">','class="ccs-cs-portrait ccs-portrait-edit"')+'<div class="ccs-cs-head"><div class="ccs-cs-identity"><div><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small><small class="ccs-cs-background">'+esc(a.items.find(i=>i.type==="background")?.name??"")+'</small></div>'+defenseGlyphs(a)+btn("inspiration",at.inspiration?"Spend Inspiration":"Grant Inspiration",icon("star"),'class="ccs-inspiration '+(at.inspiration?"selected":"")+'" aria-pressed="'+Boolean(at.inspiration)+'"')+'</div>'+bar("HP",h.value,h.max,"hp")+(showXP?bar("XP",x.value??0,x.max??0,"xp",x.min??0):"")+'<div class="ccs-cs-summary"><div class="ccs-cs-stats">'+stats+'</div><div class="ccs-cs-trackers"><small>Death Saves</small><div class="ccs-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><div class="ccs-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div>'+walletSummary(a)+'</div><div class="ccs-fatigue-column" title="Exhaustion '+ex+' / 6"><small>'+icon("battery-quarter")+'</small><div class="ccs-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,"Exhaustion "+i+" · "+exhaustionEffects().slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'" aria-pressed="'+(ex>=i)+'"')).join("")+'</div><small>'+ex+'/6</small></div><div class="ccs-cs-defense"><div class="ccs-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div>'+btn("initiative:roll","Roll Initiative ("+sign(at.init?.total??at.init?.mod??s.abilities.dex?.mod??0)+")",icon("dice-d20")+' <span>Init '+sign(at.init?.total??at.init?.mod??s.abilities.dex?.mod??0)+'</span>','class="ccs-cs-initiative"')+hitDicePanel(a)+'<div class="ccs-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ccs-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ccs-cs-content"><div class="ccs-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section><nav class="ccs-cs-footer">'+[["equipment","shirt","Equipment"],["bag","bag-shopping","Bag"],["spells","book-open","Spells"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="bag"?"bag":k==="spells"?"spellbook":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
+ w.root.querySelector(".ccs-cs-main").innerHTML='<div class="ccs-cs-top">'+btn("art","Edit avatar and token",'<img src="'+esc(a.img)+'" alt="">','class="ccs-cs-portrait ccs-portrait-edit"')+'<div class="ccs-cs-head"><div class="ccs-cs-identity"><div><h2>'+esc(a.name)+'</h2><small>Level '+level+' '+esc(ancestry)+' · '+esc(cls)+'</small><small class="ccs-cs-background">'+esc(a.items.find(i=>i.type==="background")?.name??"")+'</small></div>'+defenseGlyphs(a)+btn("inspiration",at.inspiration?"Spend Inspiration":"Grant Inspiration",icon("star"),'class="ccs-inspiration '+(at.inspiration?"selected":"")+'" aria-pressed="'+Boolean(at.inspiration)+'"')+'</div>'+bar("HP",h.value,h.max,"hp")+(showXP?bar("XP",x.value??0,x.max??0,"xp",x.min??0):"")+sorceryTracker+'<div class="ccs-cs-summary"><div class="ccs-cs-stats">'+stats+'</div><div class="ccs-cs-trackers"><small>Death Saves</small><div class="ccs-cs-dots">'+dots("failure")+'<span>'+icon("skull")+'</span>'+dots("success")+'</div><div class="ccs-cs-rests">'+btn("rest:short","Short Rest",icon("hourglass-half"))+btn("rest:long","Long Rest",icon("bed"))+'</div>'+walletSummary(a)+'</div><div class="ccs-fatigue-column" title="Exhaustion '+ex+' / 6"><small>'+icon("battery-quarter")+'</small><div class="ccs-cs-fatigue">'+[1,2,3,4,5,6].map(i=>btn("fatigue:"+i,"Exhaustion "+i+" · "+exhaustionEffects().slice(0,i).join("; "),"",'class="'+(ex>=i?"filled":"")+'" aria-pressed="'+(ex>=i)+'"')).join("")+'</div><small>'+ex+'/6</small></div><div class="ccs-cs-defense"><div class="ccs-cs-ac" title="Armor Class">'+icon("shield")+'<strong>'+esc(at.ac?.value??10)+'</strong></div>'+btn("initiative:roll","Roll Initiative ("+sign(at.init?.total??at.init?.mod??s.abilities.dex?.mod??0)+")",icon("dice-d20")+' <span>Init '+sign(at.init?.total??at.init?.mod??s.abilities.dex?.mod??0)+'</span>','class="ccs-cs-initiative"')+hitDicePanel(a)+'<div class="ccs-cs-senses"><span title="Movement">'+icon("shoe-prints")+' '+esc(speed)+' '+esc(at.movement?.units??"ft")+'</span><span title="'+esc(languages(a))+'">'+icon("comment")+'</span><span title="'+esc(v.title)+'">'+icon(v.icon)+'</span></div></div></div></div></div><nav class="ccs-cs-tabs">'+categories.map(([k,i,n])=>btn("page:"+k,n,icon(i),w.page===k?'class="selected"':"")).join("")+'</nav><section class="ccs-cs-content"><div class="ccs-cs-caption">'+esc(categories.find(t=>t[0]===w.page)?.[2]??w.page.charAt(0).toUpperCase()+w.page.slice(1))+(w.page==="skills"?' <small>Prof. '+sign(at.prof)+'</small>':"")+'</div>'+body(a,w.page)+'</section><nav class="ccs-cs-footer">'+[["equipment","shirt","Equipment"],["bag","bag-shopping","Bag"],["spells","book-open","Spells"],["profile","user","Profile"]].map(([k,i,n])=>btn(k==="bag"?"bag":k==="spells"?"spellbook":"page:"+k,n,icon(i)+"<small>"+n+"</small>",w.page===k?'class="selected"':"")).join("")+'</nav>';
 }
 function paint(w){
  try{return renderCharacter(w);}catch(err){
