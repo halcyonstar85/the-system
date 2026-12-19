@@ -567,7 +567,8 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 .ccs-learned-card>small{display:block;text-align:center;font-size:10px}
 .ccs-learned-missing{display:flex;align-items:center;flex-direction:column;gap:4px}
 .ccs-learned-missing img{width:42px;height:42px;object-fit:contain}
-.ccs-cs-footer button{min-width:0}
+.ccs-cs-footer>button{min-width:max-content;white-space:nowrap}
+.ccs-cs-footer{overflow-x:auto}
 
 /* Shared item context menus and actor-native favorites. */
 .ccs-item-context{position:fixed;display:flex;flex-direction:column;min-width:170px;max-width:260px;max-height:80vh;overflow:auto;padding:4px;border:1px solid #45657b;border-radius:4px;background:#142536;color:#d5edff;box-shadow:0 5px 20px #0009;font:12px system-ui}
