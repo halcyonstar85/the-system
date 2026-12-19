@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";import {creatureKey,defeatedCreatures,mergeHuntLog,knowledgeLevel,visibleKnowledge,bossVisionBook} from "../scripts/hunting-rules.mjs";
-const actor={name:"Goblin",type:"npc",system:{details:{cr:.25,type:{value:"humanoid"}},attributes:{hp:{value:0},ac:{value:15}},traits:{dr:{value:new Set(["fire"])},dv:{value:["cold"]}}}};
+const actor={name:"Goblin",uuid:"Actor.goblin",type:"npc",system:{details:{cr:.25,type:{value:"humanoid"}},attributes:{hp:{value:0},ac:{value:15}},traits:{dr:{value:new Set(["fire"])},dv:{value:["cold"]}}}};
 test("one credit per defeated token, repeated creatures count, encounter retries are idempotent",()=>{const profiles=defeatedCreatures([{id:"a",actor},{id:"b",actor},{id:"a",actor},{id:"c",actor:{...actor,type:"character"}}]);assert.equal(profiles.length,2);const result=mergeHuntLog({},profiles,"combat");assert.equal(result.entries[creatureKey(actor)].count,2);assert.equal(mergeHuntLog(result,profiles,"combat"),null);assert.equal(mergeHuntLog(result,profiles,"other").entries[creatureKey(actor)].count,4);});
 test("unlock thresholds and boss concealment",()=>{assert.deepEqual([0,1,4,5,9,10].map(knowledgeLevel),[0,1,1,2,2,3]);assert.equal(visibleKnowledge(10,true,false).hp,false);assert.equal(visibleKnowledge(0,true,true).hp,true);assert.equal(visibleKnowledge(0,true,true).ac,false);assert.equal(visibleKnowledge(5,false,false).ac,true);});
 test("Boss Vision is a rare general skill book",()=>{const b=bossVisionBook();assert.equal(b.system.rarity,"rare");assert.equal(b.flags["the-system"].consumable.key,"book:bossvision");assert.equal(b.flags["the-system"].consumable.feature.type,"feat");});
@@ -28,4 +28,78 @@ test("only actual targeted party attacks, including saves, are recorded and cred
  assert.equal(defeated[0].attacks.length,2);assert.equal(defeated[1].attacks.length,0);
  const result=mergeHuntLog({},defeated,"battle");assert.equal(result.entries[creatureKey(npc)].attacks.length,2);
  assert.equal(mergeHuntLog(result,[{...defeated[0],attacks:[]}],"battle2").entries[creatureKey(npc)].attacks.length,2);
+});
+
+import {creatureProfile,huntIdentityIndex,reconcileHuntLog} from "../scripts/hunting-rules.mjs";
+
+const wolfSource="Compendium.world.bestiary.Actor.wolf";
+const wolf={name:"Wolf",uuid:"Actor.wolf",type:"npc",system:{
+ details:{type:{value:"beast"},cr:.25},attributes:{hp:{value:0,max:11},ac:{value:13}},traits:{size:"med"}
+}};
+const expeditionWolf={...wolf,uuid:"Actor.expeditionWolf",flags:{"the-system":{expeditionSource:wolfSource}}};
+const alias=(name,id,baseActor=expeditionWolf)=>({
+ id,uuid:"Scene.scene.Token."+id,name,baseActor,actorId:baseActor.uuid.split(".").at(-1),
+ actor:{...wolf,name,uuid:"Scene.scene.Token."+id+".Actor."+baseActor.uuid.split(".").at(-1)}
+});
+const black=alias("Black-muzzled wolf","black"),grey=alias("Lean grey wolf","grey");
+const recorded=(name,count,fields={})=>({
+ name,count,type:"beast",cr:.25,size:"med",ac:13,resistances:[],weaknesses:[],immunities:[],...fields
+});
+const oldKey=name=>encodeURIComponent(name.toLowerCase()+"|beast|0.25").replaceAll(".","%2E");
+
+test("defeating renamed adventure wolves shares the source with other adventures and compendium imports",()=>{
+ const directImport={...wolf,_stats:{compendiumSource:"Compendium.world.bestiary.wolf"}};
+ const differentSource={...wolf,_stats:{compendiumSource:"Compendium.world.bestiary.Actor.otherBeast"}};
+ const secondAdventure=alias("White wolf","white",{...expeditionWolf,uuid:"Actor.secondAdventure"});
+ const rows=[black,grey,secondAdventure].map(token=>({token,actor:token.actor}));
+ const profiles=defeatedCreatures(rows);
+ assert.equal(profiles.length,3);
+ assert.deepEqual(profiles.map(x=>x.name),["Wolf","Wolf","Wolf"]);
+ assert.equal(new Set(profiles.map(x=>x.key)).size,1);
+ const log=mergeHuntLog({},profiles,"sceneCombat");
+ assert.equal(log.entries[creatureKey(directImport)].count,3);
+ assert.notEqual(creatureKey(directImport),creatureKey(differentSource));
+ assert.equal(creatureKey(black.actor,black),creatureKey({...black.actor,token:black}));
+ assert.notEqual(creatureKey(wolf),creatureKey({...wolf,uuid:"Actor.unrelated"}));
+ assert.equal(creatureKey(wolf),creatureKey({...wolf,name:"Renamed world actor"}));
+});
+
+test("verified old adventure aliases merge defeats, attacks and harvest receipts without double counting",()=>{
+ const aliases=["Black-muzzled wolf","Lean grey wolf"];
+ const expedition={enemies:aliases.map(label=>({label,name:"Wolf",type:"beast",cr:.25,uuid:wolfSource}))};
+ const index=huntIdentityIndex({expeditions:[expedition]});
+ const key=creatureKey(expeditionWolf);
+ const log={entries:{
+  [oldKey(aliases[0])]:recorded(aliases[0],1,{attacks:[{key:"bite",name:"Bite"}]}),
+  [oldKey(aliases[1])]:recorded(aliases[1],3,{attacks:[{key:"pounce",name:"Pounce"}]}),
+  [key]:{...creatureProfile(expeditionWolf),count:1}
+ },credited:{encounter:true}};
+ const receipt=(creature,quantity,requestId)=>({requestId,huntingHarvest:{creature,materials:[{id:"hide",name:"Wolf Hide",quantity}]}});
+ const claims={a:receipt(oldKey(aliases[0]),1,"a"),b:receipt(oldKey(aliases[1]),2,"b"),c:receipt(key,3,"c"),retry:receipt(key,3,"c")};
+ const combined=reconcileHuntLog(log,index,claims);
+ assert.deepEqual(Object.keys(combined.entries),[key]);
+ const entry=combined.entries[key];
+ assert.equal(entry.name,"Wolf");
+ assert.equal(entry.count,5);
+ assert.deepEqual(entry.attacks.map(x=>x.name),["Bite","Pounce"]);
+ assert.equal(harvestedFrom(claims,key,entry.legacyKeys)[0].quantity,6);
+ assert.equal(visibleKnowledge(entry.count,false,false).ac,true);
+ assert.equal(visibleKnowledge(entry.count,true,false).hp,false);
+ assert.deepEqual(combined.credited,log.credited);
+ assert.equal(reconcileHuntLog(combined,index,claims),null);
+ assert.equal(Object.keys(log.entries).length,3);
+ assert.equal(mergeHuntLog(combined,[creatureProfile(expeditionWolf)],"encounter"),null);
+ assert.deepEqual(mergeHuntLog(combined,[creatureProfile(expeditionWolf)],"later").entries[key].legacyKeys,entry.legacyKeys);
+});
+
+test("legacy imports resolve through base actors and leave ambiguous or unsupported records alone",()=>{
+ const unrelated={...expeditionWolf,flags:{"the-system":{expeditionSource:"Compendium.world.bestiary.Actor.other"}}};
+ const other=alias(black.name,"other",unrelated);
+ const index=huntIdentityIndex({tokens:[black,grey,other]});
+ const entries=Object.fromEntries([black.name,grey.name,"Unknown wolf"].map(name=>[oldKey(name),recorded(name,1)]));
+ const migrated=reconcileHuntLog({entries},index);
+ assert.ok(migrated.entries[oldKey(black.name)]);
+ assert.ok(migrated.entries[oldKey("Unknown wolf")]);
+ assert.equal(migrated.entries[oldKey(grey.name)],undefined);
+ assert.equal(migrated.entries[creatureKey(grey.actor,grey)].count,1);
 });

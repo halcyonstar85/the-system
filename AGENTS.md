@@ -53,7 +53,7 @@ These are continuity notes from prior development discussions, not implementatio
 
 ### Quests and hunting
 - All issuing/editing from GM quest manager, not quest tiles. Support All and Accept for All, completed tab, deleting from logs/trackers, template objective completion for all assigned actors and per-actor override. Keep editor within viewport, save controls accessible; stale trackers must be removable.
-- Hunting log records defeated monsters after encounter, image/CR, harvested items and attacks actually used. Five defeats reveal AC including enemy bar; ten reveal resistances/weaknesses; bosses' HP hidden unless Boss Vision rare skill book unlocks it.
+- Hunting log records defeated monsters after encounter, image/CR, harvested items and attacks actually used. Five defeats reveal AC including enemy bar; ten reveal resistances/weaknesses; bosses' HP hidden unless Boss Vision rare skill book unlocks it. The log and vitals use the source stat block UUID or base Actor UUID, including for renamed adventure tokens. The active GM reconciles older name-based entries only when their surviving actors, tokens or expedition records identify a single source. Defeat totals, attacks and harvest receipts stay associated with that entry.
 
 ### Interface, combat and performance
 - S.I.D.E. holographic blue visual language; compact navigation with tooltip scene names, layer buttons as small boxes, layers hidden by default. Prefer consistent UI dialogs without sacrificing accessibility. Global hotkeys: X ping hand, B inventory, K spells, P professions, R raise hand; GM-only G give-hand and F middle-finger. Respect text inputs and existing Foundry bindings.

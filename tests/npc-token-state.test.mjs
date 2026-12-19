@@ -80,9 +80,9 @@ test("Hunting Log overlay renders for a known visible living enemy even when a f
  globalThis.window={addEventListener(){}};
  globalThis.document={getElementById:()=>null,createElement:()=>({style:{},remove(){this.removed=true;}}),body:{append(el){elements.push(el);}}};
  globalThis.requestAnimationFrame=fn=>frames.push(fn);
- const p=actor(10,"character","PC"),enemy=actor(7);
- p.getFlag=(_id,key)=>key==="huntingLog"?{entries:{[creatureKey(enemy)]:{count:1}}}:undefined;
- const doc=token(enemy,"wolf",{level:"upper",elevation:12,disposition:-1});
+ const p=actor(10,"character","PC"),base=actor(10),enemy={...actor(7,"npc","Lean grey wolf"),uuid:"Scene.s.Token.wolf.Actor.Wolf"};
+ p.getFlag=(_id,key)=>key==="huntingLog"?{entries:{[creatureKey(base)]:{count:5}}}:undefined;
+ const doc=token(enemy,"wolf",{baseActor:base,actorId:"Wolf",level:"upper",elevation:12,disposition:-1});
  const placeable={document:doc,actor:enemy,center:{x:150,y:150},y:100,w:100,visible:true,isVisible:true,mesh:{visible:true},bars:{visible:true}};
  globalThis.game={user:{id:"player",isGM:false,character:p},users:[]};
  globalThis.canvas={ready:true,scene:{id:"s"},tokens:{placeables:[placeable],controlled:[]},
@@ -94,6 +94,7 @@ test("Hunting Log overlay renders for a known visible living enemy even when a f
   assert.equal(elements.length,1);
   assert.match(elements[0].innerHTML,/ts-hunt-hostile/);
   assert.match(elements[0].innerHTML,/width:70%/);
+  assert.match(elements[0].innerHTML,/ts-hunt-ac/);
   assert.equal(placeable.bars.visible,false);
   // GM overview shows the party's unlocked knowledge without selecting a PC.
   globalThis.game.user={id:"gm",isGM:true};
