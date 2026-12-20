@@ -3,13 +3,14 @@ import {adjacentMosaic,balanceTotals} from "./puzzle-mechanics.mjs";
 
 const ART = "modules/the-system/assets/puzzles/";
 const LEGACY = "modules/the-system/assets/professions/";
-export const BROKEN_CRATE_ICON = ART+"crate-broken.webp";
-export const puzzleIcon = (type, broken=false) => broken&&type==="crate"?BROKEN_CRATE_ICON:
+const BROKEN_CRATE_ART = ART+"crate-broken.webp";
+export const PUZZLE_MAP_MARKER = ART+"puzzle-beacon.webp";
+export const puzzleArtwork = (type, broken=false) => broken&&type==="crate"?BROKEN_CRATE_ART:
  ART+(Object.hasOwn(PUZZLE_TYPES,type)?type:"signal")+".webp";
 
-export function usesModulePuzzleArt(src) {
+export function usesDefaultPuzzleMarker(src) {
  if(!src||[LEGACY+"puzzle-marker.svg",LEGACY+"crate-marker.svg",LEGACY+"crate-broken-marker.svg",LEGACY+"whack-marker.svg"].includes(src))return true;
- return src===BROKEN_CRATE_ICON||Object.keys(PUZZLE_TYPES).some(type=>puzzleIcon(type)===src);
+ return src===PUZZLE_MAP_MARKER||src===BROKEN_CRATE_ART||Object.keys(PUZZLE_TYPES).some(type=>puzzleArtwork(type)===src);
 }
 
 export const instructions={
@@ -47,7 +48,10 @@ const renderers={
   const tiles=state.board.map((lit,index)=>'<button data-move="'+index+'" class="ts-signal-panel'+(lit?" lit":"")+hinted(hints,index)+'"'+
    labelled("Crystal "+(index+1)+", "+(lit?"lit":"dark"))+' aria-pressed="'+!!lit+'"'+disabled(!canMove)+
    '><img src="'+ART+'signal-gem.webp" alt=""></button>');
-  return plate(state.n,tiles);
+  const lit=state.board.filter(Boolean).length,total=state.board.length;
+  return '<div class="ts-signal-instrument"><div class="ts-signal-console">'+plate(state.n,tiles,"ts-signal-matrix")+
+   '</div><div class="ts-signal-monitor"><progress aria-label="Crystals lit" max="'+total+'" value="'+lit+'"></progress>'+
+   '<span aria-live="polite">'+lit+' / '+total+' lit</span></div></div>';
  },
  circuit(state,{canMove,hints}){
   const tiles=state.board.map((mask,index)=>{
@@ -74,7 +78,7 @@ const renderers={
   return '<div class="ts-whack-progress"><strong>'+state.hits+' / '+state.goal+'</strong><progress aria-label="Sparks caught" max="'+state.goal+'" value="'+state.hits+'"></progress></div>'+plate(3,tiles,"ts-whack-grid");
  },
  crate(state,{canMove,group}){
-  return '<div class="ts-crate-challenge"><img src="'+puzzleIcon("crate")+'" alt=""><strong>Strength DC '+state.dc+'</strong>'+
+  return '<div class="ts-crate-challenge"><img src="'+puzzleArtwork("crate")+'" alt=""><strong>Strength DC '+state.dc+'</strong>'+
    (group?.credits?'<small>Assistance +'+Math.min(6,group.credits*2)+'</small>':"")+
    '<button data-smash class="ts-puzzle-primary"'+disabled(!canMove)+'>Smash Crate</button></div>';
  },
@@ -104,7 +108,7 @@ const renderers={
    labelled("Weight "+(index+1)+": "+value+", "+positions[state.placements[index]])+disabled(!canMove)+
    '><strong>'+value+'</strong><small>'+positions[state.placements[index]]+'</small></button>');
   const tilt=Math.max(-14,Math.min(14,(right-left)*2));
-  return '<img class="ts-balance-art" src="'+puzzleIcon("balance")+'" alt=""><div class="ts-balance-reading" style="--tilt:'+tilt+'deg"><div><small>Left Pan</small><strong>'+left+'</strong></div>'+
+  return '<img class="ts-balance-art" src="'+puzzleArtwork("balance")+'" alt=""><div class="ts-balance-reading" style="--tilt:'+tilt+'deg"><div><small>Left Pan</small><strong>'+left+'</strong></div>'+
    '<div><small>Target</small><strong>'+state.target+'</strong></div><div><small>Right Pan</small><strong>'+right+'</strong></div></div>'+
    '<div class="ts-balance-weights">'+weights.join("")+'</div>';
  }

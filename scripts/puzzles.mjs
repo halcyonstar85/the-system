@@ -2,7 +2,7 @@ import {PUZZLE_TYPES,DIFFICULTIES,createPuzzle,puzzleMove,publicPuzzle,assistanc
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
-import {puzzleIcon,usesModulePuzzleArt,BROKEN_CRATE_ICON,instructions,puzzleBoard,puzzleRune} from "./puzzle-presentation.mjs";
+import {puzzleArtwork,usesDefaultPuzzleMarker,PUZZLE_MAP_MARKER,instructions,puzzleBoard,puzzleRune} from "./puzzle-presentation.mjs";
 const ID="the-system",FLAG="puzzle";
 const cfg=t=>t?.getFlag?.(ID,FLAG),esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const opt=(o,v)=>Object.entries(o).map(([k,n])=>'<option value="'+esc(k)+'" '+(v===k?"selected":"")+'>'+esc(n)+'</option>').join("");
@@ -37,20 +37,39 @@ async function selectRewardItem(current){
  rows.sort((a,b)=>a[1].localeCompare(b[1]));if(!rows.length)throw Error("No matching inventory items.");
  const found=await dialog("Select Puzzle Reward",field("Item",'<select name="rewardUuid">'+opt(Object.fromEntries(rows.slice(0,300)),rows[0][0])+'</select>')+(rows.length>300?"<p>Showing first 300 matches. Narrow the search for more.</p>":""),["rewardUuid"],"Select Reward");if(!found)return null;if(!found.rewardUuid||!rows.some(([uuid])=>uuid===found.rewardUuid))throw Error("Select a valid reward item.");return found.rewardUuid;
 }
+function defaultMarkerUpdate(tile){
+ const src=tile.texture?.src;
+ return src!==PUZZLE_MAP_MARKER&&usesDefaultPuzzleMarker(src)?{"texture.src":PUZZLE_MAP_MARKER}:{};
+}
+
+const pendingMarkerRefreshes=new Map();
+export function refreshPuzzleMarkers(scene){
+ if(pendingMarkerRefreshes.has(scene.id))return pendingMarkerRefreshes.get(scene.id);
+ const updates=[...scene.tiles].flatMap(tile=>{
+  if(!cfg(tile))return [];
+  const update=defaultMarkerUpdate(tile);
+  return update["texture.src"]?[{_id:tile.id,...update}]:[];
+ });
+ if(!updates.length)return Promise.resolve(0);
+ const task=scene.updateEmbeddedDocuments("Tile",updates).then(()=>updates.length)
+  .finally(()=>pendingMarkerRefreshes.delete(scene.id));
+ pendingMarkerRefreshes.set(scene.id,task);
+ return task;
+}
+
+globalThis.Hooks?.on("canvasReady",()=>{
+ if(!game.user?.isGM||game.users?.activeGM&&game.users.activeGM.id!==game.user.id||!canvas.scene)return;
+ void refreshPuzzleMarkers(canvas.scene).catch(error=>console.warn(ID,"Could not refresh puzzle markers.",error));
+});
+
 export async function configurePuzzle(){
  if(!game.user.isGM||!canvas.scene)throw Error("Open a scene as GM.");
  const scene=canvas.scene,tiles=[...scene.tiles].filter(cfg);
- const choice=await dialog("Puzzle Manager",field("Puzzle",'<select name="tile">'+opt({new:"Create new puzzle",...Object.fromEntries(tiles.map(t=>[t.id,cfg(t).name]))},"new")+'</select>')+field("Action",'<select name="action">'+opt({edit:"Create / edit",move:"Move on map",reset:"Reset claims",art:"Refresh scene puzzle artwork",delete:"Delete puzzle"},"edit")+'</select>'),["tile","action"]);
+ const choice=await dialog("Puzzle Manager",field("Puzzle",'<select name="tile">'+opt({new:"Create new puzzle",...Object.fromEntries(tiles.map(t=>[t.id,cfg(t).name]))},"new")+'</select>')+field("Action",'<select name="action">'+opt({edit:"Create / edit",move:"Move on map",reset:"Reset claims",art:"Refresh scene puzzle markers",delete:"Delete puzzle"},"edit")+'</select>'),["tile","action"]);
  if(!choice)return;
  if(choice.action==="art"){
-  const updates=tiles.flatMap(tile=>{
-   if(!usesModulePuzzleArt(tile.texture?.src))return [];
-   const data=cfg(tile),broken=tile.getFlag(ID,"puzzleCompletion")?.revision===data.revision;
-   const src=puzzleIcon(data.type,broken);
-   return src===tile.texture?.src?[]:[{_id:tile.id,"texture.src":src}];
-  });
-  if(updates.length)await scene.updateEmbeddedDocuments("Tile",updates);
-  ui.notifications.info(updates.length?"Puzzle artwork refreshed.":"Puzzle artwork is up to date.");
+  const changed=await refreshPuzzleMarkers(scene);
+  ui.notifications.info(changed?"Puzzle markers refreshed.":"Puzzle markers are up to date.");
   return;
  }
  const tile=scene.tiles.get(choice.tile),old=cfg(tile);
@@ -58,7 +77,7 @@ export async function configurePuzzle(){
  if(choice.action==="move")return moveMapTile(scene,tile);
  if(choice.action==="delete"||choice.action==="reset"){
   if(!await foundry.applications.api.DialogV2.confirm({window:{title:choice.action==="delete"?"Delete Puzzle?":"Reset Puzzle Rewards?"},content:"<p>"+(choice.action==="delete"?"Remove this puzzle tile.":"Allow characters to earn its reward again.")+"</p>"}))return;
-  if(choice.action==="delete")await tile.delete();else await tile.update({["flags."+ID+"."+FLAG]:{...old,revision:foundry.utils.randomID()},...(old.type==="crate"&&usesModulePuzzleArt(tile.texture?.src)?{"texture.src":puzzleIcon("crate")}:{})});
+  if(choice.action==="delete")await tile.delete();else await tile.update({["flags."+ID+"."+FLAG]:{...old,revision:foundry.utils.randomID()},...defaultMarkerUpdate(tile)});
   return;
  }
  const previous=puzzleRewardConfig(old??{});
@@ -85,14 +104,12 @@ export async function configurePuzzle(){
    }
    if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
    if(tile){
-    const broken=tile.getFlag(ID,"puzzleCompletion")?.revision===data.revision;
-    const appearance=usesModulePuzzleArt(tile.texture?.src)?{"texture.src":puzzleIcon(data.type,broken)}:{};
-    await tile.update({hidden:p.hidden,...appearance,["flags."+ID+"."+FLAG]:data});
+    await tile.update({hidden:p.hidden,...defaultMarkerUpdate(tile),["flags."+ID+"."+FLAG]:data});
     ui.notifications.info("Puzzle updated: "+data.name);return;
    }
    const g=Number(scene.grid?.size)||100;
    ui.notifications.info("Click the map to place "+data.name+".");
-   const created=await placeNewTile(scene,{width:g,height:g,hidden:p.hidden,texture:{src:puzzleIcon(data.type)},flags:{[ID]:{[FLAG]:data}}},data.name);
+   const created=await placeNewTile(scene,{width:g,height:g,hidden:p.hidden,texture:{src:PUZZLE_MAP_MARKER},flags:{[ID]:{[FLAG]:data}}},data.name);
    if(!created){notice="Placement canceled. Your puzzle settings and reward are preserved.";continue;}
    ui.notifications.info("Puzzle placed: "+data.name);return created;
   }catch(error){
@@ -196,7 +213,7 @@ export async function resolvePuzzleAction(a,t,user,request,atomic){
    const completion={revision:p.revision,members,recipients,reward:{...puzzleRewardConfig(p),rewardMode:puzzleRewardConfig(p).mode}};
    // Persist the solved group before granting rewards; each participant can
    // safely retry a missing payout using the actor's transaction receipt.
-   if(p.type==="crate"&&usesModulePuzzleArt(t.texture?.src))await t.update({["flags."+ID+".puzzleCompletion"]:completion,"texture.src":BROKEN_CRATE_ICON});else await t.setFlag(ID,"puzzleCompletion",completion);sessions.delete(key);
+   await t.setFlag(ID,"puzzleCompletion",completion);sessions.delete(key);
    return claimGroup(a,t,p,completion,atomic);
   }
   const reward=await grantPuzzleReward(a,p,claim,atomic);sessions.delete(key);return {completed:true,reward};
@@ -209,7 +226,7 @@ async function showPuzzleCompletion(response,type){
  const description=response.broken?"This crate has already been smashed.":response.already?"You have already completed this puzzle.":
   reward.gold||reward.item?"Rewards acquired.":"You solved the puzzle.";
  await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-puzzle-dialog"],window:{title:"Puzzle Complete"},
-  content:'<div class="ts-puzzle-reward"><img class="ts-puzzle-reward-art" src="'+puzzleIcon(type,type==="crate")+'" alt=""><p>'+description+'</p>'+
+  content:'<div class="ts-puzzle-reward"><img class="ts-puzzle-reward-art" src="'+puzzleArtwork(type,type==="crate")+'" alt=""><p>'+description+'</p>'+
    (reward.gold?'<div>'+reward.gold+' GP</div>':"")+
    (reward.item?'<div><img src="'+esc(reward.item.img)+'" alt="">'+esc(reward.item.name)+' × '+reward.item.quantity+'</div>':"")+'</div>',
   buttons:[{action:"ok",label:"Continue"}]});
@@ -282,7 +299,7 @@ export async function openPuzzle(a,t,request){
      const interaction=s.solved?'<button data-claim class="ts-puzzle-primary" '+(!canMove?"disabled":"")+'>Finalize Challenge</button>':
       s.failed?'<p>'+retry+'</p>'+(canMove?'<button data-retry class="ts-puzzle-primary">Try Again</button>':'<p>Waiting for the leader to retry.</p>'):grid;
      clearTimeout(targetTimer);
-     root.innerHTML='<header><img src="'+puzzleIcon(s.type)+'" alt=""><div><h2>'+esc(puzzle.name||description)+'</h2>'+
+     root.innerHTML='<header><div class="ts-puzzle-emblem"><img src="'+puzzleArtwork(s.type)+'" alt=""></div><div><h2>'+esc(puzzle.name||description)+'</h2>'+
       (puzzle.name&&puzzle.name!==description?'<small>'+esc(description)+'</small>':"")+
       '</div><button data-close aria-label="Close">×</button></header><main><p class="ts-puzzle-instructions">'+esc(instructions[s.type])+
       '</p>'+hintHTML+interaction+groupControls(g,s,puzzle)+'</main>';

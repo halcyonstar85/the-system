@@ -99,4 +99,4 @@ Read this file, inspect current checkout and manifest, recent commits, available
 - Direct scene setup is the default workflow. Adventure import and export remain available. Legacy linear bundles retain chapter progression. Authored bundles can opt in to a shared dungeon clock with `sharedDungeon: true`; the individual scene adventure format supports `dungeonType`, `encounterTable` and optional enemy `faction` fields.
 
 ## Puzzle tiles
-- Puzzle types share the GM-validated interaction, assistance and reward flows. Existing type keys and revision-based claims remain valid. The GM can refresh bundled marker artwork per scene from Puzzle Manager. Custom tile art is preserved. Adventure imports accept the same puzzle types as direct scene setup.
+- Puzzle types share the GM-validated interaction, assistance and reward flows. Existing type keys and revision-based claims remain valid. Puzzle tiles use a shared holographic map marker. The active GM updates legacy bundled markers when a scene opens, or can refresh them from Puzzle Manager. Custom tile art is preserved. Adventure imports accept the same puzzle types as direct scene setup.
