@@ -1,5 +1,5 @@
 import {useCreatureAvatar,updateSelectedCreatureArtwork} from "./creature-art.mjs";
-import {openExpeditionGenerator,openExpeditionTracker,openExpeditionImporter,exportExpeditionContext,exportAdventurePackage,repairExpeditionResources} from "./expeditions.mjs";
+import {openExpeditionTracker,openExpeditionImporter,exportExpeditionContext,exportAdventurePackage,repairExpeditionResources} from "./expeditions.mjs";
 import {GM_TABS,GM_GROUPS,gmGroupActions} from "./gm-controls-layout.mjs";
 import {placeGuildObelisk} from "./guild-obelisk.mjs";
 import {maxSystemLevel,state as progressionState} from "./progression.mjs";
@@ -121,7 +121,6 @@ export function openGMControls(){
    else if(action==="quests")openQuestManager(actor);
    else if(action==="systemcaches")api().openSystemCacheManager(actor);
    else if(action==="systemachievements")api().openAchievementManager(actor);
-   else if(action==="generateexpedition")await openExpeditionGenerator();
    else if(action==="importexpedition")await openExpeditionImporter();
    else if(action==="exportexpedition")await exportExpeditionContext();
    else if(action==="exportpackage")await exportAdventurePackage();

@@ -14,7 +14,7 @@ export const GM_GROUPS={
   {title:"Creature loot & harvesting",domain:"world",actions:[["harvestbestiary","Bestiary"],["harvestpreview","Preview Harvest"],["creaturematerials","Export Target Materials"],["reviewharvest","Review Harvest Claim"]]}
  ],
  expeditions:[
-  {title:"S.I.D.E. expedition operations",domain:"world",hint:"Generate a party-scaled portal adventure or manage the current expedition.",actions:[["generateexpedition","Generate Adventure"],["importexpedition","Import Adventure"],["exportexpedition","Export Adventure Context"],["exportpackage","Export Adventure Package (ZIP)"],["expeditiontracker","Dungeon Turn Tracker"],["repairresources","Verify / Repair Expedition Nodes"]]}
+  {title:"Dungeon tracking",domain:"world",actions:[["expeditiontracker","Dungeon Turn Tracker"],["importexpedition","Import Adventure"],["exportexpedition","Export Adventure Context"],["exportpackage","Export Adventure Package (ZIP)"],["repairresources","Verify / Repair Expedition Nodes"]]}
  ],
  world:[
   {title:"System rewards",domain:"world",actions:[["systemcaches","System Cache Allocation"],["systemachievements","Achievement Registry"]]},

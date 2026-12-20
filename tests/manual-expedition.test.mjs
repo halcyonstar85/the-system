@@ -11,7 +11,7 @@ const withRoom=(p,id,data)=>({...p,...updateManualRoom(p,id,data)});
 test("manual setup starts paused, gives rooms stable IDs, and only links their Regions",()=>{
  let plan=manualExpedition(scene,"dungeon");
  assert.equal(plan.status,"paused");
- assert.deepEqual(plan.tracker,{manualTurns:true,manualSearch:true,worldClock:false});
+ assert.deepEqual(plan.tracker,{manualTurns:false,manualSearch:true,confirmUnready:false,worldClock:false});
  assert.equal(plan.sceneId,scene.id);
  plan=withRoom(plan,null,room("gate","Gate"));
  plan=withRoom(plan,null,room("camp","Camp",[1]));

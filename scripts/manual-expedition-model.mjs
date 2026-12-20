@@ -3,7 +3,7 @@ export function manualExpedition(scene, id) {
   version:1,id,sceneId:scene.id,name:scene.name,createdAt:Date.now(),manualMap:true,status:"paused",
   brief:"",turn:0,noise:"Normal",awareness:"Unaware",party:[],enemies:[],nodes:[],markers:[],
   rooms:[],layout:{rooms:[],paths:[]},nextRoomId:1,cleared:[],log:[],objectives:[],objectiveState:{},
-  tracker:{manualTurns:true,manualSearch:true,worldClock:false}
+  tracker:{manualTurns:false,manualSearch:true,confirmUnready:false,worldClock:false}
  };
 }
 

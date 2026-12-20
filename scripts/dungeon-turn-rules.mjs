@@ -1,7 +1,7 @@
 import {forageActorKey,gatheringBand} from "./foraging-rules.mjs";
 import {roomRegion} from "./manual-expedition-model.mjs";
 
-export const DUNGEON_ACTIONS=Object.freeze({search:"Search Area",gather:"Harvest / Gather",interact:"Interact",watch:"Keep Watch",move:"Move / Explore",other:"Other Action",wait:"Wait",inspect:"Search / Investigate",rest:"Rest"});
+export const DUNGEON_ACTIONS=Object.freeze({search:"Nature Survey",gather:"Harvest / Gather",interact:"Interact",watch:"Listen / Watch",move:"Move / Explore",talk:"Talk",help:"Help",ritual:"Ritual",other:"Other Action",wait:"Wait",inspect:"Search / Investigate",rest:"Rest"});
 export const actionKey=forageActorKey;
 export function roomAtPoint(plan,point,scene=globalThis.game?.scenes?.get(plan?.sceneId)){
  if(plan?.manualMap){

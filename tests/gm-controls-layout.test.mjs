@@ -9,6 +9,9 @@ test("each static GM action has one location on its related tab",()=>{
  for(const key of ["buildprofessions","universalkit","professiontrainer","fishingnodes","config","fishingtrainer","safearea"])assert.equal(byId[key],"professions");
  for(const key of ["placecreature","harvest","installharvest","harvestbestiary","reviewharvest"])assert.equal(byId[key],"encounters");
  for(const key of ["buildall","quests","shop","travel","guildbank","partyframe","publishlayout"])assert.equal(byId[key],"world");
+ assert.equal(byId.expeditiontracker,"expeditions");
+ assert.equal(byId.importexpedition,"expeditions");
+ assert.ok(!ids.includes("generateexpedition"));
  assert.ok(!ids.includes("maxcharacter"));assert.ok(!ids.includes("obelisk"));
 });
 test("global controls do not require a selected character and character controls do",()=>{

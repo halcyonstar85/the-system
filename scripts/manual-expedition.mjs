@@ -1,5 +1,6 @@
 import {chooseMapPlacement} from "./map-placement.mjs";
 import {manualExpedition,roomRegion,trackedTokenIds,updateManualRoom,removeManualRoom} from "./manual-expedition-model.mjs";
+import {DUNGEON_TYPES,dungeonRoot} from "./dungeon-tracker-state.mjs";
 import {roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
 
 const ID="the-system", FLAG="expedition";
@@ -36,27 +37,38 @@ export async function attachManualExpedition(scene) {
 }
 
 export async function configureExpedition(journal, plan, scene, dialog) {
- const config=plan.tracker??{};
+ const config=plan.tracker??{},root=dungeonRoot(journal);
  const chars=[...scene.tokens].filter(t=>!t.hidden&&t.actor?.type==="character"&&!t.actor.getFlag(ID,"draft"));
  const actors=plan.manualMap?'<fieldset><legend>Party on this scene</legend>'+
   check("Use all visible character tokens","allParty",plan.partyTokenIds==null)+
   (chars.length?'<div class="ts-exp-editor-options">'+chars.map(t=>check(t.name,"party",plan.partyTokenIds?.includes(t.id),t.id)).join("")+'</div>':'<p>Place character tokens on this scene to select a party.</p>')+'</fieldset>':"";
  const result=await dialog("Dungeon Setup",
-  field("Adventure name",input("name",plan.name))+field("GM overview",notes("brief",plan.brief))+
-  check("Run turns manually (skip activity rolls and movement suggestions)","manualTurns",!!config.manualTurns)+
+  field("Dungeon name",input("name",plan.name))+field("Dungeon type",select("dungeonType",DUNGEON_TYPES,plan.dungeonType??"dungeon"))+field("GM overview",notes("brief",plan.brief))+
+  '<details><summary>Turn Options</summary>'+
+  field("Marching order (front to back)",input("marchingOrder",config.marchingOrder??"",400))+
+  field("Exploration pace",input("pace",config.pace??"",80))+
+  field("Encounter table (one result per line)",notes("encounters",config.encounters?.join("\n")??""))+
+  check("Run turns manually (skip encounter checks)","manualTurns",!!config.manualTurns)+
   check("GM resolves Search / Nature Survey","manualSearch",!!config.manualSearch)+
-  check("Prompt before advancing with unready characters","confirmUnready",config.confirmUnready!==false)+
-  check("Advance Foundry world time by 10 minutes each turn","worldClock",!!config.worldClock)+actors,
+  check("Prompt before advancing with unready characters","confirmUnready",config.confirmUnready===true)+
+  check("Advance Foundry world time by 10 minutes each turn","worldClock",!!config.worldClock)+"</details>"+actors,
   [{action:"save",label:"Save Setup",callback:(_event,button)=>{
    const form=button.form;
-   return {name:value(form,"name"),brief:value(form,"brief"),
+   return {name:value(form,"name"),dungeonType:value(form,"dungeonType"),brief:value(form,"brief"),
     tracker:{manualTurns:form.elements.manualTurns.checked,manualSearch:form.elements.manualSearch.checked,
-     confirmUnready:form.elements.confirmUnready.checked,worldClock:form.elements.worldClock.checked},
+     confirmUnready:form.elements.confirmUnready.checked,worldClock:form.elements.worldClock.checked,
+     marchingOrder:value(form,"marchingOrder"),pace:value(form,"pace"),encounters:value(form,"encounters").split("\n").map(line=>line.trim()).filter(Boolean)},
     ...(plan.manualMap?{partyTokenIds:form.elements.allParty.checked?null:ids(form,"party")}: {})};
   }}],520);
  if(!result)return;
  if(!result.name)throw Error("Enter an adventure name.");
- await save(journal,result);
+ const {name,dungeonType,tracker,...local}=result;
+ if (root.id===journal.id) await save(journal,result);
+ else {
+  const {manualSearch,encounters,...shared}=tracker;
+  await save(root,{name,dungeonType,tracker:{...root.getFlag(ID,FLAG).tracker,...shared}});
+  await save(journal,{...local,tracker:{...journal.getFlag(ID,FLAG).tracker,manualSearch,encounters}});
+ }
 }
 
 export async function editManualRoom(journal, plan, scene, dialog, id=null, drawn=null) {
@@ -73,11 +85,12 @@ export async function editManualRoom(journal, plan, scene, dialog, id=null, draw
   field("Room name",input("name",room?.name??""))+field("Read aloud",notes("text",room?.text))+
   field("GM notes",notes("gm",room?.gm))+field("Checks and consequences",notes("checks",room?.checks))+
   check("Suitable for setting up camp","safe",!!room?.safe)+
+  check("Camp starts secured","secured",!!room?.secured)+
   (connections?'<fieldset><legend>Connected rooms</legend><div class="ts-exp-editor-options">'+connections+'</div></fieldset>':""),
   [{action:"save",label:"Save Room",callback:(_event,button)=>{
    const form=button.form,regionId=drawn?null:value(form,"region"),region=scene.regions.get(regionId);
    return {regionId,name:value(form,"name")||region?.name||"",text:value(form,"text"),gm:value(form,"gm"),
-    checks:value(form,"checks"),safe:form.elements.safe.checked,connections:ids(form,"connection").map(Number)};
+    checks:value(form,"checks"),safe:form.elements.safe.checked,secured:form.elements.safe.checked&&form.elements.secured.checked,connections:ids(form,"connection").map(Number)};
   }}],600);
  if(!result)return null;
  let created;
@@ -161,4 +174,49 @@ export async function configureManualObjectives(journal, plan, dialog) {
  // A dotted deletion clears removed keys in Foundry's object-merge updates.
  for(const row of removed)state["-="+row.id]=null;
  await save(journal,{objectives:kept.map(({id,text})=>({id,text})),objectiveState:state});
+}
+
+export async function addMapRegions(journal, scene, dialog) {
+ const plan = journal.getFlag(ID,FLAG);
+ const assigned = new Set(plan.rooms.map(room=>room.regionId));
+ const available = [...scene.regions].filter(region=>region.area>0&&!assigned.has(region.id));
+ if (!available.length) throw Error("There are no unlinked map regions.");
+ const selected = await dialog("Use Map Regions",
+  '<div class="ts-exp-editor-options">'+available.map(region=>check(region.name,"region",!region.behaviors?.size,region.id)).join("")+'</div>',
+  [{action:"save",label:"Add Rooms",callback:(_event,button)=>ids(button.form,"region")}],500);
+ if (!selected?.length) return;
+ const draft = {...journal.getFlag(ID,FLAG)};
+ for (const id of selected) {
+  const region = roomRegion(scene,{regionId:id});
+  if (region && !draft.rooms.some(room=>room.regionId===id)) {
+   Object.assign(draft,updateManualRoom(draft,null,{regionId:id,name:region.name,text:"",gm:"",checks:"",safe:false}));
+  }
+ }
+ await save(journal,{rooms:draft.rooms,layout:draft.layout,partyRoom:draft.partyRoom,nextRoomId:draft.nextRoomId});
+}
+
+export async function configureApexRoster(journal, plan, scene, dialog, roster) {
+ const apex = new Map(roster.map(row=>[row.token.id,row]));
+ const tokens = [...scene.tokens].filter(token=>token.actor?.type==="npc");
+ if (!tokens.length) throw Error("Place creatures on this scene to add them to the roster.");
+ const result = await dialog("Apex & Patrol Roster",
+  tokens.map((token,index)=>{
+   const row = apex.get(token.id);
+   return '<div class="ts-exp-roster-editor">'+field(token.name,select("role-"+index,
+    [["","Off roster"],["apex","Apex"],["patrol","Patrol"]],row?.role??""))+
+    field("Faction",input("faction-"+index,row?.faction??"",60))+'</div>';
+  }).join(""),
+  [{action:"save",label:"Save Roster",callback:(_event,button)=>tokens.flatMap((token,index)=>{
+   const role = value(button.form,"role-"+index);
+   return role?[{tokenId:token.id,role,faction:value(button.form,"faction-"+index)}]:[];
+  })}],540);
+ if (!result) return;
+ const selected=new Map(result.map(row=>[row.tokenId,row]));
+ const updates=tokens.map(token=>{
+  const row=selected.get(token.id),current=token.getFlag(ID,"dungeonRoster");
+  const flag=row?{role:row.role,faction:row.faction}:null;
+  return {_id:token.id,current,flag};
+ }).filter(({current,flag})=>JSON.stringify(current??null)!==JSON.stringify(flag));
+ if(updates.length)await scene.updateEmbeddedDocuments("Token",updates.map(({_id,flag})=>({_id,["flags."+ID+".dungeonRoster"]:flag})));
+ await save(journal,{apexRoster:result});
 }
