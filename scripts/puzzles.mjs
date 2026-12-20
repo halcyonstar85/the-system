@@ -2,7 +2,8 @@ import {PUZZLE_TYPES,DIFFICULTIES,createPuzzle,puzzleMove,publicPuzzle,assistanc
 import {placeNewTile,moveMapTile} from "./map-placement.mjs";
 import {tileContains,tileBounds} from "./map-geometry.mjs";
 import {withinLootRange} from "./corpse-loot-tables.mjs";
-const ID="the-system",FLAG="puzzle",ICON="modules/the-system/assets/professions/puzzle-marker.svg";
+import {puzzleIcon,usesModulePuzzleArt,BROKEN_CRATE_ICON,instructions,puzzleBoard,puzzleRune} from "./puzzle-presentation.mjs";
+const ID="the-system",FLAG="puzzle";
 const cfg=t=>t?.getFlag?.(ID,FLAG),esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const opt=(o,v)=>Object.entries(o).map(([k,n])=>'<option value="'+esc(k)+'" '+(v===k?"selected":"")+'>'+esc(n)+'</option>').join("");
 const field=(n,h)=>'<div class="form-group"><label>'+esc(n)+'</label><div class="form-fields">'+h+'</div></div>';
@@ -22,8 +23,6 @@ async function dialog(title,content,keys,label="Continue"){
  return foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-puzzle-dialog"],window:{title},position:{width:510},content,buttons:[{action:"ok",label,callback:(_e,b)=>readPuzzleFields(b.form,keys)},{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null});
 }
 const physical=["weapon","equipment","consumable","tool","loot","container","backpack"];
-const CRATE_ICON="modules/the-system/assets/professions/crate-marker.svg",BROKEN_CRATE_ICON="modules/the-system/assets/professions/crate-broken-marker.svg",WHACK_ICON="modules/the-system/assets/professions/whack-marker.svg";
-const puzzleIcon=type=>type==="crate"?CRATE_ICON:type==="whack"?WHACK_ICON:ICON;
 const modes={auto:"Automatic — shared crate, individual minigame",individual:"Individual — separate puzzle per character",group:"Group — one leader, assistance checks"};
 const rewardModes={none:"None — completion popup only",gold:"Gold",item:"Compendium item",both:"Gold and compendium item"};
 const skills={inv:"Investigation",arc:"Arcana",his:"History",ins:"Insight",nat:"Nature",per:"Persuasion",prc:"Perception",rel:"Religion",sle:"Sleight of Hand",sur:"Survival",ath:"Athletics",acr:"Acrobatics",med:"Medicine",ani:"Animal Handling",dec:"Deception",itm:"Intimidation",prf:"Performance",ste:"Stealth"};
@@ -41,14 +40,25 @@ async function selectRewardItem(current){
 export async function configurePuzzle(){
  if(!game.user.isGM||!canvas.scene)throw Error("Open a scene as GM.");
  const scene=canvas.scene,tiles=[...scene.tiles].filter(cfg);
- const choice=await dialog("Puzzle Manager",field("Puzzle",'<select name="tile">'+opt({new:"Create new puzzle",...Object.fromEntries(tiles.map(t=>[t.id,cfg(t).name]))},"new")+'</select>')+field("Action",'<select name="action">'+opt({edit:"Create / edit",move:"Move on map",reset:"Reset claims",delete:"Delete puzzle"},"edit")+'</select>'),["tile","action"]);
+ const choice=await dialog("Puzzle Manager",field("Puzzle",'<select name="tile">'+opt({new:"Create new puzzle",...Object.fromEntries(tiles.map(t=>[t.id,cfg(t).name]))},"new")+'</select>')+field("Action",'<select name="action">'+opt({edit:"Create / edit",move:"Move on map",reset:"Reset claims",art:"Refresh scene puzzle artwork",delete:"Delete puzzle"},"edit")+'</select>'),["tile","action"]);
  if(!choice)return;
+ if(choice.action==="art"){
+  const updates=tiles.flatMap(tile=>{
+   if(!usesModulePuzzleArt(tile.texture?.src))return [];
+   const data=cfg(tile),broken=tile.getFlag(ID,"puzzleCompletion")?.revision===data.revision;
+   const src=puzzleIcon(data.type,broken);
+   return src===tile.texture?.src?[]:[{_id:tile.id,"texture.src":src}];
+  });
+  if(updates.length)await scene.updateEmbeddedDocuments("Tile",updates);
+  ui.notifications.info(updates.length?"Puzzle artwork refreshed.":"Puzzle artwork is up to date.");
+  return;
+ }
  const tile=scene.tiles.get(choice.tile),old=cfg(tile);
  if(choice.action!=="edit"&&!old)throw Error("Select an existing puzzle.");
  if(choice.action==="move")return moveMapTile(scene,tile);
  if(choice.action==="delete"||choice.action==="reset"){
   if(!await foundry.applications.api.DialogV2.confirm({window:{title:choice.action==="delete"?"Delete Puzzle?":"Reset Puzzle Rewards?"},content:"<p>"+(choice.action==="delete"?"Remove this puzzle tile.":"Allow characters to earn its reward again.")+"</p>"}))return;
-  if(choice.action==="delete")await tile.delete();else await tile.update({["flags."+ID+"."+FLAG]:{...old,revision:foundry.utils.randomID()},...(old.type==="crate"?{"texture.src":CRATE_ICON}:{})});
+  if(choice.action==="delete")await tile.delete();else await tile.update({["flags."+ID+"."+FLAG]:{...old,revision:foundry.utils.randomID()},...(old.type==="crate"&&usesModulePuzzleArt(tile.texture?.src)?{"texture.src":puzzleIcon("crate")}:{})});
   return;
  }
  const previous=puzzleRewardConfig(old??{});
@@ -57,7 +67,7 @@ export async function configurePuzzle(){
  // is unavailable, or the GM cancels map placement. Only Cancel here discards.
  while(true){
   if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
-  const selected=await dialog("Puzzle Configuration",(notice?'<p role="alert">'+esc(notice)+'</p>':"")+field("Name",input("name",draft.name))+field("Minigame",'<select name="type">'+opt(PUZZLE_TYPES,draft.type)+'</select>')+field("Difficulty",'<select name="difficulty">'+opt({easy:"Easy",normal:"Normal",hard:"Hard"},draft.difficulty)+'</select>')+field("Mode",'<select name="mode">'+opt(modes,draft.mode)+'</select>')+field("Whack-a-mole hits (0 = difficulty default)",input("whackHits",draft.whackHits,"number"))+field("Crate Strength DC (0 = difficulty default)",input("crateDC",draft.crateDC,"number"))+field("Group assistance skill",'<select name="skill">'+opt(skills,draft.skill)+'</select>')+field("Group assistance DC",input("dc",draft.dc,"number"))+field("Group reward recipients",'<select name="recipients">'+opt({all:"All joined characters",leader:"Leader only"},draft.recipients)+'</select>')+field("Reward",'<select name="rewardMode">'+opt(rewardModes,draft.rewardMode)+'</select>')+field("Gold reward (GP)",input("gold",draft.gold,"number"))+field("Item quantity",input("quantity",draft.quantity,"number"))+(item?field("Selected reward",'<span>'+esc(itemName||item)+'</span>')+field("Change reward item",check("changeReward",false)):"")+field("Hidden from players",check("hidden",draft.hidden)),["name","type","difficulty","mode","whackHits","crateDC","skill","dc","recipients","rewardMode","gold","quantity","hidden",...(item?["changeReward"]:[])],tile?"Save Puzzle":"Continue to Placement");
+  const selected=await dialog("Puzzle Configuration",'<section class="ts-puzzle-config">'+(notice?'<p role="alert">'+esc(notice)+'</p>':"")+field("Name",input("name",draft.name))+field("Minigame",'<select name="type">'+opt(PUZZLE_TYPES,draft.type)+'</select>')+field("Difficulty",'<select name="difficulty">'+opt({easy:"Easy",normal:"Normal",hard:"Hard"},draft.difficulty)+'</select>')+field("Mode",'<select name="mode">'+opt(modes,draft.mode)+'</select>')+'<div class="ts-puzzle-opt-whack">'+field("Sparks to catch (0 = difficulty default)",input("whackHits",draft.whackHits,"number"))+'</div><div class="ts-puzzle-opt-crate">'+field("Crate Strength DC (0 = difficulty default)",input("crateDC",draft.crateDC,"number"))+'</div><details><summary>Group Assistance</summary>'+field("Group assistance skill",'<select name="skill">'+opt(skills,draft.skill)+'</select>')+field("Group assistance DC",input("dc",draft.dc,"number"))+field("Group reward recipients",'<select name="recipients">'+opt({all:"All joined characters",leader:"Leader only"},draft.recipients)+'</select>')+'</details>'+field("Reward",'<select name="rewardMode">'+opt(rewardModes,draft.rewardMode)+'</select>')+field("Gold reward (GP)",input("gold",draft.gold,"number"))+field("Item quantity",input("quantity",draft.quantity,"number"))+(item?field("Selected reward",'<span>'+esc(itemName||item)+'</span>')+field("Change reward item",check("changeReward",false)):"")+field("Hidden from players",check("hidden",draft.hidden))+'</section>',["name","type","difficulty","mode","whackHits","crateDC","skill","dc","recipients","rewardMode","gold","quantity","hidden",...(item?["changeReward"]:[])],tile?"Save Puzzle":"Continue to Placement");
   if(!selected)return;
   draft={...draft,...selected};const p=draft;notice="";
   try{
@@ -74,7 +84,12 @@ export async function configurePuzzle(){
     if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Reset Puzzle?"},content:"<p>Changing challenge settings resets existing attempts and reward claims.</p>"})){notice="Reset canceled. Your puzzle settings are preserved.";continue;}data.revision=foundry.utils.randomID();
    }
    if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
-   if(tile){await tile.update({hidden:p.hidden,...(old.type!==data.type||old.revision!==data.revision?{"texture.src":puzzleIcon(data.type)}:{}),["flags."+ID+"."+FLAG]:data});ui.notifications.info("Puzzle updated: "+data.name);return;}
+   if(tile){
+    const broken=tile.getFlag(ID,"puzzleCompletion")?.revision===data.revision;
+    const appearance=usesModulePuzzleArt(tile.texture?.src)?{"texture.src":puzzleIcon(data.type,broken)}:{};
+    await tile.update({hidden:p.hidden,...appearance,["flags."+ID+"."+FLAG]:data});
+    ui.notifications.info("Puzzle updated: "+data.name);return;
+   }
    const g=Number(scene.grid?.size)||100;
    ui.notifications.info("Click the map to place "+data.name+".");
    const created=await placeNewTile(scene,{width:g,height:g,hidden:p.hidden,texture:{src:puzzleIcon(data.type)},flags:{[ID]:{[FLAG]:data}}},data.name);
@@ -181,60 +196,176 @@ export async function resolvePuzzleAction(a,t,user,request,atomic){
    const completion={revision:p.revision,members,recipients,reward:{...puzzleRewardConfig(p),rewardMode:puzzleRewardConfig(p).mode}};
    // Persist the solved group before granting rewards; each participant can
    // safely retry a missing payout using the actor's transaction receipt.
-   if(p.type==="crate")await t.update({["flags."+ID+".puzzleCompletion"]:completion,"texture.src":BROKEN_CRATE_ICON});else await t.setFlag(ID,"puzzleCompletion",completion);sessions.delete(key);
+   if(p.type==="crate"&&usesModulePuzzleArt(t.texture?.src))await t.update({["flags."+ID+".puzzleCompletion"]:completion,"texture.src":BROKEN_CRATE_ICON});else await t.setFlag(ID,"puzzleCompletion",completion);sessions.delete(key);
    return claimGroup(a,t,p,completion,atomic);
   }
   const reward=await grantPuzzleReward(a,p,claim,atomic);sessions.delete(key);return {completed:true,reward};
  }finally{locks.delete(key);}
 }
 const open=new Set();
-const instructions={signal:"Illuminate every panel. Each click toggles that panel and its orthogonal neighbors.",circuit:"Rotate each segment to restore one continuous circuit. Every segment must connect, with no exposed ends.",cipher:"Discover the hidden sequence. Exact = correct symbol and position; misplaced = correct symbol, wrong position.",whack:"Bop the glowing targets before they move. Misses do not remove hits!",crate:"Make a Strength ability check to smash the crate."};
-const symbols=["◆","●","▲","■","✦","⬡"];
-function circuitGraphic(mask){const dirs=[[1,24,0],[2,48,24],[4,24,48],[8,0,24]];return '<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">'+dirs.filter(([bit])=>mask&bit).map(([,x,y])=>'<path d="M24 24L'+x+' '+y+'" stroke="currentColor" stroke-width="4" fill="none"/>').join("")+'<circle cx="24" cy="24" r="4" fill="currentColor"/></svg>';}
-async function showPuzzleCompletion(response){
- const r=response.reward??{gold:0,item:null};
- const description=response.broken?"This crate has already been smashed.":response.already?"You have already completed this puzzle.":r.gold||r.item?"Rewards acquired":"You solved the puzzle!";
- await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-puzzle-dialog"],window:{title:"Puzzle Complete"},content:'<div class="ts-puzzle-reward"><h2>◆ CHALLENGE CLEARED</h2><p>'+description+'</p>'+(r.gold?'<div>'+r.gold+' GP</div>':"")+(r.item?'<div><img src="'+esc(r.item.img)+'">'+esc(r.item.name)+' × '+r.item.quantity+'</div>':"")+'</div>',buttons:[{action:"ok",label:"Continue"}]});
+
+async function showPuzzleCompletion(response,type){
+ const reward=response.reward??{gold:0,item:null};
+ const description=response.broken?"This crate has already been smashed.":response.already?"You have already completed this puzzle.":
+  reward.gold||reward.item?"Rewards acquired.":"You solved the puzzle.";
+ await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-puzzle-dialog"],window:{title:"Puzzle Complete"},
+  content:'<div class="ts-puzzle-reward"><img class="ts-puzzle-reward-art" src="'+puzzleIcon(type,type==="crate")+'" alt=""><p>'+description+'</p>'+
+   (reward.gold?'<div>'+reward.gold+' GP</div>':"")+
+   (reward.item?'<div><img src="'+esc(reward.item.img)+'" alt="">'+esc(reward.item.name)+' × '+reward.item.quantity+'</div>':"")+'</div>',
+  buttons:[{action:"ok",label:"Continue"}]});
 }
+
+function groupControls(group,state,puzzle){
+ if(!group)return "";
+ const physical=state.type==="whack"||state.type==="crate",ended=state.solved||state.failed;
+ const assistance=state.type==="whack"?"bonus hits":state.type==="crate"?"Strength assistance credits":"hints available";
+ const members=group.members.map(member=>'<span>'+esc(member.name)+(member.assisted?(member.success?" ✓":" · checked"):"")+'</span>').join("");
+ return '<details class="ts-puzzle-group" data-puzzle-group><summary>Group · '+esc(group.leader)+' leads</summary><div>'+members+'</div>'+
+  '<small>'+group.credits+' '+assistance+'</small><div class="ts-puzzle-actions">'+
+  (group.isLeader?
+   (physical?"":'<button data-hint '+(group.credits&&!ended?"":"disabled")+'>Use Hint</button>')+
+   '<button data-leave '+(state.solved?"disabled":"")+'>End Group Attempt</button>':
+   '<button data-assist '+(group.assisted||ended?"disabled":"")+'>Assist · '+esc(skills[puzzle?.skill??"inv"])+' DC '+(puzzle?.dc??12)+'</button>')+
+  '</div></details>';
+}
+
 export async function openPuzzle(a,t,request){
  if(!puzzleInRange(a,t))throw Error("Move within two grid squares of the puzzle.");
- const key=a.uuid+":"+t.uuid;if(open.has(key))return;open.add(key);
+ const key=a.uuid+":"+t.uuid;
+ if(open.has(key))return;
+ open.add(key);
  try{
+  const puzzle=cfg(t);
   let response=await request(a,t,{action:"start"}),guess=[];
-  if(response.completed){await showPuzzleCompletion(response);return;}
-  const root=document.createElement("section");root.className="ts-puzzle-window";document.body.append(root);
-  let busy=false,closed=false,poll,targetTimer;
-  const close=()=>{closed=true;clearInterval(poll);clearTimeout(targetTimer);root.remove();};
+  if(response.completed){await showPuzzleCompletion(response,puzzle.type);return;}
+  const previouslyFocused=document.activeElement;
+  const root=document.createElement("section");
+  root.className="ts-puzzle-window";
+  root.dataset.puzzle=response.state.type;
+  root.tabIndex=-1;
+  root.setAttribute("role","dialog");
+  root.setAttribute("aria-label",puzzle.name);
+  document.body.append(root);
+  let busy=false,closed=false,poll,targetTimer,echoTimer,echoCue=null,echoPlaying=false,echoReadyStage=0,echoText=false;
+  const close=()=>{
+   if(closed)return;
+   const restore=root.contains(document.activeElement);
+   closed=true;
+   clearInterval(poll);
+   clearTimeout(targetTimer);
+   clearTimeout(echoTimer);
+   root.remove();
+   if(restore)previouslyFocused?.focus?.();
+  };
   const hook=Hooks.on("canvasTearDown",close);
   try{
    await new Promise(resolve=>{
     const finish=()=>{close();resolve();};
-    async function apply(next){response=next;if(next.completed){finish();await showPuzzleCompletion(next);}else if(next.closed)finish();else render();}
+    async function apply(next){
+     const stageChanged=next.state?.stage!==response.state?.stage;
+     response=next;
+     if(stageChanged){echoText=false;echoReadyStage=0;}
+     if(next.completed){finish();await showPuzzleCompletion(next,puzzle.type);}
+     else if(next.closed)finish();
+    }
     function render(){
      if(closed){resolve();return;}
-     const s=response.state,g=response.group,canMove=!g||g.isLeader;guess=guess.length===s.n?guess:Array(s.n).fill(0);
-     const hints=g?.hints??[];
-     const grid=s.type==="whack"?'<strong class="ts-whack-count">'+s.hits+' / '+s.goal+' TARGETS HIT</strong><div class="ts-whack-meter"><b style="width:'+(100*s.hits/s.goal)+'%"></b></div><div class="ts-puzzle-grid ts-whack-grid" style="--n:3">'+Array.from({length:9},(_,i)=>'<button data-move="'+i+'" class="'+(i===s.target?"active-target":"empty-target")+'" aria-label="'+(i===s.target?"Bop target":"Empty hole")+'" '+(!canMove||i!==s.target?"disabled":"")+'>'+(i===s.target?'✦':'·')+'</button>').join("")+'</div>':s.type==="crate"?'<div class="ts-crate-challenge"><img src="'+CRATE_ICON+'" alt="Wooden crate"><strong>Strength DC '+s.dc+'</strong>'+(g?.credits?'<small>Assistance bonus: +'+Math.min(6,g.credits*2)+'</small>':"")+'<button data-smash '+(!canMove?"disabled":"")+'>Smash Crate</button></div>':s.type==="cipher"?'<div class="ts-puzzle-cipher">'+guess.map((v,i)=>'<button data-guess="'+i+'" aria-label="Cycle symbol '+(i+1)+'" '+(!canMove?"disabled":"")+'>'+symbols[v]+'</button>').join("")+'</div><button data-submit '+(!canMove?"disabled":"")+'>Submit Guess</button><div class="ts-puzzle-history">'+s.history.map(h=>'<div>'+h.guess.map(v=>symbols[v]).join(" ")+' · '+h.exact+' exact · '+h.misplaced+' misplaced</div>').join("")+'</div><small>'+s.history.length+' / '+s.limit+' attempts</small>':'<div class="ts-puzzle-grid" style="--n:'+s.n+'">'+s.board.map((v,i)=>'<button data-move="'+i+'" aria-label="Panel '+(i+1)+'" '+(!canMove?"disabled":"")+' class="'+(s.type==="signal"&&v?"lit":"")+(s.type==="circuit"&&(i===s.source||i===s.target)?" endpoint":"")+(hints.some(h=>h.index===i)?" hint":"")+'">'+(s.type==="signal"?(v?"◆":"◇"):circuitGraphic(v))+'</button>').join("")+'</div>';
-     const groupHTML=g?'<aside class="ts-puzzle-group"><b>Group challenge · Leader: '+esc(g.leader)+'</b><div>'+g.members.map(m=>'<span>'+esc(m.name)+(m.assisted?(m.success?" ✓":" · checked"):"")+'</span>').join("")+'</div><small>'+g.credits+(s.type==="whack"?" bonus hit(s) available":s.type==="crate"?" Strength assistance credit(s)":" assistance hint"+(g.credits===1?"":"s")+" available")+'</small>'+(g.isLeader?((s.type==="whack"||s.type==="crate")?"":'<button data-hint '+(g.credits&&!s.failed&&!s.solved?"":"disabled")+'>Use Assistance Hint</button>')+'<button data-leave '+(s.solved?"disabled":"")+'>End Group Attempt</button>':'<button data-assist '+(g.assisted||s.failed||s.solved?"disabled":"")+'>Assist · '+esc(skills[cfg(t)?.skill??"inv"])+' DC '+(cfg(t)?.dc??12)+'</button>')+'</aside>':"";
-     const hintHTML=hints.length?'<div class="ts-puzzle-hints">'+hints.map(h=>'<p>'+esc(h.text)+(h.value!==undefined?" "+symbols[h.value]:"")+'</p>').join("")+'</div>':"";
+     const s=response.state,g=response.group,canMove=!g||g.isLeader;
+     if(guess.length!==s.n)guess=Array(s.n).fill(0);
+     const hints=g?.hints??[],active=document.activeElement,focused=root.contains(active)?[...active.attributes].find(attr=>attr.name.startsWith("data-")):null;
+     const content=root.querySelector("main");
+     const scroll=content?.scrollTop??0,groupOpen=root.querySelector("[data-puzzle-group]")?.open??(!!g&&!g.isLeader);
+     const description=PUZZLE_TYPES[s.type];
+     const hintHTML=hints.length?'<div class="ts-puzzle-hints" role="status">'+hints.map(h=>'<p>'+esc(h.text)+(h.value!==undefined?" "+puzzleRune(h.value):"")+'</p>').join("")+'</div>':"";
+     const retry=s.type==="crate"?"The crate held. Strength "+s.total+(s.bonus?" + "+s.bonus:"")+" against DC "+s.dc+".":"The lock rejected this attempt.";
+     const grid=puzzleBoard(s,{canMove,hints,guess,group:g,echoCue,echoPlaying,echoReady:echoReadyStage===s.stage,echoText});
+     const interaction=s.solved?'<button data-claim class="ts-puzzle-primary" '+(!canMove?"disabled":"")+'>Finalize Challenge</button>':
+      s.failed?'<p>'+retry+'</p>'+(canMove?'<button data-retry class="ts-puzzle-primary">Try Again</button>':'<p>Waiting for the leader to retry.</p>'):grid;
      clearTimeout(targetTimer);
-     root.innerHTML='<header><b>◆ '+esc(cfg(t)?.name??"Puzzle")+'</b><button data-close aria-label="Close">×</button></header><main><small>THE SYSTEM · '+esc(PUZZLE_TYPES[s.type])+'</small><p>'+esc(instructions[s.type])+'</p>'+groupHTML+hintHTML+(s.solved?'<button data-claim '+(!canMove?"disabled":"")+'>Finalize Challenge</button>':s.failed?'<p>'+(s.type==="crate"?"The crate held! Strength check: "+s.total+(s.bonus?" + "+s.bonus:"")+" / DC "+s.dc:"Attempt failed.")+'</p>'+(canMove?'<button data-retry>Try Again</button>':'<p>Waiting for the leader to retry.</p>'):grid)+'</main>';
+     root.innerHTML='<header><img src="'+puzzleIcon(s.type)+'" alt=""><div><h2>'+esc(puzzle.name||description)+'</h2>'+
+      (puzzle.name&&puzzle.name!==description?'<small>'+esc(description)+'</small>':"")+
+      '</div><button data-close aria-label="Close">×</button></header><main><p class="ts-puzzle-instructions">'+esc(instructions[s.type])+
+      '</p>'+hintHTML+interaction+groupControls(g,s,puzzle)+'</main>';
+     root.querySelector("main").scrollTop=scroll;
+     const groupDetails=root.querySelector("[data-puzzle-group]");
+     if(groupDetails)groupDetails.open=groupOpen;
+     if(focused)[...root.querySelectorAll("button")].find(el=>!el.disabled&&el.getAttribute(focused.name)===focused.value)?.focus({preventScroll:true});
      if(s.type==="whack"&&canMove&&!s.solved&&!s.failed&&!busy)targetTimer=setTimeout(async()=>{
-      if(closed||busy)return;busy=true;try{await apply(await request(a,t,{action:"advanceTarget",session:response.session,round:s.round}));}catch(err){ui.notifications.warn(err.message);finish();}finally{busy=false;if(!closed)render();}
+      if(closed||busy)return;
+      busy=true;
+      try{await apply(await request(a,t,{action:"advanceTarget",session:response.session,round:s.round}));}
+      catch(error){ui.notifications.warn(error.message);finish();}
+      finally{busy=false;if(!closed)render();}
      },s.interval);
     }
-    root.addEventListener("click",async event=>{
-     const b=event.target.closest("button");if(!b)return;if(b.hasAttribute("data-close")){if(!busy)finish();return;}if(busy||b.disabled)return;
-     if(b.hasAttribute("data-guess")){const i=Number(b.dataset.guess);guess[i]=(guess[i]+1)%6;render();return;}
-     let action=b.hasAttribute("data-retry")?"start":b.hasAttribute("data-smash")?"smash":b.hasAttribute("data-assist")?"assist":b.hasAttribute("data-hint")?"hint":b.hasAttribute("data-leave")?"leave":b.hasAttribute("data-claim")?"claim":b.hasAttribute("data-move")||b.hasAttribute("data-submit")?"move":null;
-     if(!action)return;
-     busy=true;for(const el of root.querySelectorAll("button"))el.disabled=true;
-     try{if(action==="start")guess=[];await apply(await request(a,t,{action,session:response.session,round:response.state.round,move:b.hasAttribute("data-submit")?guess.slice():Number(b.dataset.move)}));}
-     catch(err){ui.notifications.warn(err.message);}
-     finally{busy=false;if(!closed)render();}
+    function playEcho(){
+     const {stage,preview}=response.state;
+     echoText=false;
+     echoPlaying=true;
+     let index=0;
+     const next=()=>{
+      echoCue=preview[index++];
+      if(echoCue==null){echoPlaying=false;echoReadyStage=stage;render();return;}
+      render();
+      echoTimer=setTimeout(()=>{echoCue=null;render();echoTimer=setTimeout(next,160);},540);
+     };
+     next();
+    }
+    root.addEventListener("keydown",event=>{
+     if(event.key==="Escape"&&!busy){event.preventDefault();event.stopPropagation();finish();}
     });
-    if(response.group&&!(response.state.type==="whack"&&response.group.isLeader))poll=setInterval(async()=>{if(busy||closed)return;busy=true;try{const next=await request(a,t,{action:"status",session:response.session});if(JSON.stringify(next)!==JSON.stringify(response))await apply(next);}catch(error){if(!String(error.message).includes("processing")){ui.notifications.warn(error.message);finish();}}finally{busy=false;}},2500);
-    const observer=new MutationObserver(()=>{if(!root.isConnected){observer.disconnect();resolve();}});observer.observe(document.body,{childList:true});render();
+    root.addEventListener("click",async event=>{
+     const button=event.target.closest("button");
+     if(!button)return;
+     if(button.hasAttribute("data-close")){if(!busy)finish();return;}
+     if(busy||button.disabled)return;
+     if(button.hasAttribute("data-play")){playEcho();return;}
+     if(button.hasAttribute("data-show")){
+      echoReadyStage=response.state.stage;
+      echoText=!echoText;
+      render();
+      return;
+     }
+     if(button.hasAttribute("data-guess")){
+      const i=Number(button.dataset.guess);
+      guess[i]=(guess[i]+1)%6;
+      render();
+      return;
+     }
+     const action=button.hasAttribute("data-retry")?"start":button.hasAttribute("data-smash")?"smash":
+      button.hasAttribute("data-assist")?"assist":button.hasAttribute("data-hint")?"hint":
+      button.hasAttribute("data-leave")?"leave":button.hasAttribute("data-claim")?"claim":
+      button.hasAttribute("data-move")||button.hasAttribute("data-submit")?"move":null;
+     if(!action)return;
+     busy=true;
+     const controls=[...root.querySelectorAll("button:not(:disabled)")];
+     for(const el of controls)el.disabled=true;
+     try{
+      if(action==="start")guess=[];
+      await apply(await request(a,t,{action,session:response.session,round:response.state.round,
+       move:button.hasAttribute("data-submit")?guess.slice():Number(button.dataset.move)}));
+     }catch(error){ui.notifications.warn(error.message);}
+     finally{
+      busy=false;
+      if(!closed){for(const el of controls)el.disabled=false;button.focus({preventScroll:true});render();}
+     }
+    });
+    if(response.group&&!(response.state.type==="whack"&&response.group.isLeader))poll=setInterval(async()=>{
+     if(busy||closed)return;
+     busy=true;
+     let changed=false;
+     try{
+      const next=await request(a,t,{action:"status",session:response.session});
+      changed=JSON.stringify(next)!==JSON.stringify(response);
+      if(changed)await apply(next);
+     }catch(error){
+      if(!String(error.message).includes("processing")){ui.notifications.warn(error.message);finish();}
+     }finally{busy=false;if(changed&&!closed)render();}
+    },2500);
+    const observer=new MutationObserver(()=>{if(!root.isConnected){observer.disconnect();resolve();}});
+    observer.observe(document.body,{childList:true});
+    render();
+    root.focus();
    });
   }finally{Hooks.off("canvasTearDown",hook);close();}
  }finally{open.delete(key);}

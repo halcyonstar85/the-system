@@ -1,3 +1,5 @@
+import {PUZZLE_TYPES} from "./puzzle-engine.mjs";
+
 // Portable adventure format. No executable code, remote assets, or document updates are accepted.
 export const SCHEMA="tower-saga-expedition-v1";
 export const WIDTH=58,HEIGHT=34;
@@ -40,7 +42,7 @@ export function validateAdventure(raw,defaultLayout){
  const dungeonType=choice(a.dungeonType??"dungeon","dungeon type",["dungeon","raid","conflict"]);
  const encounterTable=arr(a.encounterTable??[],"encounter table",0,40).map(text=>str(text,"encounter table result",500));
  const boss=enemies.find(e=>e.role==="boss"),profile=obj(a.boss??{},"boss profile"),territory=arr(profile.territory??layout.rooms.map(r=>r.id),"boss territory",1,layout.rooms.length).map(x=>int(x,"territory room",1,30));if(territory.some(id=>!layout.rooms.some(r=>r.id===id))||boss&&!territory.includes(boss.room)||new Set(territory).size!==territory.length)fail("Boss territory must include its starting room and have unique rooms.");
- const puzzle=a.puzzle===false?null:a.puzzle?{...locate(obj(a.puzzle,"puzzle"),"puzzle"),name:str(a.puzzle.name,"puzzle name",100),type:choice(a.puzzle.type??"signal","puzzle type",["signal","circuit","cipher","whack","crate"]),dc:int(a.puzzle.dc??12,"puzzle DC",1,35)}:null;
+ const puzzle=a.puzzle===false?null:a.puzzle?{...locate(obj(a.puzzle,"puzzle"),"puzzle"),name:str(a.puzzle.name,"puzzle name",100),type:choice(a.puzzle.type??"signal","puzzle type",Object.keys(PUZZLE_TYPES)),dc:int(a.puzzle.dc??12,"puzzle DC",1,35)}:null;
  if(puzzle&&points.has((puzzle.elevation??0)+":"+puzzle.point.join(",")))fail("Puzzle overlaps a resource node.");
  const markers=arr(a.markers??[],"GM markers",0,30).map((m,i)=>{obj(m,"marker");return {...locate(m,"marker "+(i+1)),kind:choice(m.kind,"marker kind",["trap","objective","npc","loot","portal","secret","safe"]),name:str(m.name,"marker name",120),notes:str(m.notes,"marker notes")};});
  const challenges=arr(a.challenges??[],"authored challenges",0,8).map(v=>{obj(v,"challenge");const loc=locate(v,"challenge"),id=str(v.id,"challenge ID",40);if(!/^[a-z][a-z0-9_-]*$/.test(id)||["constructor","prototype"].includes(id))fail("Unsafe challenge ID.");const controls=arr(v.controls,"challenge controls",2,8).map(s=>str(s,"control",100));const order=arr(v.order,"correct sequence",2,8).map(i=>int(i,"control index",0,controls.length-1));const objective=opt(v.objective,"challenge objective",40);if(objective&&!objectives.some(o=>o.id===objective&&o.id!=="resolve"))fail("Challenge objective must exist and cannot be resolve.");return {...loc,id,name:str(v.name,"challenge name",120),prompt:str(v.prompt,"challenge prompt"),controls,order,success:str(v.success,"challenge success"),failure:str(v.failure,"challenge failure"),objective};});if(new Set(challenges.map(x=>x.id)).size!==challenges.length)fail("Duplicate challenge ID.");

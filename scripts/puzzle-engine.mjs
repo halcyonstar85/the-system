@@ -1,5 +1,7 @@
+import {createMosaic,slideMosaic,createEcho,echoMove,createBalance,moveCounterweight} from "./puzzle-mechanics.mjs";
+
 // Deterministic, solvable puzzles; the GM validates moves against the same rules.
-export const PUZZLE_TYPES={signal:"Signal Synchronization",circuit:"Circuit Restoration",cipher:"Cipher Lock",whack:"Whack-a-Mole",crate:"Smashable Crate"};
+export const PUZZLE_TYPES={signal:"Signal Synchronization",circuit:"Circuit Restoration",cipher:"Cipher Lock",whack:"Whack-a-Mole",crate:"Smashable Crate",mosaic:"Runic Mosaic",echo:"Echo Sequence",balance:"Counterweight Lock"};
 export const DIFFICULTIES={easy:3,normal:4,hard:5};
 const rand=(rng,n)=>Math.floor(rng()*n);
 export const WHACK_RULES={easy:{goal:8,interval:3000},normal:{goal:12,interval:2300},hard:{goal:16,interval:1600}};
@@ -39,6 +41,9 @@ export function createPuzzle(type,difficulty,rng=Math.random,settings={}){
  const n=DIFFICULTIES[difficulty];if(!n||!Object.hasOwn(PUZZLE_TYPES,type))throw Error("Invalid puzzle settings.");
  if(type==="whack"){const rule=WHACK_RULES[difficulty];return {type,n:3,goal:settings.whackHits||rule.goal,interval:rule.interval,hits:0,target:rand(rng,9),round:0,shownAt:Date.now(),solved:false};}
  if(type==="crate")return {type,n:1,dc:settings.crateDC||CRATE_DC[difficulty],solved:false};
+ if(type==="mosaic")return createMosaic(difficulty,rng);
+ if(type==="echo")return createEcho(n+2,rng);
+ if(type==="balance")return createBalance(n-1,rng);
  if(type==="signal"){
   let board=Array(n*n).fill(1);for(let i=0;i<n*n;i++)board=toggleSignal(board,n,rand(rng,n*n));if(board.every(Boolean))board=toggleSignal(board,n,0);
   return {type,n,board,solved:false};
@@ -67,6 +72,9 @@ export function puzzleMove(state,move){
  if(state.solved||state.failed)throw Error("This attempt has ended.");
  if(state.type==="whack")return whackRound(state,move);
  if(state.type==="crate")throw Error("A Strength check is required.");
+ if(state.type==="mosaic")return slideMosaic(state,move);
+ if(state.type==="echo")return echoMove(state,move);
+ if(state.type==="balance")return moveCounterweight(state,move);
  const next={...state};
  if(state.type==="signal"){next.board=toggleSignal(state.board,state.n,move);next.solved=next.board.every(Boolean);}
  else if(state.type==="circuit"){
@@ -78,7 +86,7 @@ export function puzzleMove(state,move){
  }
  return next;
 }
-export function publicPuzzle(state){const {secret,solution,shownAt,...publicState}=state;return publicState;}
+export function publicPuzzle(state){const {secret,solution,shownAt,route,pattern,...publicState}=state;return pattern?{...publicState,preview:pattern.slice(0,state.stage)}:publicState;}
 
 // Solve the remaining Lights Out difference over GF(2), without exposing a full solution.
 export function signalHint(board,n){
@@ -92,6 +100,17 @@ export function assistanceHint(state,previous=[]){
  if(state.type==="whack"||state.type==="crate")return null;
  if(state.type==="signal"){const index=signalHint(state.board,state.n);return index===null?null:{index,text:"Toggle panel "+(index+1)+"."};}
  if(state.type==="circuit"){const index=state.board.findIndex((m,i)=>m!==state.solution[i]);if(index<0)return null;let turns=1;while(turns<4&&rotateMask(state.board[index],turns)!==state.solution[index])turns++;return {index,text:"Rotate segment "+(index+1)+" clockwise "+turns+" time"+(turns===1?"":"s")+"."};}
+ if(state.type==="mosaic"){
+  const index=state.route[0];
+  return index==null?null:{index,text:"Slide the marked tile into the opening."};
+ }
+ if(state.type==="echo"){
+  return {index:state.pattern[state.step],text:"The next rune is marked."};
+ }
+ if(state.type==="balance"){
+  const index=state.placements.findIndex((pan,i)=>pan!==state.solution[i]);
+  return index<0?null:{index,text:"Put the marked weight "+["back in the rack","on the left pan","on the right pan"][state.solution[index]]+"."};
+ }
  const index=state.secret.findIndex((_,i)=>!previous.some(h=>h.index===i));return index<0?null:{index,value:state.secret[index],text:"Symbol "+(index+1)+" has been identified."};
 }
 export function puzzleRewardConfig(p){
