@@ -55,7 +55,7 @@ export const PROFESSIONS={
  b("Restoration",["Fragments","Identify reconstructable artifacts."],["Relic Assembly","Unlock restoration recipes."],["Ancient Devices","Unlock lost mechanisms."],["Master Restorer","Unlock exceptional restoration."]))
 };
 export const talentId=(branch,index)=>branch+"-"+index;
-export const talentReady=(p,d,k)=>{if(d.name==="Fishing")return fishingTalentReady(p,k,rankOf(p.xp,"fishing"),pointsOf(p,d));if(d.name==="Harvesting")return harvestTalentReady(p,k,rankOf(p.xp,"harvesting"));if(d.name==="Mining")return miningTalentReady(p,k,rankOf(p.xp,"mining"));if(d.name==="Cooking")return cookingTalentReady(p,k,rankOf(p.xp,"cooking"));if(pointsOf(p,d)<1)return false;if(k==="capstone")return !p.talents?.[k]&&rankOf(p.xp)>=50&&d.branches.some((b,i)=>b.nodes.every((n,j)=>p.talents?.[talentId(i,j)]));const [i,j]=k.split("-").map(Number),n=d.branches[i]?.nodes[j],current=Number(p.talents?.[k])||0;return !!n&&current<(n.max??1)&&rankOf(p.xp)>=n.rank+current*(n.rankStep??0)&&(j===0||p.talents?.[talentId(i,j-1)]);};
+export const talentReady=(p,d,k)=>{if(d.name==="Fishing")return fishingTalentReady(p,k,rankOf(p.xp,"fishing"),pointsOf(p,d));if(d.name==="Harvesting")return harvestTalentReady(p,k,rankOf(p.xp,"harvesting"));if(d.name==="Mining")return miningTalentReady(p,k,rankOf(p.xp,"mining"));if(d.name==="Cooking")return cookingTalentReady(p,k,rankOf(p.xp,"cooking"));if(pointsOf(p,d)<1)return false;if(k==="capstone")return !p.talents?.[k]&&rankOf(p.xp)>=50&&d.branches.some((b,i)=>b.nodes.every((n,j)=>p.talents?.[talentId(i,j)])&&Number(p.talents[i+"-4"])>=5);const [i,j]=k.split("-").map(Number),n=d.branches[i]?.nodes[j],current=Number(p.talents?.[k])||0;return !!n&&current<(n.max??1)&&rankOf(p.xp)>=n.rank+current*(n.rankStep??0)&&(j===0||!!p.talents?.[talentId(i,j-1)]);};
 const m=(name,rarity,tags)=>({name,rarity,tags:tags.split(" "),img:tags.includes("metal")?"icons/commodities/metal/ingot-iron.webp":tags.includes("essence")?"icons/commodities/gems/gem-faceted-round-blue.webp":"icons/commodities/materials/feather-white.webp"});
 export const MATERIALS={...JEWELS,...runeMaterials(),[GIZZARD_BAIT_ID]:gizzardBaitMaterial(),
  iron:m("Iron Ore","common","metal ore"),silver:m("Silver Ore","uncommon","metal ore"),coal:m("Coal","common","fuel"),metal:m("Iron Ingot","common","metal"),alloy:m("Tempered Alloy","uncommon","metal"),herb:m("Medicinal Herb","common","herb reagent"),fungus:m("Cave Mushroom","common","herb reagent"),vial:m("Glass Vial","common","container"),solvent:m("Alchemical Solvent","common","reagent"),hide:m("Raw Hide","common","hide raw-hide organic"),leather:m("Cured Leather","common","hide organic"),bone:m("Bone","common","bone organic"),meat:m("Meat","common","food meat organic"),tooth:m("Fang","common","bone organic"),chitin:m("Chitin","uncommon","hide chitin organic"),silk:m("Spider Silk","uncommon","fiber organic"),venom:m("Venom Sac","uncommon","venom reagent organic"),scale:m("Dragon Scale","rare","hide scale organic"),elemental:m("Elemental Essence","rare","essence reagent"),spectral:m("Spectral Essence","rare","essence reagent"),radiant:m("Radiant Essence","rare","essence reagent"),infernal:m("Infernal Ichor","rare","essence reagent"),psychic:m("Psychic Residue","rare","essence reagent"),fey:m("Glamour Dust","uncommon","essence reagent"),gel:m("Ooze Gel","uncommon","reagent organic"),sap:m("Enchanted Sap","uncommon","reagent herb"),spore:m("Magical Spore","uncommon","herb reagent"),cloth:m("Linen Cloth","common","fiber"),thread:m("Thread","common","fiber"),parchment:m("Parchment","common","paper"),ink:m("Magical Ink","uncommon","reagent"),scrap:m("Mechanical Scrap","common","metal salvage"),gear:m("Precision Gear","uncommon","salvage"),core:m("Power Core","rare","salvage essence"),gem:m("Uncut Amethyst","uncommon","gem uncut-jewel"),crystal:m("Crystallized Magic","rare","gem essence"),relic:m("Relic Fragment","uncommon","relic"),driderchitin:m("Drider Chitin","rare","hide chitin organic"),silkgland:m("Silk Gland","rare","fiber organic"),dridervenom:m("Potent Venom Sac","rare","venom reagent organic"),umbral:m("Umbral Heart","epic","essence boss"),fish:m("River Trout","common","fish food"),cavefish:m("Cave Eel","uncommon","fish food"),icefish:m("Frostfin","uncommon","fish food"),feyfish:m("Glimmer Carp","rare","fish food"),planarfish:m("Voidfin","rare","fish food"),inferfish:m("Emberfin","rare","fish food"),bait:m("Fishing Bait","common","bait"),treasure:m("Waterlogged Treasure","uncommon","relic")
@@ -328,7 +328,7 @@ for(const [key,name,category,metal] of weaponFamilies){
   const label=forgeNames[i]+name,tag="tag:forge-metal:"+tier+":exact",ingredients={[tag]:metal+Math.floor((i+1)/2)};
   if(category.endsWith("R")){ingredients.thread=2+i;ingredients.wood=3+i;}
   else if(metal>=4)ingredients["armor-straps"]=1;
-  addProgressionRecipe("forge-"+key+"-"+tier,r("blacksmithing",label,rank,ingredients,60+30*i,{lookup:name,name:label,type:"weapon",system:{type:{value:category}}},{source:rank===1?"starter":"trainer",constructionRank:[1,2,4,6,8,10][i],runeStructure:[tag],qualitySetsRarity:true,gearCategory:"weapon",xp:10+i*5}));
+  addProgressionRecipe("forge-"+key+"-"+tier,r("blacksmithing",label,rank,ingredients,60+30*i,{lookup:name,name:label,type:"weapon",system:{type:{value:category}}},{source:rank===1?"starter":"trainer",constructionRank:[1,4,4,6,8,10][i],runeStructure:[tag],qualitySetsRarity:true,gearCategory:"weapon",xp:10+i*5}));
  }
 }
 const armorFamilies=[
@@ -377,6 +377,28 @@ for(const [i,tier] of forgeGrades.entries()){
 if(RECIPES.alloy){RECIPES.alloy.ingredients={metal:1,"silver-ingot":1,coal:1};RECIPES.alloy.output.qty=2;RECIPES.alloy.rank=5;RECIPES.alloy.source="trainer";RECIPES.alloy.fixedMaterialTier=true;}
 // Standard item grades are explicit, including native equipment templates.
 // Rank and material rarity are distinct: ordinary plate remains Common.
+// High-grade stock produces more fittings per unit, with the same component IDs.
+for(const [i,tier] of forgeGrades.entries()){
+ if(!i)continue;
+ for(const [id,tag] of [["armor-straps","cured-leather"],["armor-rivets","forge-metal"],["armor-underpadding","cured-leather"]]){
+  const base=RECIPES[id],qty=base.output.qty+i*(id==="armor-rivets"?3:2);
+  const ingredients={...base.ingredients,["tag:"+tag+":"+tier+":exact"]:1};
+  delete ingredients["tag:"+tag];
+  addProgressionRecipe(id+"-"+tier,r(base.profession,base.name+" x"+qty,TIER_RANKS[i]+1,ingredients,base.minutes,mat(id,qty),{source:"trainer",fixedMaterialTier:true}));
+ }
+}
+// Late restoration uses familiar 2014 consumables, with better yield per vial.
+for(const [rank,tier,count] of [[37,"legendary",2],[47,"mythic",3]]){
+ const name="Supreme Healing - "+count+" doses";
+ addProgressionRecipe("distill-"+tier,r("alchemy",name,rank,{["tag:botanical:"+tier+":exact"]:5,solvent:count,vial:count},60,
+  {lookup:"Potion of Supreme Healing",type:"consumable",system:{rarity:"veryRare"},doses:count},{source:"trainer",talent:"0-3",restorative:true}));
+}
+// Excavated stones still need a gemcutter before they can power runes.
+for(const [i,tier] of forgeGrades.entries()){
+ const rank=TIER_RANKS[i]+3,stone=i===1?"gem":"rawjewel-"+tier;
+ addProgressionRecipe("excavate-"+tier,r("archaeology","Recover "+MATERIALS[stone].name,rank,
+  {relic:2+i,[i===0?"iron":i===1?"silver":"ore-"+tier]:2,solvent:1},45,mat(stone),{source:"trainer",talent:"1-0",fixedMaterialTier:true}));
+}
 const nativeGrades=["common","uncommon","rare","veryRare","legendary","artifact"];
 for(const [id,recipe] of Object.entries(RECIPES)){
  const grade=forgeGrades.findIndex(t=>id.endsWith("-"+t));
@@ -397,10 +419,62 @@ for(const [id,recipe] of Object.entries(RECIPES)){
 // Rankable endgame refinements keep established talent keys and earned points.
 for(const profession of ["blacksmithing","alchemy","enchanting","leatherworking","tailoring","archaeology"]){
  const def=PROFESSIONS[profession];
- for(const branch of def.branches)branch.nodes.push({name:branch.name+" Mastery",rank:36,max:5,rankStep:3,description:"+2 percentage points per rank to exceptional crafting quality in this profession (combined mastery bonus capped at 10)."});
+ for(const branch of def.branches){
+  const perks=["4% per point to preserve one main ingredient.","+2 quality percentage points per point, or 2% extra conservation for fixed grades.","3% per point to preserve one other ingredient (or a main ingredient for single-material recipes)."];
+  branch.nodes.slice(0,3).forEach((node,j)=>{
+   node.max=6;node.rankStep=4;
+   node.description+=" "+perks[j]+" Applies to "+branch.name+" recipes. Single-unit material crafts roll for an extra output instead.";
+  });
+  branch.nodes.push({name:branch.name+" Mastery",rank:36,max:5,rankStep:3,description:"+2 quality percentage points per rank in this branch. Fixed grades gain conservation instead."});
+ }
  def.capstoneDescription="Gain +5 percentage points to crafting quality in this profession. Existing recipe unlocks are retained.";
 }
 export function advancedCraftQuality(state,recipe){
  const p=state?.learned?.[recipe.profession];if(!p||!["blacksmithing","alchemy","enchanting","leatherworking","tailoring","archaeology"].includes(recipe.profession))return 0;
- return Math.min(10,[0,1,2].reduce((sum,i)=>sum+2*Math.min(5,Math.max(0,Number(p.talents?.[i+"-4"])||0)),0))+(p.talents?.capstone?5:0);
+ const mastery=recipe.specialty!=null?0:Math.min(10,[0,1,2].reduce((sum,i)=>sum+2*Math.min(5,Math.max(0,Number(p.talents?.[i+"-4"])||0)),0));
+ return craftSpecialty(p,recipe).quality+mastery+(p.talents?.capstone?5:0);
+}
+
+function specialtyIndex(id,r){
+ switch(r.profession){
+  case "blacksmithing":return r.output.type==="weapon"?0:r.output.type==="equipment"?1:2;
+  case "leatherworking":return id.startsWith("armor-")?1:r.potionBelt||id.startsWith("upgrade-")?2:0;
+  case "tailoring":return r.inventoryBag||id==="bandage"?1:r.output.material?2:0;
+  case "enchanting":return r.runeCategory==="weapon"?0:id.startsWith("cut-")||id==="essence-focus"?2:1;
+  case "alchemy":return r.restorative||id==="antidote"?0:["poison","widow","spore-smoke"].includes(id)?1:2;
+  case "archaeology":return id.startsWith("excavate-")?1:id==="restoration-record"||id==="treasure-restoration"?0:2;
+ }
+}
+for(const [id,r] of Object.entries(RECIPES)){
+ const branch=specialtyIndex(id,r);
+ if(branch!==undefined)r.specialty=branch;
+ if(id.startsWith("upgrade-")){
+  const shield=r.output.system.type.value==="shield";
+  r.constructionAC=({rare:1,epic:1,legendary:shield?1:2,mythic:shield?1:2})[r.standardGrade]??0;
+ }
+}
+export function craftSpecialty(p,r){
+ const points=j=>Math.min(6,Math.max(0,Number(p?.talents?.[r.specialty+"-"+j])||0));
+ const fixed=r.fixedMaterialTier||r.fishingGear||r.output?.system?.rarity==="artifact";
+ const bonus=2*(points(1)+Math.min(5,points(4)));
+ return {main:4*points(0)+(fixed?bonus:0),quality:fixed?0:bonus,other:3*points(2)};
+}
+export function extraStock(p,r,records,rng=Math.random){
+ if(!r.fixedMaterialTier||!r.output?.material||records.length!==1)return 0;
+ const {main,other}=craftSpecialty(p,r);
+ return main+other>0&&rng()*100<main+other?1:0;
+}
+export function specialtyRefunds(p,r,records,rng=Math.random){
+ const saved=new Map(),bonus=craftSpecialty(p,r);
+ if(!bonus.main&&!bonus.other)return saved;
+ const rows=records.filter(x=>!x.extra&&Object.hasOwn(r.ingredients,x.key));
+ const key=r.runeStructure?.find(k=>r.ingredients[k])??r.primaryIngredient??Object.keys(r.ingredients)[0];
+ const main=rows.find(x=>x.key===key),other=rows.find(x=>x.key!==key)??rows[1];
+ let remaining=rows.length;
+ for(const [row,chance] of [[main,bonus.main],[other,bonus.other]]){
+  if(row&&remaining>1&&chance&&rng()*100<chance){
+   saved.set(row.id,(saved.get(row.id)??0)+1);remaining--;
+  }
+ }
+ return saved;
 }

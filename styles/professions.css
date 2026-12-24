@@ -37,8 +37,8 @@
 .ts-cooking-tree .ts-prof-branches section{grid-template-rows:16px 28px repeat(3,minmax(110px,auto))}.ts-cooking-tree .ts-prof-node small{white-space:normal}.ts-cooking-tree .ts-prof-node p{font-size:11px}
 
 /* Compact illustrated talent grid; descriptions are tooltip-only. */
-.ts-prof-icon-tree .ts-prof-branches section{grid-template-rows:16px 26px repeat(4,94px)}
-.ts-prof-icon-tree.ts-cooking-tree .ts-prof-branches section{grid-template-rows:16px 26px repeat(3,94px)}
+.ts-prof-icon-tree .ts-prof-branches section{grid-template-rows:16px 26px repeat(5,94px)}
+.ts-prof-icon-tree.ts-cooking-tree .ts-prof-branches section{grid-template-rows:16px 26px repeat(4,94px)}
 .ccs-cs.ts-prof-window .ts-prof-icon-node{margin:0 auto 14px;padding:0;border:0;background:none!important;width:100%;max-width:132px;min-width:0;opacity:1}
 .ts-prof-icon-node button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0!important;opacity:1!important}
 .ts-prof-icon-node b{font-size:10px;line-height:1.15;white-space:normal;text-align:center}

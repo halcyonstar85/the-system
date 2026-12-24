@@ -4,7 +4,7 @@ import {migrateHarvesting} from "../scripts/harvesting-foundation.mjs";
 import {harvestStats,rollHarvest,resolveHarvestRolls} from "../scripts/harvesting-rules.mjs";
 import {botanicalDC,preserveBotanicalAttempt} from "../scripts/botanical-gathering.mjs";
 assert.equal(HARVEST_THRESHOLDS.length,50);assert.equal(HARVEST_THRESHOLDS[9],360);assert.equal(HARVEST_THRESHOLDS.at(-1),8200);
-assert.equal(Object.values(HARVEST_NODES).reduce((n,t)=>n+t.max,0),45);
+assert.equal(Object.values(HARVEST_NODES).reduce((n,t)=>n+t.max,0),63);
 let p={talents:{}};assert.equal(harvestTalentReady(p,"appraisal",14),false);assert.equal(harvestTalentReady(p,"appraisal",15),true);
 p.talents=purchaseHarvestRank(p,"1-0",2);
 for(const rank of [5,10,15,20,25]){
@@ -13,7 +13,8 @@ for(const rank of [5,10,15,20,25]){
 }
 assert.equal(harvestTalentReady(p,"1-3",34),false);
 assert.equal(harvestTalentReady(p,"1-3",35),true);
-assert.equal(harvestTalentReady(p,"1-1",50),false);
+assert.equal(harvestTalentReady(p,"1-1",30),true);
+assert.equal(harvestTalentReady({talents:{"1-0":1,"1-1":8}},"1-1",50),false);
 assert.equal(harvestPoints(p,35),28);
 const split={talents:{"1-0":1,"1-1":2,"1-2":3}};assert.equal(harvestTalentReady(split,"1-3",35),true);
 assert.equal(harvestTalentReady({talents:{"1-0":1,"1-1":2,"1-2":2}},"1-3",50),false);

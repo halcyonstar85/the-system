@@ -9,15 +9,15 @@ test("fishing has fifty ranks on the calibrated XP curve",()=>{
  assert.equal(fishingRank(8200),50);
  assert.ok(fishingXP(1,50)>0);
 });
-test("49 PTP can fully fund the tree and existing boolean talents cost one point",()=>{
- assert.equal(Object.values(FISHING_NODES).reduce((sum,n)=>sum+n.max,0),49);
+test("49 PTP require specialization and existing boolean talents cost one point",()=>{
+ assert.equal(Object.values(FISHING_NODES).reduce((sum,n)=>sum+n.max,0),54);
  const p={talents:{steady:true}};
  assert.equal(fishingPoints(p,15),13);
- assert.equal(fishingTalentReady(p,"steady",14,12),false);
+ assert.equal(fishingTalentReady(p,"steady",11,10),false);
  p.talents=purchaseFishingRank(p,"steady",15);
  assert.equal(p.talents.steady,2);
  assert.equal(fishingPoints(p,15),12);
- assert.equal(fishingTalentReady(p,"steady",29,26),false);
+ assert.equal(fishingTalentReady(p,"steady",21,19),false);
  p.talents=purchaseFishingRank(p,"steady",30);
  assert.equal(p.talents.steady,3);
  assert.equal(fishingTalentReady(p,"steady",50,46),false);
