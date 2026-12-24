@@ -4,9 +4,16 @@ import {partyMemberLayout,movePartyMember} from "./party-layout.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
 import {partyMembers,partyPresence,partyResource,partyHealth,percent} from "./party-model.mjs";
 import {hpShield} from "./hp-shield.mjs";
+import {portraitOwner,watchPortraits,updatePortrait} from "./party-portraits.mjs";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let root=null,queued=false,ready=false,editing=false,layout={},dragging=new Set();
 const frames=new Map();
+let stopPortraits;
+function restartPortraits(){
+ stopPortraits?.();
+ stopPortraits=root?.isConnected?watchPortraits(frames):null;
+ schedule();
+}
 const folderSetting=()=>game.settings.get(ID,"partyFolder");
 const settings=()=>game.settings.get(ID,"partyFrameLayout")??{};
 const button=(op,ico,title)=>'<button type="button" data-party-action="'+op+'" title="'+esc(title)+'" aria-label="'+esc(title)+'"><i class="fas fa-'+ico+'"></i></button>';
@@ -24,7 +31,7 @@ export async function configurePartyFrame(){
 }
 function model(){
  const id=folderSetting(),folder=game.folders.get(id),actors=partyMembers(game.actors,game.folders,id),tokens=canvas?.ready?canvas.tokens?.placeables??[]:[],users=[...game.users],scene=canvas?.ready?canvas.scene?.id:null;
- const rows=actors.map(a=>{const presence=partyPresence(a,tokens,users,scene),live=presence.actor;return {id:a.id,name:a.name,inRange:presence.inRange,hp:presence.inRange?partyHealth(live):null,resource:presence.inRange?partyResource(live):null};});
+ const rows=actors.map(a=>{const presence=partyPresence(a,tokens,users,scene),live=presence.actor;return {id:a.id,name:a.name,ownerId:portraitOwner(a,users)?.id,fallback:live.img||a.img,inRange:presence.inRange,hp:presence.inRange?partyHealth(live):null,resource:presence.inRange?partyResource(live):null};});
  return {name:folder?.name??"Party",rows,missing:!folder};
 }
 function bar(label,value,max,kind,temp=0){
@@ -50,7 +57,9 @@ function makeFrame(row,index){
  const el=document.createElement("article");el.className="ts-party-member";el.dataset.actorId=row.id;
  const content=document.createElement("div");content.className="ts-party-member-content";
  const grip=document.createElement("span");grip.className="ts-party-scale ccs-toolbar-scale-grip";grip.title="Scale this party member";el.append(content,grip);root.append(el);
- const frame={el,content,index,signature:""};frames.set(row.id,frame);
+ const slot=document.createElement("div");slot.className="ts-party-portrait";content.append(slot);
+ const vitals=document.createElement("div");vitals.className="ts-party-readings";content.append(vitals);
+ const frame={el,content,slot,vitals,index,signature:""};frames.set(row.id,frame);
  place(el,partyMemberLayout(layout,row.id,index));
  installScaleGrip(el,grip,()=>{
   dragging.delete(row.id);
@@ -72,22 +81,24 @@ function makeFrame(row,index){
 }
 function paint(){
  if(!root?.isConnected)return;
+ const api=game.settings.get(ID,"partyReactivePortraits")&&game.modules.get("voice-reactive-portraits-bar")?.active?game.modules.get("voice-reactive-portraits-bar").api:null;
  const data=model(),keep=new Set(data.rows.map(r=>r.id));root.querySelector("[data-party-title]").textContent=data.name+" · Arrange";
  for(const [id,f] of frames)if(!keep.has(id)){f.el.remove();frames.delete(id);dragging.delete(id);}
  for(const [index,row] of data.rows.entries()){
   const f=frames.get(row.id)??makeFrame(row,index),sig=JSON.stringify(row);
+  f.owner=game.users.get(row.ownerId);f.fallback=row.fallback;updatePortrait(f,api);
   const moved=f.index!==index;
   f.index=index;
   if(sig===f.signature&&!moved)continue;
   f.signature=sig;
   f.el.classList.toggle("out-of-range",!row.inRange);
-  f.content.innerHTML=rowContent(row);
+  f.vitals.innerHTML=rowContent(row);
   if(!dragging.has(row.id))place(f.el,partyMemberLayout(layout,row.id,index));
  }
  root.querySelector("[data-party-empty]").hidden=!!data.rows.length;
  root.querySelector("[data-party-empty]").textContent=data.missing?"Party folder unavailable.":"No characters in this folder.";
 }
-function closeFrame(){root?.remove();root=null;frames.clear();dragging.clear();}
+function closeFrame(){stopPortraits?.();stopPortraits=null;root?.remove();root=null;frames.clear();dragging.clear();}
 function setEditing(value){
  editing=!!value;root?.classList.toggle("ts-party-editing",editing);
  if(!editing)dragging.clear();
@@ -101,7 +112,7 @@ function refresh(){
  if(root?.isConnected){paint();return;}
  const el=document.createElement("div");root=el;el.className="ts-party-overlay";
  el.innerHTML='<div class="ts-party-edit-tools"><span data-party-title>Party · Arrange</span>'+(game.user.isGM?button("configure","gear","Select Party Folder"):"")+button("reset","rotate-left","Reset positions")+button("done","lock","Finish arranging")+'<small data-party-empty hidden></small></div>';
- document.body.append(el);setEditing(editing);paint();
+ document.body.append(el);restartPortraits();setEditing(editing);paint();
  el.addEventListener("click",async event=>{const b=event.target.closest("[data-party-action]");if(!b)return;try{switch(b.dataset.partyAction){case "configure":await configurePartyFrame();break;case "reset":resetPositions();break;case "done":setEditing(false);break;}}catch(error){ui.notifications.error(error.message);}});
 }
 function schedule(){if(!ready||queued||!root?.isConnected)return;queued=true;requestAnimationFrame(()=>{queued=false;paint();});}
@@ -116,6 +127,7 @@ export async function togglePartyLayout(){
  if(editing)ui.notifications.info("Drag each party member independently. Use its corner grip to resize. Press Alt+Shift+P or the lock to finish.");
 }
 Hooks.once("init",()=>{
+ game.settings.register(ID,"partyReactivePortraits",{name:"Use voice-reactive party portraits",hint:"Follow each player's saved Voice Reactive Portraits preset. Otherwise use actor art.",scope:"world",config:true,type:Boolean,default:true,onChange:restartPortraits});
  game.settings.register(ID,"partyFolder",{scope:"world",config:false,type:String,default:"",onChange:refresh});
  game.settings.register(ID,"showPartyFrame",{name:"Show party frame",hint:"Show the GM-selected party roster on your HUD.",scope:"client",config:true,type:Boolean,default:true,onChange:refresh});
  game.settings.register(ID,"partyFrameLayout",{scope:"client",config:false,type:Object,default:{}});
@@ -129,7 +141,7 @@ Hooks.on("ccsApplyLayout",snapshot=>{if(!snapshot.party)return;layout=foundry.ut
 // presence refreshes for membership changes, scene changes, and user status.
 const displayedActor=a=>!!a&&(frames.has(a.id)||frames.has(a.baseActor?.id));
 const rosterChange=changes=>!changes||Object.keys(changes).some(k=>["name","sort","folder","type","flags","flags.the-system","flags.the-system.draft","flags.the-system.-=draft"].includes(k));
-for(const event of ["canvasReady","canvasTearDown","createFolder","updateFolder","deleteFolder","updateUser","userConnected"])Hooks.on(event,schedule);
+for(const event of ["canvasReady","canvasTearDown","createFolder","updateFolder","deleteFolder","createUser","deleteUser","updateUser","userConnected"])Hooks.on(event,schedule);
 for(const event of ["createActor","deleteActor"])Hooks.on(event,a=>{if(a?.type==="character"||displayedActor(a))schedule();});
 Hooks.on("updateActor",(a,changes)=>{if(displayedActor(a)||a?.type==="character"&&rosterChange(changes))schedule();});
 for(const event of ["createToken","deleteToken"])Hooks.on(event,t=>{if(displayedActor(t?.actor)||frames.has(t?.actorId))schedule();});

@@ -697,9 +697,17 @@ body[data-ccs-skin] .ccs-character-window .ccs-cs-stat>.ccs-stat-value{
 /* Free-floating party vitals. No shared panel or member card backgrounds. */
 .ts-party-overlay{position:fixed;inset:0;z-index:120;pointer-events:none;overflow:visible;font:11px/1.15 system-ui,sans-serif;color:#e4f4ff}
 .ts-party-overlay.ts-party-editing{z-index:10002}
-.ts-party-member{position:fixed;width:216px;min-height:42px;pointer-events:none;overflow:visible;isolation:isolate;filter:drop-shadow(0 2px 3px #000b)}
-.ts-party-member-content{display:block}
-.ts-party-vitals{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ts-party-member{position:fixed;width:264px;height:62.23px;pointer-events:none;overflow:visible;isolation:isolate;filter:drop-shadow(0 2px 3px #000b)}
+.ts-party-member-content{position:relative;width:100%;height:100%;background:center/100% 100% no-repeat url("../assets/PF.png")}
+/* PF.png 1506 x 355. Keep the fills just inside the luminous strokes. */
+.ts-party-portrait{position:absolute;left:2%;top:10%;width:19.25%;aspect-ratio:1;background:#06172a;clip-path:polygon(23% 0,77% 0,100% 23%,100% 77%,77% 100%,23% 100%,0 77%,0 23%)}
+.ts-party-portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top;border:0;border-radius:0}
+.ts-party-vitals{position:absolute;inset:0;min-width:0}
+.ts-party-vitals .ts-party-name{position:absolute;left:24%;top:13%;width:70%;height:30%;display:block;line-height:18px}
+.ts-party-vitals .ts-party-bar{position:absolute;box-sizing:border-box;left:23.5%;top:46%;width:75%;height:18.7%;padding:0 11px 0 4px;line-height:1;clip-path:polygon(0 0,95.6% 0,100% 50%,95.6% 100%,0 100%);box-shadow:none}
+.ts-party-vitals .ts-party-bar:is(.resource,.mana,.ts-party-empty-resource){top:71.5%;height:12.7%;width:61.55%;font-size:7px;padding-right:9px;clip-path:polygon(0 0,96.3% 0,100% 50%,96.3% 100%,0 100%)}
+.ts-party-bar span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ts-party-bar strong{flex:none;white-space:nowrap}
 .ts-party-name{align-self:flex-start;max-width:100%;font-size:11px;font-weight:700;letter-spacing:.075em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000,0 0 5px #000;color:#e4f4ff;padding-left:3px}
 .ts-party-bar{position:relative;height:14px;display:flex;align-items:center;justify-content:space-between;gap:4px;overflow:hidden;isolation:isolate;padding:0 9px 0 5px;color:#f7fcff;font-size:9px;line-height:1;font-variant-numeric:tabular-nums;background:#0b141be6;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%);box-shadow:inset 0 1px #ffffff3b,inset 0 -1px #ffffff3b}
 .ts-party-bar.resource,.ts-party-bar.mana,.ts-party-empty-resource{height:11px;width:88%;font-size:8px}
