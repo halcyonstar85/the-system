@@ -26,7 +26,7 @@ export function updateManualRoom(plan, id, data) {
  if(!data.regionId||!data.name.trim())throw Error("Select a Region and enter a room name.");
  if(plan.rooms.some(room=>room.regionId===data.regionId&&room.id!==id))throw Error("This Region already belongs to another room.");
  const roomId=existing?.id??plan.nextRoomId??Math.max(0,...plan.rooms.map(room=>room.id))+1;
- const room={...data,id:roomId,name:data.name.trim()};
+ const room={...existing,...data,id:roomId,name:data.name.trim()};
  const zone={id:roomId,regionId:room.regionId};
  const replace=(list,value)=>existing?list.map(row=>row.id===id?value:row):[...list,value];
  const connections=[...new Set(data.connections??[])].filter(other=>other!==roomId&&plan.rooms.some(row=>row.id===other));
@@ -44,7 +44,10 @@ export function removeManualRoom(plan, id) {
  return {
   rooms:plan.rooms.filter(room=>room.id!==id),
   layout:{...plan.layout,rooms:plan.layout.rooms.filter(room=>room.id!==id),paths:plan.layout.paths.filter(path=>path.a!==id&&path.b!==id)},
-  cleared:plan.cleared.filter(roomId=>roomId!==id),
+  cleared:(plan.cleared??[]).filter(roomId=>roomId!==id),
+  pending:[plan.pending?.from,plan.pending?.to].includes(id)?null:plan.pending??null,
+  campRest:plan.campRest?.room===id?null:plan.campRest??null,
+  nextRoomId:Math.max(plan.nextRoomId??1,id+1),
   partyRoom:plan.partyRoom===id?null:plan.partyRoom
  };
 }

@@ -1,3 +1,4 @@
+import {updateZone} from "./dungeon-edit.mjs";
 import {chooseMapPlacement} from "./map-placement.mjs";
 import {manualExpedition,roomRegion,trackedTokenIds,updateManualRoom,removeManualRoom} from "./manual-expedition-model.mjs";
 import {DUNGEON_TYPES,dungeonRoot} from "./dungeon-tracker-state.mjs";
@@ -6,7 +7,7 @@ import {roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
 const ID="the-system", FLAG="expedition";
 const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[char]));
 const input=(name,value="",max=160)=>'<input type="text" name="'+name+'" value="'+esc(value)+'" maxlength="'+max+'">';
-const notes=(name,value="")=>'<textarea name="'+name+'" rows="3" maxlength="3000">'+esc(value)+'</textarea>';
+const notes=(name,value="")=>'<textarea name="'+name+'" rows="3">'+esc(value)+'</textarea>';
 const field=(label,control)=>'<label class="ts-exp-editor-field"><span>'+esc(label)+'</span>'+control+'</label>';
 const check=(label,name,checked,value="on")=>'<label class="ts-exp-editor-check"><input type="checkbox" name="'+name+'" value="'+esc(value)+'" '+(checked?"checked":"")+'> '+esc(label)+'</label>';
 const select=(name,options,selected)=>'<select name="'+name+'">'+options.map(([value,label])=>'<option value="'+esc(value)+'" '+(value===selected?"selected":"")+'>'+esc(label)+'</option>').join("")+'</select>';
@@ -43,19 +44,21 @@ export async function configureExpedition(journal, plan, scene, dialog) {
   check("Use all visible character tokens","allParty",plan.partyTokenIds==null)+
   (chars.length?'<div class="ts-exp-editor-options">'+chars.map(t=>check(t.name,"party",plan.partyTokenIds?.includes(t.id),t.id)).join("")+'</div>':'<p>Place character tokens on this scene to select a party.</p>')+'</fieldset>':"";
  const result=await dialog("Dungeon Setup",
-  field("Dungeon name",input("name",plan.name))+field("Dungeon type",select("dungeonType",DUNGEON_TYPES,plan.dungeonType??"dungeon"))+field("GM overview",notes("brief",plan.brief))+
+  field("Dungeon name",input("name",plan.name))+field("Dungeon type",select("dungeonType",DUNGEON_TYPES,plan.dungeonType??"dungeon"))+field("Adventure brief",notes("brief",plan.brief))+
+  field("GM overview",notes("overview",plan.overview))+field("Omen",notes("omen",plan.omen))+field("Rewards",notes("rewards",plan.rewards))+
   '<details><summary>Turn Options</summary>'+
   field("Marching order (front to back)",input("marchingOrder",config.marchingOrder??"",400))+
   field("Exploration pace",input("pace",config.pace??"",80))+
   field("Encounter table (one result per line)",notes("encounters",config.encounters?.join("\n")??""))+
+  check("Automatically move patrols and apexes on this map","autoMove",config.autoMove!==false)+
   check("Run turns manually (skip encounter checks)","manualTurns",!!config.manualTurns)+
   check("GM resolves Search / Nature Survey","manualSearch",!!config.manualSearch)+
   check("Prompt before advancing with unready characters","confirmUnready",config.confirmUnready===true)+
   check("Advance Foundry world time by 10 minutes each turn","worldClock",!!config.worldClock)+"</details>"+actors,
   [{action:"save",label:"Save Setup",callback:(_event,button)=>{
    const form=button.form;
-   return {name:value(form,"name"),dungeonType:value(form,"dungeonType"),brief:value(form,"brief"),
-    tracker:{manualTurns:form.elements.manualTurns.checked,manualSearch:form.elements.manualSearch.checked,
+   return {name:value(form,"name"),dungeonType:value(form,"dungeonType"),brief:value(form,"brief"),overview:value(form,"overview"),omen:value(form,"omen"),rewards:value(form,"rewards"),
+    tracker:{autoMove:form.elements.autoMove.checked,manualTurns:form.elements.manualTurns.checked,manualSearch:form.elements.manualSearch.checked,
      confirmUnready:form.elements.confirmUnready.checked,worldClock:form.elements.worldClock.checked,
      marchingOrder:value(form,"marchingOrder"),pace:value(form,"pace"),encounters:value(form,"encounters").split("\n").map(line=>line.trim()).filter(Boolean)},
     ...(plan.manualMap?{partyTokenIds:form.elements.allParty.checked?null:ids(form,"party")}: {})};
@@ -65,36 +68,93 @@ export async function configureExpedition(journal, plan, scene, dialog) {
  const {name,dungeonType,tracker,...local}=result;
  if (root.id===journal.id) await save(journal,result);
  else {
-  const {manualSearch,encounters,...shared}=tracker;
+  const {manualSearch,encounters,autoMove,...shared}=tracker;
   await save(root,{name,dungeonType,tracker:{...root.getFlag(ID,FLAG).tracker,...shared}});
-  await save(journal,{...local,tracker:{...journal.getFlag(ID,FLAG).tracker,manualSearch,encounters}});
+  await save(journal,{...local,tracker:{...journal.getFlag(ID,FLAG).tracker,manualSearch,encounters,autoMove}});
  }
 }
 
-export async function editManualRoom(journal, plan, scene, dialog, id=null, drawn=null) {
- const room=plan.rooms.find(row=>row.id===id);
+export function journalRoomFields(doc){
+ const keys=new Map(Object.entries({"Read aloud":"text","Physical features & map dressing":"features","What is happening - GM only":"gm","Running this area":"actions","NPC dialogue":"dialogue","Checks & consequences":"checks","Outcomes & alternatives":"outcomes","Room objectives":"objectives","Traps and hazards":"hazards","Secrets and discoveries":"secrets","Treasure and rewards":"treasure"}));
+ const fields={};
+ for(const heading of doc.querySelectorAll("h3")){
+  const key=keys.get(heading.textContent.trim().replace(/[\u2013\u2014]/g,"-"));
+  if(!key)continue;
+  const lines=[];
+  for(let el=heading.nextElementSibling;el&&!/^H[1-3]$/.test(el.tagName);el=el.nextElementSibling){
+   for(const br of el.querySelectorAll("br"))br.replaceWith("\n");
+   lines.push(el.textContent.trim());
+  }
+  fields[key]=lines.join("\n");
+ }
+ return fields;
+}
+
+export async function editManualRoom(journal, plan, scene, dialog, id=null, drawn=null, redraw=false, journalText=null) {
+ const gridRoom=!plan.manualMap;
+ const original=plan.layout.rooms.find(r=>r.id===id);
+ const extras={hazards:"Traps and hazards",secrets:"Secrets and discoveries",treasure:"Treasure and rewards",objectives:"Room objectives",features:"Physical features",actions:"Running this area",dialogue:"NPC dialogue",outcomes:"Outcomes and alternatives"};
+ if(redraw||gridRoom&&id==null){
+  if(canvas.scene?.id!==scene.id)await scene.view();
+  const levelId=canvas.level?.id;
+  const box=await chooseMapPlacement(scene,{rectangle:true,name:"room"});
+  if(!box)return null;
+  drawn={...box,levelId};
+ }
+ const grid=plan.grid??{size:100,x:0,y:0};
+ const zone=gridRoom&&drawn?{x:Math.round((drawn.x-grid.x)/grid.size),y:Math.round((drawn.y-grid.y)/grid.size),w:Math.round(drawn.width/grid.size),h:Math.round(drawn.height/grid.size),elevation:original?.elevation??""}:original;
+ const savedRoom=plan.rooms.find(row=>row.id===id);
+ const room=journalText?{...savedRoom,...journalText}:savedRoom;
+ const page=room&&!drawn&&!journalText&&[...journal.pages??[]].find(p=>p.name.startsWith(id+" ")&&p.text?.content);
  const used=new Set(plan.rooms.filter(row=>row.id!==id).map(row=>row.regionId));
  const available=[...scene.regions].filter(region=>region.area>0&&!used.has(region.id));
- if(!drawn&&!available.length)throw Error("Draw a room on the map, or add an unassigned Scene Region first.");
+ if(!gridRoom&&!drawn&&!available.length)throw Error("Draw a room on the map, or add an unassigned Scene Region first.");
  const connections=plan.rooms.filter(other=>other.id!==id).map(other=>{
   const linked=plan.layout.paths.some(path=>path.a===id&&path.b===other.id||path.b===id&&path.a===other.id);
   return check(other.name,"connection",linked,other.id);
  }).join("");
  const result=await dialog(room?"Edit Room":"Add Room",
-  (drawn?"":field("Scene Region",select("region",[["","Select a region"],...available.map(region=>[region.id,region.name])],room?.regionId)))+
+  (journalText?"<p>Review the journal sections below. Save Room applies them to the tracker.</p>":page?"<p>Load Journal Text replaces unsaved edits with matching journal sections for review.</p>":"")+
+  (gridRoom?["x","y","w","h","elevation"].map((k,i)=>field(["Grid X","Grid Y","Width in squares","Height in squares","Elevation"][i],input("zone"+k,zone[k]??0))).join(""):drawn?"":field("Scene Region",select("region",[["","Select a region"],...available.map(region=>[region.id,region.name])],room?.regionId)))+
   field("Room name",input("name",room?.name??""))+field("Read aloud",notes("text",room?.text))+
   field("GM notes",notes("gm",room?.gm))+field("Checks and consequences",notes("checks",room?.checks))+
+  Object.entries(extras).map(([k,label])=>field(label,notes(k,room?.[k]))).join("")+
   check("Suitable for setting up camp","safe",!!room?.safe)+
   check("Camp starts secured","secured",!!room?.secured)+
   (connections?'<fieldset><legend>Connected rooms</legend><div class="ts-exp-editor-options">'+connections+'</div></fieldset>':""),
   [{action:"save",label:"Save Room",callback:(_event,button)=>{
-   const form=button.form,regionId=drawn?null:value(form,"region"),region=scene.regions.get(regionId);
-   return {regionId,name:value(form,"name")||region?.name||"",text:value(form,"text"),gm:value(form,"gm"),
+   const form=button.form,regionId=gridRoom||drawn?null:value(form,"region"),region=scene.regions.get(regionId);
+   return {...Object.fromEntries(Object.keys(extras).map(k=>[k,value(form,k)])),
+    ...(gridRoom?{zone:Object.fromEntries(["x","y","w","h","elevation"].map(k=>[k,k==="elevation"&&!value(form,"zone"+k)?null:Number(value(form,"zone"+k))]))}:{regionId}),name:value(form,"name")||region?.name||"",text:value(form,"text"),gm:value(form,"gm"),
     checks:value(form,"checks"),safe:form.elements.safe.checked,secured:form.elements.safe.checked&&form.elements.secured.checked,connections:ids(form,"connection").map(Number)};
-  }}],600);
+  }},...(page?[{action:"load",label:"Load Journal Text",callback:()=>"load"}]:[])],600);
+ if(result==="load"){
+  const fields=journalRoomFields(new DOMParser().parseFromString(page.text.content,"text/html"));
+  if(!Object.keys(fields).length)throw Error("No matching room headings found in this journal page.");
+  return editManualRoom(journal,plan,scene,dialog,id,null,false,fields);
+ }
  if(!result)return null;
+ if(gridRoom){
+  if(!result.name)throw Error("Enter a room name.");
+  const current=journal.getFlag(ID,FLAG);
+  const key=id??Math.max(current.nextRoomId??1,...current.rooms.map(r=>r.id+1));
+  if(room&&!current.rooms.some(r=>r.id===id))throw Error("Room was removed.");
+  const layout=updateZone(current,key,result,result.zone);
+  const {connections,zone:bounds,...fields}=result;
+  const row={...room,...fields,id:key,elevation:bounds.elevation};
+  const rooms=room?current.rooms.map(r=>r.id===key?row:r):[...current.rooms,row];
+  await save(journal,{rooms,layout,nextRoomId:Math.max(key+1,current.nextRoomId??1,...rooms.map(r=>r.id+1))});
+  return key;
+ }
  let created;
- if(drawn){
+ if(drawn&&room){
+  if(!result.name||canvas.scene?.id!==scene.id||canvas.level?.id!==drawn.levelId)throw Error("Enter a name and stay on the selected floor.");
+  const region=roomRegion(scene,room);
+  if(!region||region.behaviors?.size)throw Error("Use Edit Shape for Regions with behaviors, or reconnect the room.");
+  const {levelId,...bounds}=drawn;
+  await region.update({levels:levelId?[levelId]:[],shapes:[{type:"rectangle",anchorX:0,anchorY:0,...bounds}]});
+  result.regionId=region.id;
+ }else if(drawn){
   if(!result.name)throw Error("Enter a room name.");
   if(canvas.scene?.id!==scene.id||canvas.level?.id!==drawn.levelId)throw Error("Return to the floor where you drew the room.");
   const {levelId, ...bounds}=drawn;
@@ -126,7 +186,7 @@ export async function unlinkManualRoom(journal, plan, id) {
  const room=plan.rooms.find(r=>r.id===id);
  if(!room)return;
  const ok=await foundry.applications.api.DialogV2.confirm({window:{title:"Remove "+room.name+" from Tracker"},
-  content:"<p>Remove the room notes, connections, and completion marker from the tracker? The Scene Region will remain on the map.</p>",rejectClose:false});
+  content:"<p>Remove the room notes, connections, and completion marker from the tracker? Placed tokens, notes and map assets will remain.</p>",rejectClose:false});
  if(ok)await save(journal,removeManualRoom(journal.getFlag(ID,FLAG),id));
 }
 
@@ -218,5 +278,5 @@ export async function configureApexRoster(journal, plan, scene, dialog, roster) 
   return {_id:token.id,current,flag};
  }).filter(({current,flag})=>JSON.stringify(current??null)!==JSON.stringify(flag));
  if(updates.length)await scene.updateEmbeddedDocuments("Token",updates.map(({_id,flag})=>({_id,["flags."+ID+".dungeonRoster"]:flag})));
- await save(journal,{apexRoster:result});
+ await save(journal,{apexRoster:result,excludedPatrols:tokens.filter(t=>!selected.has(t.id)).map(t=>t.id)});
 }

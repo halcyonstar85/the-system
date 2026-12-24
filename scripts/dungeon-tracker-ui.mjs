@@ -1,3 +1,4 @@
+import {inFolder} from "./dungeon-edit.mjs";
 import {roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
 import {reactionCue} from "./dungeon-tracker-state.mjs";
 import {ROLE_FLAG} from "./progression-loot.mjs";
@@ -6,7 +7,7 @@ const ID = "the-system";
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 export function dungeonRoster(scene, plan) {
- const authored = new Map((plan.enemies??[]).map(enemy=>[enemy.tokenId,enemy]));
+ const authored = new Map((plan.enemies??[]).filter(e=>!e.liveRoster).map(enemy=>[enemy.tokenId,enemy]));
  const configured = Array.isArray(plan.apexRoster) ? new Map(plan.apexRoster.map(row=>[row.tokenId,row])) : null;
  return [...scene.tokens].flatMap(token=>{
   if (token.actor?.type!=="npc") return [];
@@ -14,7 +15,8 @@ export function dungeonRoster(scene, plan) {
   const entry = configured?.get(token.id)??token.getFlag(ID,"dungeonRoster");
   const authoredRole = enemy?.role==="boss"||token.getFlag(ID,ROLE_FLAG)==="boss" ? "apex" :
    ["normal","minion"].includes(enemy?.role) ? "patrol" : null;
-  const role = entry?.role??(configured?null:authoredRole);
+  let role = entry?.role??(configured?null:authoredRole);
+  if (!role && enemy?.role!=="npc" && !plan.excludedPatrols?.includes(token.id) && inFolder(token,plan.enemyFolderId)) role="patrol";
   if (!role) return [];
   const point = tokenOrigin(token,plan);
   const roomId = roomAtPoint(plan,point,scene);
@@ -49,14 +51,14 @@ export function rosterHTML(floors, current) {
 
 export function openingHTML(opening, candidates) {
  if (!opening) return "";
- const title = opening.roll===null ? "Sheltered turn" : opening.encounter ? "Encounter check hit" : "No encounter";
+ const title = opening.roll===null ? "Sheltered turn" : opening.encounter ? "Random encounter" : "No encounter";
  const line = opening.encounter ?
-  esc(opening.distance+" ft if space allows · "+reactionCue(opening.reaction)+" ("+opening.reaction+")") :
+  esc("Suggested starting separation: "+opening.distance+" ft if space allows · "+"Suggested reaction: "+reactionCue(opening.reaction)+" ("+opening.reaction+")") :
   opening.roll===null ? "" : "d8 · "+esc(opening.roll);
  return '<div class="ts-exp-event '+(opening.encounter?"threat":"")+'"><div class="ts-exp-event-head"><strong>'+title+'</strong>'+
   (opening.encounter?'<small>d8 · 1</small>':"")+'</div>'+
   (line?'<p>'+line+'</p>':"")+
   (opening.encounter&&opening.result?'<p>'+esc(opening.result)+'</p>':"")+
   (opening.encounter?'<p>'+esc(candidates.length?"In the area: "+candidates.map(row=>row.token.name).join(", "):"Use the room or your encounter table.")+'</p>'+
-   '<small>Set the encounter and check surprise if needed.</small>':"")+'</div>';
+   '<small>This distance is for staging the encounter. Patrols move separately at turn end.</small>':"")+'</div>';
 }

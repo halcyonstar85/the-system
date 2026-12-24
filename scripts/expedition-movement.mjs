@@ -24,6 +24,7 @@ function sameFloor(a,b){
 }
 export function expeditionDestinationFree(grid,token,point,destination,others=[]){
  const {size,x:x0,y:y0}=grid,w=number(token.width),h=number(token.height),x=number(point.x),y=number(point.y);
+ if(destination?.accepts&&!destination.accepts(point))return false;
  if(![size,x0,y0,w,h,x,y].every(Number.isFinite)||size<=0||w<=0||h<=0||!destination)return false;
  if(destination.elevation!=null&&Number(destination.elevation)!==Number(token.elevation??0))return false;
  if(x<x0+destination.x*size||y<y0+destination.y*size||x+w*size>x0+(destination.x+destination.w)*size||y+h*size>y0+(destination.y+destination.h)*size)return false;
@@ -55,7 +56,7 @@ export async function findImportedExpeditionRoute(layout,grid,token,from,destina
   if(expeditionDestinationFree(grid,token,pos,destination,others)&&!samePosition(origin,pos))goals.push(pos);
  }
  goals.sort((a,b)=>Math.hypot(a.x-preferred.x,a.y-preferred.y)-Math.hypot(b.x-preferred.x,b.y-preferred.y));
- const guides=points.slice(0,-1).map(p=>guidePosition(p,grid,token));
+ const guides=edge.direct?[]:points.slice(0,-1).map(p=>guidePosition(p,grid,token));
  // Avoid forcing an oversized token beyond the scene when a guide is at an edge.
  if(guides.some(p=>p.x<x0||p.y<y0||p.x+w*size>x0+layout.width*size||p.y+h*size>y0+layout.height*size))return null;
  // Bound the number of native pathfinding jobs even for very large room zones.
