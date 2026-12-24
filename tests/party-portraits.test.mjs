@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {portraitOwner,portraitSources,updatePortrait} from "../scripts/party-portraits.mjs";
+import {syncNativePortraits,portraitOwner,portraitSources,updatePortrait} from "../scripts/party-portraits.mjs";
 const gm={id:"gm",isGM:true,active:true},a={id:"a",active:true},b={id:"b",active:true};
 const actor={id:"hero",ownership:{a:3},testUserPermission:()=>true};
 assert.equal(portraitOwner(actor,[gm]),null);
@@ -40,3 +40,15 @@ assert.deepEqual(paths(),["actor"]);
 assert.deepEqual(portraitSources(a,null,"actor"),["actor"]);
 assert.deepEqual(portraitSources(null,api,"actor"),["actor"]);
 assert.deepEqual(portraitSources(a,{inspectPortraitUser(){throw Error()}}, "actor"),["actor"]);
+
+globalThis.CSS={escape:id=>id};
+let sheet;
+document.createElement=()=>({dataset:{},remove(){sheet=null;}});
+const root={querySelector:()=>sheet,append:el=>sheet=el};
+syncNativePortraits(root,[{ownerId:"a"},{ownerId:"a"},{}]);
+assert.equal(sheet.textContent,'.max-headroom-portrait-bar .max-headroom-portrait-tile[data-user-id="a"]{display:none!important}');
+syncNativePortraits(root,[{ownerId:"b"}]);
+assert.ok(sheet.textContent.includes('data-user-id="b"'));
+assert.ok(!sheet.textContent.includes('data-user-id="a"'));
+syncNativePortraits(root,[]);
+assert.equal(sheet,null);

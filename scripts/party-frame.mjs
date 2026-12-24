@@ -4,7 +4,7 @@ import {partyMemberLayout,movePartyMember} from "./party-layout.mjs";
 import {installScaleGrip} from "./hud-scale.mjs";
 import {partyMembers,partyPresence,partyResource,partyHealth,percent} from "./party-model.mjs";
 import {hpShield} from "./hp-shield.mjs";
-import {portraitOwner,watchPortraits,updatePortrait} from "./party-portraits.mjs";
+import {syncNativePortraits,portraitOwner,watchPortraits,updatePortrait} from "./party-portraits.mjs";
 const ID="the-system",esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let root=null,queued=false,ready=false,editing=false,layout={},dragging=new Set();
 const frames=new Map();
@@ -83,6 +83,7 @@ function paint(){
  if(!root?.isConnected)return;
  const api=game.settings.get(ID,"partyReactivePortraits")&&game.modules.get("voice-reactive-portraits-bar")?.active?game.modules.get("voice-reactive-portraits-bar").api:null;
  const data=model(),keep=new Set(data.rows.map(r=>r.id));root.querySelector("[data-party-title]").textContent=data.name+" · Arrange";
+ syncNativePortraits(root,api?.inspectPortraitUser?data.rows:[]);
  for(const [id,f] of frames)if(!keep.has(id)){f.el.remove();frames.delete(id);dragging.delete(id);}
  for(const [index,row] of data.rows.entries()){
   const f=frames.get(row.id)??makeFrame(row,index),sig=JSON.stringify(row);

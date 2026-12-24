@@ -59,3 +59,20 @@ export function watchPortraits(frames){
  });
  return ()=>{stopped=true;unsubscribe?.();};
 }
+
+/** Keep voice state running. The scoped stylesheet goes away with the party HUD. */
+export function syncNativePortraits(root,rows){
+ const owners=new Set(rows.map(row=>row.ownerId).filter(Boolean));
+ let sheet=root.querySelector("style[data-party-portraits]");
+ if(!owners.size){sheet?.remove();return;}
+ const selectors=Array.from(owners,id=>
+  `.max-headroom-portrait-bar .max-headroom-portrait-tile[data-user-id="${CSS.escape(id)}"]`
+ );
+ const rule=selectors.join(",\n")+"{display:none!important}";
+ if(!sheet){
+  sheet=document.createElement("style");
+  sheet.dataset.partyPortraits="";
+  root.append(sheet);
+ }
+ if(sheet.textContent!==rule)sheet.textContent=rule;
+}
