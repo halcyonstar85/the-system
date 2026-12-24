@@ -1,3 +1,7 @@
+import {stockCategory,exchangeRequest,tokenVendor,tokenCount,tokenPrice,spendTokens,isToken} from "./ascension-token.mjs";
+import {inventorySupplyAvailable} from "./inventory-storage.mjs";
+const balance=(actor,shop)=>tokenVendor(shop)?tokenCount(actor.items,inventorySupplyAvailable):walletValue(actor.system.currency);
+const priceText=(shop,n)=>tokenVendor(shop)?tokenPrice(n):coloredMoney(n);
 import {SHOP_SOUND_CUES,SHOP_SOUND_PRESETS,shopSounds,shopSoundEffect,safeShopAudioPath} from "./shop-sounds.mjs";
 import {gatheringSound,unlockGatheringAudio} from "./gathering-ui.mjs";
 import {validateSaleBasket,validatePurchaseBasket,basketQuantities,basketGroups,sameTradeState} from "./shop-basket.mjs";
@@ -37,8 +41,19 @@ async function confirmShop(title,content,action="Confirm"){
 function cleanItem(d){const data=clone(d.toObject?d.toObject():d);for(const k of ["_id","_stats","folder","ownership","sort"])delete data[k];data.system??={};data.system.quantity=1;if("equipped" in data.system)data.system.equipped=false;if("attuned" in data.system)data.system.attuned=false;if("container" in data.system)data.system.container=null;const f=data.flags?.[ID];if(f)for(const key of ["inventoryBagEquipped","inventoryBagSlot","inventoryBaseBackpack","inventoryLocation","inventorySlotPosition","gearSlot","guildBankTransfer","guildBankBag"])delete f[key];return tackleBoxData(data);}
 const packNames=new Set(["ts-prof-materials","ts-prof-crafted","ts-prof-kits","ts-prof-training","ts-recipes-trainer","ts-standard-ascensions","ts-extended-ascensions","ts-fishing-ascensions","ts-general-books","ts-class-books"]);
 async function stockSources(config){
+ if(config.vendor==="sideAscension"){
+  const pack=game.packs.get("world.ts-standard-ascensions");
+  if(!pack)throw Error("Build the Standard Ascension Crystals compendium first.");
+  const docs=await pack.getDocuments();
+  const {CLASSES}=await import("./skill-catalogue.mjs");
+  const {subclassKey}=await import("./progression-source-model.mjs");
+  const present=new Set(docs.map(d=>d.flags?.[ID]?.consumable).filter(c=>c?.kind==="ascension").map(c=>c.cls+":"+subclassKey(c.cls,c.name)));
+  const missing=Object.entries(CLASSES).flatMap(([cls,names])=>names.filter(name=>!present.has(cls+":"+subclassKey(cls,name))).map(name=>cls+" / "+name));
+  if(missing.length)ui.notifications.warn("Standard crystals missing from the compendium: "+missing.join(", "));
+  return docs;
+ }
  const result=[],seen=new Set(),missing=[];
- const add=d=>{if(ordinaryFishingTackle(d)||!PHYSICAL.includes(d.type)||d.system?.source?.rules==="2024"||d.system?.identified===false)return;if(itemCategory(d)==="fishing"&&!usableFishingStock(d))return;const key=d.name.toLowerCase()+":"+d.type+":"+rarityTier(d);if(seen.has(key))return;seen.add(key);result.push(d);};
+ const add=d=>{if(isToken(d)||ordinaryFishingTackle(d)||!PHYSICAL.includes(d.type)||d.system?.source?.rules==="2024"||d.system?.identified===false)return;if(itemCategory(d)==="fishing"&&!usableFishingStock(d))return;const key=d.name.toLowerCase()+":"+d.type+":"+rarityTier(d);if(seen.has(key))return;seen.add(key);result.push(d);};
  const packs=[...game.packs].filter(p=>p.documentName==="Item"&&(p.collection.startsWith("dnd5e.")&&!/2024|2025/i.test(p.collection)||config.vendor===SIDE_VENDOR&&/ddb-(?:items|equipment|weapons|armor|tools)(?:$|[-.])/i.test(p.collection)||p.collection.startsWith("io-wsd-fishing.")&&/equipment/i.test(p.collection)||p.collection.startsWith("world.ts-")&&packNames.has(p.collection.slice(6))||config.extraPacks?.includes(p.collection)));
  packs.sort((a,b)=>Number(b.collection.startsWith("io-wsd-fishing."))-Number(a.collection.startsWith("io-wsd-fishing.")));
  for(const pack of packs){try{const docs=await pack.getDocuments();for(const d of docs)add(d);}catch(e){missing.push(pack.collection);}}
@@ -63,11 +78,11 @@ export async function configureShop(){
  if(!first)return;const size=SETTLEMENTS[first.settlement];if(!size||!VENDORS[first.vendor])throw Error("Invalid vendor settings.");
  const keeper=game.actors.get(first.keeper),grade=int(first.grade,0,4);
  const same=old&&old.settlement===first.settlement;
- const second=await dialog("Shopfront & Economy",field("Daily reserve (gp)",input("reserve",same?old.reserve/100:size.gold,"number"))+field("Current shop funds (gp)",input("cash",old?old.gold/100:size.gold,"number"))+field("Barter DC",input("dc",same?old.dc:size.dc,"number"))+(first.vendor===SIDE_VENDOR?'<p>Complete starting equipment stock · settlement, grade and random stock limits do not restrict this vendor.</p>':field("Distinct stock entries",input("stockCount",same?old.stockCount??size.stock:size.stock,"number")))+field("Background image path",input("background",old?.background??""))+field("Shopkeeper image path",input("portrait",old?.portrait??keeper?.img??""))+field("Portrait horizontal position (%)",input("portraitX",compactShopAppearance(old??{}).portraitX,"number"))+field("Portrait vertical position (%)",input("portraitY",old?.portraitY??100,"number"))+field("Portrait height (%)",input("portraitScale",old?.portraitScale??92,"number"))+field("Additional item compendium IDs (comma-separated)",input("extraPacks",old?.extraPacks?.join(",")??""))+field("Generate / replace stock",check("generate",!old||old.vendor!==first.vendor))+field("Hidden from players",check("hidden",tile?.hidden??false)),["reserve","cash","dc","stockCount","background","portrait","portraitX","portraitY","portraitScale","extraPacks","generate","hidden"],old?"Save Shop":"Place Shop",580);
+ const second=await dialog("Shopfront & Economy",field("Daily reserve (gp)",input("reserve",same?old.reserve/100:size.gold,"number"))+field("Current shop funds (gp)",input("cash",old?old.gold/100:size.gold,"number"))+field("Barter DC",input("dc",same?old.dc:size.dc,"number"))+(first.vendor==="sideAscension"?'<p>Level 3 required. One S.I.D.E. Ascension Token per standard crystal. Gold and barter do not apply.</p>':first.vendor===SIDE_VENDOR?'<p>Complete starting equipment stock · settlement, grade and random stock limits do not restrict this vendor.</p>':field("Distinct stock entries",input("stockCount",same?old.stockCount??size.stock:size.stock,"number")))+field("Background image path",input("background",old?.background??""))+field("Shopkeeper image path",input("portrait",old?.portrait??keeper?.img??""))+field("Portrait horizontal position (%)",input("portraitX",compactShopAppearance(old??{}).portraitX,"number"))+field("Portrait vertical position (%)",input("portraitY",old?.portraitY??100,"number"))+field("Portrait height (%)",input("portraitScale",old?.portraitScale??92,"number"))+field("Additional item compendium IDs (comma-separated)",input("extraPacks",old?.extraPacks?.join(",")??""))+field("Generate / replace stock",check("generate",!old||old.vendor!==first.vendor))+field("Hidden from players",check("hidden",tile?.hidden??false)),["reserve","cash","dc","stockCount","background","portrait","portraitX","portraitY","portraitScale","extraPacks","generate","hidden"],old?"Save Shop":"Place Shop",580);
  if(!second)return;
  const reserve=int(second.reserve,0,1000000)*100,cash=int(Math.round(Number(second.cash)*100),0,100000000);
- const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,guildAffiliated:first.guildAffiliated,reserve,dc:int(second.dc,5,35),stockCount:first.vendor===SIDE_VENDOR?200:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:prepareRestockStock(withoutOrdinaryTackle(old?.stock??[])),restockCredit:old?.restockCredit??0,pending:null,artificialFlyStockVersion:old?.artificialFlyStockVersion??0,tinkerBaitStockVersion:old?.tinkerBaitStockVersion??0,layout:compactShopAppearance(old??{}).layout,layoutVersion:SHOP_LAYOUT_VERSION,sounds:shopSounds(old?.sounds)};
- if(second.generate){if(old&&!await confirmShop("Replace Stock","<p>Replace the current inventory, including items sold by players?</p>","Replace Stock"))return;const sources=await stockSources(shop);shop.stock=prepareRestockStock(generateStock(sources,shop).map(r=>({...r,id:foundry.utils.randomID()})));if(shop.vendor===SIDE_VENDOR){const missing=missingSidePacks(sources);if(missing.length)ui.notifications.warn("Starting equipment packs missing from installed compendiums: "+missing.join(", "));}shop.artificialFlyStockVersion=shop.vendor==="fishing"?1:0;shop.tinkerBaitStockVersion=shop.vendor==="fishing"?1:0;if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
+ const shop={name:first.name.trim()||VENDORS[first.vendor].name,vendor:first.vendor,settlement:first.settlement,grade,keeper:first.keeper,friendly:first.friendly,guildAffiliated:first.guildAffiliated,reserve,dc:int(second.dc,5,35),stockCount:["sideAscension",SIDE_VENDOR].includes(first.vendor)?200:int(second.stockCount,1,200),background:second.background.trim(),portrait:second.portrait.trim(),portraitX:int(second.portraitX,-100,200),portraitY:int(second.portraitY,-100,200),portraitScale:int(second.portraitScale,10,200),extraPacks:second.extraPacks.split(",").map(s=>s.trim()).filter(Boolean),gold:cash,lastRefill:old?.lastRefill??now(),barter:old?.barter??{},stock:prepareRestockStock(withoutOrdinaryTackle(old?.stock??[])),restockCredit:old?.restockCredit??0,pending:null,artificialFlyStockVersion:old?.artificialFlyStockVersion??0,tinkerBaitStockVersion:old?.tinkerBaitStockVersion??0,layout:compactShopAppearance(old??{}).layout,layoutVersion:SHOP_LAYOUT_VERSION,sounds:shopSounds(old?.sounds)};
+ if(second.generate||first.vendor==="sideAscension"&&old?.vendor!==first.vendor){if(old&&!await confirmShop("Replace Stock","<p>Replace the current inventory, including items sold by players?</p>","Replace Stock"))return;const sources=await stockSources(shop);shop.stock=prepareRestockStock(generateStock(sources,shop).map(r=>({...r,id:foundry.utils.randomID()})));if(shop.vendor===SIDE_VENDOR){const missing=missingSidePacks(sources);if(missing.length)ui.notifications.warn("Starting equipment packs missing from installed compendiums: "+missing.join(", "));}shop.artificialFlyStockVersion=shop.vendor==="fishing"?1:0;shop.tinkerBaitStockVersion=shop.vendor==="fishing"?1:0;if(!shop.stock.length)ui.notifications.warn("No matching inventory. Build the relevant compendiums or add item sources.");}
  if(canvas.scene?.id!==scene.id)throw Error("Scene changed.");
  if(tile){if(cfg(tile)?.pending||JSON.stringify(cfg(tile))!==JSON.stringify(old))throw Error("Shop changed while editing. Reopen settings.");await tile.update({hidden:second.hidden,"flags.the-system.shop":shop});}
  else{const g=Number(scene.grid?.size)||100;if(!await placeNewTile(scene,{width:g,height:g,hidden:second.hidden,texture:{src:ICON},flags:{[ID]:{[FLAG]:shop}}},shop.name))return;}
@@ -143,7 +158,7 @@ const locks=new Set();
 const hasReceipt=(actor,id)=>actor?.getFlag(ID,"shopReceipts")?.[id]===true||actor?.getFlag(ID,"shopReceipt")===id;
 function actorTradeState(actor,check){
  if(!actor||!check)return null;
- if(Array.isArray(check.groups))return {wallet:walletValue(actor.system.currency),quantities:basketQuantities([...actor.items],check.groups)};
+ if(Array.isArray(check.groups))return {wallet:walletValue(actor.system.currency),quantities:[...basketQuantities([...actor.items],check.groups),...(check.tokens?[tokenCount(actor.items)]:[])]};
  const quantity=check.itemId?Number(actor.items.get(check.itemId)?.system.quantity??0):[...actor.items].filter(i=>i.name===check.name&&i.type===check.type).reduce((n,i)=>n+Number(i.system.quantity??0),0);
  return {wallet:walletValue(actor.system.currency),quantity};
 }
@@ -227,11 +242,14 @@ async function expandPackContents(source,shop,name){
  return explorerContents(available).map(({source,q})=>({data:cleanItem(source),quantity:q}));
 }
 async function buyBasket(actor,tile,requester,request,atomic,old,shop){
- const deal=currentDeal(shop,actor.uuid,now()),quote=base=>backgroundShopQuote(base,deal,actor,shop).buy;
- const {lines,total}=validatePurchaseBasket(request.entries,shop.stock,quote,walletValue(actor.system.currency));
+ const deal=currentDeal(shop,actor.uuid,now()),quote=base=>exchange?1:backgroundShopQuote(base,deal,actor,shop).buy;
+ const exchange=exchangeRequest(shop,request);
+ const {lines,total}=validatePurchaseBasket(request.entries,shop.stock,quote,exchange?Number.MAX_SAFE_INTEGER:balance(actor,shop));
+ if(exchange&&total>tokenCount(actor.items,inventorySupplyAvailable))throw Error("Not enough available Ascension Tokens.");
  const grants=[];
  for(const line of lines){
   const source=await purchaseSource(line.row);
+  if(exchange&&(!line.row.uuid?.startsWith("Compendium.world.ts-standard-ascensions.")||line.row.data||source?.flags?.[ID]?.consumable?.kind!=="ascension"))throw Error("Only standard Ascension Crystals can be redeemed.");
   if(!source||!PHYSICAL.includes(source.type))throw Error("Source item missing. Ask the GM to restock.");
   const data=cleanItem(source);
   const pack=sidePackName(line.row.name);
@@ -245,18 +263,18 @@ async function buyBasket(actor,tile,requester,request,atomic,old,shop){
    }
   }
  }
- const next=clone(shop);next.gold+=total;
+ const next=clone(shop);if(!exchange)next.gold+=total;
  for(const line of lines)next.stock.find(r=>r.id===line.id).quantity-=line.q;
- const id=foundry.utils.randomID(24),groups=basketGroups(grants),check={groups};
- check.before=actorTradeState(actor,check);check.after={wallet:check.before.wallet-total,quantities:check.before.quantities.map((q,i)=>q+groups[i].quantity)};
+ const id=foundry.utils.randomID(24),groups=basketGroups(grants),check={groups,tokens:exchange};
+ check.before=actorTradeState(actor,check);check.after={wallet:check.before.wallet-(exchange?0:total),quantities:check.before.quantities.map((q,i)=>i===groups.length?q-total:q+groups[i].quantity)};
  const quantity=lines.reduce((n,l)=>n+l.q,0),result={quantity,types:lines.length,total};
- const pending={id,actor:actor.uuid,description:"Purchase "+quantity+" items ("+lines.length+" types) for "+showMoney(total),before:shop,after:next,check};
+ const pending={id,actor:actor.uuid,description:"Purchase "+quantity+" items ("+lines.length+" types) for "+(exchange?tokenPrice(total):showMoney(total)),before:shop,after:next,check};
  if(JSON.stringify(cfg(tile))!==JSON.stringify(old)||!shopInRange(actor,tile,requester)||currentDeal(shop,actor.uuid,now())!==deal)throw Error("Shop changed. Reopen the offer.");
  await tile.setFlag(ID,FLAG,{...shop,pending});
  try{
   await atomic(actor,tx=>{
-   validatePurchaseBasket(request.entries,shop.stock,quote,walletValue(actor.system.currency));
-   tx.shopMoney(-total);
+   validatePurchaseBasket(request.entries,shop.stock,quote,exchange?tokenCount(tx.items):walletValue(actor.system.currency));
+   if(exchange)spendTokens(tx,total);else tx.shopMoney(-total);
    for(const {item,q} of grants){if(item.flags?.[ID]?.artificialFly){for(let n=0;n<q;n++)tx.add(item,1);}else tx.add(item,q);}
    tx.shopReceipt(id);
   });
@@ -291,6 +309,11 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   if(shop.vendor==="fishing"&&!shop.artificialFlyStockVersion){for(const row of artificialFlyStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.artificialFlyStockVersion=1;}
   if(shop.vendor==="fishing"&&!shop.tinkerBaitStockVersion){for(const row of tinkerBaitStock(shop))if(!shop.stock.some(r=>r.name===row.name))shop.stock.push({...row,id:foundry.utils.randomID()});shop.tinkerBaitStockVersion=1;}
   shop.stock=prepareRestockStock(shop.stock);
+  if(exchangeRequest(shop,request)){
+   if(request.action==="buy")request={action:"buyBasket",entries:[{id:request.id,quantity:request.quantity??1,unit:request.unit}]};
+   if(!["refresh","buyBasket"].includes(request.action))throw Error("This vendor only exchanges Ascension Tokens.");
+  }
+  if(request.action==="sell"&&isToken(actor.items.get(request.id))||request.action==="sellBasket"&&request.entries?.some(e=>isToken(actor.items.get(e.id))))throw Error("Ascension Tokens cannot be sold.");
   if(request.action==="barter"){
    if(shop.friendly)return {success:true,total:null};
    if(!canBarter(shop,key,now()))throw Error("You have already bartered here in the last 24 hours.");
@@ -301,6 +324,7 @@ export async function resolveShopAction(actor,tile,requester,request,atomic){
   }
   if(request.action==="refresh"){if(JSON.stringify(old)!==JSON.stringify(shop))await tile.setFlag(ID,FLAG,shop);return {};}
   if(request.action==="sellBasket")return await sellBasket(actor,tile,requester,request,atomic,old,shop);
+  if(exchangeRequest(shop,request)&&["buy","buyBasket"].includes(request.action)&&!(Number(actor.getFlag(ID,"progression")?.level??actor.system.details?.level)>=3))throw Error("The S.I.D.E. Ascension Vendor requires character level 3.");
   if(request.action==="buyBasket")return await buyBasket(actor,tile,requester,request,atomic,old,shop);
   if(!["buy","sell"].includes(request.action))throw Error("Invalid shop action.");
   const q=int(request.quantity,1,10000),deal=currentDeal(shop,key,now()),buy=request.action==="buy";
@@ -385,7 +409,7 @@ function installTradeTotal(scope,rows,deal,sell,actor,shop){
   const row=e.target.closest(".ts-shop-row");
   if(e.target.matches("[data-sale-quantity]")){const check=row?.querySelector('input[name="item"]');if(check)check.checked=true;}
   const out=catalog.querySelector("[data-sale-total]");
-  try{const entries=selectedTrade(catalog,rows,deal,sell,actor,shop);out.innerHTML=coloredMoney(entries.reduce((n,r)=>n+r.unit*r.quantity,0));catalog.querySelector("[data-sale-count]").textContent=entries.length+" selected";}
+  try{const entries=selectedTrade(catalog,rows,deal,sell,actor,shop);out.innerHTML=priceText(shop,entries.reduce((n,r)=>n+r.unit*r.quantity,0));catalog.querySelector("[data-sale-count]").textContent=entries.length+" selected";}
   catch{out.textContent="Invalid quantity";}
  };
  document.addEventListener("input",update,true);document.addEventListener("change",update,true);
@@ -395,15 +419,15 @@ async function browse(actor,tile,category,request){
  let selected=new Map();
  while(tile.parent?.tiles?.get(tile.id)&&shopInRange(actor,tile)){
   if(cfg(tile)?.pending){try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);return;}if(cfg(tile)?.pending){ui.notifications.warn("Shop is synchronizing. Reopen to retry.");return;}}
-  const s=refreshedShop(cfg(tile),now()),deal=currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>r.category===category&&r.quantity>0);
+  const live=refreshedShop(cfg(tile),now()),s=category==="tokenCrystals"?{...live,vendor:"sideAscension"}:live,deal=tokenVendor(s)?null:currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>!isToken(i)&&PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>stockCategory(live,r)===category&&r.quantity>0);
   const tipScope=foundry.utils.randomID(24);
   const html='<section class="ts-shop-catalog ts-shop-sale-catalog" data-shop-sale-scope="'+tipScope+'"><div class="ts-shop-catalog-meta"><span>'+rows.length+' '+(rows.length===1?"item type":"item types")+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise</span><span>'+(sell?"Owned":"Stock")+'</span>'+'<span>'+(sell?"Sell qty":"Buy qty")+'</span>'+'<span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{
    const unit=backgroundShopQuote(r.base,deal,actor,s)[sell?"sell":"buy"],saved=selected.get(r.id),name=esc(r.name),id=tipScope+"-"+r.id,img='<img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt="">',nameMarkup='<b style="color:'+rarityColor(r.tier)+'">'+name+'</b>';
-   return '<div class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="checkbox" id="'+esc(id)+'" name="item" value="'+esc(r.id)+'" aria-label="'+name+'" '+(saved?"checked":"")+'><label class="ts-shop-sale-item" for="'+esc(id)+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span></label><span class="ts-shop-stock-count">'+r.quantity+'</span><input class="ts-shop-sale-quantity" aria-label="Quantity to '+(sell?"sell":"buy")+': '+name+'" data-sale-quantity type="number" min="1" max="'+Math.min(r.quantity,10000)+'" step="1" value="'+Math.max(1,Math.min(r.quantity,10000,saved?.quantity??1))+'"><strong>'+coloredMoney(unit)+'</strong></div>';
-  }).join(""):'<div class="ts-shop-empty"><i class="fas fa-box-open"></i><p>No items available.</p></div>')+'</div>'+'<div class="ts-shop-catalog-controls ts-shop-sale-total"><small data-sale-count>'+rows.filter(r=>selected.has(r.id)).length+' selected</small><label>'+(sell?"Total payout":"Total cost")+'</label><strong data-sale-total>'+coloredMoney(rows.filter(r=>selected.has(r.id)).reduce((n,r)=>n+Math.min(r.quantity,10000,selected.get(r.id).quantity)*backgroundShopQuote(r.base,deal,actor,s)[sell?"sell":"buy"],0))+'</strong></div>'+(!sell?'<small>Available: '+coloredMoney(walletValue(actor.system.currency))+'</small>':"")+'</section>';
+   return '<div class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="checkbox" id="'+esc(id)+'" name="item" value="'+esc(r.id)+'" aria-label="'+name+'" '+(saved?"checked":"")+'><label class="ts-shop-sale-item" for="'+esc(id)+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span></label><span class="ts-shop-stock-count">'+r.quantity+'</span><input class="ts-shop-sale-quantity" aria-label="Quantity to '+(sell?"sell":"buy")+': '+name+'" data-sale-quantity type="number" min="1" max="'+Math.min(r.quantity,10000)+'" step="1" value="'+Math.max(1,Math.min(r.quantity,10000,saved?.quantity??1))+'"><strong>'+priceText(s,unit)+'</strong></div>';
+  }).join(""):'<div class="ts-shop-empty"><i class="fas fa-box-open"></i><p>No items available.</p></div>')+'</div>'+'<div class="ts-shop-catalog-controls ts-shop-sale-total"><small data-sale-count>'+rows.filter(r=>selected.has(r.id)).length+' selected</small><label>'+(sell?"Total payout":"Total cost")+'</label><strong data-sale-total>'+priceText(s,rows.filter(r=>selected.has(r.id)).reduce((n,r)=>n+Math.min(r.quantity,10000,selected.get(r.id).quantity)*backgroundShopQuote(r.base,deal,actor,s)[sell?"sell":"buy"],0))+'</strong></div>'+(!sell?'<small>Available: '+priceText(s,balance(actor,s))+'</small>':"")+'</section>';
   const disposeTips=installShopTips(tipScope,actor,id=>{const row=rows.find(r=>r.id===id);return row?(sell?actor.items.get(id):row.data??fromUuid(row.uuid)):null;});
   const disposeSale=installTradeTotal(tipScope,rows,deal,sell,actor,s);
-  let v;try{v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-catalog-dialog"],window:{title:sell?"Sell Items":CATEGORIES[category]},position:{width:650},content:html,buttons:[{action:"trade",label:sell?"Sell Selected":"Purchase Selected",callback:(_e,b)=>{
+  let v;try{v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-catalog-dialog"],window:{title:sell?"Sell Items":category==="tokenCrystals"?"Standard Ascension Crystals":CATEGORIES[category]},position:{width:650},content:html,buttons:[{action:"trade",label:sell?"Sell Selected":"Purchase Selected",callback:(_e,b)=>{
    try{return {entries:selectedTrade(b.form,rows,deal,sell,actor,s)};}catch(e){return {error:e.message};}
   }},{action:"close",label:"Back",callback:()=>null}],close:()=>null});}finally{disposeTips();disposeSale();}
   if(!v)return;
@@ -413,10 +437,10 @@ async function browse(actor,tile,category,request){
     const entries=v.entries??[];selected=new Map(entries.map(e=>[e.id,e]));
     if(!entries.length)throw Error(sell?"Select items to sell.":"Select items to purchase.");
     const total=entries.reduce((n,e)=>n+e.unit*e.quantity,0);
-    if(!sell&&total>walletValue(actor.system.currency))throw Error("Not enough money for the selected items.");
-    const content='<div class="ts-shop-basket-summary">'+entries.map(e=>{const r=rows.find(r=>r.id===e.id);return '<div class="ts-shop-trade-summary"><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>Quantity: '+e.quantity+'</small></div><strong>'+coloredMoney(e.unit*e.quantity)+'</strong></div>';}).join("")+'</div><div class="ts-shop-basket-total"><b>'+(sell?"Total payout":"Total cost")+'</b><strong>'+coloredMoney(total)+'</strong></div>';
+    if(!sell&&total>balance(actor,s))throw Error(tokenVendor(s)?"Not enough available Ascension Tokens.":"Not enough money for the selected items.");
+    const content='<div class="ts-shop-basket-summary">'+entries.map(e=>{const r=rows.find(r=>r.id===e.id);return '<div class="ts-shop-trade-summary"><img src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt=""><div><b style="color:'+rarityColor(r.tier)+'">'+esc(r.name)+'</b><small>Quantity: '+e.quantity+'</small></div><strong>'+priceText(s,e.unit*e.quantity)+'</strong></div>';}).join("")+'</div><div class="ts-shop-basket-total"><b>'+(sell?"Total payout":"Total cost")+'</b><strong>'+priceText(s,total)+'</strong></div>';
     if(!await confirmShop(sell?"Confirm Sale":"Confirm Purchase",content,sell?"Sell Selected":"Purchase Selected"))continue;
-    const result=await request(actor,tile,{action:sell?"sellBasket":"buyBasket",entries});playShopCue(cfg(tile)?.sounds,"trade");selected.clear();ui.notifications.info((sell?"Sold ":"Purchased ")+result.quantity+" items for "+showMoney(result.total)+".");continue;
+    const result=await request(actor,tile,{action:sell?"sellBasket":"buyBasket",entries});playShopCue(cfg(tile)?.sounds,"trade");selected.clear();ui.notifications.info((sell?"Sold ":"Purchased ")+result.quantity+" items for "+(tokenVendor(s)?tokenPrice(result.total):showMoney(result.total))+".");continue;
    }
   }catch(e){ui.notifications.warn(e.message);}
  }
@@ -441,19 +465,19 @@ export async function openShop(actor,tile,request){
   root.classList.toggle("editing",!!draft);
   const tools=gm?(draft?'<button data-shop="artwork" title="Artwork settings"><i class="fas fa-image"></i> Artwork</button><button data-shop="sounds" title="Shop sound settings"><i class="fas fa-volume-high"></i> Sounds</button><button data-shop="resetLayout" title="Reset panel layout"><i class="fas fa-table-cells"></i> Reset Layout</button><button data-shop="save" title="Save appearance and layout"><i class="fas fa-check"></i> Save</button><button data-shop="cancel" title="Discard appearance and layout changes"><i class="fas fa-undo"></i> Cancel</button>':'<button data-shop="edit" title="Edit shop"><i class="fas fa-pen-to-square"></i> Edit Shop</button><button data-shop="inventory" title="Manage shop stock"><i class="fas fa-boxes-stacked"></i> Inventory</button>'):"";
   const title='<small>'+esc(GRADES[s.grade])+' · '+esc(VENDORS[s.vendor]?.name)+(draft?' · EDIT MODE':'')+'</small><h1>'+esc(s.name)+'</h1><span>'+esc(keeper?.name??"Shopkeeper")+'</span>';
-  const funds='<div class="ts-shop-balances"><span><i class="fas fa-wallet"></i> Your funds <b>'+coloredMoney(walletValue(actor.system.currency))+'</b></span><span><i class="fas fa-coins"></i> Shop funds <b>'+coloredMoney(s.gold)+'</b></span></div>';
+  const funds=tokenVendor(s)?'<div class="ts-shop-balances"><span>Available · '+tokenPrice(balance(actor,s))+'</span></div>':'<div class="ts-shop-balances"><span><i class="fas fa-wallet"></i> Your funds <b>'+coloredMoney(walletValue(actor.system.currency))+'</b></span><span><i class="fas fa-coins"></i> Shop funds <b>'+coloredMoney(s.gold)+'</b></span></div>';
   const deal=currentDeal(s,actor.uuid,now()),available=!s.friendly&&canBarter(s,actor.uuid,now()),attempt=s.barter?.[actor.uuid];
   const status=s.friendly?"Friendly shopkeeper":deal?"Negotiation successful":!available?"Negotiation attempted":"Negotiate better prices";
   const remaining=attempt?Math.max(0,Math.ceil((attempt.at+86400-now())/3600)):0;
   const barter='<button class="ts-shop-action ts-shop-barter'+(deal?' favorable':'')+'" data-shop="barter" '+(available?"":"disabled")+'><span class="ts-shop-action-icon"><i class="fas fa-handshake"></i></span><span class="ts-shop-action-copy"><b>'+esc(s.friendly?"Friendly Prices":deal?"Favorable Prices":available?"Barter":"Barter Unavailable")+'</b><small>'+esc(deal?"10% off purchases · better sale prices":available?status:"Try again in "+remaining+" game hour"+(remaining===1?"":"s"))+'</small></span><i class="fas '+(deal?"fa-check":available?"fa-chevron-right":"fa-lock")+'"></i></button>';
-  const categories='<h2><i class="fas fa-store"></i> Browse wares</h2><div class="ts-shop-category-grid">'+Object.entries(CATEGORIES).filter(([k])=>s.stock.some(r=>r.category===k&&r.quantity>0)).map(([k,label])=>'<button class="ts-shop-category-card" data-shop="'+k+'"><span class="ts-shop-category-icon"><i class="fas '+(categoryIcons[k]??"fa-box")+'"></i></span><span class="ts-shop-category-name"><b>'+esc(label)+'</b><small>'+s.stock.filter(r=>r.category===k&&r.quantity>0).length+' item types</small></span><i class="fas fa-chevron-right ts-shop-category-arrow"></i></button>').join("")+'</div>';
+  const categories='<h2><i class="fas fa-store"></i> Browse wares</h2><div class="ts-shop-category-grid">'+Object.entries({...CATEGORIES,tokenCrystals:"Standard Crystals · 1 Token"}).filter(([k])=>s.stock.some(r=>stockCategory(s,r)===k&&r.quantity>0)).map(([k,label])=>'<button class="ts-shop-category-card" data-shop="'+k+'"><span class="ts-shop-category-icon"><i class="fas '+(categoryIcons[k]??"fa-box")+'"></i></span><span class="ts-shop-category-name"><b>'+esc(label)+'</b><small>'+s.stock.filter(r=>stockCategory(s,r)===k&&r.quantity>0).length+' item types</small></span><i class="fas fa-chevron-right ts-shop-category-arrow"></i></button>').join("")+'</div>';
   const sell='<button class="ts-shop-action ts-shop-sell" data-shop="sell"><span class="ts-shop-action-icon"><i class="fas fa-coins"></i></span><span class="ts-shop-action-copy"><b>Sell Items</b><small>Trade your belongings for coin</small></span><i class="fas fa-chevron-right"></i></button>';
   const art=draft&&artwork?'<aside class="ts-shop-artwork"><h2>Artwork</h2><button data-shop="portrait"><i class="fas fa-user"></i> Change Shopkeeper Image</button><button data-shop="background"><i class="fas fa-image"></i> Change Background</button><button data-shop="clearPortrait">Use NPC Portrait</button><button data-shop="clearBackground">Clear Background</button><label class="ts-shop-size">Portrait size <output>'+Number(s.portraitScale??92)+'%</output><input type="range" min="10" max="200" step="1" value="'+Number(s.portraitScale??92)+'" data-portrait-size></label><button data-shop="reset">Reset Portrait Position & Size</button><button data-shop="inventory"><i class="fas fa-boxes-stacked"></i> Manage Inventory</button></aside>':"";
   const soundSettings=draft&&soundEditor?'<aside class="ts-shop-artwork ts-shop-sound-editor"><h2><i class="fas fa-volume-high"></i> Shop Sounds</h2>'+Object.entries(SHOP_SOUND_CUES).map(([key,cue])=>{
    const r=shopSounds(draft.sounds)[key];
    return '<section class="ts-shop-sound-row" data-cue="'+key+'"><strong>'+esc(cue.label)+'</strong><div class="ts-shop-sound-controls"><select data-sound-mode aria-label="'+esc(cue.label)+' sound">'+Object.entries(SHOP_SOUND_PRESETS).map(([value,name])=>'<option value="'+value+'" '+(r.mode===value?"selected":"")+'>'+esc(name)+'</option>').join("")+'</select><button type="button" data-shop="previewSound" data-cue-key="'+key+'" title="Preview sound" aria-label="Preview '+esc(cue.label)+'"><i class="fas fa-play"></i></button></div>'+(r.mode==="custom"?'<div class="ts-shop-sound-controls"><input type="text" data-sound-path value="'+esc(r.path)+'" placeholder="Audio file path" aria-label="'+esc(cue.label)+' file"><button type="button" data-shop="pickSound" data-cue-key="'+key+'" title="Browse audio files"><i class="fas fa-folder-open"></i></button></div>':'')+'<label class="ts-shop-sound-volume">Volume <output>'+r.volume+'%</output><input type="range" min="0" max="100" step="5" data-sound-volume value="'+r.volume+'"></label></section>';
   }).join("")+'<button type="button" data-shop="resetSounds"><i class="fas fa-undo"></i> Reset Sounds</button></aside>':"";
-  root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" draggable="false" src="'+esc(portrait)+'" alt="">':"")+'<header class="ts-shop-toolbar"><span class="ts-shop-window-grip" data-shop-window-move title="Drag to move the shop window" aria-label="Move shop window"><i class="fas fa-grip"></i></span><div class="ts-shop-header-tools">'+tools+'<button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></div></header>'+panel("title",title)+panel("funds",funds)+panel("categories",categories)+panel("barter",barter)+panel("sell",sell)+(draft?'<div class="ts-shop-edit-hint">Drag the labeled handles to move panels. Drag a corner to resize. Drag the portrait to reposition it.</div>':"")+art+soundSettings;
+  root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" draggable="false" src="'+esc(portrait)+'" alt="">':"")+'<header class="ts-shop-toolbar"><span class="ts-shop-window-grip" data-shop-window-move title="Drag to move the shop window" aria-label="Move shop window"><i class="fas fa-grip"></i></span><div class="ts-shop-header-tools">'+tools+'<button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></div></header>'+panel("title",title)+panel("funds",funds)+panel("categories",categories)+(tokenVendor(s)?"":panel("barter",barter)+panel("sell",sell))+(draft?'<div class="ts-shop-edit-hint">Drag the labeled handles to move panels. Drag a corner to resize. Drag the portrait to reposition it.</div>':"")+art+soundSettings;
   const b=root.querySelector(".ts-shop-backdrop");if(bg)b.style.backgroundImage='url("'+bg.replace(/["\\\n\r]/g,"")+'")';
   positionPortrait(s);positionPanels(s);
  }
@@ -542,4 +566,4 @@ export async function openShop(actor,tile,request){
 }
 
 function actorBackground(actor){return actor?.getFlag("the-system","professions")?.backgroundTraining?.id;}
-function backgroundShopQuote(base,deal,actor,shop){const q=shopQuote(base,deal),id=actorBackground(actor);if(id==="merchant"){q.buy=Math.max(1,Math.ceil(q.buy*.95));q.sell=Math.max(1,Math.floor(q.sell*1.05));}if(id==="criminal"&&shop?.vendor==="fence")q.sell=Math.max(1,Math.floor(q.sell*1.15));if(id==="guild-retainer"&&shop?.guildAffiliated===true)q.buy=Math.max(1,Math.ceil(q.buy*.95));return q;}
+function backgroundShopQuote(base,deal,actor,shop){if(tokenVendor(shop))return {buy:1,sell:0};const q=shopQuote(base,deal),id=actorBackground(actor);if(id==="merchant"){q.buy=Math.max(1,Math.ceil(q.buy*.95));q.sell=Math.max(1,Math.floor(q.sell*1.05));}if(id==="criminal"&&shop?.vendor==="fence")q.sell=Math.max(1,Math.floor(q.sell*1.15));if(id==="guild-retainer"&&shop?.guildAffiliated===true)q.buy=Math.max(1,Math.ceil(q.buy*.95));return q;}

@@ -14,6 +14,7 @@ export const GRADES=["Basic","Intermediate","Advanced","Expert","Master"];
 export const CATEGORIES={weapons:"Weapons",armor:"Armor & Shields",gear:"Adventuring Gear",ammo:"Ammunition",tools:"Tools & Kits",potions:"Potions & Remedies",scrolls:"Scrolls",magic:"Magic Items",materials:"Crafting Materials",food:"Food & Supplies",gems:"Gems & Valuables",books:"Books & Recipes",fishing:"Fishing Equipment",mounts:"Mounts & Transport",clothing:"Clothing",goods:"Trade Goods",misc:"Miscellaneous",ascensions:"Ascension Crystals",skills:"Skill Books"};
 const v=(name,groups,profession=null)=>({name,groups,profession});
 export const VENDORS={
+ sideAscension:v("S.I.D.E. Ascension Vendor",{ascensions:1}),
  sideAuthorized:v("S.I.D.E. Authorized Shop",{weapons:1,armor:1,gear:1,ammo:1,tools:1,books:1,food:1,clothing:1,misc:1,mounts:1,goods:1,potions:1}),
  general:v("General Store",{gear:8,food:6,ammo:3,tools:2,clothing:2,goods:3,potions:1}),
  blacksmith:v("Blacksmith",{weapons:5,armor:6,tools:3,materials:4,ammo:2},"blacksmithing"),
@@ -126,6 +127,7 @@ export function sideStartingStock(items){
 export function missingSidePacks(items){return startingPacks.filter(name=>!items.some(i=>sideNorm(i.name)===sideNorm(name)&&sideEligibleStock(i)));}
 
 export function eligibleStock(item,config){
+ if(flag(item).ascensionToken)return false;
  if(ordinaryFishingTackle(item))return false;
  if(config.vendor===SIDE_VENDOR)return sideEligibleStock(item);
  const vendor=VENDORS[config.vendor],size=SETTLEMENTS[config.settlement];if(!vendor||!size||!PHYSICAL.includes(item.type)||item.system?.source?.rules==="2024")return false;
@@ -173,6 +175,11 @@ export function ensureBasicTackleStock(rows,config,makeId){
  return [...rows,{...row,id:makeId(),stockOrigin:"vendor",restockQuantity:row.quantity}];
 }
 export function generateStock(items,config,rng=Math.random){
+ if(config.vendor==="sideAscension"){
+  const stones=items.filter(i=>flag(i).consumable?.kind==="ascension");
+  if(!stones.length)throw Error("Build the Standard Ascension Crystals compendium first.");
+  return stones.map(i=>({key:i.uuid,uuid:i.uuid,name:i.name,img:i.img,type:i.type,category:"ascensions",tier:rarityTier(i),base:marketPrice(i),quantity:1}));
+ }
  if(config.vendor===SIDE_VENDOR)return sideStartingStock(items);
  const size=SETTLEMENTS[config.settlement],vendor=VENDORS[config.vendor],pool=items.filter(i=>!flag(i).artificialFly&&!flag(i).tinkerBait&&eligibleStock(i,config));
  const groups=new Map();for(const i of pool){const k=itemCategory(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}

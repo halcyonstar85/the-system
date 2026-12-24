@@ -1,5 +1,5 @@
 import {cacheArtwork} from "./cache-artwork.mjs";
-import {stackSize,sameInventoryStack,isInventoryItem,isEquippedStorageBag} from "./inventory-storage.mjs";
+import {isPotion,stackSize,sameInventoryStack,isInventoryItem,isEquippedStorageBag} from "./inventory-storage.mjs";
 import {itemRarity,setNativeRarity,normalizeRarity} from "./item-rarity-frame.mjs";
 export const ID="the-system",CACHE_FLAG="systemCache",ACH_FLAG="systemAchievements",ERROR_CAPACITY=12;
 export const TIERS=["common","uncommon","rare","epic","legendary","mythic"];
@@ -38,7 +38,7 @@ export function cacheData(raw,materialFamilies={}){
 export const occupied=rows=>rows.reduce((n,row)=>n+Math.ceil(quantity(row)/stackSize(row)),0);
 export function depositRows(rows,item,q,capacity=ERROR_CAPACITY){
  if(cacheFlag(item)?.kind==="error")throw Error("Error Caches cannot contain other Error Caches.");
- if(isEquippedStorageBag(item)||item.system?.equipped||item.system?.attuned||item.system?.container)throw Error("Unequip and remove the item from its container first.");
+ if(isEquippedStorageBag(item)||(item.system?.equipped&&!isPotion(item))||item.system?.attuned||item.system?.container)throw Error("Unequip and remove the item from its container first.");
  q=checkedQuantity(q,quantity(item));const next=clone(rows);const d=cleanItem(item,q);let left=q;
  for(const row of next){if(!sameInventoryStack(row,d))continue;const n=Math.min(left,Math.max(0,stackSize(row)-quantity(row)));row.system.quantity+=n;left-=n;if(!left)break;}
  while(left){const n=Math.min(left,stackSize(d));next.push(cleanItem(d,n));left-=n;if(occupied(next)>capacity)throw Error("The Error Cache has no free internal slots.");}
@@ -51,7 +51,7 @@ export function withdrawRows(rows,index,q){
 const REWARD_INDEX_FIELDS=[
  "type","system.type","system.rarity","system.rarities","system.source",
  "flags.the-system.consumable","flags.the-system.material","flags.the-system.materialDefinition",
- "flags.the-system.gmOnly","flags.the-system.systemCache","flags.the-system.inventoryBag",
+ "flags.the-system.ascensionToken","flags.the-system.gmOnly","flags.the-system.systemCache","flags.the-system.inventoryBag",
  "flags.the-system.inventoryStarterBackpack","flags.the-system.inventoryBaseBackpack",
  "flags.the-system.artisanKit","flags.the-system.potionBelt","flags.the-system.meal",
  "flags.the-system.potion","flags.the-system.rewardTier","flags.the-system.fishingGear"
@@ -69,7 +69,7 @@ export async function loadCacheRewardRows(pack){
 
 export function matchesReward(item,spec){
  const f=item.flags?.[ID]??{},s=item.system??{},type=item.type,p=f.consumable,k=spec.kind;
- if(f.systemCache||f.gmOnly||f.inventoryStarterBackpack||f.inventoryBaseBackpack||s.source?.rules==="2024"||!isInventoryItem(item))return false;
+ if(f.ascensionToken||f.systemCache||f.gmOnly||f.inventoryStarterBackpack||f.inventoryBaseBackpack||s.source?.rules==="2024"||!isInventoryItem(item))return false;
  if(spec.rarity&&itemRarity(item,true)!==spec.rarity)return false;
  if(k==="recipe"||k==="book"||k==="ascension")return p?.kind===k;
  if(k==="material")return !!f.material&&(!spec.family||(f.materialDefinition?.families??[]).includes(spec.family));

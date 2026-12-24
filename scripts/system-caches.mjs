@@ -1,8 +1,9 @@
+import {tokenData,cacheBonus,isToken} from "./ascension-token.mjs";
 import {cacheArtworkOverride} from "./cache-artwork.mjs";
 import {ID,CACHE_FLAG,ACH_FLAG,ERROR_CAPACITY,KINDS,TIERS,BUILTINS,clone,flag,quantity,cacheFlag,cacheSpec,cacheData,cleanItem,checkedQuantity,occupied,depositRows,withdrawRows,matchesReward,loadCacheRewardRows,awardInto,title} from "./system-cache-model.mjs";
 import {cacheInventoryTransaction,catalog,materialData} from "./professions.mjs";
 import {MATERIAL_FAMILIES,materialFamilies} from "./material-families.mjs";
-import {inventoryView,PACKED_KEY,packedTransferAccess,inventoryJob,isInventoryItem,isEquippedStorageBag,INVENTORY_DRAG_MIME,readStorageDrag} from "./inventory-storage.mjs";
+import {isPotion,inventoryView,PACKED_KEY,packedTransferAccess,inventoryJob,isInventoryItem,isEquippedStorageBag,INVENTORY_DRAG_MIME,readStorageDrag} from "./inventory-storage.mjs";
 import {itemRarity,rarityAttribute} from "./item-rarity-frame.mjs";
 import {registerWindow,raiseWindow} from "./window-manager.mjs";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -56,7 +57,7 @@ async function operate(a,op,args){
  character(a);return serial(a,async()=>{
   if(op==="open"){
    const {item,spec}=actualCache(a,args.cache),configured=cacheSpec(spec);if(configured.kind==="error")throw Error("Open the Error Cache as storage.");
-   const result=await rewards(configured);
+   const result=[...await rewards(configured),...cacheBonus(configured)];
    const outcome=await cacheInventoryTransaction(a,tx=>{const fresh=actualCache(a,item.id);if(JSON.stringify(fresh.spec)!==JSON.stringify(spec))throw Error("Cache contents changed. Retry.");tx.take(rowFor(tx,fresh.item),1);for(const row of result)tx.add(row,quantity(row));return {name:item.name,rewards:result.map(i=>({name:i.name,img:cacheArtworkOverride(i)??i.img,quantity:quantity(i),rarity:itemRarity(i,true)}))};});
    if(a.items.has(item.id))throw Error("Cache removal could not be verified. Ask the GM to inspect the inventory before retrying.");return outcome;
   }
@@ -69,7 +70,7 @@ async function operate(a,op,args){
    if(op==="deposit"){
     const source=a.items.get(args.item);if(!source||source.id===item.id||!accessible(source)||!isInventoryItem(source)||isEquippedStorageBag(source))throw Error("This item cannot be stored.");
     if(Object.values(a.getFlag(ID,"professions")?.fishingEquipment??{}).includes(source.id))throw Error("Remove this item from your fishing loadout first.");
-    if(source.system?.equipped||source.system?.attuned||source.system?.container||a.items.some(i=>i.system?.container===source.id||i.system?.container?.id===source.id))throw Error("Unequip this item and empty any native container first.");
+    if((source.system?.equipped&&!isPotion(source))||source.system?.attuned||source.system?.container||a.items.some(i=>i.system?.container===source.id||i.system?.container?.id===source.id))throw Error("Unequip this item and empty any native container first.");
     const q=checkedQuantity(args.quantity,quantity(source));next=depositRows(contents,source,q,ERROR_CAPACITY);tx.take(rowFor(tx,source),q);
    }else{
     const withdrawn=withdrawRows(contents,Number(args.index),args.quantity);next=withdrawn.next;tx.add(withdrawn.reward,quantity(withdrawn.reward));
@@ -113,8 +114,8 @@ function errorWindow(a,id){
  let busy=false;
  const render=body=>{
   let item,spec;try{({item,spec}=actualCache(a,id));}catch(e){body.innerHTML="<p>"+esc(e.message)+"</p>";return;}
-  const rows=spec.contents??[],snapshot=JSON.stringify(rows),items=a.items.filter(i=>i.id!==id&&isInventoryItem(i)&&accessible(i)&&!i.system?.equipped&&!i.system?.attuned&&!isEquippedStorageBag(i)&&cacheFlag(i)?.kind!=="error");
-  body.innerHTML='<h3>'+esc(item.name)+'</h3><div class="ts-cache-meter"><span>Internal storage</span><b>'+occupied(rows)+' / '+ERROR_CAPACITY+'</b></div><progress value="'+occupied(rows)+'" max="'+ERROR_CAPACITY+'"></progress><div class="ts-cache-list">'+(rows.map((row,n)=>'<div class="ts-cache-row">'+rowArt(row)+'<input data-withdraw-qty="'+n+'" type="number" min="1" max="'+quantity(row)+'" value="'+quantity(row)+'" aria-label="Withdraw quantity"><button data-withdraw="'+n+'">Take</button></div>').join("")||'<p class="ts-cache-muted">Empty</p>')+'</div><div class="ts-cache-drop" data-drop>Drag an inventory item here to store it</div><div class="ts-cache-formrow"><select data-source aria-label="Item to store"><option value="">Choose an item</option>'+items.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+' ×'+quantity(i)+'</option>').join("")+'</select><input data-deposit-qty type="number" min="1" value="1" aria-label="Store quantity"><button data-deposit>Store</button></div>';
+  const rows=spec.contents??[],snapshot=JSON.stringify(rows),items=a.items.filter(i=>i.id!==id&&isInventoryItem(i)&&accessible(i)&&(!i.system?.equipped||isPotion(i))&&!i.system?.attuned&&!isEquippedStorageBag(i)&&cacheFlag(i)?.kind!=="error");
+  body.innerHTML='<h3>'+esc(item.name)+'</h3><div class="ts-cache-meter"><span>Internal storage</span><b>'+occupied(rows)+' / '+ERROR_CAPACITY+'</b></div><progress value="'+occupied(rows)+'" max="'+ERROR_CAPACITY+'"></progress><div class="ts-cache-list">'+(rows.map((row,n)=>'<div class="ts-cache-row">'+rowArt(row)+'<input data-withdraw-qty="'+n+'" type="number" min="1" max="'+quantity(row)+'" value="'+quantity(row)+'" aria-label="Withdraw quantity"><button data-withdraw="'+n+'">Take</button></div>').join("")||'<p class="ts-cache-muted">Empty</p>')+'</div><div class="ts-cache-drop" data-drop>Drag an item or belt potion here. Each potion takes one slot.</div><div class="ts-cache-formrow"><select data-source aria-label="Item to store"><option value="">Choose an item</option>'+items.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+' ×'+quantity(i)+'</option>').join("")+'</select><input data-deposit-qty type="number" min="1" value="1" aria-label="Store quantity"><button data-deposit>Store</button></div>';
   const run=async(op,args)=>{if(busy)return;busy=true;for(const c of body.querySelectorAll("button,input,select"))c.disabled=true;try{await request(a,op,{cache:id,snapshot,...args});}catch(e){fail(e);}finally{busy=false;if(body.isConnected)render(body);}};
   body.querySelector("[data-deposit]").onclick=()=>run("deposit",{item:body.querySelector("[data-source]").value,quantity:Number(body.querySelector("[data-deposit-qty]").value)});
   for(const b of body.querySelectorAll("[data-withdraw]"))b.onclick=()=>run("withdraw",{index:Number(b.dataset.withdraw),quantity:Number(body.querySelector('[data-withdraw-qty="'+b.dataset.withdraw+'"]').value)});
@@ -144,7 +145,7 @@ async function draggedItem(event){
 export function openSystemCacheManager(selected){
  if(!game.user.isGM)throw Error("GM only.");let contents=[],spec={kind:"custom",count:1},actorId=selected?.id??"",name="";
  function render(body){
-  body.innerHTML='<h3>Create a System Cache</h3><div class="ts-cache-fields"><label>Recipient<select name="recipient"><option value="">Select character</option>'+actorOptions(game.actors.get(actorId))+'</select></label><label>Custom name (optional)<input name="cacheName" maxlength="80" value="'+esc(name)+'"></label>'+specFields(spec)+'</div><div data-custom><div class="ts-cache-drop" data-item-drop>Drop items from a compendium, Items sidebar or inventory</div><div class="ts-cache-formrow"><select data-world-item><option value="">Or choose a world item</option>'+game.items.filter(isInventoryItem).map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+'</option>').join("")+'</select><button data-add>Add</button></div><div data-contents></div></div><div class="ts-cache-actions"><button data-presets>Build Cache Compendium</button><button data-create>Create World Item</button><button data-give>Grant to Character</button></div>';
+  body.innerHTML='<h3>Create a System Cache</h3><div class="ts-cache-fields"><label>Recipient<select name="recipient"><option value="">Select character</option>'+actorOptions(game.actors.get(actorId))+'</select></label><label>Custom name (optional)<input name="cacheName" maxlength="80" value="'+esc(name)+'"></label>'+specFields(spec)+'</div><div data-custom><div class="ts-cache-drop" data-item-drop>Drop items from a compendium, Items sidebar or inventory</div><div class="ts-cache-formrow"><select data-world-item><option value="">Or choose a world item</option>'+game.items.filter(isInventoryItem).map(i=>'<option value="'+esc(i.id)+'">'+esc(i.name)+'</option>').join("")+'</select><button data-add>Add</button></div><div data-contents></div></div><div class="ts-cache-actions"><button data-token>Grant 1 Ascension Token</button><button data-presets>Build Cache Compendium</button><button data-create>Create World Item</button><button data-give>Grant to Character</button></div>';
   const list=body.querySelector("[data-contents]");
   const redraw=()=>{list.innerHTML=contents.map((row,n)=>'<div class="ts-cache-row">'+rowArt(row)+'<input data-qty="'+n+'" type="number" min="1" max="1000" value="'+quantity(row)+'" aria-label="Reward quantity"><button data-remove="'+n+'" title="Remove"><i class="fas fa-xmark"></i></button></div>').join("");for(const i of list.querySelectorAll("[data-qty]"))i.onchange=()=>{try{contents[i.dataset.qty].system.quantity=checkedQuantity(i.value);}catch(e){fail(e);redraw();}};for(const b of list.querySelectorAll("[data-remove]"))b.onclick=()=>{contents.splice(Number(b.dataset.remove),1);redraw();};};
   const add=i=>{if(!i||!isInventoryItem(i)||cacheFlag(i)?.kind==="error")throw Error("Choose a physical item other than an Error Cache.");if(contents.length>=50)throw Error("Maximum of 50 entries.");contents.push(cleanItem(i,1));redraw();};redraw();
@@ -152,6 +153,15 @@ export function openSystemCacheManager(selected){
   body.querySelector("[data-add]").onclick=()=>{try{add(game.items.get(body.querySelector("[data-world-item]").value));}catch(e){fail(e);}};
   wireSpec(body);
   let busy=false;const make=async give=>{if(busy)return;busy=true;try{const config=readSpec(body,contents);if(config.kind==="custom"&&!config.contents.length)throw Error("Add at least one reward to the curated cache.");const data=cacheData(config,MATERIAL_FAMILIES);if(give){const actor=character(game.actors.get(body.querySelector('[name="recipient"]').value));await serial(actor,()=>cacheInventoryTransaction(actor,tx=>tx.add(data,1)));ui.notifications.info(data.name+" granted to "+actor.name+".");}else{await Item.create(data);ui.notifications.info(data.name+" created in the Items sidebar.");}}catch(e){fail(e);}finally{busy=false;}};
+  body.querySelector("[data-token]").onclick=async()=>{
+   if(busy||!game.user.isGM)return;
+   busy=true;
+   try{
+    const actor=character(game.actors.get(body.querySelector('[name="recipient"]').value));
+    await serial(actor,()=>cacheInventoryTransaction(actor,tx=>tx.add(tokenData(),1)));
+    ui.notifications.info("Granted one Ascension Token to "+actor.name+".");
+   }catch(err){fail(err);}finally{busy=false;}
+  };
   body.querySelector("[data-presets]").onclick=()=>buildCacheCompendium().then(()=>ui.notifications.info("System Cache compendium ready.")).catch(fail);body.querySelector("[data-create]").onclick=()=>make(false);body.querySelector("[data-give]").onclick=()=>make(true);
  }
  return win("system-cache-manager","SYSTEM · CACHE ALLOCATION",render);
@@ -181,7 +191,8 @@ async function buildCacheCompendium(){
   const documents=await pack.getDocuments();
   const existing=new Set(documents.map(i=>flag(i,"cachePreset")));
   const rows=presets.map(spec=>{const row=cacheData(spec,MATERIAL_FAMILIES);row.flags[ID].cachePreset=[spec.kind,spec.rarity??"",spec.family??""].join(":");return row;}).filter(row=>!existing.has(row.flags[ID].cachePreset));
-  const updates=cacheArtworkUpdates(documents);
+  if(!documents.some(isToken))rows.push(tokenData());
+ const updates=cacheArtworkUpdates(documents);
   if(!rows.length&&!updates.length)return;
   if(pack.locked)throw Error("Unlock The System — System Caches in the Compendium sidebar, then run Build Cache Compendium.");
   if(rows.length)await Item.createDocuments(rows,{pack:pack.collection});
