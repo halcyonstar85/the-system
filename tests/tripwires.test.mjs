@@ -129,4 +129,44 @@ test("placement saves a hidden tile, GM sees gearbox, only the detecting player 
  events.updateTile(tiles[0]);flush();
  assert.equal(elements.at(-1).child.lastElementChild.style.cssText,"pointer-events:all;cursor:pointer");
  assert.equal(notices.at(-1),"Tripwire detected!");
+ game.user=gm;
+ const path="worlds/game/audio/Metal snap.ogg",played=[];
+ foundry.audio={AudioHelper:{play:async({src},broadcast)=>played.push([src,broadcast])}};
+ foundry.applications.apps={FilePicker:{implementation:class{
+  constructor(opts){this.opts=opts;}
+  render(){assert.equal(this.opts.type,"audio");this.opts.callback(path);}
+ }}};
+ scene.updateEmbeddedDocuments=async(type,[patch])=>{
+  tiles[0].flags["the-system"].tripwire=structuredClone(patch["flags.the-system.tripwire"]);
+  events.updateTile(tiles[0]);
+ };
+ const original=globalThis.FormData;
+ let reopened=false;
+ foundry.applications.api.DialogV2.wait=async opts=>{
+  if(opts.window.title==="Configure Traps")return "tile";
+  if(reopened){assert.ok(opts.content.includes('value="'+path+'"'));return null;}
+  const input={value:""},browse={},preview={};
+  opts.render(null,{element:{querySelector:key=>key.includes("browse")?browse:key.includes("preview")?preview:input}});
+  browse.onclick();await preview.onclick();
+  reopened=true;
+  return opts.buttons[0].callback(null,{form:{elements:{sound:input}}});
+ };
+ try{
+  globalThis.FormData=class extends Map{constructor(){super(Object.entries({...w,label:"Test"}));}};
+  await configureTraps();await configureTraps();
+ }finally{globalThis.FormData=original;}
+ const cfg=tiles[0].flags["the-system"].tripwire;
+ assert.equal(cfg.sound,path);
+ assert.deepEqual(played,[[path,false]]);
+ const state=value=>{cfg.state=value;events.updateTile(tiles[0]);};
+ state("triggered");state("triggered");
+ assert.equal(played.length,2);
+ game.user={id:"other",isGM:false};
+ state("armed");cfg.seen=["other"];state("armed");
+ assert.equal(played.length,3);
+ state("disarmed");cfg.seen=[];state("armed");
+ assert.equal(played.length,3);
+ state("triggered");
+ assert.equal(played.length,4);
+ assert.ok(played.every(([src,broadcast])=>src===path&&!broadcast));
 });

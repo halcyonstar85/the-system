@@ -120,9 +120,28 @@ function rolled(msg){
   return dirty;
  });
 }
-const dialog=(title,content,buttons)=>foundry.applications.api.DialogV2.wait({
- window:{title},position:{width:460},content,buttons:[...buttons,{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null
+const dialog=(title,content,buttons,render)=>foundry.applications.api.DialogV2.wait({
+ window:{title},position:{width:460},content,...(render?{render}:{}),buttons:[...buttons,{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null
 });
+async function playCue(path){
+ const src=safeShopAudioPath(path);
+ if(!src)return;
+ try{
+  await foundry.audio.AudioHelper.play({src,autoplay:true,volume:0.7,loop:false},false);
+ }catch(error){
+  console.warn(ID,"Tripwire audio",error);
+  if(game.user.isGM)ui.notifications.warn("Could not play tripwire sound. Check the audio file.");
+ }
+}
+function bindSound(_event,app){
+ const root=app.element,input=root.querySelector('input[name="sound"]');
+ root.querySelector("[data-browse-sound]").onclick=()=>{
+  new foundry.applications.apps.FilePicker.implementation({
+   type:"audio",current:input.value,callback:path=>{input.value=path;}
+  }).render(true);
+ };
+ root.querySelector("[data-preview-sound]").onclick=()=>playCue(input.value);
+}
 async function attempt(w){
  const tokens=canvas.tokens.controlled.filter(o=>o.actor?.isOwner&&pc(o.document));
  if(tokens.length!==1)return ui.notifications.warn("Select one player character.");
@@ -228,13 +247,13 @@ async function edit(s,w){
   number("Active range (ft)","activeRange")+number("Perception / Investigation DC","activeDC")+
   number("Disarm DC","disarmDC")+number("Dispel Magic DC","dispelDC")+
   field("Trigger on failed attempt",'<input type="checkbox" name="onFail" '+(v.onFail?"checked":"")+'>')+
-  field("Reveal sound",'<file-picker type="audio" name="sound" value="'+esc(v.sound)+'"></file-picker>');
+  field("Reveal &amp; trigger sound",'<div class="form-fields"><input type="text" name="sound" value="'+esc(v.sound??"")+'" placeholder="Silent"><button type="button" data-browse-sound title="Browse audio"><i class="fas fa-folder-open"></i></button><button type="button" data-preview-sound title="Preview sound"><i class="fas fa-play"></i></button></div>');
  const result=await dialog("Tripwire"+(w?" - "+w.state:""),content,[
   {action:"save",label:w?"Save":"Draw Tripwire",callback:(_e,b)=>{
-   const f=new FormData(b.form),settings={name:f.get("label").trim()||"Tripwire",magic:f.get("kind")==="magic",onFail:f.has("onFail"),sound:safeShopAudioPath(f.get("sound"))};
+   const f=new FormData(b.form),settings={name:f.get("label").trim()||"Tripwire",magic:f.get("kind")==="magic",onFail:f.has("onFail"),sound:safeShopAudioPath(b.form.elements.sound.value)};
    for(const k of ["passiveRange","activeRange","passiveDC","activeDC","disarmDC","dispelDC"])settings[k]=Number(f.get(k));
    return settings;
-  }},...(w?[{action:"reset",label:"Rearm & Hide"},{action:"delete",label:"Delete"}]:[])]);
+  }},...(w?[{action:"reset",label:"Rearm & Hide"},{action:"delete",label:"Delete"}]:[])],bindSound);
  if(!result||s!==canvas.scene)return;
  if(!w)return draw(s,result);
  if(result==="delete"&&!await foundry.applications.api.DialogV2.confirm({window:{title:"Delete tripwire"},content:"<p>Remove "+esc(w.name)+"?</p>",rejectClose:false}))return;
@@ -256,13 +275,17 @@ export async function configureTraps(){
  if(id&&canvas.scene===s)return edit(s,list.find(w=>w.id===id));
 }
 
-let known=new Set();
+let known=new Set(),armed=new Set();
 function refresh(s,notify){
- const found=wires(s).filter(w=>visible(w)&&sameLevel(s,w,canvas.level?.id));
+ const here=wires(s).filter(w=>sameLevel(s,w,canvas.level?.id));
+ const found=here.filter(visible);
+ const triggered=here.filter(w=>w.state==="triggered"&&armed.has(w.id));
+ armed=new Set(here.filter(w=>w.state==="armed").map(w=>w.id));
  redraw();
+ if(notify)for(const w of triggered)void playCue(w.sound);
  if(notify&&!game.user.isGM)for(const w of found)if(!known.has(w.id)){
   ui.notifications.warn("Tripwire detected!");
-  if(w.sound)foundry.audio.AudioHelper.play({src:w.sound,autoplay:true,volume:0.7,loop:false},false).catch(console.warn);
+  void playCue(w.sound);
  }
  known=new Set(found.map(w=>w.id));
 }
@@ -276,7 +299,7 @@ Hooks.on("canvasReady",()=>{
   if(canvas.scene===s){refresh(s,false);scan(s);}
  });
 });
-Hooks.on("canvasTearDown",()=>{drawing?.stop();cancelAnimationFrame(frame);frame=null;layer?.remove();layer=null;known.clear();});
+Hooks.on("canvasTearDown",()=>{drawing?.stop();cancelAnimationFrame(frame);frame=null;layer?.remove();layer=null;known.clear();armed.clear();});
 Hooks.on("canvasPan",()=>{if(layer||drawing)redraw();});
 for(const hook of ["createTile","updateTile","deleteTile"])Hooks.on(hook,tile=>{
  if(tile.parent===canvas.scene&&tile.flags?.[ID]?.tripwire)refresh(tile.parent,true);
