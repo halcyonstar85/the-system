@@ -17,6 +17,7 @@ export const GM_GROUPS={
   {title:"Dungeon tracking",domain:"world",actions:[["expeditiontracker","Dungeon Turn Tracker"],["importexpedition","Import Adventure"],["exportexpedition","Export Adventure Context"],["exportpackage","Export Adventure Package (ZIP)"],["repairresources","Verify / Repair Expedition Nodes"]]}
  ],
  world:[
+  {title:"Traps",domain:"world",actions:[["traps","Configure Traps"]]},
   {title:"System rewards",domain:"world",actions:[["systemcaches","System Cache Allocation"],["systemachievements","Achievement Registry"]]},
   {title:"Quests, vendors & puzzles",domain:"world",actions:[["quests","Quest Manager"],["shop","Create / Manage Shop"],["puzzle","Create / Manage Puzzle"]]},
   {title:"Travel & guild access",domain:"world",actions:[["travel","Travel Network Manager"],["guildbank","Place Guild Obelisk"]]},

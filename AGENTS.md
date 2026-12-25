@@ -100,3 +100,6 @@ Read this file, inspect current checkout and manifest, recent commits, available
 
 ## Puzzle tiles
 - Puzzle types share the GM-validated interaction, assistance and reward flows. Existing type keys and revision-based claims remain valid. Puzzle tiles use a shared holographic map marker. The active GM updates legacy bundled markers when a scene opens, or can refresh them from Puzzle Manager. Custom tile art is preserved. Adventure imports accept the same puzzle types as direct scene setup.
+
+## Tripwires
+GM Controls > World & Scene > Configure Traps. Draw from the disarm anchor to the far end. Passive Perception defaults to 15 ft. Active Perception and Investigation share independent range and DC settings. Detection persists per player on the scene. The active GM resolves movement and native checks. Mechanical traps require thieves' tools and Dexterity. Magical traps accept Intelligence (Arcana) or a Dispel Magic cast followed by a spellcasting ability check. Triggering alerts the GM for manual resolution.

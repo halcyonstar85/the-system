@@ -1,3 +1,4 @@
+import {configureTraps} from "./tripwires.mjs";
 import {useCreatureAvatar,updateSelectedCreatureArtwork} from "./creature-art.mjs";
 import {openExpeditionTracker,openExpeditionImporter,exportExpeditionContext,exportAdventurePackage,repairExpeditionResources} from "./expeditions.mjs";
 import {GM_TABS,GM_GROUPS,gmGroupActions} from "./gm-controls-layout.mjs";
@@ -118,6 +119,7 @@ export function openGMControls(){
    else if(action==="shop")await configureShop();
    else if(action==="travel")openTravelManager();
    else if(action==="puzzle")await configurePuzzle();
+   else if(action==="traps")await configureTraps();
    else if(action==="quests")openQuestManager(actor);
    else if(action==="systemcaches")api().openSystemCacheManager(actor);
    else if(action==="systemachievements")api().openAchievementManager(actor);
