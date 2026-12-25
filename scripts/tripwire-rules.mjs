@@ -33,6 +33,13 @@ export function outcome(wire,method,total){
 
 export function tileData(w,level){
  const {a,b,id,...config}=w;
+ if(w.kind==="pit"){
+  const size=Math.round(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y)));
+  return {name:w.name,x:Math.round(Math.min(a.x,b.x)),y:Math.round(Math.min(a.y,b.y)),width:size,height:size,
+   rotation:0,anchorX:0,anchorY:0,hidden:true,locked:true,
+   ...(level?.id?{levels:[level.id],elevation:Number.isFinite(level.elevation?.bottom)?level.elevation.bottom:0}:{}),
+   texture:{src:"modules/the-system/assets/pit-cover.svg"},flags:{"the-system":{tripwire:{...config,victims:[],surface:Number.isFinite(level?.elevation?.bottom)?level.elevation.bottom:0}}}};
+ }
  const angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
  return {name:w.name,x:Math.round((a.x+b.x)/2),y:Math.round((a.y+b.y)/2),
   anchorX:0.5,anchorY:0.5,width:Math.round(Math.hypot(b.x-a.x,b.y-a.y)),height:5,
@@ -44,6 +51,7 @@ export function tileData(w,level){
 export function wireFromTile(tile){
  const cfg=tile.flags?.["the-system"]?.tripwire;
  if(!cfg)return null;
+ if(cfg.kind==="pit")return {...cfg,id:tile.id,a:{x:tile.x,y:tile.y},b:{x:tile.x+tile.width,y:tile.y+tile.height}};
  const r=tile.rotation*Math.PI/180,dx=tile.width*Math.cos(r),dy=tile.width*Math.sin(r);
  const a={x:tile.x-dx/2,y:tile.y-dy/2};
  return {...cfg,id:tile.id,a,b:{x:a.x+dx,y:a.y+dy}};

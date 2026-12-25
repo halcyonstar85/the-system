@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {squareEnd,inside,rimDistance,pitAppearance,fallInto,climb,canAssist} from "../scripts/pitfalls.mjs";
+import {tileData,wireFromTile} from "../scripts/tripwire-rules.mjs";
+const p=(x,y)=>({x,y});
+const base={kind:"pit",a:p(100,100),b:p(400,400),state:"armed",name:"Well",bottom:"empty",victims:[],depth:10,saveDC:13,seen:[],passiveRange:15,activeRange:10,passiveDC:14,activeDC:12};
+test("arbitrary squares in all drag directions hide all three textures until open",()=>{
+ for(const bottom of ["empty","spikes","snakes"])for(const x of [-1,1])for(const y of [-1,1]){
+  const tile=tileData({...base,b:squareEnd(base.a,p(100+x*161,100+y*74)),bottom});
+  assert.equal(tile.width,161);assert.equal(tile.height,161);
+  assert.equal(tile.hidden,true);assert.match(tile.texture.src,/cover.svg$/);
+  const w=wireFromTile(tile);
+  assert.equal(rimDistance(w,p(w.a.x-3,w.a.y-4)),5);
+  assert.equal(inside(w,w.a),true);assert.equal(inside(w,w.b),false);
+  assert.equal(pitAppearance({...w,state:"open"})["texture.src"],"modules/the-system/assets/pit-"+bottom+".png");
+ }
+});
+const rolls=[];
+globalThis.Roll=class{
+ constructor(f){rolls.push(f);this.total=4;}
+ async evaluate(){return this;}
+ async toMessage(){}
+};
+globalThis.ChatMessage={getSpeaker:()=>({}),create:async()=>{},getWhisperRecipients:()=>[]};
+function person(id,results){
+ const effects=[],damage=[],checks=[];
+ return {id,name:id,width:1,height:1,x:100,y:100,elevation:0,effects,damage,checks,
+  async update(delta){Object.assign(this,delta);return this;},
+  actor:{type:"character",id,items:[],testUserPermission:()=>true,system:{skills:{prc:{passive:14}}},
+   rollSavingThrow:async({ability})=>{checks.push(ability);return [{total:results.shift()}];},
+   toggleStatusEffect:async key=>effects.push(key),applyDamage:async ([d])=>damage.push(d.type),getRollData:()=>({})}};
+}
+test("spike scaling, elevated terrain, independent effect save and snake bite",async()=>{
+ const t=person("a",[4,11]);t.elevation=30;
+ const w={...base,victims:[],depth:25,bottom:"spikes",spikeDie:8,condition:"poisoned",resist:"con",effectDC:12};
+ await fallInto(w,t,()=>({}));
+ assert.equal(t.elevation,5);assert.deepEqual(rolls,["2d6","2d8"]);
+ assert.deepEqual(t.damage,["bludgeoning","piercing"]);assert.deepEqual(t.effects,["prone","poisoned"]);
+ const u=person("b",[1,15]);
+ await fallInto({...w,bottom:"snakes",bite:"1d4"},u,()=>({}));
+ assert.deepEqual(u.checks,["dex","con"]);assert.deepEqual(u.effects,["prone"]);assert.equal(rolls.at(-1),"1d4");
+});
+test("movement stops, passive and active checks, save, second entry and reusable rescue rope",async()=>{
+ const events={};
+ globalThis.Hooks={on:(k,f)=>events[k]=f};
+ const gm={id:"gm",isGM:true},u={id:"u",active:true,query:async()=>"normal"};
+ const tile={id:"pit",...tileData(base)},cfg=tile.flags["the-system"].tripwire;
+ const t=person("a",[13,1]),helper=person("h",[]);
+ const s={id:"scene",grid:{size:100,distance:5},tiles:Object.assign([tile],{get:()=>tile}),tokens:Object.assign([t,helper],{get:id=>id==="a"?t:helper}),
+  updateEmbeddedDocuments:async(_,rows)=>{
+   for(const row of rows){
+    if(row["flags.the-system.tripwire.state"])cfg.state=row["flags.the-system.tripwire.state"];
+    Object.assign(cfg,row["flags.the-system.tripwire"]);
+    tile.hidden=row.hidden;
+   }
+   return [tile];
+  }};
+ globalThis.game={user:gm,users:Object.assign([gm,u],{get:()=>u,activeGM:gm}),scenes:{get:()=>s}};
+ globalThis.ui={notifications:{info(){},warn(){},error:assert.fail}};
+ await import("../scripts/tripwires.mjs");
+ t.parent=helper.parent=s;t.x=450;helper.x=0;
+ await events.moveToken(t,{origin:p(-100,100),destination:p(450,100)});
+ assert.deepEqual(t.checks,[]);assert.equal(tile.hidden,true);assert.deepEqual(cfg.seen,["u"]);
+ cfg.seen=[];t.actor.system.skills.prc.passive=0;
+ events.createChatMessage({author:u,getFlag:()=>null,system:{skill:"inv"},speaker:{token:"a",actor:"a",scene:"scene"},rolls:[{total:12}]});
+ await events.createToken(t);
+ assert.deepEqual(cfg.seen,["u"]);assert.equal(tile.hidden,true);
+ t.x=100;
+ const enter={origin:p(450,100),destination:p(100,100)};
+ await events.moveToken(t,enter);
+ assert.equal(tile.hidden,false);assert.equal(t.elevation,0);assert.equal(cfg.state,"open");
+ await events.moveToken(t,enter);
+ assert.equal(t.elevation,-10);assert.equal(cfg.victims.length,1);
+ assert.equal(events.preMoveToken(t),false);
+ assert.equal(canAssist(wireFromTile(tile),helper,p(50,150)),false);
+ helper.actor.items=[{name:"Hempen Rope (50 feet)",type:"loot",system:{quantity:1}}];
+ assert.equal(canAssist(wireFromTile(tile),helper,p(150,150)),false);
+ await events.createChatMessage({author:u,getFlag:()=>({action:"climb",scene:s.id,id:tile.id,token:"h",victim:"a"})});
+ assert.equal(t.elevation,0);assert.equal(cfg.victims.length,0);assert.equal(helper.actor.items[0].system.quantity,1);
+ assert.deepEqual(helper.checks,[]);assert.deepEqual(t.checks,["dex","dex"]);assert.equal(inside(base,p(t.x+50,t.y+50)),false);
+});

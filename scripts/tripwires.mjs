@@ -1,6 +1,7 @@
 import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "./tripwire-rules.mjs";
 import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
+import {squareEnd,inside,rimDistance,pathNearPit,pitAppearance,fallInto,canAssist,climb,pitForm,bindPit,readPit} from "./pitfalls.mjs";
 import {canReload,kitName,skillName,reloadFields,bindReload,reloadSettings,supplies,spendRope} from "./trap-reload.mjs";
 
 import {settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
@@ -14,7 +15,7 @@ function sameLevel(s,w,level){
 }
 async function place(s,wire,level){
  const [tile]=await s.createEmbeddedDocuments("Tile",[tileData(wire,level)]);
- if(!tile||!wireFromTile(s.tiles.get(tile.id)))throw Error("Tripwire tile was not saved.");
+ if(!tile||!wireFromTile(s.tiles.get(tile.id)))throw Error("Trap tile was not saved.");
  return tile;
 }
 async function migrate(s,level){
@@ -38,15 +39,17 @@ function preview(){
 const broken=w=>["sprung","triggered","hanging"].includes(w.state);
 const snapped=w=>broken(w)||(w.state==="disarmed"&&!!w.target);
 function visible(w){
+ if(w.kind==="pit"&&w.state==="open")return true;
  if(broken(w)||canReload(w))return true;
  if(!game.user.isGM)return w.state==="armed"&&w.seen.includes(game.user.id);
  const selected=preview();
  return !selected.length||(w.state==="armed"&&selected.some(t=>owners(t).some(id=>w.seen.includes(id))||w.spotted?.includes(t.id)));
 }
-function held(t){return wires(t.parent).some(w=>w.state==="hanging"&&w.target===t.id);}
+function inPit(t){return wires(t.parent).some(w=>w.kind==="pit"&&w.victims?.some(v=>v.id===t.id));}
+function held(t){return wires(t.parent).some(w=>w.state==="hanging"&&w.target===t.id)||inPit(t);}
 function guard(t){
  if(lowering.has(t)||!held(t))return;
- ui.notifications.warn("Snared. Click the rope to cut yourself free or wait for help.");
+ ui.notifications.warn(inPit(t)?"In a pit. A character at the rim can lower a rope.":"Snared. Click the rope to cut yourself free or wait for help.");
  return false;
 }
 Hooks.on("preMoveToken",guard);
@@ -55,6 +58,9 @@ Hooks.on("preUpdateToken",(t,delta,options)=>{
  if(["x","y","elevation"].some(k=>k in delta))return guard(t);
 });
 Hooks.on("preDeleteTile",tile=>{
+ if(wireFromTile(tile)?.victims?.some(v=>tile.parent.tokens.get(v.id))){
+  ui.notifications.warn("Rescue the occupants before removing the pit.");return false;
+ }
  if(wireFromTile(tile)?.state==="hanging"){
   ui.notifications.warn("Lower the captive before deleting the snare.");return false;
  }
@@ -76,7 +82,7 @@ function change(s,fn){
    if(!next){removed.push(old.id);continue;}
    if(JSON.stringify(old)===JSON.stringify(next))continue;
    const {id,a,b,...config}=next;
-   updates.push({_id:id,name:next.name,["flags."+ID+".tripwire"]:config});
+   updates.push({_id:id,name:next.name,...(next.kind==="pit"?pitAppearance(next):{}),["flags."+ID+".tripwire"]:config});
   }
   if(updates.length){
    try{
@@ -85,7 +91,7 @@ function change(s,fn){
    }catch(error){if(refund)await refund();throw error;}
   }
   if(removed.length)await s.deleteEmbeddedDocuments("Tile",removed);
-  for(const text of alerts)await ChatMessage.create({content:"<strong>Tripwire</strong> &mdash; "+esc(text),whisper:ChatMessage.getWhisperRecipients("GM").map(u=>u.id)});
+  for(const text of alerts)await ChatMessage.create({content:"<strong>Trap</strong> &mdash; "+esc(text),whisper:ChatMessage.getWhisperRecipients("GM").map(u=>u.id)});
  }).catch(report);
  return chain;
 }
@@ -93,7 +99,7 @@ const queryKey="theSystemTrapMode";
 const modes=["normal","advantage","disadvantage"];
 async function askMode({name,flavor,assisted}){
  return foundry.applications.api.DialogV2.wait({
-  window:{title:"Tripwire | "+esc(name)},position:{width:470},
+  window:{title:"Trap | "+esc(name)},position:{width:470},
   content:"<p><strong>"+esc(flavor)+"</strong></p>"+
    (/poison/i.test(flavor)?"<p>Choose Advantage if you have Dwarven Resilience or another applicable poison defense.</p>":"")+
    (assisted?"<p>Help grants advantage. Choose Normal if disadvantage cancels it.</p>":""),
@@ -136,10 +142,26 @@ function checkMovement(t,m){
  return change(s,async(list,alerts)=>{
   let dirty=false;
   for(const w of list){
-   if(w.state!=="armed"||!sameLevel(s,w,t.level?.id??t.level))continue;
+   if(!sameLevel(s,w,t.level?.id??t.level))continue;
+   if(w.kind==="pit"){
+    const stop=path.at(-1);
+    if(!stop||list.some(x=>x.victims?.some(v=>v.id===t.id)||(x.state==="hanging"&&x.target===t.id)))continue;
+    if(m&&inside(w,stop)&&(!m.origin||m.origin.x!==m.destination?.x||m.origin.y!==m.destination?.y)){
+     if(w.state==="armed"){
+      w.state="open";
+      await s.updateEmbeddedDocuments("Tile",[{_id:w.id,...pitAppearance(w),["flags."+ID+".tripwire.state"]:"open"}]);
+     }
+     dirty=true;
+     try{alerts.push(t.name+await fallInto(w,t,chooseMode));}catch(error){report(error);}
+    }else if(w.state==="armed"&&passive>=w.passiveDC&&pathNearPit(w,path,w.passiveRange/units(s))){
+     dirty=reveal(w,ids,t)||dirty;
+    }
+    continue;
+   }
+   if(w.state!=="armed")continue;
    const result=inspectPath(w,path,units(s),passive);
    if(result==="triggered"){
-    if(held(t)||list.some(x=>x.state==="hanging"&&x.target===t.id))continue;
+    if(held(t)||list.some(x=>(x.state==="hanging"&&x.target===t.id)||x.victims?.some(v=>v.id===t.id)))continue;
     const detail=await activate(w,t);dirty=true;alerts.push(t.name+" triggered "+w.name+" on "+s.name+"."+detail);
     ui.notifications.warn(alerts.at(-1));
    }else if(result==="found"&&reveal(w,ids,t)){
@@ -164,6 +186,14 @@ function handleRope(msg,request){
  const s=game.scenes.get(scene),t=s?.tokens.get(token);
  if(!t||!msg.author||!pc(t)||!t.actor.testUserPermission(msg.author,"OWNER"))return;
  return change(s,async(list,alerts)=>{
+  if(action==="climb"){
+   const pit=list.find(x=>x.id===id&&x.kind==="pit"&&x.state==="open");
+   const victim=s.tokens.get(request.victim);
+   if(!pit||!victim||held(t)||!sameLevel(s,pit,t.level?.id??t.level))return false;
+   if(!await climb(pit,victim,t,center(t)))return false;
+   alerts.push(t.name+" helped "+victim.name+" climb out of "+pit.name+".");
+   return true;
+  }
   const w=list.find(x=>x.id===id&&x.state==="hanging"&&(x.capture??null)===(capture??null));
   if(!w||!s.tokens.get(w.target)||s.tokens.get(token)!==t)return false;
   if(token===w.target){
@@ -217,12 +247,13 @@ function rolled(msg){
    if(w.state!=="armed"||!sameLevel(s,w,t.level?.id??t.level))continue;
    if(attempt?.state&&attempt.state!==w.state)continue;
    if(!attempt){
-    if(detects(w,p,units(s),skill,total)&&reveal(w,ids,t)){
+    const found=w.kind==="pit"?total>=w.activeDC&&rimDistance(w,p)*units(s)<=w.activeRange:detects(w,p,units(s),skill,total);
+    if(found&&reveal(w,ids,t)){
      dirty=true;ui.notifications.info(t.name+" spotted "+w.name+" ("+total+").");
     }
     continue;
    }
-   if(held(t)||w.id!==attempt.id||(!user.isGM&&!w.seen.includes(user.id))||!inReach(t,w))continue;
+   if(w.kind==="pit"||held(t)||w.id!==attempt.id||(!user.isGM&&!w.seen.includes(user.id))||!inReach(t,w))continue;
    const {method}=attempt,ability=msg.system.ability;
    if(method==="tools"&&(msg.system.tool!=="thief"||ability!=="dex"||!tools(t.actor)))continue;
    if(method==="arcana"&&(skill!=="arc"||ability!=="int"))continue;
@@ -323,6 +354,41 @@ async function attempt(w){
  }
 }
 
+async function assistPit(w){
+ const selected=canvas.tokens.controlled.filter(o=>pc(o.document)&&o.actor.isOwner);
+ if(selected.length!==1)return ui.notifications.warn("Select one rescuer.");
+ const t=selected[0].document;
+ if(!game.users.activeGM)return ui.notifications.warn("A GM must be online.");
+ if(held(t)||!canAssist(w,t,center(t)))return ui.notifications.warn("Stand outside within 5 ft of the rim with accessible rope.");
+ const victims=w.victims.map(v=>t.parent.tokens.get(v.id)).filter(Boolean);
+ if(!victims.length)return;
+ const victim=await dialog("Lower rope",'<select name="victim">'+victims.map(o=>'<option value="'+o.id+'">'+esc(o.name)+'</option>').join("")+'</select>',
+  [{action:"assist",label:"Help climb out",callback:(_e,b)=>b.form.elements.victim.value}]);
+ if(victim)await ChatMessage.create({speaker:ChatMessage.getSpeaker({token:t}),content:esc(t.name)+" lowers a rope.",
+  flags:{[ID]:{ropeRequest:{scene:t.parent.id,token:t.id,id:w.id,action:"climb",victim}}}});
+}
+function paintPit(w,a,b){
+ const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),width=Math.abs(a.x-b.x),height=Math.abs(a.y-b.y);
+ const open=w.state==="open",manage=game.user.isGM&&!preview().length;
+ const g=document.createElementNS(layer.namespaceURI,"g");
+ if(!open){
+  g.innerHTML='<rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="none" stroke="#ffcb50" stroke-width="2.5" stroke-dasharray="8 4"/>'+wireWarning(a,b,"#ffcb50");
+  if(pulses.delete(w.id)){
+   const badge=g.lastElementChild,inner=document.createElementNS(layer.namespaceURI,"g");
+   inner.innerHTML=badge.innerHTML;badge.replaceChildren(inner);warning(inner);
+  }
+ }else if(w.victims?.length||manage){
+  g.innerHTML='<g transform="translate('+(x+width/2)+' '+y+')"><circle r="16" fill="#122c40" stroke="#78e4ff" stroke-width="2"/><path d="M-6 -10V10M6 -10V10M-6 -6H6M-6 0H6M-6 6H6" stroke="#dcf9ff" stroke-width="2.5"/></g>';
+ }
+ if(g.lastElementChild&&!drawing&&(manage||open)){
+  const icon=g.lastElementChild;
+  icon.style.cssText="pointer-events:all;cursor:pointer";
+  const title=document.createElementNS(layer.namespaceURI,"title");
+  title.textContent=manage?"Edit pitfall":"Lower rope";icon.append(title);
+  icon.addEventListener("click",e=>{e.stopPropagation();(manage?editPit(canvas.scene,w):assistPit(w)).catch(report);});
+ }
+ layer.append(g);
+}
 let layer,frame,drawing;
 function paint(){
  layer?.remove();layer=null;
@@ -336,6 +402,7 @@ function paint(){
  for(const w of list){
   const a=mapToClient(canvas,w.a),b=mapToClient(canvas,w.b);
   if(!a||!b)continue;
+  if(w.kind==="pit"){paintPit(w,a,b);continue;}
   const color=w.state==="disarmed"?"#70d7b3":broken(w)?"#ff6856":"#ffcc52";
   const group=document.createElementNS(layer.namespaceURI,"g");
   const line='x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'"';
@@ -398,8 +465,12 @@ function draw(s,settings){
  cover.style.cssText="position:fixed;inset:0;cursor:crosshair;z-index:99999;touch-action:none";
  document.body.append(cover);
  function stop(){abort.abort();cover.remove();drawing=null;redraw();}
- drawing={stop};
- const pos=e=>clientToMap(canvas,{x:e.clientX,y:e.clientY},canvasView(canvas));
+ const pit=settings.kind==="pit";
+ drawing={stop,kind:settings.kind};
+ const pos=e=>{
+  const p=clientToMap(canvas,{x:e.clientX,y:e.clientY},canvasView(canvas));
+  return pit&&drawing?.a&&p?squareEnd(drawing.a,p):p;
+ };
  window.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();stop();}},{signal:abort.signal,capture:true});
  cover.oncontextmenu=e=>{e.preventDefault();stop();};
  cover.onpointermove=e=>{if(drawing?.a){drawing.b=pos(e)??drawing.b;redraw();}};
@@ -409,7 +480,7 @@ function draw(s,settings){
   stop();
   const wire={...settings,a,b,id:foundry.utils.randomID(),state:"armed",seen:[]};
   place(s,wire,canvas.level).then(()=>{
-   ui.notifications.info(wire.name+" placed. Click the gearbox to edit.");
+   ui.notifications.info(wire.name+" placed. "+(pit?"Click the warning to edit.":"Click the gearbox to edit."));
    if(canvas.scene===s)refresh(s,false);
    scan(s);
   }).catch(report);
@@ -420,9 +491,27 @@ function draw(s,settings){
   drawing.a=drawing.b=pos(e);
  };
  cover.onpointerup=e=>{if(e.button===0&&drawing?.a)finish(pos(e));};
- ui.notifications.info("Click the anchor, then the far end, or drag between them. Esc cancels.");
+ ui.notifications.info(pit?"Drag from a corner to size the square pit. Esc cancels.":"Click the anchor, then the far end, or drag between them. Esc cancels.");
+}
+async function editPit(s,w){
+ const result=await dialog("Pitfall"+(w?" - "+w.state:""),pitForm(w??{name:"Pitfall "+(wires(s).filter(x=>x.kind==="pit").length+1)},(label,html)=>'<div class="form-group"><label>'+label+'</label>'+html+'</div>',esc),
+  [{action:"save",label:w?"Save":"Draw pitfall",callback:(_e,b)=>readPit(new FormData(b.form))},
+   ...(w?[{action:"reset",label:"Cover & hide"},{action:"delete",label:"Delete"}]:[])],bindPit);
+ if(!result||canvas.scene!==s)return;
+ if(!w)return draw(s,result);
+ if(result==="delete"&&!await foundry.applications.api.DialogV2.confirm({window:{title:"Delete pitfall"},content:"<p>Remove "+esc(w.name)+"?</p>",rejectClose:false}))return;
+ await change(s,list=>{
+  const i=list.findIndex(x=>x.id===w.id);
+  if(i<0)return false;
+  if(list[i].victims.some(v=>s.tokens.get(v.id)))throw Error("Rescue the occupants before changing the pit.");
+  if(result==="delete")list.splice(i,1);
+  else Object.assign(list[i],result==="reset"?{state:"armed",seen:[],spotted:[],victims:[]}:result);
+  return true;
+ });
+ scan(s);
 }
 async function edit(s,w){
+ if(w?.kind==="pit")return editPit(s,w);
  if(w?.state==="hanging"){
   const result=await dialog("Rope snare","<p>Captured at "+Number(w.height)+" ft above the starting elevation.</p>",[{action:"lower",label:"Lower safely"}]);
   if(result==="lower")await change(s,async list=>{
@@ -464,15 +553,16 @@ async function edit(s,w){
 export async function configureTraps(){
  if(!gm()||!canvas.ready)return ui.notifications.warn("Open a scene as the active GM.");
  const s=canvas.scene,list=wires(s);
- if(!list.length)return edit(s);
- const id=await dialog("Configure Traps",'<select name="trap">'+list.map(w=>'<option value="'+w.id+'">'+esc(w.name)+" - "+w.state+'</option>').join("")+'</select>',[
-  {action:"new",label:"New Tripwire"},{action:"edit",label:"Edit Selected",callback:(_e,b)=>b.form.elements.trap.value}]);
+ const id=await dialog("Configure Traps",list.length?'<select name="trap">'+list.map(w=>'<option value="'+w.id+'">'+esc(w.name)+" - "+w.state+'</option>').join("")+'</select>':"<p>Choose a trap to place.</p>",[
+  {action:"new",label:"New Tripwire"},{action:"pit",label:"New Pitfall"},...(list.length?[{action:"edit",label:"Edit Selected",callback:(_e,b)=>b.form.elements.trap.value}]:[])]);
+ if(id==="pit"&&canvas.scene===s)return editPit(s);
  if(id&&canvas.scene===s)return edit(s,list.find(w=>w.id===id));
 }
 
 const pulses=new Set(),masked=new WeakSet();
 function mask(tile){
  if(!tile?.document?.flags?.[ID]?.tripwire||!tile.mesh)return;
+ if(tile.document.flags[ID].tripwire.kind==="pit")return;
  if(!game.user.isGM||preview().length||snapped(tile.document.flags[ID].tripwire)){
   if(tile.mesh.renderable)masked.add(tile.mesh);
   tile.mesh.renderable=false;
@@ -503,7 +593,7 @@ function refresh(s,notify){
   if(w.state==="armed"&&!known.has(w.id))pulses.add(w.id);
  }
  if(notify&&!game.user.isGM)for(const w of found)if(w.state==="armed"&&!known.has(w.id)){
-  ui.notifications.warn("Tripwire detected!");
+  ui.notifications.warn(w.kind==="pit"?"Pitfall detected!":"Tripwire detected!");
   void playCue(w.sound);
  }
  known=new Set(found.map(w=>w.id));

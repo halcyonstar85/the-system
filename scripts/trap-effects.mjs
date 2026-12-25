@@ -50,7 +50,7 @@ export function readSettings(f){
  return out;
 }
 export const fallDice=feet=>Math.max(0,Math.min(20,Math.floor(feet/10)));
-async function save(t,ability,dc,label,choose){
+export async function save(t,ability,dc,label,choose){
  const flavor=label+" - "+abilities[ability]+" save DC "+dc;
  const mode=await choose(t,flavor,false);
  const rolls=await t.actor.rollSavingThrow({ability,...mode},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor}});
@@ -58,7 +58,7 @@ async function save(t,ability,dc,label,choose){
  if(!Number.isFinite(total))throw Error("Trap save could not be resolved.");
  return total>=dc;
 }
-async function damage(t,formula,type,label,half=false){
+export async function damage(t,formula,type,label,half=false){
  if(!formula)return;
  const roll=await new Roll(formula,t.actor.getRollData()).evaluate();
  await roll.toMessage({speaker:ChatMessage.getSpeaker({token:t}),flavor:label+" ("+type+")"});
@@ -76,6 +76,10 @@ export async function strike(w,t,choose=()=>({})){
   w.state="hanging";w.helpers=[];w.capture=foundry.utils.randomID();
  }
  await damage(t,w.damage,w.damageType,label);
+ await secondaryEffect(w,t,label,choose);
+ return w.state==="hanging"?" Snared.":" Hit.";
+}
+export async function secondaryEffect(w,t,label,choose){
  if(w.condition&&w.condition!=="none"&&(w.resist==="none"||!await save(t,w.resist,w.effectDC,label+" / "+(w.condition==="poisoned"?"Poison":w.condition),choose))){
   if(w.condition==="bleeding"){
    if(!t.actor.effects.some(e=>e.flags?.["the-system"]?.trapBleed)){
@@ -84,7 +88,6 @@ export async function strike(w,t,choose=()=>({})){
   }else await t.actor.toggleStatusEffect(w.condition,{active:true});
   await damage(t,w.extra,w.condition==="poisoned"?"poison":w.condition==="bleeding"?"slashing":w.damageType,label+" effect");
  }
- return w.state==="hanging"?" Snared.":" Hit.";
 }
 export const lowering=new WeakSet();
 export async function release(w,s,safe,half=false){
