@@ -665,8 +665,11 @@ Hooks.on("canvasReady",()=>{
  const s=canvas.scene;
  for(const t of s.tokens)remember(t);
  refresh(s,false);
- if(gm())restorePits(s,wires(s)).catch(report);
- migrate(s,canvas.level).catch(report).finally(()=>{
+ const level=canvas.level;
+ chain=chain.then(async()=>{
+  if(gm())await restorePits(s,wires(s));
+  await migrate(s,level);
+ }).catch(report).finally(()=>{
   if(canvas.scene===s){refresh(s,false);scan(s);}
  });
 });

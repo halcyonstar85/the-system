@@ -81,10 +81,16 @@ export async function escapePit(w,t,action,choose){
 }
 export async function restorePits(s,pits){
  for(const w of pits){
-  if(w.kind!=="pit"||w.state!=="open")continue;
+  if(w.kind!=="pit")continue;
   const tile=s.tiles.get(w.id),appearance=pitAppearance(w);
-  if(tile.elevation!==appearance.elevation||tile.hidden||tile.texture?.src!==appearance["texture.src"])
-   await s.updateEmbeddedDocuments("Tile",[{_id:w.id,...appearance}]);
+  const legacy=w.pitOrigin!=="center";
+  if(legacy||tile.elevation!==appearance.elevation||tile.hidden!==appearance.hidden||tile.texture?.src!==appearance["texture.src"]){
+   const patch={_id:w.id,...appearance};
+   if(legacy)Object.assign(patch,{x:(w.a.x+w.b.x)/2,y:(w.a.y+w.b.y)/2,
+    anchorX:0.5,anchorY:0.5,"texture.anchorX":0.5,"texture.anchorY":0.5,"flags.the-system.tripwire.pitOrigin":"center"});
+   await s.updateEmbeddedDocuments("Tile",[patch]);
+  }
+  if(w.state!=="open")continue;
   for(const v of w.victims){
    const t=s.tokens.get(v.id);
    if(!t||t.elevation!==v.base-w.depth)continue;

@@ -10,12 +10,40 @@ test("arbitrary squares in all drag directions hide all three textures until ope
   assert.equal(tile.width,161);assert.equal(tile.height,161);
   assert.equal(tile.hidden,true);assert.match(tile.texture.src,/cover.svg$/);
   const w=wireFromTile(tile);
+  assert.deepEqual(w.a,p(Math.min(100,100+x*161),Math.min(100,100+y*161)));
+  assert.deepEqual(w.a,p(tile.x-tile.width*tile.texture.anchorX,tile.y-tile.height*tile.texture.anchorY));
   assert.equal(rimDistance(w,p(w.a.x-3,w.a.y-4)),5);
   assert.equal(inside(w,w.a),true);assert.equal(inside(w,w.b),false);
   assert.equal(pitAppearance({...w,state:"open"})["texture.src"],"modules/the-system/assets/pit-"+bottom+".png");
  }
 });
 const rolls=[];
+test("old 2-square pits keep the drawn outline when centered, opened, and loaded twice",async()=>{
+ for(const state of ["open","armed"]){
+  const cfg={...base,state,kind:"pit",surface:0};
+  const tile={id:"pit",x:375,y:247,width:248,height:248,texture:{},flags:{"the-system":{tripwire:cfg}}};
+  const original=wireFromTile(tile);
+  let updates=0;
+  const s={tiles:{get:()=>tile},async updateEmbeddedDocuments(_,rows){
+   updates++;
+   for(const [key,value] of Object.entries(rows[0])){
+    const path=key.split("."),last=path.pop();
+    path.reduce((obj,k)=>obj[k],tile)[last]=value;
+   }
+  }};
+  await restorePits(s,[original]);
+  await restorePits(s,[wireFromTile(tile)]);
+  assert.equal(updates,1);
+  assert.deepEqual(p(tile.x,tile.y),p(499,371));
+  assert.deepEqual(wireFromTile(tile).a,original.a);
+  assert.deepEqual(wireFromTile(tile).b,original.b);
+  assert.deepEqual(p(tile.x-tile.width/2,tile.y-tile.height/2),p(375,247));
+  assert.equal(tile.hidden,state==="armed");
+  await s.updateEmbeddedDocuments("Tile",[pitAppearance({...wireFromTile(tile),state:"open"})]);
+  assert.deepEqual(wireFromTile(tile).a,p(375,247));
+  assert.deepEqual(wireFromTile(tile).b,p(623,495));
+ }
+});
 globalThis.Roll=class{
  constructor(f){rolls.push(f);this.total=4;}
  async evaluate(){return this;}
