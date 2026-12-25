@@ -3,7 +3,7 @@ import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
 
 import {settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
-import {animateTrap,clearTrapAnimations,isLifting,knot,warning} from "./trap-visuals.mjs";
+import {animateTrap,clearTrapAnimations,isLifting,knot,warning,snappedLine} from "./trap-visuals.mjs";
 const ID="the-system",KEY="tripwires";
 const wires=s=>Array.from(s?.tiles??[],wireFromTile).filter(Boolean);
 const gm=()=>game.user.isGM&&(!game.users.activeGM||game.users.activeGM.id===game.user.id);
@@ -34,8 +34,9 @@ const pc=t=>t.actor?.type==="character";
 function preview(){
  return game.user.isGM?(canvas.tokens?.controlled??[]).map(o=>o.document).filter(pc):[];
 }
+const broken=w=>["sprung","triggered","hanging"].includes(w.state);
 function visible(w){
- if(w.state==="hanging")return true;
+ if(broken(w))return true;
  if(!game.user.isGM)return w.state==="armed"&&w.seen.includes(game.user.id);
  const selected=preview();
  return !selected.length||(w.state==="armed"&&selected.some(t=>owners(t).some(id=>w.seen.includes(id))||w.spotted?.includes(t.id)));
@@ -80,8 +81,34 @@ function change(s,fn){
  }).catch(report);
  return chain;
 }
+const queryKey="theSystemTrapMode";
+const modes=["normal","advantage","disadvantage"];
+async function askMode({name,flavor,assisted}){
+ return foundry.applications.api.DialogV2.wait({
+  window:{title:"Tripwire | "+esc(name)},position:{width:470},
+  content:"<p><strong>"+esc(flavor)+"</strong></p>"+
+   (/poison/i.test(flavor)?"<p>Choose Advantage if you have Dwarven Resilience or another applicable poison defense.</p>":"")+
+   (assisted?"<p>Help grants advantage. Choose Normal if disadvantage cancels it.</p>":""),
+  buttons:modes.map(action=>({action,label:action[0].toUpperCase()+action.slice(1),default:action===(assisted?"advantage":"normal")})),
+  rejectClose:false,close:()=>null
+ });
+}
+Hooks.on("init",()=>{CONFIG.queries[queryKey]=askMode;});
+async function chooseMode(t,flavor,assisted,requester){
+ const data={name:t.name,flavor,assisted};
+ const player=requester??owners(t).map(id=>game.users.get(id)).find(u=>u?.active);
+ let answer;
+ if(player?.active&&!player.isGM){
+  try{answer=await player.query(queryKey,data,{timeout:90000});}
+  catch(error){console.warn(ID,"Trap roll choice unavailable",error);}
+ }
+ if(!modes.includes(answer))answer=await askMode(data);
+ if(!modes.includes(answer))throw Error("Trap roll cancelled. No dice were rolled.");
+ return answer==="disadvantage"?{disadvantage:true}:{advantage:answer==="advantage"};
+}
 async function activate(w,t){
- try{return await strike(w,t);}
+ await t.parent.updateEmbeddedDocuments("Tile",[{_id:w.id,["flags."+ID+".tripwire"]:{...t.parent.tiles.get(w.id).flags[ID].tripwire,state:"sprung",target:t.id}}]);
+ try{return await strike(w,t,chooseMode);}
  catch(error){report(error);return " Automatic resolution incomplete. Check the token.";}
 }
 function reveal(w,ids,t){
@@ -142,7 +169,7 @@ function handleRope(msg,request){
    }
    if(action!=="lower")return false;
   }
-  const result=await cutRope(w,s,t,helpers(w,t).length>0);
+  const result=await cutRope(w,s,t,helpers(w,t).length>0,(token,label,help)=>chooseMode(token,label,help,msg.author));
   alerts.push(t.name+result);
   return true;
  });
@@ -244,7 +271,7 @@ async function attempt(w){
   [{action:"tools",label:"Dexterity (Thieves' Tools)"}]);
  if(!method||!inReach(t,w)||!wires(t.parent).some(x=>x.id===w.id&&x.state===w.state&&visible(x)))return;
  const data={speaker:ChatMessage.getSpeaker({token:t,actor:a}),flags:{[ID]:{tripwireAttempt:{scene:t.parent.id,token:t.id,id:w.id,method,state:w.state}}}};
- const config={options:{chooseAbility:false}};
+ const config={configure:true,options:{chooseAbility:false}};
  if(method==="tools"){
   if(!tools(a))return ui.notifications.warn("Thieves' tools are required.");
   return a.rollToolCheck({tool:"thief",ability:"dex"},config,{data});
@@ -256,7 +283,7 @@ async function attempt(w){
   if(!spell.system.activities?.some(activity=>activity.canUse))return ui.notifications.warn("No usable Dispel Magic activity.");
   if(!await spell.use())return;
   data.flavor="Dispel Magic - Tripwire";
-  return a.rollAbilityCheck({ability},{configure:false},{data});
+  return a.rollAbilityCheck({ability},config,{data});
  }
 }
 
@@ -273,10 +300,12 @@ function paint(){
  for(const w of list){
   const a=mapToClient(canvas,w.a),b=mapToClient(canvas,w.b);
   if(!a||!b)continue;
-  const color=w.state==="disarmed"?"#70d7b3":w.state==="triggered"?"#ff6856":"#ffcc52";
+  const color=w.state==="disarmed"?"#70d7b3":broken(w)?"#ff6856":"#ffcc52";
   const group=document.createElementNS(layer.namespaceURI,"g");
   const line='x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'"';
-  group.innerHTML='<line '+line+' stroke="#101923" stroke-width="5"/><line '+line+' stroke="#554d46" stroke-width="2.5"/><line '+line+' stroke="#282322" stroke-width="2" stroke-dasharray="3 5"/>'+
+  const elapsed=performance.now()-(snaps.get(w.id)??-Infinity);
+  if(elapsed>=860)snaps.delete(w.id);
+  group.innerHTML=(broken(w)?snappedLine(a,b,elapsed):'<line '+line+' stroke="#101923" stroke-width="5"/><line '+line+' stroke="#554d46" stroke-width="2.5"/><line '+line+' stroke="#282322" stroke-width="2" stroke-dasharray="3 5"/>')+
    '<circle cx="'+b.x+'" cy="'+b.y+'" r="4" fill="#8796a3" stroke="#111"/>'+
    '<g transform="translate('+((a.x+b.x)/2)+' '+((a.y+b.y)/2)+')"><path d="M0 -14L14 10H-14Z" fill="'+color+'" stroke="#101923" stroke-width="2"/><path d="M0 -6V2M0 4V7" stroke="#101923" stroke-width="3"/></g>'+
    '<g transform="translate('+a.x+' '+a.y+')"><rect x="-16" y="-16" width="32" height="32" rx="5" fill="#132739" stroke="'+color+'" stroke-width="2"/>'+
@@ -297,14 +326,14 @@ function paint(){
    }
   }
   if(pulses.has(w.id)){
-   const symbol=group.querySelector?.("g");
+   const symbol=group.lastElementChild?.previousElementSibling;
    if(symbol){
     const inner=document.createElementNS(layer.namespaceURI,"g");
     inner.innerHTML=symbol.innerHTML;symbol.replaceChildren(inner);warning(inner);
    }
    pulses.delete(w.id);
   }
-  if(w!==drawing&&!drawing){
+  if(w!==drawing&&!drawing&&(w.state==="armed"||w.state==="hanging"||(game.user.isGM&&!preview().length))){
    const anchor=group.lastElementChild;
    anchor.style.cssText="pointer-events:all;cursor:pointer";
    const title=document.createElementNS(layer.namespaceURI,"title");
@@ -313,6 +342,16 @@ function paint(){
    anchor.addEventListener("click",e=>{e.stopPropagation();(game.user.isGM&&!preview().length?edit(canvas.scene,w):attempt(w)).catch(report);});
   }
   layer.append(group);
+  if(broken(w)&&elapsed<860&&group.firstElementChild){
+   const start=snaps.get(w.id);
+   function recoil(now){
+    if(!group.isConnected||snaps.get(w.id)!==start)return;
+    group.firstElementChild.outerHTML=snappedLine(a,b,now-start);
+    if(now-start<860)requestAnimationFrame(recoil);
+    else snaps.delete(w.id);
+   }
+   requestAnimationFrame(recoil);
+  }
  }
 }
 function redraw(){
@@ -399,7 +438,7 @@ export async function configureTraps(){
 const pulses=new Set(),masked=new WeakSet();
 function mask(tile){
  if(!tile?.document?.flags?.[ID]?.tripwire||!tile.mesh)return;
- if(!game.user.isGM||preview().length){
+ if(!game.user.isGM||preview().length||broken(tile.document.flags[ID].tripwire)){
   if(tile.mesh.renderable)masked.add(tile.mesh);
   tile.mesh.renderable=false;
  }else if(masked.delete(tile.mesh))tile.mesh.renderable=true;
@@ -409,18 +448,22 @@ Hooks.on("drawTile",mask);
 Hooks.on("controlToken",()=>{
  if(canvas.ready)queueMicrotask(()=>{if(canvas.ready)refresh(canvas.scene,false);});
 });
-let known=new Set(),armed=new Set();
+const snaps=new Map();
+let known=new Set(),armed=new Set(),pending=new Set();
 function refresh(s,notify){
  const here=wires(s).filter(w=>sameLevel(s,w,canvas.level?.id));
  for(const w of here)mask(s.tiles.get(w.id)?.object);
  const found=here.filter(visible);
- const triggered=here.filter(w=>["triggered","hanging"].includes(w.state)&&armed.has(w.id));
+ const triggered=here.filter(w=>broken(w)&&armed.has(w.id));
+ const resolved=here.filter(w=>["triggered","hanging"].includes(w.state)&&(armed.has(w.id)||pending.has(w.id)));
+ pending=new Set(here.filter(w=>w.state==="sprung").map(w=>w.id));
  armed=new Set(here.filter(w=>w.state==="armed").map(w=>w.id));
  redraw();
  if(notify)for(const w of triggered){
+  snaps.set(w.id,performance.now());
   void playCue(w.triggerSound||w.sound);
-  animateTrap(w,s,redraw);
  }
+ if(notify)for(const w of resolved)animateTrap(w,s,redraw);
  if(notify&&(!game.user.isGM||preview().length))for(const w of found){
   if(w.state==="armed"&&!known.has(w.id))pulses.add(w.id);
  }
@@ -440,7 +483,7 @@ Hooks.on("canvasReady",()=>{
   if(canvas.scene===s){refresh(s,false);scan(s);}
  });
 });
-Hooks.on("canvasTearDown",()=>{drawing?.stop();cancelAnimationFrame(frame);frame=null;layer?.remove();layer=null;known.clear();armed.clear();pulses.clear();clearTrapAnimations();});
+Hooks.on("canvasTearDown",()=>{drawing?.stop();cancelAnimationFrame(frame);frame=null;layer?.remove();layer=null;known.clear();armed.clear();pending.clear();snaps.clear();pulses.clear();clearTrapAnimations();});
 Hooks.on("canvasPan",()=>{if(layer||drawing)redraw();});
 for(const hook of ["createTile","updateTile","deleteTile"])Hooks.on(hook,tile=>{
  if(tile.parent===canvas.scene&&tile.flags?.[ID]?.tripwire)refresh(tile.parent,true);

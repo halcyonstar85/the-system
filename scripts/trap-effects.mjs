@@ -50,8 +50,10 @@ export function readSettings(f){
  return out;
 }
 export const fallDice=feet=>Math.max(0,Math.min(20,Math.floor(feet/10)));
-async function save(t,ability,dc,label){
- const rolls=await t.actor.rollSavingThrow({ability},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor:label+" - "+abilities[ability]+" save DC "+dc}});
+async function save(t,ability,dc,label,choose){
+ const flavor=label+" - "+abilities[ability]+" save DC "+dc;
+ const mode=await choose(t,flavor,false);
+ const rolls=await t.actor.rollSavingThrow({ability,...mode},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor}});
  const total=(Array.isArray(rolls)?rolls[0]:rolls)?.total;
  if(!Number.isFinite(total))throw Error("Trap save could not be resolved.");
  return total>=dc;
@@ -63,18 +65,18 @@ async function damage(t,formula,type,label,half=false){
  const value=half?Math.floor(roll.total/2):roll.total;
  if(value>0)await t.actor.applyDamage([{value,type,properties:new Set()}]);
 }
-export async function strike(w,t){
+export async function strike(w,t,choose=()=>({})){
  w.state="triggered";w.target=t.id;
  if(!w.payload||w.payload==="alert")return "";
  const label=kinds[w.payload];
- if(await save(t,w.save,w.saveDC,label))return " Avoided.";
+ if(await save(t,w.save,w.saveDC,label,choose))return " Avoided.";
  if(w.payload==="snare"){
   w.base=Number(t.elevation??0);
   if(!await t.update({elevation:w.base+w.height},{systemRope:true}))throw Error("Could not lift token.");
   w.state="hanging";w.helpers=[];w.capture=foundry.utils.randomID();
  }
  await damage(t,w.damage,w.damageType,label);
- if(w.condition&&w.condition!=="none"&&(w.resist==="none"||!await save(t,w.resist,w.effectDC,label+" effect"))){
+ if(w.condition&&w.condition!=="none"&&(w.resist==="none"||!await save(t,w.resist,w.effectDC,label+" / "+(w.condition==="poisoned"?"Poison":w.condition),choose))){
   if(w.condition==="bleeding"){
    if(!t.actor.effects.some(e=>e.flags?.["the-system"]?.trapBleed)){
     await t.actor.createEmbeddedDocuments("ActiveEffect",[{name:"Bleeding",img:"icons/svg/blood.svg",flags:{"the-system":{trapBleed:true}}}]);
@@ -104,12 +106,13 @@ export function ropeCheck(w,self){
  const dc=(self?w.cutDC:w.lowerDC)??15;
  return {ability,dc,label:abilities[ability]+" check DC "+dc};
 }
-export async function cutRope(w,s,t,assisted){
+export async function cutRope(w,s,t,assisted,choose=(_t,_label,advantage)=>({advantage})){
  const self=t.id===w.target;
  const {ability,dc,label}=ropeCheck(w,self);
  const advantage=!self&&assisted;
  const flavor=(self?"Cut free":"Lower captive")+" - "+label+(advantage?" (assisted)":"");
- const rolls=await t.actor.rollAbilityCheck({ability,advantage},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor}});
+ const mode=await choose(t,flavor,advantage);
+ const rolls=await t.actor.rollAbilityCheck({ability,...mode},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor}});
  const total=(Array.isArray(rolls)?rolls[0]:rolls)?.total;
  if(!Number.isFinite(total))throw Error("Rope check did not complete. The rope remains intact.");
  const success=total>=dc;

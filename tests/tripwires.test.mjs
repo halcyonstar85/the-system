@@ -54,7 +54,12 @@ test("GM hooks serialize discovery, refuse distant attempts, resolve a check onl
  const events={},alerts=[];
  globalThis.Hooks={on:(name,fn)=>events[name]=fn};
  globalThis.ChatMessage={getWhisperRecipients:()=>[],create:async data=>alerts.push(data)};
- const user={id:"u",character:{id:"a"}},gm={id:"gm",isGM:true};
+ const prompts=[];
+ const user={id:"u",character:{id:"a"},active:true,query:async(key,data)=>{
+  assert.equal(key,"theSystemTrapMode");
+  prompts.push(data);
+  return data.assisted||data.flavor.includes("Poison")?"advantage":"normal";
+ }},gm={id:"gm",isGM:true};
  globalThis.ui={notifications:{info:()=>{},warn:()=>{},error:assert.fail}};
  const tile={...tileData(w),id:"wire"};
  const list=[tile.flags["the-system"].tripwire];
@@ -118,6 +123,26 @@ test("GM hooks serialize discovery, refuse distant attempts, resolve a check onl
  assert.deepEqual(checks[1],{ability:"str",advantage:false});
  await events.createToken(t);
  assert.equal(list[0].state,"disarmed");assert.equal(t.elevation,5);
+ assert.deepEqual(prompts.map(p=>p.assisted),[true,false]);
+ game.users.get=id=>game.users.find(u=>u.id===id);
+ Object.assign(list[0],{state:"armed",payload:"spikes",save:"dex",saveDC:14,condition:"poisoned",resist:"con",effectDC:12});
+ const saves=[];
+ t.actor.rollSavingThrow=async config=>{
+  assert.equal(list[0].state,"sprung");
+  saves.push(config);return [{total:config.advantage?16:5}];
+ };
+ await events.moveToken(t,{origin:p(0,-200),destination:p(0,100)});
+ assert.deepEqual(saves,[{ability:"dex",advantage:false},{ability:"con",advantage:true}]);
+ assert.match(prompts.at(-1).flavor,/Poison.*Constitution/);
+ assert.equal(list[0].state,"triggered");
+ globalThis.CONFIG={queries:{}};
+ events.init();
+ globalThis.foundry={applications:{api:{DialogV2:{wait:async opts=>{
+  assert.deepEqual(opts.buttons.map(b=>b.action),["normal","advantage","disadvantage"]);
+  assert.match(opts.content,/Dwarven Resilience/);
+  return "disadvantage";
+ }}}}};
+ assert.equal(await CONFIG.queries.theSystemTrapMode(prompts.at(-1)),"disadvantage");
 });
 
 test("placement saves a hidden tile, GM sees gearbox, only the detecting player sees the overlay",async()=>{

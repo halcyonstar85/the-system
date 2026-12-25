@@ -77,6 +77,14 @@ test("custom lowering ability and DC resolve full fall on failure",async()=>{
  }}},false);
  assert.deepEqual(damage,["bludgeoning"]);assert.equal(w.state,"disarmed");
 });
+test("the wire flashes intact before the halves recoil and leave a gap",async()=>{
+ const {snappedLine}=await import("../scripts/trap-visuals.mjs");
+ const frame=ms=>snappedLine({x:0,y:0},{x:100,y:0},ms);
+ assert.match(frame(0),/ 50 0"/);
+ assert.match(frame(490),/ffc062/);
+ assert.match(frame(900),/ 31 /);
+ assert.doesNotMatch(frame(Infinity),/NaN|Infinity|ffc062/);
+});
 test("animation frames converge, launch and lift, restoring the token at cleanup",async()=>{
  const {animateTrap,clearTrapAnimations,warning}=await import("../scripts/trap-visuals.mjs");
  const frames=[],mounted=[];

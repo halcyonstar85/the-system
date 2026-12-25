@@ -1,5 +1,16 @@
 import {mapToClient} from "./map-geometry.mjs";
 const NS="http://www.w3.org/2000/svg";
+export function snappedLine(a,b,elapsed){
+ const length=Math.hypot(b.x-a.x,b.y-a.y),angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
+ const p=Math.min(1,Math.max(0,(elapsed-380)/480));
+ const recoil=1-(1-p)**4;
+ const tip=length*(.5-.19*recoil);
+ const bend=Math.min(35,length*.22)*(recoil*.38+Math.sin(p*Math.PI*3)*(1-p));
+ const half='<path d="M0 0 Q'+tip*.55+' '+(-bend*.4)+' '+tip+' '+bend+'" fill="none" stroke="#110f0e" stroke-width="5"/>'+
+  '<path d="M0 0 Q'+tip*.55+' '+(-bend*.4)+' '+tip+' '+bend+'" fill="none" stroke="'+(p===1?"#765b4a":"#ffd37c")+'" stroke-width="2.5"/>';
+ const sparks=p>0&&p<1?Array.from({length:10},(_,i)=>'<path transform="translate('+length/2+' 0) rotate('+i*36+')" d="M'+(4+p*32)+' 0h9" stroke="#ffc062" stroke-width="3" opacity="'+(1-p)+'"/>').join(""):"";
+ return '<g transform="translate('+a.x+' '+a.y+') rotate('+angle+')">'+half+'<g transform="translate('+length+' 0) rotate(180)">'+half+'</g>'+sparks+'</g>';
+}
 const active=new Set(),lifting=new Set();
 export function isLifting(id){return lifting.has(id);}
 export function clearTrapAnimations(){for(const finish of active)finish();active.clear();lifting.clear();}
