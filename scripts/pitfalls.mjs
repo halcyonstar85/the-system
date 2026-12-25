@@ -10,6 +10,21 @@ export function squareEnd(a,p){
 export function inside({a,b},p){
  return p.x>=a.x&&p.x<b.x&&p.y>=a.y&&p.y<b.y;
 }
+// Clip a walking segment against the open interior. Grazing a corner is safe.
+export function crossesPit(w,p,q){
+ let enter=0,leave=1;
+ for(const axis of ["x","y"]){
+  const d=q[axis]-p[axis];
+  if(!d){
+   if(p[axis]<=w.a[axis]||p[axis]>=w.b[axis])return false;
+   continue;
+  }
+  const a=(w.a[axis]-p[axis])/d,b=(w.b[axis]-p[axis])/d;
+  enter=Math.max(enter,Math.min(a,b));
+  leave=Math.min(leave,Math.max(a,b));
+ }
+ return enter<leave;
+}
 export function rimDistance({a,b},p){
  return Math.hypot(Math.max(0,a.x-p.x,p.x-b.x),Math.max(0,a.y-p.y,p.y-b.y));
 }

@@ -1,7 +1,7 @@
 import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "./tripwire-rules.mjs";
 import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
-import {squareEnd,inside,rimDistance,pathNearPit,pitAppearance,fallInto,canAssist,climb,pitForm,bindPit,readPit,restorePits,coverMaterials,canFly,escapePit} from "./pitfalls.mjs";
+import {squareEnd,inside,crossesPit,rimDistance,pathNearPit,pitAppearance,fallInto,canAssist,climb,pitForm,bindPit,readPit,restorePits,coverMaterials,canFly,escapePit} from "./pitfalls.mjs";
 import {canReload,kitName,skillName,reloadFields,bindReload,reloadSettings,supplies,spendRope} from "./trap-reload.mjs";
 
 import {settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
@@ -48,18 +48,37 @@ function visible(w){
 }
 function inPit(t){return wires(t.parent).some(w=>w.kind==="pit"&&w.victims?.some(v=>v.id===t.id));}
 function held(t){return wires(t.parent).some(w=>w.state==="hanging"&&w.target===t.id)||inPit(t);}
-function guard(t,m){
- if(lowering.has(t)||!held(t))return;
- const pit=wires(t.parent).find(w=>w.victims?.some(v=>v.id===t.id));
+function guard(t,m,endpointOnly=false){
+ if(lowering.has(t)||!creature(t))return;
+ const traps=wires(t.parent);
+ const pit=traps.find(w=>w.victims?.some(v=>v.id===t.id));
+ if(!pit&&!traps.some(w=>w.state==="hanging"&&w.target===t.id)){
+  if(!m?.destination)return;
+  for(const w of traps){
+   if(w.kind!=="pit"||w.state!=="open"||!sameLevel(t.parent,w,t.level?.id??t.level))continue;
+   let prev=center(t,m.origin??t);
+   for(const pos of [...(m.pending?.waypoints??[]),m.destination]){
+    const next=center(t,pos);
+    const airborne=pos.action==="fly"&&canFly(t);
+    const jump=m.method==="teleport"||pos.action==="teleport";
+    if(!airborne&&(inside(w,next)||(!endpointOnly&&!jump&&!inside(w,prev)&&crossesPit(w,prev,next)))){
+     ui.notifications.warn("Open pit ahead. Move around the rim.");
+     return false;
+    }
+    prev=next;
+   }
+  }
+  return;
+ }
  if(pit&&m?.destination&&[...(m.pending?.waypoints??[]),m.destination].every(p=>
   (p.elevation==null||p.elevation===t.elevation)&&inside(pit,center(t,p))))return;
  ui.notifications.warn(pit?"Use the ladder icon at the pit rim to get out.":"Snared. Click the rope to cut yourself free or wait for help.");
  return false;
 }
-Hooks.on("preMoveToken",guard);
+Hooks.on("preMoveToken",(t,m)=>guard(t,m));
 Hooks.on("preUpdateToken",(t,delta,options)=>{
  if(options?.systemRope&&game.user.isGM)return;
- if(["x","y","elevation"].some(k=>k in delta))return guard(t,{destination:{x:t.x,y:t.y,...delta}});
+ if(["x","y","elevation"].some(k=>k in delta))return guard(t,{destination:{x:t.x,y:t.y,...delta}},true);
 });
 Hooks.on("preDeleteTile",tile=>{
  if(wireFromTile(tile)?.victims?.some(v=>tile.parent.tokens.get(v.id))){
@@ -150,19 +169,18 @@ function checkMovement(t,m){
   for(const w of list){
    if(!sameLevel(s,w,t.level?.id??t.level))continue;
    if(w.kind==="pit"){
+    if(w.state!=="armed")continue;
     const stop=path.at(-1);
     if(!stop||list.some(x=>x.victims?.some(v=>v.id===t.id)||(x.state==="hanging"&&x.target===t.id)))continue;
     if(m&&inside(w,stop)&&(!m.origin||m.origin.x!==m.destination?.x||m.origin.y!==m.destination?.y)){
-     if(w.state==="armed"){
-      w.state="open";
-      const opened=await s.updateEmbeddedDocuments("Tile",[{_id:w.id,...pitAppearance(w),["flags."+ID+".tripwire.state"]:"open"}]);
-      if(!opened?.length)throw Error("Pit could not open. No save was rolled.");
-      // Allow clients to paint the uncovered tile before the roll prompt.
-      await new Promise(resolve=>setTimeout(resolve,450));
-     }
+     w.state="open";
+     const opened=await s.updateEmbeddedDocuments("Tile",[{_id:w.id,...pitAppearance(w),["flags."+ID+".tripwire.state"]:"open"}]);
+     if(!opened?.length)throw Error("Pit could not open. No save was rolled.");
+     // Allow clients to paint the uncovered tile before the roll prompt.
+     await new Promise(resolve=>setTimeout(resolve,450));
      dirty=true;
      try{alerts.push(t.name+await fallInto(w,t,chooseMode,path));}catch(error){report(error);}
-    }else if((pc(t)||ids.length)&&w.state==="armed"&&passive>=w.passiveDC&&pathNearPit(w,path,w.passiveRange/units(s))){
+    }else if((pc(t)||ids.length)&&passive>=w.passiveDC&&pathNearPit(w,path,w.passiveRange/units(s))){
      dirty=reveal(w,ids,t)||dirty;
     }
     continue;

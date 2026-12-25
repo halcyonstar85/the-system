@@ -98,7 +98,16 @@ test("movement stops, passive and active checks, save, second entry and reusable
  const enter={origin:p(450,100),destination:p(100,100)};
  await events.moveToken(t,enter);
  assert.equal(tile.hidden,false);assert.equal(t.elevation,0);assert.equal(cfg.state,"open");
- assert.equal(t.x,400);t.x=100;
+ assert.equal(t.x,400);
+ assert.equal(events.preMoveToken(t,enter),false);
+ assert.equal(events.preUpdateToken(t,{x:100},{}),false);
+ assert.equal(events.preMoveToken(t,{origin:p(400,100),destination:p(0,100)}),false);
+ assert.equal(events.preMoveToken(t,{origin:p(400,100),pending:{waypoints:[p(400,0),p(0,0)]},destination:p(0,100)}),undefined);
+ assert.equal(events.preMoveToken(t,{origin:p(400,100),pending:{waypoints:[p(200,200)]},destination:p(400,300)}),false);
+ assert.equal(events.preMoveToken(t,{origin:p(400,100),method:"teleport",destination:p(0,100)}),undefined);
+ await events.moveToken(t,enter);
+ assert.deepEqual(t.checks,["dex"]);assert.equal(cfg.victims.length,0);
+ cfg.state="armed";t.x=100;
  await events.moveToken(t,enter);
  assert.equal(t.elevation,0);assert.equal(cfg.victims.length,1);
  assert.equal(events.preMoveToken(t,{destination:p(200,200)}),undefined);
@@ -119,6 +128,10 @@ test("movement stops, passive and active checks, save, second entry and reusable
  s.tokens.push(enemy);s.tokens.get=id=>s.tokens.find(o=>o.id===id);
  await events.moveToken(enemy,{origin:p(-100,100),destination:p(450,100)});
  assert.deepEqual(enemy.checks,[]);
+ assert.equal(events.preMoveToken(enemy,enter),false);
+ await events.moveToken(enemy,enter);
+ assert.deepEqual(enemy.checks,[]);
+ cfg.state="armed";
  await events.moveToken(enemy,enter);
  assert.equal(enemy.elevation,0);assert.deepEqual(enemy.damage,["bludgeoning"]);
  assert.equal(events.preMoveToken(enemy),false);
