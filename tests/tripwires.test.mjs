@@ -154,6 +154,20 @@ test("GM hooks serialize discovery, refuse distant attempts, resolve a check onl
  t.x=0;await Promise.all([reload(15),reload(20)]);
  assert.equal(rope.system.quantity,1);assert.equal(list[0].state,"armed");
  assert.equal(list[0].target,null);assert.deepEqual(list[0].seen,["u"]);
+ const before=prompts.length;
+ const enemy={...t,id:"enemy",name:"Goblin",actor:{...t.actor,type:"npc",id:"goblin",testUserPermission:u=>u.isGM}};
+ const rolls=[];
+ enemy.actor.rollSavingThrow=async cfg=>{rolls.push(cfg);return [{total:20}];};
+ foundry.applications.api.DialogV2.wait=async opts=>{assert.match(opts.window.title,/Goblin/);return "normal";};
+ await events.moveToken(enemy,{origin:p(0,-200),destination:p(0,100)});
+ assert.equal(list[0].target,"enemy");assert.equal(list[0].state,"triggered");
+ assert.deepEqual(rolls,[{ability:"dex",advantage:false}]);
+ assert.equal(prompts.length,before);
+ Object.assign(list[0],{state:"armed",target:null,payload:"alert"});
+ enemy.x=0;enemy.y=-200;await events.createToken(enemy);
+ enemy.y=100;events.updateToken(enemy,{y:100});
+ await new Promise(resolve=>setTimeout(resolve,140));
+ assert.equal(list[0].state,"triggered");assert.equal(list[0].target,"enemy");
 });
 test("reload requires accessible 50 ft rope and the configured reusable kit",async()=>{
  const settings=reloadSettings(new Map([["reloadable","on"]]));

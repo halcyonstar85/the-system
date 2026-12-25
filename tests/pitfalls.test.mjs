@@ -78,4 +78,15 @@ test("movement stops, passive and active checks, save, second entry and reusable
  await events.createChatMessage({author:u,getFlag:()=>({action:"climb",scene:s.id,id:tile.id,token:"h",victim:"a"})});
  assert.equal(t.elevation,0);assert.equal(cfg.victims.length,0);assert.equal(helper.actor.items[0].system.quantity,1);
  assert.deepEqual(helper.checks,[]);assert.deepEqual(t.checks,["dex","dex"]);assert.equal(inside(base,p(t.x+50,t.y+50)),false);
+ const enemy=person("Goblin",[2]);enemy.parent=s;enemy.actor.type="npc";
+ enemy.actor.testUserPermission=user=>user.isGM;
+ globalThis.foundry={applications:{api:{DialogV2:{wait:async()=>"normal"}}}};
+ s.tokens.push(enemy);s.tokens.get=id=>s.tokens.find(o=>o.id===id);
+ await events.moveToken(enemy,{origin:p(-100,100),destination:p(450,100)});
+ assert.deepEqual(enemy.checks,[]);
+ await events.moveToken(enemy,enter);
+ assert.equal(enemy.elevation,-10);assert.deepEqual(enemy.damage,["bludgeoning"]);
+ assert.equal(events.preMoveToken(enemy),false);
+ await events.createChatMessage({author:u,getFlag:()=>({action:"climb",scene:s.id,id:tile.id,token:"h",victim:enemy.id})});
+ assert.equal(enemy.elevation,0);assert.equal(cfg.victims.length,0);
 });

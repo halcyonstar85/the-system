@@ -33,6 +33,7 @@ function owners(t){
  return (assigned.length?assigned:users).map(u=>u.id);
 }
 const pc=t=>t.actor?.type==="character";
+const creature=t=>pc(t)||t.actor?.type==="npc";
 function preview(){
  return game.user.isGM?(canvas.tokens?.controlled??[]).map(o=>o.document).filter(pc):[];
 }
@@ -133,11 +134,13 @@ function reveal(w,ids,t){
 }
 function checkMovement(t,m){
  const s=t.parent;
- if(!gm()||!pc(t)||!wires(s).length)return;
+ if(!gm()||!creature(t)||!wires(s).length)return;
  const points=[m?.origin,...(m?.passed?.waypoints??[]),...(m?.pending?.waypoints??[]),m?.destination??t]
   .filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)).map(p=>center(t,p));
  const path=m?.method==="teleport"?[points.at(-1)]:points;
  const ids=owners(t),skill=t.actor.system.skills?.prc;
+ // GM-only NPCs already see traps and need no stored player discovery.
+ if(!pc(t)&&!ids.length&&!m)return;
  const passive=skill?.passive?.value??skill?.passive??(Number.isFinite(skill?.total)?10+skill.total:undefined);
  return change(s,async(list,alerts)=>{
   let dirty=false;
@@ -153,7 +156,7 @@ function checkMovement(t,m){
      }
      dirty=true;
      try{alerts.push(t.name+await fallInto(w,t,chooseMode));}catch(error){report(error);}
-    }else if(w.state==="armed"&&passive>=w.passiveDC&&pathNearPit(w,path,w.passiveRange/units(s))){
+    }else if((pc(t)||ids.length)&&w.state==="armed"&&passive>=w.passiveDC&&pathNearPit(w,path,w.passiveRange/units(s))){
      dirty=reveal(w,ids,t)||dirty;
     }
     continue;
@@ -164,7 +167,7 @@ function checkMovement(t,m){
     if(held(t)||list.some(x=>(x.state==="hanging"&&x.target===t.id)||x.victims?.some(v=>v.id===t.id)))continue;
     const detail=await activate(w,t);dirty=true;alerts.push(t.name+" triggered "+w.name+" on "+s.name+"."+detail);
     ui.notifications.warn(alerts.at(-1));
-   }else if(result==="found"&&reveal(w,ids,t)){
+   }else if(result==="found"&&(pc(t)||ids.length)&&reveal(w,ids,t)){
     dirty=true;ui.notifications.info(t.name+" spotted "+w.name+" (passive Perception).");
    }
   }
@@ -184,7 +187,7 @@ function helpers(w,t){
 function handleRope(msg,request){
  const {scene,token,id,action,capture}=request;
  const s=game.scenes.get(scene),t=s?.tokens.get(token);
- if(!t||!msg.author||!pc(t)||!t.actor.testUserPermission(msg.author,"OWNER"))return;
+ if(!t||!msg.author||!creature(t)||!t.actor.testUserPermission(msg.author,"OWNER"))return;
  return change(s,async(list,alerts)=>{
   if(action==="climb"){
    const pit=list.find(x=>x.id===id&&x.kind==="pit"&&x.state==="open");
@@ -313,8 +316,8 @@ async function ropeDialog(w,t){
   flags:{[ID]:{ropeRequest:{scene:t.parent.id,token:t.id,id:w.id,action,capture:w.capture??null}}}});
 }
 async function attempt(w){
- const tokens=canvas.tokens.controlled.filter(o=>o.actor?.isOwner&&pc(o.document));
- if(tokens.length!==1)return ui.notifications.warn("Select one player character.");
+ const tokens=canvas.tokens.controlled.filter(o=>o.actor?.isOwner&&(pc(o.document)||(w.state==="hanging"&&o.document.id===w.target&&creature(o.document))));
+ if(tokens.length!==1)return ui.notifications.warn("Select one character.");
  const t=tokens[0].document,a=t.actor;
  if(w.state==="hanging")return ropeDialog(w,t);
  if(held(t))return guard(t);
@@ -622,7 +625,7 @@ Hooks.on("updateToken",(t,delta)=>{
  if(!("x" in delta||"y" in delta))return;
  const origin=positions.get(t);
  remember(t);
- if(!gm()||!pc(t)||!wires(t.parent).length)return;
+ if(!gm()||!creature(t)||!wires(t.parent).length)return;
  // Plain document position edits can bypass the movement workflow.
  const fallback={origin,destination:positions.get(t)};
  moved.set(t,fallback);
