@@ -1,6 +1,7 @@
 import {save,damage,secondaryEffect,fallDice,lowering} from "./trap-effects.mjs";
 import {supplies} from "./trap-reload.mjs";
 import {distance,crosses} from "./tripwire-rules.mjs";
+import {inventorySupplyAvailable} from "./inventory-storage.mjs";
 
 export function squareEnd(a,p){
  const size=Math.max(Math.abs(p.x-a.x),Math.abs(p.y-a.y));
@@ -24,7 +25,73 @@ export function pathNearPit(w,path,range){
 }
 export function pitAppearance(w){
  const open=w.state==="open";
- return {hidden:!open,elevation:(w.surface??0)-(open?w.depth+1:0),"texture.src":"modules/the-system/assets/pit-"+(open?w.bottom+".png":"cover.svg")};
+ return {hidden:!open,elevation:Math.max(0,w.surface??0),"texture.src":"modules/the-system/assets/pit-"+(open?w.bottom+".png":"cover.svg")};
+}
+export function canFly(t){
+ const fly=t.actor?.system?.attributes?.movement?.fly;
+ return Number(fly?.value??fly)>0;
+}
+export function coverMaterials(actor){
+ const items=Array.from(actor.items).filter(i=>Number(i.system?.quantity??1)>0);
+ const shovel=items.find(i=>(i.system?.identifier==="shovel"||/\bshovel\b/i.test(i.name))&&inventorySupplyAvailable(i));
+ const wood=items.find(i=>{
+  const f=i.flags?.["the-system"];
+  return (f?.material==="wood"||f?.materialDefinition?.baseId==="wood"||/^wood$/i.test(i.name))&&inventorySupplyAvailable(i);
+ });
+ return {shovel,wood};
+}
+export function rimPosition(w,t,path=[]){
+ const size=t.parent.grid.size,dx=t.width*size/2,dy=t.height*size/2;
+ let p=path.at(-1)??{x:t.x+dx,y:t.y+dy};
+ let edge;
+ for(let i=path.length-2;i>=0;i--){
+  const q=path[i];
+  if(inside(w,q)){p=q;continue;}
+  const candidates=[];
+  if(q.x<w.a.x||q.x>=w.b.x)candidates.push([(q.x<w.a.x?w.a.x-p.x:w.b.x-p.x)/(q.x-p.x),q.x<w.a.x?"left":"right"]);
+  if(q.y<w.a.y||q.y>=w.b.y)candidates.push([(q.y<w.a.y?w.a.y-p.y:w.b.y-p.y)/(q.y-p.y),q.y<w.a.y?"top":"bottom"]);
+  const [f,side]=candidates.sort((a,b)=>a[0]-b[0])[0];
+  p={x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f};edge=side;break;
+ }
+ edge??=Object.entries({left:p.x-w.a.x,right:w.b.x-p.x,top:p.y-w.a.y,bottom:w.b.y-p.y}).sort((a,b)=>a[1]-b[1])[0][0];
+ const x=edge==="left"?w.a.x-2*dx:edge==="right"?w.b.x:p.x-dx;
+ const y=edge==="top"?w.a.y-2*dy:edge==="bottom"?w.b.y:p.y-dy;
+ return {x:Math.round(x),y:Math.round(y)};
+}
+export async function leavePit(w,t,path){
+ lowering.add(t);
+ try{
+  if(!await t.update(rimPosition(w,t,path),{systemRope:true,animate:false}))throw Error("Could not move token to the rim.");
+  w.victims=w.victims.filter(v=>v.id!==t.id);
+ }finally{lowering.delete(t);}
+}
+export async function escapePit(w,t,action,choose){
+ if(!w.victims.some(v=>v.id===t.id))return false;
+ if(action==="fly"){
+  if(!canFly(t))return false;
+ }else{
+  if(w.depth>10||!["str","dex"].includes(action))return false;
+  const flavor="Climb out - "+(action==="str"?"Strength":"Dexterity")+" check DC 10";
+  const mode=await choose(t,flavor,false);
+  const rolls=await t.actor.rollAbilityCheck({ability:action,...mode},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor}});
+  if(!((Array.isArray(rolls)?rolls[0]:rolls)?.total>=10))return false;
+ }
+ await leavePit(w,t);
+ return true;
+}
+export async function restorePits(s,pits){
+ for(const w of pits){
+  if(w.kind!=="pit"||w.state!=="open")continue;
+  const tile=s.tiles.get(w.id),appearance=pitAppearance(w);
+  if(tile.elevation!==appearance.elevation||tile.hidden||tile.texture?.src!==appearance["texture.src"])
+   await s.updateEmbeddedDocuments("Tile",[{_id:w.id,...appearance}]);
+  for(const v of w.victims){
+   const t=s.tokens.get(v.id);
+   if(!t||t.elevation!==v.base-w.depth)continue;
+   lowering.add(t);
+   try{await t.update({elevation:Math.max(0,v.base)},{systemRope:true,animate:false});}finally{lowering.delete(t);}
+  }
+ }
 }
 export function canAssist(w,t,p){
  const s=t.parent;
@@ -43,15 +110,16 @@ export async function climb(w,t,helper,p){
  }
  lowering.add(t);
  try{
-  if(!await t.update({x:Math.round(x-dx),y:Math.round(y-dy),elevation:entry.base},{systemRope:true,animate:false}))return false;
+  if(!await t.update({x:Math.round(x-dx),y:Math.round(y-dy)},{systemRope:true,animate:false}))return false;
   w.victims=w.victims.filter(v=>v.id!==t.id);
   return true;
  }finally{lowering.delete(t);}
 }
-export async function fallInto(w,t,choose){
- if(await save(t,"dex",w.saveDC,"Pitfall",choose))return " avoided the fall.";
+export async function fallInto(w,t,choose,path){
+ if(await save(t,"dex",w.saveDC,"Pitfall",choose)){
+  await leavePit(w,t,path);return " avoided the fall.";
+ }
  const base=Number(t.elevation??0);
- if(!await t.update({elevation:base-w.depth}))throw Error("Could not set pit elevation.");
  w.victims.push({id:t.id,base});
  const dice=fallDice(w.depth);
  if(dice){
@@ -73,7 +141,7 @@ export function pitForm(v,field,esc){
  return '<div style="max-height:60vh;overflow:auto;padding-right:8px">'+input("Name","name","Pitfall")+
   num("Passive range (ft)","passiveRange",15)+num("Passive Perception DC","passiveDC",15)+
   num("Active range (ft)","activeRange",15)+num("Perception / Investigation DC","activeDC",15)+
-  num("Dexterity save DC","saveDC",13)+num("Depth (ft)","depth",10)+
+  num("Dexterity save DC","saveDC",13)+num("Depth (ft)","depth",10)+num("Cover Survival DC","coverDC",15)+
   select("Bottom","bottom",{empty:"Empty",spikes:"Spikes",snakes:"Snakes"},"empty")+
   '<div data-hazard><div data-spikes>'+select("Piercing per 10 ft (min. 1 die)","spikeDie",{4:"1d4",6:"1d6",8:"1d8",10:"1d10",12:"1d12"},6)+'</div>'+
   '<div data-snakes>'+input("Bite damage","bite","1d4")+'</div>'+
@@ -94,7 +162,7 @@ export function bindPit(_e,app){
 }
 export function readPit(f){
  const out={kind:"pit",damageType:"piercing"};
- for(const k of ["depth","passiveRange","passiveDC","activeRange","activeDC","saveDC","effectDC","spikeDie"])out[k]=Math.max(1,Number(f.get(k))||1);
+ for(const k of ["depth","passiveRange","passiveDC","activeRange","activeDC","saveDC","effectDC","spikeDie","coverDC"])out[k]=Math.max(1,Number(f.get(k))||1);
  for(const k of ["name","bottom","condition","resist","bite","extra"])out[k]=String(f.get(k)??"").trim();
  out.name||="Pitfall";
  for(const value of [out.bite,out.extra])if(value&&!Roll.validate(value))throw Error("Invalid damage formula.");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {squareEnd,inside,rimDistance,pitAppearance,fallInto,climb,canAssist} from "../scripts/pitfalls.mjs";
+import {squareEnd,inside,rimDistance,pitAppearance,fallInto,climb,canAssist,restorePits,rimPosition,escapePit} from "../scripts/pitfalls.mjs";
 import {tileData,wireFromTile} from "../scripts/tripwire-rules.mjs";
 const p=(x,y)=>({x,y});
 const base={kind:"pit",a:p(100,100),b:p(400,400),state:"armed",name:"Well",bottom:"empty",victims:[],depth:10,saveDC:13,seen:[],passiveRange:15,activeRange:10,passiveDC:14,activeDC:12};
@@ -34,7 +34,7 @@ test("spike scaling, elevated terrain, independent effect save and snake bite",a
  const t=person("a",[4,11]);t.elevation=30;
  const w={...base,victims:[],depth:25,bottom:"spikes",spikeDie:8,condition:"poisoned",resist:"con",effectDC:12};
  await fallInto(w,t,()=>({}));
- assert.equal(t.elevation,5);assert.deepEqual(rolls,["2d6","2d8"]);
+ assert.equal(t.elevation,30);assert.equal(w.victims[0].base,30);assert.deepEqual(rolls,["2d6","2d8"]);
  assert.deepEqual(t.damage,["bludgeoning","piercing"]);assert.deepEqual(t.effects,["prone","poisoned"]);
  const u=person("b",[1,15]);
  await fallInto({...w,bottom:"snakes",bite:"1d4"},u,()=>({}));
@@ -54,6 +54,7 @@ test("movement stops, passive and active checks, save, second entry and reusable
     tile.hidden=row.hidden;
    }
    return [tile];
+   return [tile];
   }};
  globalThis.game={user:gm,users:Object.assign([gm,u],{get:()=>u,activeGM:gm}),scenes:{get:()=>s}};
  globalThis.ui={notifications:{info(){},warn(){},error:assert.fail}};
@@ -69,8 +70,14 @@ test("movement stops, passive and active checks, save, second entry and reusable
  const enter={origin:p(450,100),destination:p(100,100)};
  await events.moveToken(t,enter);
  assert.equal(tile.hidden,false);assert.equal(t.elevation,0);assert.equal(cfg.state,"open");
+ assert.equal(t.x,400);t.x=100;
  await events.moveToken(t,enter);
- assert.equal(t.elevation,-10);assert.equal(cfg.victims.length,1);
+ assert.equal(t.elevation,0);assert.equal(cfg.victims.length,1);
+ assert.equal(events.preMoveToken(t,{destination:p(200,200)}),undefined);
+ assert.equal(events.preUpdateToken(t,{x:200},{}),undefined);
+ assert.equal(events.preMoveToken(t,{destination:p(400,200)}),false);
+ assert.equal(events.preMoveToken(t,{pending:{waypoints:[p(600,200)]},destination:p(200,200)}),false);
+ await events.moveToken(t,{origin:p(100,100),destination:p(200,200)});
  assert.equal(events.preMoveToken(t),false);
  assert.equal(canAssist(wireFromTile(tile),helper,p(50,150)),false);
  helper.actor.items=[{name:"Hempen Rope (50 feet)",type:"loot",system:{quantity:1}}];
@@ -85,8 +92,48 @@ test("movement stops, passive and active checks, save, second entry and reusable
  await events.moveToken(enemy,{origin:p(-100,100),destination:p(450,100)});
  assert.deepEqual(enemy.checks,[]);
  await events.moveToken(enemy,enter);
- assert.equal(enemy.elevation,-10);assert.deepEqual(enemy.damage,["bludgeoning"]);
+ assert.equal(enemy.elevation,0);assert.deepEqual(enemy.damage,["bludgeoning"]);
  assert.equal(events.preMoveToken(enemy),false);
  await events.createChatMessage({author:u,getFlag:()=>({action:"climb",scene:s.id,id:tile.id,token:"h",victim:enemy.id})});
  assert.equal(enemy.elevation,0);assert.equal(cfg.victims.length,0);
+ const cover=()=>events.createChatMessage({author:u,getFlag:()=>({action:"cover",scene:s.id,id:tile.id,token:"h"})});
+ const wood={name:"Wood",system:{quantity:2},async update(d){this.system.quantity=d["system.quantity"];return this;}};
+ helper.actor.items.push(wood);
+ let total=14;
+ helper.actor.rollSkill=async options=>{assert.equal(options.skill,"sur");return [{total}];};
+ await cover();assert.equal(cfg.state,"open");
+ helper.actor.items.push({name:"Shovel",system:{quantity:1}});
+ await cover();assert.equal(wood.system.quantity,2);
+ total=15;await cover();assert.equal(wood.system.quantity,1);assert.equal(cfg.state,"armed");assert.equal(tile.hidden,true);
+ assert.equal(helper.actor.items.at(-1).system.quantity,1);
+});
+test("edge follows last entry, including corners and a bent route",()=>{
+ const t={parent:{grid:{size:100}},width:1,height:1};
+ for(const [from,expected] of [[p(0,200),p(0,150)],[p(500,200),p(400,150)],[p(200,0),p(150,0)],[p(200,500),p(150,400)]]){
+  assert.deepEqual(rimPosition(base,t,[p(500,500),from,p(200,200)]),expected);
+ }
+ assert.deepEqual(rimPosition(base,t,[p(0,0),p(200,300)]),p(0,100));
+});
+test("depth limit, DC 10 choice and flight without a check",async()=>{
+ for(const ability of ["str","dex"]){
+  const t=person("x",[]);t.parent={grid:{size:100}};
+  const w={...base,victims:[{id:t.id,base:0}]};
+  let total=9,calls=0;
+  t.actor.rollAbilityCheck=async cfg=>{calls++;assert.equal(cfg.ability,ability);return [{total}];};
+  assert.equal(await escapePit(w,t,ability,()=>({})),false);
+  total=10;
+  assert.equal(await escapePit(w,t,ability,()=>({})),true);
+  assert.equal(w.victims.length,0);
+  w.depth=30;w.victims.push({id:t.id,base:0});t.x=100;
+  assert.equal(await escapePit(w,t,ability),false);assert.equal(await escapePit(w,t,"fly"),false);
+  t.actor.system.attributes={movement:{fly:30}};
+  assert.equal(await escapePit(w,t,"fly"),true);assert.equal(calls,2);
+ }
+});
+test("repair open pits and legacy occupants without damaging them again",async()=>{
+ const t=person("old",[]);t.elevation=-10;
+ const pit={...base,id:"legacy",state:"open",surface:0,victims:[{id:t.id,base:0}]};
+ const tile={elevation:-11,hidden:false};
+ await restorePits({tokens:{get:()=>t},tiles:{get:()=>tile},updateEmbeddedDocuments:async(_,rows)=>Object.assign(tile,rows[0])},[pit]);
+ assert.equal(tile.elevation,0);assert.equal(tile.hidden,false);assert.equal(t.elevation,0);assert.deepEqual(t.damage,[]);
 });

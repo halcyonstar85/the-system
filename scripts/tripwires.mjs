@@ -1,7 +1,7 @@
 import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "./tripwire-rules.mjs";
 import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
-import {squareEnd,inside,rimDistance,pathNearPit,pitAppearance,fallInto,canAssist,climb,pitForm,bindPit,readPit} from "./pitfalls.mjs";
+import {squareEnd,inside,rimDistance,pathNearPit,pitAppearance,fallInto,canAssist,climb,pitForm,bindPit,readPit,restorePits,coverMaterials,canFly,escapePit} from "./pitfalls.mjs";
 import {canReload,kitName,skillName,reloadFields,bindReload,reloadSettings,supplies,spendRope} from "./trap-reload.mjs";
 
 import {settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
@@ -48,15 +48,18 @@ function visible(w){
 }
 function inPit(t){return wires(t.parent).some(w=>w.kind==="pit"&&w.victims?.some(v=>v.id===t.id));}
 function held(t){return wires(t.parent).some(w=>w.state==="hanging"&&w.target===t.id)||inPit(t);}
-function guard(t){
+function guard(t,m){
  if(lowering.has(t)||!held(t))return;
- ui.notifications.warn(inPit(t)?"In a pit. A character at the rim can lower a rope.":"Snared. Click the rope to cut yourself free or wait for help.");
+ const pit=wires(t.parent).find(w=>w.victims?.some(v=>v.id===t.id));
+ if(pit&&m?.destination&&[...(m.pending?.waypoints??[]),m.destination].every(p=>
+  (p.elevation==null||p.elevation===t.elevation)&&inside(pit,center(t,p))))return;
+ ui.notifications.warn(pit?"Use the ladder icon at the pit rim to get out.":"Snared. Click the rope to cut yourself free or wait for help.");
  return false;
 }
 Hooks.on("preMoveToken",guard);
 Hooks.on("preUpdateToken",(t,delta,options)=>{
  if(options?.systemRope&&game.user.isGM)return;
- if(["x","y","elevation"].some(k=>k in delta))return guard(t);
+ if(["x","y","elevation"].some(k=>k in delta))return guard(t,{destination:{x:t.x,y:t.y,...delta}});
 });
 Hooks.on("preDeleteTile",tile=>{
  if(wireFromTile(tile)?.victims?.some(v=>tile.parent.tokens.get(v.id))){
@@ -152,10 +155,13 @@ function checkMovement(t,m){
     if(m&&inside(w,stop)&&(!m.origin||m.origin.x!==m.destination?.x||m.origin.y!==m.destination?.y)){
      if(w.state==="armed"){
       w.state="open";
-      await s.updateEmbeddedDocuments("Tile",[{_id:w.id,...pitAppearance(w),["flags."+ID+".tripwire.state"]:"open"}]);
+      const opened=await s.updateEmbeddedDocuments("Tile",[{_id:w.id,...pitAppearance(w),["flags."+ID+".tripwire.state"]:"open"}]);
+      if(!opened?.length)throw Error("Pit could not open. No save was rolled.");
+      // Allow clients to paint the uncovered tile before the roll prompt.
+      await new Promise(resolve=>setTimeout(resolve,450));
      }
      dirty=true;
-     try{alerts.push(t.name+await fallInto(w,t,chooseMode));}catch(error){report(error);}
+     try{alerts.push(t.name+await fallInto(w,t,chooseMode,path));}catch(error){report(error);}
     }else if((pc(t)||ids.length)&&w.state==="armed"&&passive>=w.passiveDC&&pathNearPit(w,path,w.passiveRange/units(s))){
      dirty=reveal(w,ids,t)||dirty;
     }
@@ -188,7 +194,30 @@ function handleRope(msg,request){
  const {scene,token,id,action,capture}=request;
  const s=game.scenes.get(scene),t=s?.tokens.get(token);
  if(!t||!msg.author||!creature(t)||!t.actor.testUserPermission(msg.author,"OWNER"))return;
- return change(s,async(list,alerts)=>{
+ return change(s,async(list,alerts,rollback)=>{
+  if(["fly","str","dex","cover"].includes(action)){
+   const pit=list.find(x=>x.id===id&&x.kind==="pit"&&x.state==="open");
+   if(!pit||!sameLevel(s,pit,t.level?.id??t.level))return false;
+   const choose=(token,label,help)=>chooseMode(token,label,help,msg.author);
+   if(action!=="cover"){
+    if(!await escapePit(pit,t,action,choose))return false;
+    alerts.push(t.name+" escaped "+pit.name+".");return true;
+   }
+   const ready=()=>!held(t)&&!inside(pit,center(t))&&rimDistance(pit,center(t))*units(s)<=5&&
+    !pit.victims.some(v=>s.tokens.get(v.id))&&!s.tokens.some(o=>creature(o)&&sameLevel(s,pit,o.level?.id??o.level)&&inside(pit,center(o)));
+   if(!ready())return false;
+   const kit=coverMaterials(t.actor);
+   if(!kit.wood||!kit.shovel)return false;
+   const dc=pit.coverDC??15,flavor="Cover pit - Survival DC "+dc;
+   const mode=await choose(t,flavor,false);
+   const rolls=await t.actor.rollSkill({skill:"sur",...mode},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor}});
+   if(!((Array.isArray(rolls)?rolls[0]:rolls)?.total>=dc)||!ready())return false;
+   const {wood,shovel}=coverMaterials(t.actor);
+   if(!wood||!shovel)return false;
+   rollback(await spendRope(wood));
+   Object.assign(pit,{state:"armed",victims:[],seen:owners(t),spotted:[t.id]});
+   alerts.push(t.name+" covered "+pit.name+".");return true;
+  }
   if(action==="climb"){
    const pit=list.find(x=>x.id===id&&x.kind==="pit"&&x.state==="open");
    const victim=s.tokens.get(request.victim);
@@ -358,13 +387,32 @@ async function attempt(w){
 }
 
 async function assistPit(w){
- const selected=canvas.tokens.controlled.filter(o=>pc(o.document)&&o.actor.isOwner);
- if(selected.length!==1)return ui.notifications.warn("Select one rescuer.");
+ const selected=canvas.tokens.controlled.filter(o=>creature(o.document)&&o.actor.isOwner);
+ if(selected.length!==1)return ui.notifications.warn("Select one character.");
  const t=selected[0].document;
  if(!game.users.activeGM)return ui.notifications.warn("A GM must be online.");
- if(held(t)||!canAssist(w,t,center(t)))return ui.notifications.warn("Stand outside within 5 ft of the rim with accessible rope.");
  const victims=w.victims.map(v=>t.parent.tokens.get(v.id)).filter(Boolean);
- if(!victims.length)return;
+ if(victims.some(o=>o.id===t.id)||!victims.length){
+  const actions=[];
+  let content;
+  if(victims.length){
+   if(canFly(t))actions.push({action:"fly",label:"Fly out"});
+   if(w.depth<=10)actions.push({action:"str",label:"Strength"},{action:"dex",label:"Dexterity"});
+   if(!actions.length)return ui.notifications.warn("This pit is too deep to climb unassisted. Another character can lower a rope.");
+   content=w.depth+" ft below the rim."+(w.depth<=10?" Climb DC 10.":"");
+  }else{
+   if(held(t)||inside(w,center(t))||rimDistance(w,center(t))*units(t.parent)>5)return ui.notifications.warn("Stand outside within 5 ft of the rim.");
+   const {wood,shovel}=coverMaterials(t.actor);
+   if(!wood||!shovel)return ui.notifications.warn("Covering a pit requires a shovel and 1 accessible Wood.");
+   actions.push({action:"cover",label:"Cover pit"});
+   content="Survival DC "+(w.coverDC??15)+". Success consumes 1 Wood and resets the trap.";
+  }
+  const action=await dialog("Pitfall","<p>"+content+"</p>",actions);
+  if(action)await ChatMessage.create({speaker:ChatMessage.getSpeaker({token:t}),content:esc(t.name)+(action==="cover"?" attempts to cover the pit.":action==="fly"?" flies out of the pit.":" attempts to climb out."),
+   flags:{[ID]:{ropeRequest:{scene:t.parent.id,token:t.id,id:w.id,action}}}});
+  return;
+ }
+ if(held(t)||!canAssist(w,t,center(t)))return ui.notifications.warn("Stand outside within 5 ft of the rim with accessible rope.");
  const victim=await dialog("Lower rope",'<select name="victim">'+victims.map(o=>'<option value="'+o.id+'">'+esc(o.name)+'</option>').join("")+'</select>',
   [{action:"assist",label:"Help climb out",callback:(_e,b)=>b.form.elements.victim.value}]);
  if(victim)await ChatMessage.create({speaker:ChatMessage.getSpeaker({token:t}),content:esc(t.name)+" lowers a rope.",
@@ -372,7 +420,7 @@ async function assistPit(w){
 }
 function paintPit(w,a,b){
  const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),width=Math.abs(a.x-b.x),height=Math.abs(a.y-b.y);
- const open=w.state==="open",manage=game.user.isGM&&!preview().length;
+ const open=w.state==="open",manage=game.user.isGM&&!preview().length&&!(open&&canvas.tokens?.controlled?.some(o=>w.victims.some(v=>v.id===o.document.id)));
  const g=document.createElementNS(layer.namespaceURI,"g");
  if(!open){
   g.innerHTML='<rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="none" stroke="#ffcb50" stroke-width="2.5" stroke-dasharray="8 4"/>'+wireWarning(a,b,"#ffcb50");
@@ -380,14 +428,24 @@ function paintPit(w,a,b){
    const badge=g.lastElementChild,inner=document.createElementNS(layer.namespaceURI,"g");
    inner.innerHTML=badge.innerHTML;badge.replaceChildren(inner);warning(inner);
   }
- }else if(w.victims?.length||manage){
+ }else{
+  for(const v of w.victims){
+   const t=canvas.scene.tokens.get(v.id);
+   if(!t||(!game.user.isGM&&(t.hidden||!t.object?.visible)))continue;
+   const p=mapToClient(canvas,center(t)),bottom=mapToClient(canvas,{x:center(t).x,y:t.y+t.height*canvas.scene.grid.size});
+   if(!p||!bottom)continue;
+   const badge=document.createElementNS(layer.namespaceURI,"g");
+   badge.setAttribute("transform","translate("+p.x+" "+bottom.y+")");
+   badge.innerHTML='<rect x="-34" y="-10" width="68" height="20" rx="6" fill="#091726" stroke="#75ceff"/><text text-anchor="middle" y="4" font-size="12" font-weight="bold" fill="#def6ff">&#8595; '+Number(w.depth)+' ft</text>';
+   layer.append(badge);
+  }
   g.innerHTML='<g transform="translate('+(x+width/2)+' '+y+')"><circle r="16" fill="#122c40" stroke="#78e4ff" stroke-width="2"/><path d="M-6 -10V10M6 -10V10M-6 -6H6M-6 0H6M-6 6H6" stroke="#dcf9ff" stroke-width="2.5"/></g>';
  }
  if(g.lastElementChild&&!drawing&&(manage||open)){
   const icon=g.lastElementChild;
   icon.style.cssText="pointer-events:all;cursor:pointer";
   const title=document.createElementNS(layer.namespaceURI,"title");
-  title.textContent=manage?"Edit pitfall":"Lower rope";icon.append(title);
+  title.textContent=manage?"Edit pitfall":open&&w.victims.length?"Climb, fly or lower rope":"Cover pit";icon.append(title);
   icon.addEventListener("click",e=>{e.stopPropagation();(manage?editPit(canvas.scene,w):assistPit(w)).catch(report);});
  }
  layer.append(g);
@@ -607,6 +665,7 @@ Hooks.on("canvasReady",()=>{
  const s=canvas.scene;
  for(const t of s.tokens)remember(t);
  refresh(s,false);
+ if(gm())restorePits(s,wires(s)).catch(report);
  migrate(s,canvas.level).catch(report).finally(()=>{
   if(canvas.scene===s){refresh(s,false);scan(s);}
  });
@@ -619,12 +678,15 @@ for(const hook of ["createTile","updateTile","deleteTile"])Hooks.on(hook,tile=>{
 const moved=new WeakMap();
 Hooks.on("moveToken",(t,m)=>{
  remember(t);moved.delete(t);
+ if(lowering.has(t))return;
  return checkMovement(t,m);
 });
 Hooks.on("updateToken",(t,delta)=>{
  if(!("x" in delta||"y" in delta))return;
  const origin=positions.get(t);
  remember(t);
+ if(lowering.has(t))return;
+ if(inPit(t)){redraw();return;}
  if(!gm()||!creature(t)||!wires(t.parent).length)return;
  // Plain document position edits can bypass the movement workflow.
  const fallback={origin,destination:positions.get(t)};
