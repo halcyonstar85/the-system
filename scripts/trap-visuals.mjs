@@ -1,6 +1,12 @@
 import {mapToClient} from "./map-geometry.mjs";
 const NS="http://www.w3.org/2000/svg";
+export const snapDuration=1460;
+export function wireWarning(a,b,color){
+ return '<g transform="translate('+((a.x+b.x)/2)+' '+((a.y+b.y)/2)+')"><path d="M0 -14L14 10H-14Z" fill="'+color+'" stroke="#101923" stroke-width="2"/><path d="M0 -6V2M0 4V7" stroke="#101923" stroke-width="3"/></g>';
+}
 export function snappedLine(a,b,elapsed){
+ if(elapsed>=snapDuration)return "";
+ const opacity=Math.min(1,(snapDuration-elapsed)/600);
  const length=Math.hypot(b.x-a.x,b.y-a.y),angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
  const p=Math.min(1,Math.max(0,(elapsed-380)/480));
  const recoil=1-(1-p)**4;
@@ -9,7 +15,9 @@ export function snappedLine(a,b,elapsed){
  const half='<path d="M0 0 Q'+tip*.55+' '+(-bend*.4)+' '+tip+' '+bend+'" fill="none" stroke="#110f0e" stroke-width="5"/>'+
   '<path d="M0 0 Q'+tip*.55+' '+(-bend*.4)+' '+tip+' '+bend+'" fill="none" stroke="'+(p===1?"#765b4a":"#ffd37c")+'" stroke-width="2.5"/>';
  const sparks=p>0&&p<1?Array.from({length:10},(_,i)=>'<path transform="translate('+length/2+' 0) rotate('+i*36+')" d="M'+(4+p*32)+' 0h9" stroke="#ffc062" stroke-width="3" opacity="'+(1-p)+'"/>').join(""):"";
- return '<g transform="translate('+a.x+' '+a.y+') rotate('+angle+')">'+half+'<g transform="translate('+length+' 0) rotate(180)">'+half+'</g>'+sparks+'</g>';
+ return '<g opacity="'+opacity+'"><g transform="translate('+a.x+' '+a.y+') rotate('+angle+')">'+half+'<g transform="translate('+length+' 0) rotate(180)">'+half+'</g>'+sparks+'</g>'+
+  '<circle cx="'+b.x+'" cy="'+b.y+'" r="4" fill="#8796a3" stroke="#111"/>'+
+  (elapsed<380?wireWarning(a,b,"#ff6856"):"")+'</g>';
 }
 const active=new Set(),lifting=new Set();
 export function isLifting(id){return lifting.has(id);}

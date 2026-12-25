@@ -3,7 +3,7 @@ import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
 
 import {settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
-import {animateTrap,clearTrapAnimations,isLifting,knot,warning,snappedLine} from "./trap-visuals.mjs";
+import {animateTrap,clearTrapAnimations,isLifting,knot,warning,snappedLine,snapDuration,wireWarning} from "./trap-visuals.mjs";
 const ID="the-system",KEY="tripwires";
 const wires=s=>Array.from(s?.tiles??[],wireFromTile).filter(Boolean);
 const gm=()=>game.user.isGM&&(!game.users.activeGM||game.users.activeGM.id===game.user.id);
@@ -35,6 +35,7 @@ function preview(){
  return game.user.isGM?(canvas.tokens?.controlled??[]).map(o=>o.document).filter(pc):[];
 }
 const broken=w=>["sprung","triggered","hanging"].includes(w.state);
+const snapped=w=>broken(w)||(w.state==="disarmed"&&!!w.target);
 function visible(w){
  if(broken(w))return true;
  if(!game.user.isGM)return w.state==="armed"&&w.seen.includes(game.user.id);
@@ -304,10 +305,9 @@ function paint(){
   const group=document.createElementNS(layer.namespaceURI,"g");
   const line='x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'"';
   const elapsed=performance.now()-(snaps.get(w.id)??-Infinity);
-  if(elapsed>=860)snaps.delete(w.id);
-  group.innerHTML=(broken(w)?snappedLine(a,b,elapsed):'<line '+line+' stroke="#101923" stroke-width="5"/><line '+line+' stroke="#554d46" stroke-width="2.5"/><line '+line+' stroke="#282322" stroke-width="2" stroke-dasharray="3 5"/>')+
-   '<circle cx="'+b.x+'" cy="'+b.y+'" r="4" fill="#8796a3" stroke="#111"/>'+
-   '<g transform="translate('+((a.x+b.x)/2)+' '+((a.y+b.y)/2)+')"><path d="M0 -14L14 10H-14Z" fill="'+color+'" stroke="#101923" stroke-width="2"/><path d="M0 -6V2M0 4V7" stroke="#101923" stroke-width="3"/></g>'+
+  if(elapsed>=snapDuration)snaps.delete(w.id);
+  group.innerHTML=(snapped(w)?snappedLine(a,b,elapsed):'<line '+line+' stroke="#101923" stroke-width="5"/><line '+line+' stroke="#554d46" stroke-width="2.5"/><line '+line+' stroke="#282322" stroke-width="2" stroke-dasharray="3 5"/>'+
+   '<circle cx="'+b.x+'" cy="'+b.y+'" r="4" fill="#8796a3" stroke="#111"/>'+wireWarning(a,b,color))+
    '<g transform="translate('+a.x+' '+a.y+')"><rect x="-16" y="-16" width="32" height="32" rx="5" fill="#132739" stroke="'+color+'" stroke-width="2"/>'+
    '<g fill="'+color+'">'+Array.from({length:8},(_,i)=>'<rect x="-2" y="-12" width="4" height="6" transform="rotate('+i*45+')"/>').join("")+
    '<circle r="9"/></g><circle r="4" fill="#132739"/></g>';
@@ -342,12 +342,12 @@ function paint(){
    anchor.addEventListener("click",e=>{e.stopPropagation();(game.user.isGM&&!preview().length?edit(canvas.scene,w):attempt(w)).catch(report);});
   }
   layer.append(group);
-  if(broken(w)&&elapsed<860&&group.firstElementChild){
+  if(snapped(w)&&elapsed<snapDuration&&group.firstElementChild){
    const start=snaps.get(w.id);
    function recoil(now){
     if(!group.isConnected||snaps.get(w.id)!==start)return;
     group.firstElementChild.outerHTML=snappedLine(a,b,now-start);
-    if(now-start<860)requestAnimationFrame(recoil);
+    if(now-start<snapDuration)requestAnimationFrame(recoil);
     else snaps.delete(w.id);
    }
    requestAnimationFrame(recoil);
@@ -438,7 +438,7 @@ export async function configureTraps(){
 const pulses=new Set(),masked=new WeakSet();
 function mask(tile){
  if(!tile?.document?.flags?.[ID]?.tripwire||!tile.mesh)return;
- if(!game.user.isGM||preview().length||broken(tile.document.flags[ID].tripwire)){
+ if(!game.user.isGM||preview().length||snapped(tile.document.flags[ID].tripwire)){
   if(tile.mesh.renderable)masked.add(tile.mesh);
   tile.mesh.renderable=false;
  }else if(masked.delete(tile.mesh))tile.mesh.renderable=true;

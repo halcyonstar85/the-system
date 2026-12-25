@@ -83,7 +83,11 @@ test("the wire flashes intact before the halves recoil and leave a gap",async()=
  assert.match(frame(0),/ 50 0"/);
  assert.match(frame(490),/ffc062/);
  assert.match(frame(900),/ 31 /);
- assert.doesNotMatch(frame(Infinity),/NaN|Infinity|ffc062/);
+ assert.match(frame(379),/M0 -14L14/);
+ assert.doesNotMatch(frame(380),/M0 -14L14/);
+ assert.match(frame(1160),/^<g opacity="0.5"/);
+ assert.equal(frame(1460),"");
+ assert.equal(frame(Infinity),"");
 });
 test("animation frames converge, launch and lift, restoring the token at cleanup",async()=>{
  const {animateTrap,clearTrapAnimations,warning}=await import("../scripts/trap-visuals.mjs");
