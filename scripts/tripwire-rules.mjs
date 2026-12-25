@@ -30,3 +30,21 @@ export function outcome(wire,method,total){
  if(total>=(method==="dispel"?wire.dispelDC:wire.disarmDC))return "disarmed";
  return wire.onFail?"triggered":"failed";
 }
+
+export function tileData(w,level){
+ const {a,b,id,...config}=w;
+ const angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
+ return {name:w.name,x:Math.round((a.x+b.x)/2),y:Math.round((a.y+b.y)/2),
+  anchorX:0.5,anchorY:0.5,width:Math.round(Math.hypot(b.x-a.x,b.y-a.y)),height:5,
+  rotation:(angle+360)%360,locked:true,hidden:true,
+  ...(level?.id?{levels:[level.id],elevation:Number.isFinite(level.elevation?.bottom)?level.elevation.bottom:0}:{}),
+  texture:{src:"modules/the-system/assets/tripwire.svg"},
+  flags:{"the-system":{tripwire:{...config,source:id}}}};
+}
+export function wireFromTile(tile){
+ const cfg=tile.flags?.["the-system"]?.tripwire;
+ if(!cfg)return null;
+ const r=tile.rotation*Math.PI/180,dx=tile.width*Math.cos(r),dy=tile.width*Math.sin(r);
+ const a={x:tile.x-dx/2,y:tile.y-dy/2};
+ return {...cfg,id:tile.id,a,b:{x:a.x+dx,y:a.y+dy}};
+}

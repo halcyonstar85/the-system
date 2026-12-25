@@ -103,3 +103,4 @@ Read this file, inspect current checkout and manifest, recent commits, available
 
 ## Tripwires
 GM Controls > World & Scene > Configure Traps. Draw from the disarm anchor to the far end. Passive Perception defaults to 15 ft. Active Perception and Investigation share independent range and DC settings. Detection persists per player on the scene. The active GM resolves movement and native checks. Mechanical traps require thieves' tools and Dexterity. Magical traps accept Intelligence (Arcana) or a Dispel Magic cast followed by a spellcasting ability check. Triggering alerts the GM for manual resolution.
+- Tripwire data now lives on locked, hidden wire tiles. Old scene records migrate on GM canvas load to the viewed level. Keep the native tile hidden and render the gearbox and wire overlay per detecting player. Trigger effects remain manual.

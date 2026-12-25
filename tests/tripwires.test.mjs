@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {distance,inspectPath,detects,outcome} from "../scripts/tripwire-rules.mjs";
+import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "../scripts/tripwire-rules.mjs";
 import {gmGroupActions,GM_GROUPS} from "../scripts/gm-controls-layout.mjs";
 const p=(x,y)=>({x,y});
 const w={id:"wire",state:"armed",seen:[],a:p(0,0),b:p(200,0),passiveDC:14,passiveRange:15,activeDC:12,activeRange:10,disarmDC:16,dispelDC:18};
@@ -39,13 +39,30 @@ test("disarm methods, failure policy and spell DC",()=>{
  assert.equal(outcome({...w,onFail:true},"tools",15),"triggered");
  assert.equal(outcome({...magic,onFail:true},"dispel",null),null);
 });
+test("hidden tile preserves anchor direction and length on every axis",()=>{
+ for(const b of [p(0,100),p(-100,0),p(100,-100),p(-100,-100)]){
+  const tile=tileData({...w,b},{id:"floor",elevation:{bottom:10}});
+  assert.equal(tile.hidden,true);
+  assert.equal(tile.height,5);
+  assert.deepEqual(tile.levels,["floor"]);
+  const result=wireFromTile(tile);
+  assert.ok(Math.hypot(result.a.x,result.a.y)<1);
+  assert.ok(Math.hypot(result.b.x-b.x,result.b.y-b.y)<1);
+ }
+});
 test("GM hooks serialize discovery, refuse distant attempts, resolve a check only once",async()=>{
  const events={},alerts=[];
  globalThis.Hooks={on:(name,fn)=>events[name]=fn};
  globalThis.ChatMessage={getWhisperRecipients:()=>[],create:async data=>alerts.push(data)};
  const user={id:"u",character:{id:"a"}},gm={id:"gm",isGM:true};
- let list=[structuredClone(w)];
- const s={id:"s",grid:{distance:5,size:100},getFlag:()=>list,setFlag:async(_id,_k,data)=>{list=data;}};
+ globalThis.ui={notifications:{info:()=>{},warn:()=>{},error:assert.fail}};
+ const tile={...tileData(w),id:"wire"};
+ const list=[tile.flags["the-system"].tripwire];
+ const s={id:"s",grid:{distance:5,size:100},tiles:Object.assign([tile],{get:()=>tile}),
+  updateEmbeddedDocuments:async(type,[patch])=>{
+   assert.equal(type,"Tile");assert.equal(patch._id,"wire");
+   Object.assign(list[0],patch["flags.the-system.tripwire"]);
+  }};
  const t={parent:s,id:"t",x:0,y:150,width:1,height:1,actor:{id:"a",type:"character",hasPlayerOwner:true,testUserPermission:()=>true,system:{skills:{prc:{passive:13}}},items:[{type:"tool",system:{type:{baseItem:"thief"}}}]}};
  s.tokens=Object.assign([t],{get:()=>t});
  globalThis.game={user:gm,users:Object.assign([gm,user],{activeGM:gm}),scenes:{get:()=>s}};
@@ -65,4 +82,51 @@ test("GM hooks serialize discovery, refuse distant attempts, resolve a check onl
  await events.createToken(t);
  assert.equal(list[0].state,"disarmed");
  assert.equal(alerts.length,1);
+ Object.assign(list[0],{state:"armed",seen:[]});
+ t.actor.system.skills.prc.passive=14;
+ await events.createToken(t);
+ assert.deepEqual(list[0].seen,["u"]);
+ await events.moveToken(t,{origin:p(0,-200),destination:p(0,100)});
+ assert.equal(list[0].state,"triggered");
+ assert.equal(alerts.length,2);
+});
+
+test("placement saves a hidden tile, GM sees gearbox, only the detecting player sees the overlay",async()=>{
+ const events={},frames=[],elements=[],notices=[];
+ globalThis.Hooks={on:(key,fn)=>events[key]=fn};
+ const gm={isGM:true,id:"gm"};
+ globalThis.game={user:gm,users:{activeGM:gm}};
+ globalThis.ui={notifications:{info:text=>notices.push(text),warn:text=>notices.push(text),error:assert.fail}};
+ globalThis.CONFIG={sounds:{}};
+ globalThis.requestAnimationFrame=fn=>frames.push(fn);
+ const flush=()=>{while(frames.length)frames.shift()();};
+ globalThis.window={addEventListener(){}};
+ const element=()=>({style:{},append(){},addEventListener(){},remove(){this.removed=true;}});
+ globalThis.document={body:{append:e=>elements.push(e)},createElement:element,
+  createElementNS:()=>({...element(),lastElementChild:element(),append(e){this.child=e;}})};
+ const tiles=Object.assign([],{get:id=>tiles.find(t=>t.id===id)});
+ const scene={id:"s",tiles,tokens:[],createEmbeddedDocuments:async(type,[data])=>{
+  assert.equal(type,"Tile");tiles.push({...data,id:"tile",parent:scene});return tiles;
+ }};
+ globalThis.canvas={scene,ready:true,level:{id:"L"},app:{canvas:{getBoundingClientRect:()=>({width:0,height:0})}},
+  canvasCoordinatesFromClient:p=>p,clientCoordinatesFromCanvas:p=>p};
+ globalThis.foundry={utils:{randomID:()=>"new"},applications:{api:{DialogV2:{wait:async()=>({...w,name:"Test"})}}}};
+ const {configureTraps}=await import("../scripts/tripwires.mjs?drawing");
+ await configureTraps();
+ const cover=elements.at(-1);
+ cover.onpointerdown({button:0,clientX:10,clientY:20});
+ cover.onpointerup({button:0,clientX:210,clientY:20});
+ await new Promise(resolve=>setImmediate(resolve));
+ flush();
+ assert.equal(tiles.length,1);
+ assert.equal(tiles[0].hidden,true);
+ assert.equal(tiles[0].width,200);
+ assert.match(elements.at(-1).child.innerHTML,/rotate\(315\)/);
+ game.user={id:"u",isGM:false};
+ events.updateTile(tiles[0]);flush();
+ assert.ok(elements.at(-1).removed);
+ tiles[0].flags["the-system"].tripwire.seen=["u"];
+ events.updateTile(tiles[0]);flush();
+ assert.equal(elements.at(-1).child.lastElementChild.style.cssText,"pointer-events:all;cursor:pointer");
+ assert.equal(notices.at(-1),"Tripwire detected!");
 });
