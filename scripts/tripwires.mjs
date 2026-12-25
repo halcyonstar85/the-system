@@ -1,6 +1,7 @@
 import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "./tripwire-rules.mjs";
 import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
+import {canReload,kitName,skillName,reloadFields,bindReload,reloadSettings,supplies,spendRope} from "./trap-reload.mjs";
 
 import {settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
 import {animateTrap,clearTrapAnimations,isLifting,knot,warning,snappedLine,snapDuration,wireWarning} from "./trap-visuals.mjs";
@@ -37,7 +38,7 @@ function preview(){
 const broken=w=>["sprung","triggered","hanging"].includes(w.state);
 const snapped=w=>broken(w)||(w.state==="disarmed"&&!!w.target);
 function visible(w){
- if(broken(w))return true;
+ if(broken(w)||canReload(w))return true;
  if(!game.user.isGM)return w.state==="armed"&&w.seen.includes(game.user.id);
  const selected=preview();
  return !selected.length||(w.state==="armed"&&selected.some(t=>owners(t).some(id=>w.seen.includes(id))||w.spotted?.includes(t.id)));
@@ -67,7 +68,8 @@ function change(s,fn){
  chain=chain.then(async()=>{
   if(!gm())return;
   const before=wires(s),list=structuredClone(before),alerts=[];
-  if(!await fn(list,alerts))return;
+  let refund;
+  if(!await fn(list,alerts,undo=>{refund=undo;}))return;
   const updates=[],removed=[];
   for(const old of before){
    const next=list.find(x=>x.id===old.id);
@@ -76,7 +78,12 @@ function change(s,fn){
    const {id,a,b,...config}=next;
    updates.push({_id:id,name:next.name,["flags."+ID+".tripwire"]:config});
   }
-  if(updates.length)await s.updateEmbeddedDocuments("Tile",updates);
+  if(updates.length){
+   try{
+    const saved=await s.updateEmbeddedDocuments("Tile",updates);
+    if(refund&&!saved?.length)throw Error("Reload cancelled. Rope returned.");
+   }catch(error){if(refund)await refund();throw error;}
+  }
   if(removed.length)await s.deleteEmbeddedDocuments("Tile",removed);
   for(const text of alerts)await ChatMessage.create({content:"<strong>Tripwire</strong> &mdash; "+esc(text),whisper:ChatMessage.getWhisperRecipients("GM").map(u=>u.id)});
  }).catch(report);
@@ -188,6 +195,22 @@ function rolled(msg){
  if(!t||!pc(t)||(msg.speaker.actor&&t.actor.id!==msg.speaker.actor)||!t.actor.testUserPermission(user,"OWNER"))return;
  const total=msg.rolls?.[0]?.total,p=center(t),ids=owners(t);
  if(!Number.isFinite(total))return;
+ if(attempt?.method==="reload"){
+  return change(s,async(list,alerts,rollback)=>{
+   const w=list.find(x=>x.id===attempt.id);
+   if(!w||!canReload(w)||w.state!==attempt.state||(w.reloadCount??0)!==attempt.count||
+      skill!==w.reloadSkill||held(t)||!inReach(t,w)||!sameLevel(s,w,t.level?.id??t.level))return false;
+   const {rope,error}=supplies(t.actor,w);
+   if(error||total<w.reloadDC){
+    alerts.push(t.name+" could not reload "+w.name+". "+(error??"Rope retained."));
+    return true;
+   }
+   rollback(await spendRope(rope));
+   Object.assign(w,{state:"armed",target:null,helpers:[],capture:null,seen:ids,spotted:[t.id],reloadCount:attempt.count+1});
+   alerts.push(t.name+" reloaded "+w.name+" using 50 ft of rope.");
+   return true;
+  });
+ }
  change(s,async(list,alerts)=>{
   let dirty=false;
   for(const w of list){
@@ -229,6 +252,7 @@ async function playCue(path){
 }
 function bindSound(_event,app){
  const root=app.element;
+ bindReload(root);
  bindSettings(root);
  for(const name of ["sound","triggerSound"]){
  const input=root.querySelector('input[name="'+name+'"]');
@@ -265,6 +289,17 @@ async function attempt(w){
  if(held(t))return guard(t);
  if(!inReach(t,w))return ui.notifications.warn("Move within 5 ft of the anchor.");
  if(!game.users.activeGM)return ui.notifications.warn("A GM must be online.");
+ if(canReload(w)){
+  const {error}=supplies(a,w);
+  if(error)return ui.notifications.warn(error);
+  const label=skillName(w.reloadSkill)+" DC "+w.reloadDC;
+  const confirm=await dialog("Reload tripwire","<p>"+esc(label)+" &mdash; 50 ft of rope on success.</p><p>Tools: "+esc(kitName(w))+"</p>",[{action:"reload",label:"Reload"}]);
+  if(confirm!=="reload"||!inReach(t,w))return;
+  const data={speaker:ChatMessage.getSpeaker({token:t,actor:a}),flavor:"Reload tripwire - "+esc(label),
+   flags:{[ID]:{tripwireAttempt:{scene:t.parent.id,token:t.id,id:w.id,method:"reload",state:w.state,count:w.reloadCount??0}}}};
+  return a.rollSkill({skill:w.reloadSkill},{configure:true,options:{chooseAbility:false}},{data});
+ }
+ if(w.state!=="armed")return;
  const spell=a.items.find(dispel);
  const method=await dialog(w.magic?"Magical tripwire":"Mechanical tripwire",
   "<p>"+esc(t.name)+" &mdash; Disarm at the anchor?</p>",w.magic?
@@ -333,11 +368,11 @@ function paint(){
    }
    pulses.delete(w.id);
   }
-  if(w!==drawing&&!drawing&&(w.state==="armed"||w.state==="hanging"||(game.user.isGM&&!preview().length))){
+  if(w!==drawing&&!drawing&&(w.state==="armed"||w.state==="hanging"||canReload(w)||(game.user.isGM&&!preview().length))){
    const anchor=group.lastElementChild;
    anchor.style.cssText="pointer-events:all;cursor:pointer";
    const title=document.createElementNS(layer.namespaceURI,"title");
-   title.textContent=game.user.isGM?w.name+" - "+w.state:"Disarm tripwire";
+   title.textContent=canReload(w)&&(!game.user.isGM||preview().length)?"Reload tripwire":game.user.isGM?w.name+" - "+w.state:"Disarm tripwire";
    anchor.append(title);
    anchor.addEventListener("click",e=>{e.stopPropagation();(game.user.isGM&&!preview().length?edit(canvas.scene,w):attempt(w)).catch(report);});
   }
@@ -407,10 +442,10 @@ async function edit(s,w){
   number("Active range (ft)","activeRange")+number("Perception / Investigation DC","activeDC")+
   number("Disarm DC","disarmDC")+number("Dispel Magic DC","dispelDC")+
   field("Trigger on failed attempt",'<input type="checkbox" name="onFail" '+(v.onFail?"checked":"")+'>')+
-  audio("Reveal sound","sound")+audio("Trigger sound","triggerSound")+settingsHTML(v,field,esc)+'</div>';
+  reloadFields(v,field,esc)+audio("Reveal sound","sound")+audio("Trigger sound","triggerSound")+settingsHTML(v,field,esc)+'</div>';
  const result=await dialog("Tripwire"+(w?" - "+w.state:""),content,[
   {action:"save",label:w?"Save":"Draw Tripwire",callback:(_e,b)=>{
-   const f=new FormData(b.form),settings={...readSettings(f),name:f.get("label").trim()||"Tripwire",magic:f.get("kind")==="magic",onFail:f.has("onFail"),sound:safeShopAudioPath(b.form.elements.sound.value)};
+   const f=new FormData(b.form),settings={...readSettings(f),...reloadSettings(f),name:f.get("label").trim()||"Tripwire",magic:f.get("kind")==="magic",onFail:f.has("onFail"),sound:safeShopAudioPath(b.form.elements.sound.value)};
    for(const k of ["passiveRange","activeRange","passiveDC","activeDC","disarmDC","dispelDC"])settings[k]=Number(f.get(k));
    return settings;
   }},...(w?[{action:"reset",label:"Rearm & Hide"},{action:"delete",label:"Delete"}]:[])],bindSound);

@@ -1,4 +1,5 @@
 import test from "node:test";
+import {canReload,reloadSettings,supplies,spendRope} from "../scripts/trap-reload.mjs";
 import assert from "node:assert/strict";
 import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "../scripts/tripwire-rules.mjs";
 import {gmGroupActions,GM_GROUPS} from "../scripts/gm-controls-layout.mjs";
@@ -66,7 +67,7 @@ test("GM hooks serialize discovery, refuse distant attempts, resolve a check onl
  const s={id:"s",grid:{distance:5,size:100},tiles:Object.assign([tile],{get:()=>tile}),
   updateEmbeddedDocuments:async(type,[patch])=>{
    assert.equal(type,"Tile");assert.equal(patch._id,"wire");
-   Object.assign(list[0],patch["flags.the-system.tripwire"]);
+   Object.assign(list[0],patch["flags.the-system.tripwire"]);return [tile];
   }};
  const t={parent:s,id:"t",x:0,y:150,width:1,height:1,actor:{id:"a",type:"character",hasPlayerOwner:true,testUserPermission:()=>true,system:{skills:{prc:{passive:13}}},items:[{type:"tool",system:{type:{baseItem:"thief"}}}]}};
  s.tokens=Object.assign([t],{get:()=>t});
@@ -143,6 +144,35 @@ test("GM hooks serialize discovery, refuse distant attempts, resolve a check onl
   return "disadvantage";
  }}}}};
  assert.equal(await CONFIG.queries.theSystemTrapMode(prompts.at(-1)),"disadvantage");
+ Object.assign(list[0],{reloadable:true,reloadSkill:"sur",reloadDC:15,reloadTool:"thief"});
+ const rope={name:"Rope, Hempen (50 feet)",type:"loot",system:{quantity:2},async update(d){this.system.quantity=d["system.quantity"];return this;}};
+ t.actor.items.push(rope);
+ const reload=total=>events.createChatMessage({...msg,system:{skill:"sur"},rolls:[{total}],getFlag:()=>({scene:"s",token:"t",id:"wire",state:"triggered",method:"reload",count:0})});
+ await reload(14);
+ assert.equal(rope.system.quantity,2);
+ t.x=500;await reload(17);assert.equal(rope.system.quantity,2);
+ t.x=0;await Promise.all([reload(15),reload(20)]);
+ assert.equal(rope.system.quantity,1);assert.equal(list[0].state,"armed");
+ assert.equal(list[0].target,null);assert.deepEqual(list[0].seen,["u"]);
+});
+test("reload requires accessible 50 ft rope and the configured reusable kit",async()=>{
+ const settings=reloadSettings(new Map([["reloadable","on"]]));
+ assert.equal(settings.reloadDC,15);assert.equal(settings.reloadSkill,"sur");
+ for(const state of ["hanging","armed","sprung"])assert.equal(canReload({...settings,state}),false);
+ assert.equal(canReload({...settings,state:"disarmed"}),true);
+ assert.equal(canReload({state:"triggered"}),false);
+ const coil={name:"Silk Rope (50 ft.)",system:{quantity:1},toObject:()=>({name:"coil"}),delete:async()=>true};
+ const actor={items:[{name:"Rope (10 feet)",system:{}},coil]};
+ assert.ok(supplies(actor,settings,i=>i!==coil).error);
+ settings.reloadTool="tinker";
+ assert.ok(supplies(actor,settings).error);
+ actor.items.push({type:"tool",name:"Tinker's Tools",system:{}});
+ assert.equal(supplies(actor,settings).rope,coil);
+ assert.ok(supplies(actor,{reloadTool:"thief"}).error);
+ assert.equal(supplies(actor,{reloadTool:"custom",reloadKit:"Tinker's Tools"}).rope,coil);
+ let restored=false;
+ coil.parent={createEmbeddedDocuments:async()=>{restored=true;}};
+ const rollback=await spendRope(coil);await rollback();assert.ok(restored);
 });
 
 test("placement saves a hidden tile, GM sees gearbox, only the detecting player sees the overlay",async()=>{
