@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {fallDice,strike,release,readSettings} from "../scripts/trap-effects.mjs";
+import {fallDice,strike,release,readSettings,cutRope} from "../scripts/trap-effects.mjs";
+globalThis.foundry={utils:{randomID:()=>"capture"}};
 globalThis.ChatMessage={getSpeaker:()=>({})};
 const formulas=[];
 globalThis.Roll=class{
@@ -56,6 +57,26 @@ test("bleeding marker does not stack and separate trigger sound round trips",asy
  assert.equal(effects.length,1);assert.equal(settings.triggerSound,"logs.ogg");
 });
 
+test("self-cut checks Dexterity at range and halves one odd roll only on success",async()=>{
+ for(const total of [13,14]){
+  const {t,w,s,statuses}=fixture(1);
+  await strike(w,t);w.cutDC=14;
+  t.actor.rollAbilityCheck=async config=>{assert.deepEqual(config,{ability:"dex",advantage:false});return [{total}];};
+  const values=[];t.actor.applyDamage=async ([d])=>values.push(d.value);
+  await cutRope(w,s,t,true);
+  assert.deepEqual(values,[total===14?3:7]);
+  assert.deepEqual(statuses,total===14?[]:["prone"]);
+  assert.equal(t.elevation,35);
+ }
+});
+test("custom lowering ability and DC resolve full fall on failure",async()=>{
+ const {t,w,s,damage}=fixture(1);
+ await strike(w,t);w.lowerAbility="wis";w.lowerDC=18;
+ await cutRope(w,s,{id:"other",actor:{rollAbilityCheck:async config=>{
+  assert.deepEqual(config,{ability:"wis",advantage:false});return [{total:17}];
+ }}},false);
+ assert.deepEqual(damage,["bludgeoning"]);assert.equal(w.state,"disarmed");
+});
 test("animation frames converge, launch and lift, restoring the token at cleanup",async()=>{
  const {animateTrap,clearTrapAnimations,warning}=await import("../scripts/trap-visuals.mjs");
  const frames=[],mounted=[];

@@ -2,7 +2,7 @@ import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "./trip
 import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
 
-import {settingsHTML,bindSettings,readSettings,strike,release,lowering} from "./trap-effects.mjs";
+import {settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
 import {animateTrap,clearTrapAnimations,isLifting,knot,warning} from "./trap-visuals.mjs";
 const ID="the-system",KEY="tripwires";
 const wires=s=>Array.from(s?.tiles??[],wireFromTile).filter(Boolean);
@@ -43,7 +43,7 @@ function visible(w){
 function held(t){return wires(t.parent).some(w=>w.state==="hanging"&&w.target===t.id);}
 function guard(t){
  if(lowering.has(t)||!held(t))return;
- ui.notifications.warn("Snared. Another character must release the rope.");
+ ui.notifications.warn("Snared. Click the rope to cut yourself free or wait for help.");
  return false;
 }
 Hooks.on("preMoveToken",guard);
@@ -117,8 +117,40 @@ function checkMovement(t,m){
 function scan(s){
  if(gm()&&wires(s).length)for(const t of s.tokens)checkMovement(t);
 }
+function atAnchor(t,w){
+ return t&&pc(t)&&!held(t)&&t.actor.id!==t.parent.tokens.get(w.target)?.actor?.id&&
+  sameLevel(t.parent,w,t.level?.id??t.level)&&inReach(t,w);
+}
+function helpers(w,t){
+ return (w.helpers??[]).map(id=>t.parent.tokens.get(id)).filter(h=>atAnchor(h,w)&&h.actor.id!==t.actor.id);
+}
+function handleRope(msg,request){
+ const {scene,token,id,action,capture}=request;
+ const s=game.scenes.get(scene),t=s?.tokens.get(token);
+ if(!t||!msg.author||!pc(t)||!t.actor.testUserPermission(msg.author,"OWNER"))return;
+ return change(s,async(list,alerts)=>{
+  const w=list.find(x=>x.id===id&&x.state==="hanging"&&(x.capture??null)===(capture??null));
+  if(!w||!s.tokens.get(w.target)||s.tokens.get(token)!==t)return false;
+  if(token===w.target){
+   if(action!=="self")return false;
+  }else{
+   if(!atAnchor(t,w))return false;
+   if(action==="help"||action==="leave"){
+    w.helpers=(w.helpers??[]).filter(x=>x!==token);
+    if(action==="help")w.helpers.push(token);
+    return true;
+   }
+   if(action!=="lower")return false;
+  }
+  const result=await cutRope(w,s,t,helpers(w,t).length>0);
+  alerts.push(t.name+result);
+  return true;
+ });
+}
 function rolled(msg){
  if(!gm())return;
+ const request=msg.getFlag(ID,"ropeRequest");
+ if(request?.action)return handleRope(msg,request);
  const attempt=msg.getFlag(ID,"tripwireAttempt"),skill=msg.system?.skill??msg.flags?.dnd5e?.roll?.skillId;
  if(!attempt&&!["prc","inv"].includes(skill))return;
  const user=msg.author,s=game.scenes.get(attempt?.scene??msg.speaker.scene??user?.viewedScene??canvas.scene?.id);
@@ -131,9 +163,7 @@ function rolled(msg){
  change(s,async(list,alerts)=>{
   let dirty=false;
   for(const w of list){
-   const rescue=w.state==="hanging";
-   if((w.state!=="armed"&&!rescue)||!sameLevel(s,w,t.level?.id??t.level))continue;
-   if(rescue&&(!attempt||s.tokens.get(w.target)?.actor?.id===t.actor.id))continue;
+   if(w.state!=="armed"||!sameLevel(s,w,t.level?.id??t.level))continue;
    if(attempt?.state&&attempt.state!==w.state)continue;
    if(!attempt){
     if(detects(w,p,units(s),skill,total)&&reveal(w,ids,t)){
@@ -141,19 +171,13 @@ function rolled(msg){
     }
     continue;
    }
-   if(held(t)||w.id!==attempt.id||(!rescue&&!user.isGM&&!w.seen.includes(user.id))||!inReach(t,w))continue;
+   if(held(t)||w.id!==attempt.id||(!user.isGM&&!w.seen.includes(user.id))||!inReach(t,w))continue;
    const {method}=attempt,ability=msg.system.ability;
    if(method==="tools"&&(msg.system.tool!=="thief"||ability!=="dex"||!tools(t.actor)))continue;
    if(method==="arcana"&&(skill!=="arc"||ability!=="int"))continue;
    if(method==="dispel"&&(!t.actor.items.some(dispel)||ability!==t.actor.spellcastingAbility))continue;
    const result=outcome(w,method,total);
    if(!result)continue;
-   if(rescue){
-    const safe=result==="disarmed";
-    await release(w,s,safe);
-    alerts.push(t.name+(safe?" safely lowered the captive.":" failed the rescue. The captive fell."));
-    dirty=true;continue;
-   }
    if(result==="triggered")await activate(w,t);
    else if(result==="disarmed")w.state=result;
    alerts.push(t.name+" attempted "+w.name+" ("+total+") - "+result+".");
@@ -188,16 +212,34 @@ function bindSound(_event,app){
  root.querySelector('[data-preview-sound="'+name+'"]').onclick=()=>playCue(input.value);
  }
 }
+async function ropeDialog(w,t){
+ const self=w.target===t.id;
+ if(!self&&!atAnchor(t,w))return ui.notifications.warn("Move a free character within 5 ft of the anchor.");
+ const {label}=ropeCheck(w,self),helping=w.helpers?.includes(t.id);
+ const others=helpers(w,t).map(h=>esc(h.name));
+ const detail=self?"You will fall. Success halves the damage. Failure deals full damage and knocks you prone.":
+  "Success lowers the captive safely. Failure causes a full fall. "+(others.length?"Helping &mdash; "+others.join(", ")+".":"Another character can click Help at the anchor before you cut to grant advantage.");
+ const action=await dialog("Rope snare","<p><b>"+esc(t.name)+" &mdash; "+label+"</b></p><p>"+detail+"</p>",
+  self?[{action:"self",label:"Cut myself free"}]:[{action:"lower",label:"Cut & lower"},{action:helping?"leave":"help",label:helping?"Stop helping":"Help"}]);
+ if(!action)return;
+ if(!game.users.activeGM)return ui.notifications.warn("A GM must be online.");
+ const current=wires(t.parent).find(x=>x.id===w.id&&x.state==="hanging"&&x.capture===w.capture);
+ if(!current||(!self&&!atAnchor(t,current)))return ui.notifications.warn("The rope is no longer available here.");
+ const verb={self:"attempts to cut free.",lower:"attempts to lower the captive.",help:"helps at the rope anchor.",leave:"stops helping at the rope anchor."};
+ await ChatMessage.create({speaker:ChatMessage.getSpeaker({token:t}),content:esc(t.name)+" "+verb[action],
+  flags:{[ID]:{ropeRequest:{scene:t.parent.id,token:t.id,id:w.id,action,capture:w.capture??null}}}});
+}
 async function attempt(w){
  const tokens=canvas.tokens.controlled.filter(o=>o.actor?.isOwner&&pc(o.document));
  if(tokens.length!==1)return ui.notifications.warn("Select one player character.");
  const t=tokens[0].document,a=t.actor;
+ if(w.state==="hanging")return ropeDialog(w,t);
  if(held(t))return guard(t);
  if(!inReach(t,w))return ui.notifications.warn("Move within 5 ft of the anchor.");
  if(!game.users.activeGM)return ui.notifications.warn("A GM must be online.");
  const spell=a.items.find(dispel);
  const method=await dialog(w.magic?"Magical tripwire":"Mechanical tripwire",
-  "<p>"+esc(t.name)+(w.state==="hanging"?" &mdash; Release the captive? A failed check drops them "+Number(w.height)+" ft.":" &mdash; Disarm at the anchor?")+"</p>",w.magic?
+  "<p>"+esc(t.name)+" &mdash; Disarm at the anchor?</p>",w.magic?
   [{action:"arcana",label:"Intelligence (Arcana)"},...(spell?[{action:"dispel",label:"Cast Dispel Magic"}]:[])]:
   [{action:"tools",label:"Dexterity (Thieves' Tools)"}]);
  if(!method||!inReach(t,w)||!wires(t.parent).some(x=>x.id===w.id&&x.state===w.state&&visible(x)))return;
@@ -247,6 +289,10 @@ function paint(){
     const cord=document.createElementNS(layer.namespaceURI,"g");
     cord.setAttribute("transform","translate("+pos.x+" "+pos.y+") scale("+(canvas.scene.grid.size*(canvas.stage?.scale?.x??1)/100)+")");
     cord.innerHTML='<ellipse cy="56" rx="36" ry="10" fill="#000" opacity=".36"/>'+knot();
+    if(victim.actor?.isOwner&&canvas.tokens.controlled.some(o=>o.document.id===victim.id)){
+     cord.style.cssText="pointer-events:visiblePainted;cursor:pointer";
+     cord.addEventListener("click",e=>{e.stopPropagation();attempt(w).catch(report);});
+    }
     layer.append(cord);
    }
   }
@@ -361,7 +407,7 @@ function mask(tile){
 Hooks.on("refreshTile",mask);
 Hooks.on("drawTile",mask);
 Hooks.on("controlToken",()=>{
- if(game.user.isGM&&canvas.ready)queueMicrotask(()=>{if(canvas.ready)refresh(canvas.scene,false);});
+ if(canvas.ready)queueMicrotask(()=>{if(canvas.ready)refresh(canvas.scene,false);});
 });
 let known=new Set(),armed=new Set();
 function refresh(s,notify){
@@ -416,4 +462,4 @@ Hooks.on("updateToken",(t,delta)=>{
 });
 Hooks.on("createToken",t=>{remember(t);return checkMovement(t);});
 Hooks.on("createChatMessage",rolled);
-Hooks.on("updateChatMessage",(msg,delta)=>{if(delta.rolls&&!msg.getFlag(ID,"tripwireAttempt"))rolled(msg);});
+Hooks.on("updateChatMessage",(msg,delta)=>{if(delta.rolls&&!msg.getFlag(ID,"tripwireAttempt")&&!msg.getFlag(ID,"ropeRequest"))rolled(msg);});

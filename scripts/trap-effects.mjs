@@ -11,7 +11,9 @@ export function settingsHTML(v,field,esc){
  return select("Trigger", "payload",kinds,v.payload??"alert")+
  '<div data-impact>'+
  select("Avoidance save","save",abilities,v.save??"dex")+num("Save DC","saveDC",13)+
- '<div data-rope>'+num("Lift height (ft)","height",20)+'</div>'+
+ '<div data-rope>'+num("Lift height (ft)","height",20)+
+ select("Lowering check","lowerAbility",abilities,v.lowerAbility??"str")+
+ num("Lowering DC","lowerDC",15)+num("Self-cut Dexterity DC","cutDC",15)+'</div>'+
  formula("Hit damage","damage")+select("Damage type","damageType",Object.fromEntries(damageTypes.map(k=>[k,k])),v.damageType)+
  select("On hit","condition",{none:"None",poisoned:"Poisoned",bleeding:"Bleeding",blinded:"Blinded",stunned:"Stunned",prone:"Prone"},v.condition??"none")+
  '<div data-secondary>'+select("Resist effect","resist",{none:"No save",...abilities},v.resist??"con")+num("Effect DC","effectDC",12)+
@@ -36,7 +38,7 @@ export function bindSettings(root){
  show();
 }
 export function readSettings(f){
- const out={};
+ const out={lowerAbility:f.get("lowerAbility")||"str",lowerDC:Number(f.get("lowerDC"))||15,cutDC:Number(f.get("cutDC"))||15};
  for(const key of ["payload","save","condition","resist","damageType"])out[key]=f.get(key)??"";
  for(const key of ["saveDC","height","effectDC"])out[key]=Math.max(1,Math.floor(Number(f.get(key))||1));
  for(const key of ["damage","extra"]){
@@ -54,11 +56,12 @@ async function save(t,ability,dc,label){
  if(!Number.isFinite(total))throw Error("Trap save could not be resolved.");
  return total>=dc;
 }
-async function damage(t,formula,type,label){
+async function damage(t,formula,type,label,half=false){
  if(!formula)return;
  const roll=await new Roll(formula,t.actor.getRollData()).evaluate();
  await roll.toMessage({speaker:ChatMessage.getSpeaker({token:t}),flavor:label+" ("+type+")"});
- if(roll.total>0)await t.actor.applyDamage([{value:roll.total,type,properties:new Set()}]);
+ const value=half?Math.floor(roll.total/2):roll.total;
+ if(value>0)await t.actor.applyDamage([{value,type,properties:new Set()}]);
 }
 export async function strike(w,t){
  w.state="triggered";w.target=t.id;
@@ -68,7 +71,7 @@ export async function strike(w,t){
  if(w.payload==="snare"){
   w.base=Number(t.elevation??0);
   if(!await t.update({elevation:w.base+w.height},{systemRope:true}))throw Error("Could not lift token.");
-  w.state="hanging";
+  w.state="hanging";w.helpers=[];w.capture=foundry.utils.randomID();
  }
  await damage(t,w.damage,w.damageType,label);
  if(w.condition&&w.condition!=="none"&&(w.resist==="none"||!await save(t,w.resist,w.effectDC,label+" effect"))){
@@ -82,7 +85,7 @@ export async function strike(w,t){
  return w.state==="hanging"?" Snared.":" Hit.";
 }
 export const lowering=new WeakSet();
-export async function release(w,s,safe){
+export async function release(w,s,safe,half=false){
  const t=s.tokens.get(w.target);
  if(!t){w.state="disarmed";return;}
  const dice=fallDice(t.elevation-w.base);
@@ -90,9 +93,26 @@ export async function release(w,s,safe){
  try{
   if(!await t.update({elevation:w.base},{systemRope:true,animate:safe}))throw Error("Could not lower token.");
  }finally{lowering.delete(t);}
- w.state="disarmed";
+ w.state="disarmed";w.helpers=[];
  if(!safe&&dice){
-  await damage(t,dice+"d6","bludgeoning","Fall");
-  await t.actor.toggleStatusEffect("prone",{active:true});
+  await damage(t,dice+"d6","bludgeoning",half?"Fall (half damage)":"Fall",half);
+  if(!half)await t.actor.toggleStatusEffect("prone",{active:true});
  }
+}
+export function ropeCheck(w,self){
+ const ability=self?"dex":w.lowerAbility??"str";
+ const dc=(self?w.cutDC:w.lowerDC)??15;
+ return {ability,dc,label:abilities[ability]+" check DC "+dc};
+}
+export async function cutRope(w,s,t,assisted){
+ const self=t.id===w.target;
+ const {ability,dc,label}=ropeCheck(w,self);
+ const advantage=!self&&assisted;
+ const flavor=(self?"Cut free":"Lower captive")+" - "+label+(advantage?" (assisted)":"");
+ const rolls=await t.actor.rollAbilityCheck({ability,advantage},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor}});
+ const total=(Array.isArray(rolls)?rolls[0]:rolls)?.total;
+ if(!Number.isFinite(total))throw Error("Rope check did not complete. The rope remains intact.");
+ const success=total>=dc;
+ await release(w,s,!self&&success,self&&success);
+ return success?(self?" cut free and took half falling damage.":" lowered the captive safely."):" cut the rope. The captive fell for full damage.";
 }
