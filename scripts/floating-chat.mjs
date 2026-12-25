@@ -1,3 +1,4 @@
+import {watchDetachedChat} from "./detached-chat.mjs";
 import {raiseWindow,registerWindow,installNorthwestResize} from "./window-manager.mjs";
 import {installNativeLock,orderWindowHeader} from "./window-lock.mjs";
 const ID="the-system";
@@ -181,3 +182,13 @@ Hooks.on("ccsAfterNativeLock",(app,key,locked)=>{
  if(locked){constrainChat(app,s);persist();}
  else{constrainChat(app,s);if(geometry&&app.element?.ownerDocument===document&&!s.collapsed){s.changing=true;try{app.setPosition(geometry);}finally{s.changing=false;}}}
 });
+
+const detachedChat=watchDetachedChat({
+ root:()=>current?.element?.isConnected&&isExternalChat(current.element)&&enabled()?current.element:null,
+ messages:()=>game.messages,
+ render:message=>foundry.applications.sidebar.tabs.ChatLog.renderMessage(message)
+});
+Hooks.on("createChatMessage",message=>detachedChat.queue(message));
+Hooks.on("updateChatMessage",message=>detachedChat.queue(message,true));
+Hooks.on("deleteChatMessage",message=>detachedChat.remove(message));
+Hooks.on("diceSoNiceRollComplete",id=>detachedChat.queue(game.messages.get(id),true));
