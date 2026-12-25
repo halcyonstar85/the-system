@@ -89,6 +89,19 @@ test("GM hooks serialize discovery, refuse distant attempts, resolve a check onl
  await events.moveToken(t,{origin:p(0,-200),destination:p(0,100)});
  assert.equal(list[0].state,"triggered");
  assert.equal(alerts.length,2);
+ Object.assign(list[0],{state:"hanging",target:"t",base:5});
+ assert.equal(events.preMoveToken(t),false);
+ assert.equal(events.preUpdateToken(t,{elevation:0},{}),false);
+ assert.equal(events.preUpdateToken(t,{rotation:20},{}),undefined);
+ events.createChatMessage(check);
+ await events.createToken(t);
+ assert.equal(list[0].state,"hanging");
+ const helper={...t,id:"helper",actor:{...t.actor,id:"helperActor"}};
+ s.tokens.push(helper);s.tokens.get=id=>s.tokens.find(x=>x.id===id);
+ t.elevation=20;t.update=async data=>{Object.assign(t,data);return t;};
+ events.createChatMessage({...check,speaker:{scene:"s",token:"helper",actor:"helperActor"},getFlag:()=>({...check.getFlag(),token:"helper"})});
+ await events.createToken(t);
+ assert.equal(list[0].state,"disarmed");assert.equal(t.elevation,5);
 });
 
 test("placement saves a hidden tile, GM sees gearbox, only the detecting player sees the overlay",async()=>{
@@ -122,6 +135,18 @@ test("placement saves a hidden tile, GM sees gearbox, only the detecting player 
  assert.equal(tiles[0].hidden,true);
  assert.equal(tiles[0].width,200);
  assert.match(elements.at(-1).child.innerHTML,/rotate\(315\)/);
+ const mesh={renderable:true},document=tiles[0];
+ document.object={mesh,document};
+ game.users=Object.assign([{id:"u",character:{id:"a"}}],{activeGM:gm});
+ canvas.tokens={controlled:[{document:{id:"pc",actor:{type:"character",id:"a",testUserPermission:()=>true}}}]};
+ events.controlToken();await Promise.resolve();flush();
+ assert.equal(mesh.renderable,false);assert.ok(elements.at(-1).removed);
+ document.flags["the-system"].tripwire.seen=["u"];
+ events.updateTile(document);flush();assert.ok(!elements.at(-1).removed);
+ document.flags["the-system"].tripwire.seen=[];
+ canvas.tokens.controlled=[{document:{actor:{type:"npc"}}}];
+ events.controlToken();await Promise.resolve();flush();
+ assert.equal(mesh.renderable,true);assert.ok(!elements.at(-1).removed);
  game.user={id:"u",isGM:false};
  events.updateTile(tiles[0]);flush();
  assert.ok(elements.at(-1).removed);

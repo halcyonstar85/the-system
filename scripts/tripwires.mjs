@@ -2,6 +2,8 @@ import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "./trip
 import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
 
+import {settingsHTML,bindSettings,readSettings,strike,release,lowering} from "./trap-effects.mjs";
+import {animateTrap,clearTrapAnimations,isLifting,knot,warning} from "./trap-visuals.mjs";
 const ID="the-system",KEY="tripwires";
 const wires=s=>Array.from(s?.tiles??[],wireFromTile).filter(Boolean);
 const gm=()=>game.user.isGM&&(!game.users.activeGM||game.users.activeGM.id===game.user.id);
@@ -29,7 +31,31 @@ function owners(t){
  return (assigned.length?assigned:users).map(u=>u.id);
 }
 const pc=t=>t.actor?.type==="character";
-const visible=w=>game.user.isGM||(w.state==="armed"&&w.seen.includes(game.user.id));
+function preview(){
+ return game.user.isGM?(canvas.tokens?.controlled??[]).map(o=>o.document).filter(pc):[];
+}
+function visible(w){
+ if(w.state==="hanging")return true;
+ if(!game.user.isGM)return w.state==="armed"&&w.seen.includes(game.user.id);
+ const selected=preview();
+ return !selected.length||(w.state==="armed"&&selected.some(t=>owners(t).some(id=>w.seen.includes(id))||w.spotted?.includes(t.id)));
+}
+function held(t){return wires(t.parent).some(w=>w.state==="hanging"&&w.target===t.id);}
+function guard(t){
+ if(lowering.has(t)||!held(t))return;
+ ui.notifications.warn("Snared. Another character must release the rope.");
+ return false;
+}
+Hooks.on("preMoveToken",guard);
+Hooks.on("preUpdateToken",(t,delta,options)=>{
+ if(options?.systemRope&&game.user.isGM)return;
+ if(["x","y","elevation"].some(k=>k in delta))return guard(t);
+});
+Hooks.on("preDeleteTile",tile=>{
+ if(wireFromTile(tile)?.state==="hanging"){
+  ui.notifications.warn("Lower the captive before deleting the snare.");return false;
+ }
+});
 const inReach=(t,w)=>distance(center(t),w.a,w.a)*units(t.parent)<=5+1e-6;
 const tools=a=>a.items.some(i=>i.type==="tool"&&(i.system.type?.baseItem==="thief"||/thieves['\u2019]? tools/i.test(i.name)));
 const dispel=i=>i.type==="spell"&&(i.system.identifier==="dispel-magic"||/^dispel magic$/i.test(i.name));
@@ -39,7 +65,7 @@ function change(s,fn){
  chain=chain.then(async()=>{
   if(!gm())return;
   const before=wires(s),list=structuredClone(before),alerts=[];
-  if(!fn(list,alerts))return;
+  if(!await fn(list,alerts))return;
   const updates=[],removed=[];
   for(const old of before){
    const next=list.find(x=>x.id===old.id);
@@ -54,7 +80,12 @@ function change(s,fn){
  }).catch(report);
  return chain;
 }
-function reveal(w,ids){
+async function activate(w,t){
+ try{return await strike(w,t);}
+ catch(error){report(error);return " Automatic resolution incomplete. Check the token.";}
+}
+function reveal(w,ids,t){
+ if(!ids.length&&!w.spotted?.includes(t.id)){w.spotted=[...(w.spotted??[]),t.id];return true;}
  const next=[...new Set([...w.seen,...ids])];
  if(next.length===w.seen.length)return false;
  w.seen=next;return true;
@@ -67,15 +98,16 @@ function checkMovement(t,m){
  const path=m?.method==="teleport"?[points.at(-1)]:points;
  const ids=owners(t),skill=t.actor.system.skills?.prc;
  const passive=skill?.passive?.value??skill?.passive??(Number.isFinite(skill?.total)?10+skill.total:undefined);
- return change(s,(list,alerts)=>{
+ return change(s,async(list,alerts)=>{
   let dirty=false;
   for(const w of list){
    if(w.state!=="armed"||!sameLevel(s,w,t.level?.id??t.level))continue;
    const result=inspectPath(w,path,units(s),passive);
    if(result==="triggered"){
-    w.state=result;dirty=true;alerts.push(t.name+" triggered "+w.name+" on "+s.name+".");
+    if(held(t)||list.some(x=>x.state==="hanging"&&x.target===t.id))continue;
+    const detail=await activate(w,t);dirty=true;alerts.push(t.name+" triggered "+w.name+" on "+s.name+"."+detail);
     ui.notifications.warn(alerts.at(-1));
-   }else if(result==="found"&&reveal(w,ids)){
+   }else if(result==="found"&&reveal(w,ids,t)){
     dirty=true;ui.notifications.info(t.name+" spotted "+w.name+" (passive Perception).");
    }
   }
@@ -96,24 +128,34 @@ function rolled(msg){
  if(!t||!pc(t)||(msg.speaker.actor&&t.actor.id!==msg.speaker.actor)||!t.actor.testUserPermission(user,"OWNER"))return;
  const total=msg.rolls?.[0]?.total,p=center(t),ids=owners(t);
  if(!Number.isFinite(total))return;
- change(s,(list,alerts)=>{
+ change(s,async(list,alerts)=>{
   let dirty=false;
   for(const w of list){
-   if(w.state!=="armed"||!sameLevel(s,w,t.level?.id??t.level))continue;
+   const rescue=w.state==="hanging";
+   if((w.state!=="armed"&&!rescue)||!sameLevel(s,w,t.level?.id??t.level))continue;
+   if(rescue&&(!attempt||s.tokens.get(w.target)?.actor?.id===t.actor.id))continue;
+   if(attempt?.state&&attempt.state!==w.state)continue;
    if(!attempt){
-    if(detects(w,p,units(s),skill,total)&&reveal(w,ids)){
+    if(detects(w,p,units(s),skill,total)&&reveal(w,ids,t)){
      dirty=true;ui.notifications.info(t.name+" spotted "+w.name+" ("+total+").");
     }
     continue;
    }
-   if(w.id!==attempt.id||(!user.isGM&&!w.seen.includes(user.id))||!inReach(t,w))continue;
+   if(held(t)||w.id!==attempt.id||(!rescue&&!user.isGM&&!w.seen.includes(user.id))||!inReach(t,w))continue;
    const {method}=attempt,ability=msg.system.ability;
    if(method==="tools"&&(msg.system.tool!=="thief"||ability!=="dex"||!tools(t.actor)))continue;
    if(method==="arcana"&&(skill!=="arc"||ability!=="int"))continue;
    if(method==="dispel"&&(!t.actor.items.some(dispel)||ability!==t.actor.spellcastingAbility))continue;
    const result=outcome(w,method,total);
    if(!result)continue;
-   if(result!=="failed")w.state=result;
+   if(rescue){
+    const safe=result==="disarmed";
+    await release(w,s,safe);
+    alerts.push(t.name+(safe?" safely lowered the captive.":" failed the rescue. The captive fell."));
+    dirty=true;continue;
+   }
+   if(result==="triggered")await activate(w,t);
+   else if(result==="disarmed")w.state=result;
    alerts.push(t.name+" attempted "+w.name+" ("+total+") - "+result+".");
    dirty=true;
   }
@@ -134,27 +176,32 @@ async function playCue(path){
  }
 }
 function bindSound(_event,app){
- const root=app.element,input=root.querySelector('input[name="sound"]');
- root.querySelector("[data-browse-sound]").onclick=()=>{
+ const root=app.element;
+ bindSettings(root);
+ for(const name of ["sound","triggerSound"]){
+ const input=root.querySelector('input[name="'+name+'"]');
+ root.querySelector('[data-browse-sound="'+name+'"]').onclick=()=>{
   new foundry.applications.apps.FilePicker.implementation({
    type:"audio",current:input.value,callback:path=>{input.value=path;}
   }).render(true);
  };
- root.querySelector("[data-preview-sound]").onclick=()=>playCue(input.value);
+ root.querySelector('[data-preview-sound="'+name+'"]').onclick=()=>playCue(input.value);
+ }
 }
 async function attempt(w){
  const tokens=canvas.tokens.controlled.filter(o=>o.actor?.isOwner&&pc(o.document));
  if(tokens.length!==1)return ui.notifications.warn("Select one player character.");
  const t=tokens[0].document,a=t.actor;
+ if(held(t))return guard(t);
  if(!inReach(t,w))return ui.notifications.warn("Move within 5 ft of the anchor.");
  if(!game.users.activeGM)return ui.notifications.warn("A GM must be online.");
  const spell=a.items.find(dispel);
  const method=await dialog(w.magic?"Magical tripwire":"Mechanical tripwire",
-  "<p>"+esc(t.name)+" &mdash; Disarm at the anchor?</p>",w.magic?
+  "<p>"+esc(t.name)+(w.state==="hanging"?" &mdash; Release the captive? A failed check drops them "+Number(w.height)+" ft.":" &mdash; Disarm at the anchor?")+"</p>",w.magic?
   [{action:"arcana",label:"Intelligence (Arcana)"},...(spell?[{action:"dispel",label:"Cast Dispel Magic"}]:[])]:
   [{action:"tools",label:"Dexterity (Thieves' Tools)"}]);
- if(!method||!inReach(t,w)||!wires(t.parent).some(x=>x.id===w.id&&x.state==="armed"&&visible(x)))return;
- const data={speaker:ChatMessage.getSpeaker({token:t,actor:a}),flags:{[ID]:{tripwireAttempt:{scene:t.parent.id,token:t.id,id:w.id,method}}}};
+ if(!method||!inReach(t,w)||!wires(t.parent).some(x=>x.id===w.id&&x.state===w.state&&visible(x)))return;
+ const data={speaker:ChatMessage.getSpeaker({token:t,actor:a}),flags:{[ID]:{tripwireAttempt:{scene:t.parent.id,token:t.id,id:w.id,method,state:w.state}}}};
  const config={options:{chooseAbility:false}};
  if(method==="tools"){
   if(!tools(a))return ui.notifications.warn("Thieves' tools are required.");
@@ -187,19 +234,37 @@ function paint(){
   const color=w.state==="disarmed"?"#70d7b3":w.state==="triggered"?"#ff6856":"#ffcc52";
   const group=document.createElementNS(layer.namespaceURI,"g");
   const line='x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'"';
-  group.innerHTML='<line '+line+' stroke="#101923" stroke-width="5"/><line '+line+' stroke="#b9c9d1" stroke-width="2.5"/><line '+line+' stroke="#52616d" stroke-width="2" stroke-dasharray="3 5"/>'+
+  group.innerHTML='<line '+line+' stroke="#101923" stroke-width="5"/><line '+line+' stroke="#554d46" stroke-width="2.5"/><line '+line+' stroke="#282322" stroke-width="2" stroke-dasharray="3 5"/>'+
    '<circle cx="'+b.x+'" cy="'+b.y+'" r="4" fill="#8796a3" stroke="#111"/>'+
    '<g transform="translate('+((a.x+b.x)/2)+' '+((a.y+b.y)/2)+')"><path d="M0 -14L14 10H-14Z" fill="'+color+'" stroke="#101923" stroke-width="2"/><path d="M0 -6V2M0 4V7" stroke="#101923" stroke-width="3"/></g>'+
    '<g transform="translate('+a.x+' '+a.y+')"><rect x="-16" y="-16" width="32" height="32" rx="5" fill="#132739" stroke="'+color+'" stroke-width="2"/>'+
    '<g fill="'+color+'">'+Array.from({length:8},(_,i)=>'<rect x="-2" y="-12" width="4" height="6" transform="rotate('+i*45+')"/>').join("")+
    '<circle r="9"/></g><circle r="4" fill="#132739"/></g>';
+  if(w.state==="hanging"&&!isLifting(w.id)){
+   const victim=canvas.scene.tokens.get(w.target);
+   const pos=victim&&mapToClient(canvas,center(victim));
+   if(pos&&(game.user.isGM||(!victim.hidden&&victim.object?.visible!==false))){
+    const cord=document.createElementNS(layer.namespaceURI,"g");
+    cord.setAttribute("transform","translate("+pos.x+" "+pos.y+") scale("+(canvas.scene.grid.size*(canvas.stage?.scale?.x??1)/100)+")");
+    cord.innerHTML='<ellipse cy="56" rx="36" ry="10" fill="#000" opacity=".36"/>'+knot();
+    layer.append(cord);
+   }
+  }
+  if(pulses.has(w.id)){
+   const symbol=group.querySelector?.("g");
+   if(symbol){
+    const inner=document.createElementNS(layer.namespaceURI,"g");
+    inner.innerHTML=symbol.innerHTML;symbol.replaceChildren(inner);warning(inner);
+   }
+   pulses.delete(w.id);
+  }
   if(w!==drawing&&!drawing){
    const anchor=group.lastElementChild;
    anchor.style.cssText="pointer-events:all;cursor:pointer";
    const title=document.createElementNS(layer.namespaceURI,"title");
    title.textContent=game.user.isGM?w.name+" - "+w.state:"Disarm tripwire";
    anchor.append(title);
-   anchor.addEventListener("click",e=>{e.stopPropagation();(game.user.isGM?edit(canvas.scene,w):attempt(w)).catch(report);});
+   anchor.addEventListener("click",e=>{e.stopPropagation();(game.user.isGM&&!preview().length?edit(canvas.scene,w):attempt(w)).catch(report);});
   }
   layer.append(group);
  }
@@ -238,19 +303,29 @@ function draw(s,settings){
  ui.notifications.info("Click the anchor, then the far end, or drag between them. Esc cancels.");
 }
 async function edit(s,w){
+ if(w?.state==="hanging"){
+  const result=await dialog("Rope snare","<p>Captured at "+Number(w.height)+" ft above the starting elevation.</p>",[{action:"lower",label:"Lower safely"}]);
+  if(result==="lower")await change(s,async list=>{
+   const current=list.find(x=>x.id===w.id&&x.state==="hanging"&&x.target===w.target);
+   if(!current)return false;
+   await release(current,s,true);return true;
+  });
+  return;
+ }
  const v=w??{name:"Tripwire "+(wires(s).length+1),passiveRange:15,activeRange:15,passiveDC:15,activeDC:15,disarmDC:15,dispelDC:15,sound:CONFIG.sounds?.notification??""};
  const field=(label,html)=>'<div class="form-group"><label>'+label+'</label>'+html+'</div>';
  const number=(label,key)=>field(label,'<input type="number" required min="0" name="'+key+'" value="'+v[key]+'">');
- const content=field("Name",'<input name="label" required maxlength="70" value="'+esc(v.name)+'">')+
+ const audio=(label,key)=>field(label,'<div class="form-fields"><input type="text" name="'+key+'" value="'+esc(v[key]??"")+'" placeholder="'+(key==="sound"?"Silent":"Use reveal sound")+'"><button type="button" data-browse-sound="'+key+'" title="Browse audio"><i class="fas fa-folder-open"></i></button><button type="button" data-preview-sound="'+key+'" title="Preview sound"><i class="fas fa-play"></i></button></div>');
+ const content='<div style="max-height:60vh;overflow:auto;padding-right:8px">'+field("Name",'<input name="label" required maxlength="70" value="'+esc(v.name)+'">')+
   field("Type",'<select name="kind"><option value="mechanical">Mechanical</option><option value="magic" '+(v.magic?"selected":"")+'>Magical</option></select>')+
   number("Passive range (ft)","passiveRange")+number("Passive Perception DC","passiveDC")+
   number("Active range (ft)","activeRange")+number("Perception / Investigation DC","activeDC")+
   number("Disarm DC","disarmDC")+number("Dispel Magic DC","dispelDC")+
   field("Trigger on failed attempt",'<input type="checkbox" name="onFail" '+(v.onFail?"checked":"")+'>')+
-  field("Reveal &amp; trigger sound",'<div class="form-fields"><input type="text" name="sound" value="'+esc(v.sound??"")+'" placeholder="Silent"><button type="button" data-browse-sound title="Browse audio"><i class="fas fa-folder-open"></i></button><button type="button" data-preview-sound title="Preview sound"><i class="fas fa-play"></i></button></div>');
+  audio("Reveal sound","sound")+audio("Trigger sound","triggerSound")+settingsHTML(v,field,esc)+'</div>';
  const result=await dialog("Tripwire"+(w?" - "+w.state:""),content,[
   {action:"save",label:w?"Save":"Draw Tripwire",callback:(_e,b)=>{
-   const f=new FormData(b.form),settings={name:f.get("label").trim()||"Tripwire",magic:f.get("kind")==="magic",onFail:f.has("onFail"),sound:safeShopAudioPath(b.form.elements.sound.value)};
+   const f=new FormData(b.form),settings={...readSettings(f),name:f.get("label").trim()||"Tripwire",magic:f.get("kind")==="magic",onFail:f.has("onFail"),sound:safeShopAudioPath(b.form.elements.sound.value)};
    for(const k of ["passiveRange","activeRange","passiveDC","activeDC","disarmDC","dispelDC"])settings[k]=Number(f.get(k));
    return settings;
   }},...(w?[{action:"reset",label:"Rearm & Hide"},{action:"delete",label:"Delete"}]:[])],bindSound);
@@ -259,9 +334,9 @@ async function edit(s,w){
  if(result==="delete"&&!await foundry.applications.api.DialogV2.confirm({window:{title:"Delete tripwire"},content:"<p>Remove "+esc(w.name)+"?</p>",rejectClose:false}))return;
  await change(s,list=>{
   const i=list.findIndex(x=>x.id===w.id);
-  if(i<0)return false;
+  if(i<0||list[i].state==="hanging")return false;
   if(result==="delete")list.splice(i,1);
-  else Object.assign(list[i],result==="reset"?{state:"armed",seen:[]}:result);
+  else Object.assign(list[i],result==="reset"?{state:"armed",seen:[],spotted:[],target:null}:result);
   return true;
  });
  scan(s);
@@ -275,15 +350,35 @@ export async function configureTraps(){
  if(id&&canvas.scene===s)return edit(s,list.find(w=>w.id===id));
 }
 
+const pulses=new Set(),masked=new WeakSet();
+function mask(tile){
+ if(!tile?.document?.flags?.[ID]?.tripwire||!tile.mesh)return;
+ if(!game.user.isGM||preview().length){
+  if(tile.mesh.renderable)masked.add(tile.mesh);
+  tile.mesh.renderable=false;
+ }else if(masked.delete(tile.mesh))tile.mesh.renderable=true;
+}
+Hooks.on("refreshTile",mask);
+Hooks.on("drawTile",mask);
+Hooks.on("controlToken",()=>{
+ if(game.user.isGM&&canvas.ready)queueMicrotask(()=>{if(canvas.ready)refresh(canvas.scene,false);});
+});
 let known=new Set(),armed=new Set();
 function refresh(s,notify){
  const here=wires(s).filter(w=>sameLevel(s,w,canvas.level?.id));
+ for(const w of here)mask(s.tiles.get(w.id)?.object);
  const found=here.filter(visible);
- const triggered=here.filter(w=>w.state==="triggered"&&armed.has(w.id));
+ const triggered=here.filter(w=>["triggered","hanging"].includes(w.state)&&armed.has(w.id));
  armed=new Set(here.filter(w=>w.state==="armed").map(w=>w.id));
  redraw();
- if(notify)for(const w of triggered)void playCue(w.sound);
- if(notify&&!game.user.isGM)for(const w of found)if(!known.has(w.id)){
+ if(notify)for(const w of triggered){
+  void playCue(w.triggerSound||w.sound);
+  animateTrap(w,s,redraw);
+ }
+ if(notify&&(!game.user.isGM||preview().length))for(const w of found){
+  if(w.state==="armed"&&!known.has(w.id))pulses.add(w.id);
+ }
+ if(notify&&!game.user.isGM)for(const w of found)if(w.state==="armed"&&!known.has(w.id)){
   ui.notifications.warn("Tripwire detected!");
   void playCue(w.sound);
  }
@@ -299,7 +394,7 @@ Hooks.on("canvasReady",()=>{
   if(canvas.scene===s){refresh(s,false);scan(s);}
  });
 });
-Hooks.on("canvasTearDown",()=>{drawing?.stop();cancelAnimationFrame(frame);frame=null;layer?.remove();layer=null;known.clear();armed.clear();});
+Hooks.on("canvasTearDown",()=>{drawing?.stop();cancelAnimationFrame(frame);frame=null;layer?.remove();layer=null;known.clear();armed.clear();pulses.clear();clearTrapAnimations();});
 Hooks.on("canvasPan",()=>{if(layer||drawing)redraw();});
 for(const hook of ["createTile","updateTile","deleteTile"])Hooks.on(hook,tile=>{
  if(tile.parent===canvas.scene&&tile.flags?.[ID]?.tripwire)refresh(tile.parent,true);

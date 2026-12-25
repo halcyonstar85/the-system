@@ -1,0 +1,98 @@
+import {safeShopAudioPath} from "./shop-sounds.mjs";
+
+const abilities={str:"Strength",dex:"Dexterity",con:"Constitution",int:"Intelligence",wis:"Wisdom",cha:"Charisma"};
+const kinds={alert:"Alert only",logs:"Swinging logs",spikes:"Spring spike frame",snare:"Rope snare"};
+const damageTypes="bludgeoning piercing slashing acid cold fire force lightning necrotic poison psychic radiant thunder".split(" ");
+const options=(items,value)=>Object.entries(items).map(([id,label])=>'<option value="'+id+'" '+(value===id?"selected":"")+'>'+label+'</option>').join("");
+export function settingsHTML(v,field,esc){
+ const select=(label,name,choices,value)=>field(label,'<select name="'+name+'">'+options(choices,value)+'</select>');
+ const num=(label,key,val)=>field(label,'<input type="number" name="'+key+'" min="1" value="'+Number(v[key]??val)+'">');
+ const formula=(label,key)=>field(label,'<input type="text" name="'+key+'" value="'+esc(v[key]??"")+'" placeholder="None">');
+ return select("Trigger", "payload",kinds,v.payload??"alert")+
+ '<div data-impact>'+
+ select("Avoidance save","save",abilities,v.save??"dex")+num("Save DC","saveDC",13)+
+ '<div data-rope>'+num("Lift height (ft)","height",20)+'</div>'+
+ formula("Hit damage","damage")+select("Damage type","damageType",Object.fromEntries(damageTypes.map(k=>[k,k])),v.damageType)+
+ select("On hit","condition",{none:"None",poisoned:"Poisoned",bleeding:"Bleeding",blinded:"Blinded",stunned:"Stunned",prone:"Prone"},v.condition??"none")+
+ '<div data-secondary>'+select("Resist effect","resist",{none:"No save",...abilities},v.resist??"con")+num("Effect DC","effectDC",12)+
+ formula("Extra damage on effect","extra")+'</div></div>';
+}
+export function bindSettings(root){
+ const kind=root.querySelector('[name="payload"]');
+ if(!kind?.addEventListener)return;
+ const field=k=>root.querySelector('[name="'+k+'"]');
+ function show(){
+  root.querySelector("[data-impact]").hidden=kind.value==="alert";
+  root.querySelector("[data-rope]").hidden=kind.value!=="snare";
+  root.querySelector("[data-secondary]").hidden=field("condition").value==="none";
+ }
+ kind.addEventListener("change",()=>{
+  const spikes=kind.value==="spikes";
+  field("damage").value=["alert","snare"].includes(kind.value)?"":"2d6";
+  field("damageType").value=spikes?"piercing":"bludgeoning";
+  show();
+ });
+ field("condition").addEventListener("change",show);
+ show();
+}
+export function readSettings(f){
+ const out={};
+ for(const key of ["payload","save","condition","resist","damageType"])out[key]=f.get(key)??"";
+ for(const key of ["saveDC","height","effectDC"])out[key]=Math.max(1,Math.floor(Number(f.get(key))||1));
+ for(const key of ["damage","extra"]){
+  const value=String(f.get(key)??"").trim();
+  if(value&&!Roll.validate(value))throw Error("Invalid trap damage formula: "+value);
+  out[key]=value;
+ }
+ out.triggerSound=safeShopAudioPath(f.get("triggerSound"));
+ return out;
+}
+export const fallDice=feet=>Math.max(0,Math.min(20,Math.floor(feet/10)));
+async function save(t,ability,dc,label){
+ const rolls=await t.actor.rollSavingThrow({ability},{configure:false},{data:{speaker:ChatMessage.getSpeaker({token:t}),flavor:label+" - "+abilities[ability]+" save DC "+dc}});
+ const total=(Array.isArray(rolls)?rolls[0]:rolls)?.total;
+ if(!Number.isFinite(total))throw Error("Trap save could not be resolved.");
+ return total>=dc;
+}
+async function damage(t,formula,type,label){
+ if(!formula)return;
+ const roll=await new Roll(formula,t.actor.getRollData()).evaluate();
+ await roll.toMessage({speaker:ChatMessage.getSpeaker({token:t}),flavor:label+" ("+type+")"});
+ if(roll.total>0)await t.actor.applyDamage([{value:roll.total,type,properties:new Set()}]);
+}
+export async function strike(w,t){
+ w.state="triggered";w.target=t.id;
+ if(!w.payload||w.payload==="alert")return "";
+ const label=kinds[w.payload];
+ if(await save(t,w.save,w.saveDC,label))return " Avoided.";
+ if(w.payload==="snare"){
+  w.base=Number(t.elevation??0);
+  if(!await t.update({elevation:w.base+w.height},{systemRope:true}))throw Error("Could not lift token.");
+  w.state="hanging";
+ }
+ await damage(t,w.damage,w.damageType,label);
+ if(w.condition&&w.condition!=="none"&&(w.resist==="none"||!await save(t,w.resist,w.effectDC,label+" effect"))){
+  if(w.condition==="bleeding"){
+   if(!t.actor.effects.some(e=>e.flags?.["the-system"]?.trapBleed)){
+    await t.actor.createEmbeddedDocuments("ActiveEffect",[{name:"Bleeding",img:"icons/svg/blood.svg",flags:{"the-system":{trapBleed:true}}}]);
+   }
+  }else await t.actor.toggleStatusEffect(w.condition,{active:true});
+  await damage(t,w.extra,w.condition==="poisoned"?"poison":w.condition==="bleeding"?"slashing":w.damageType,label+" effect");
+ }
+ return w.state==="hanging"?" Snared.":" Hit.";
+}
+export const lowering=new WeakSet();
+export async function release(w,s,safe){
+ const t=s.tokens.get(w.target);
+ if(!t){w.state="disarmed";return;}
+ const dice=fallDice(t.elevation-w.base);
+ lowering.add(t);
+ try{
+  if(!await t.update({elevation:w.base},{systemRope:true,animate:safe}))throw Error("Could not lower token.");
+ }finally{lowering.delete(t);}
+ w.state="disarmed";
+ if(!safe&&dice){
+  await damage(t,dice+"d6","bludgeoning","Fall");
+  await t.actor.toggleStatusEffect("prone",{active:true});
+ }
+}
