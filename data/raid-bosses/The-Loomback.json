@@ -1,0 +1,747 @@
+{
+  "name": "The Loomback",
+  "type": "npc",
+  "img": "systems/dnd5e/tokens/beast/GiantSpider.webp",
+  "flags": {
+    "the-system": {
+      "raidBoss": true,
+      "raidBossId": "loomback"
+    }
+  },
+  "prototypeToken": {
+    "name": "The Loomback",
+    "actorLink": false,
+    "width": 2,
+    "height": 2,
+    "texture": {
+      "src": "systems/dnd5e/tokens/beast/GiantSpider.webp",
+      "scaleX": 1.5,
+      "scaleY": 1.5
+    },
+    "ring": {
+      "enabled": false
+    },
+    "disposition": -1,
+    "displayBars": 0,
+    "flags": {
+      "the-system": {
+        "encounterRole": "boss",
+        "raidBoss": true
+      }
+    }
+  },
+  "system": {
+    "source": {
+      "rules": "2014",
+      "custom": "The System • Raid Bosses"
+    },
+    "identifier": "the-loomback",
+    "abilities": {
+      "str": {
+        "value": 18,
+        "proficient": 0
+      },
+      "dex": {
+        "value": 18,
+        "proficient": 0
+      },
+      "con": {
+        "value": 18,
+        "proficient": 1
+      },
+      "int": {
+        "value": 3,
+        "proficient": 0
+      },
+      "wis": {
+        "value": 14,
+        "proficient": 1
+      },
+      "cha": {
+        "value": 6,
+        "proficient": 0
+      }
+    },
+    "attributes": {
+      "ac": {
+        "calc": "natural",
+        "flat": 16
+      },
+      "hp": {
+        "value": 120,
+        "max": 120,
+        "formula": "12d10 + 54"
+      },
+      "movement": {
+        "walk": 35,
+        "climb": 40,
+        "units": "ft",
+        "ignoredDifficultTerrain": [
+          "web"
+        ]
+      },
+      "senses": {
+        "blindsight": 10,
+        "darkvision": 60,
+        "units": "ft"
+      }
+    },
+    "skills": {
+      "ste": {
+        "value": 2
+      },
+      "prc": {
+        "value": 1
+      }
+    },
+    "traits": {
+      "size": "lg"
+    },
+    "resources": {
+      "legact": {
+        "max": 2,
+        "spent": 0
+      },
+      "legres": {
+        "max": 1,
+        "spent": 0
+      },
+      "lair": {
+        "value": true,
+        "initiative": 20,
+        "inside": true
+      }
+    },
+    "details": {
+      "type": {
+        "value": "beast",
+        "subtype": "Raid Boss"
+      },
+      "cr": 5,
+      "biography": {
+        "value": "<h2>Raid Boss • The Loomback</h2><p>Four optimized level 3 divers. Run alone. Put two crossing strips of web on the floor and leave clear lanes along the edges. Each 5-foot web square has AC 10 and 5 HP, vulnerability to fire and immunity to poison and psychic damage. Web is difficult terrain.</p><p>Open with Cocoon Drop over the back line. Reel a diver into the circle, leaving a clear route out. Alternate with Weaver’s Reach. Split attacks and use Skitter to reach the ceiling between turns. At 60 HP resolve Redline Molt once.</p><p>In lair, spend up to 3 legendary actions per round, one option at the end of another creature’s turn. Refresh at the start of the spider’s turn. No legendary or lair actions while incapacitated. Two legendary resistances per day. Resolve movement, conditions, silk and delayed damage manually.</p>"
+      }
+    }
+  },
+  "items": [
+    {
+      "name": "Spider Climb",
+      "img": "icons/creatures/invertebrates/spider-pink-purple.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>The Loomback climbs walls and crosses ceilings hands-free without a check.</p>"
+        },
+        "activities": {}
+      }
+    },
+    {
+      "name": "Web Sense & Web Walker",
+      "img": "icons/creatures/webs/web-thin-pruple.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>It ignores web movement penalties and pinpoints creatures touching the same continuous web. Once on its turn it has advantage on one attack against such a creature. Burning or cutting a connecting square breaks the link.</p>"
+        },
+        "activities": {}
+      }
+    },
+    {
+      "name": "Redline Molt",
+      "img": "icons/commodities/materials/material-webbing.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>Once, immediately after damage first leaves it at 1–60 HP, the shell splits. End any grapple or restraint on it and let it move up to 15 feet without provoking. Until death, it can use Silk Snare in place of Rake during Multiattack. Its spinnerets glow red before each lair action.</p>"
+        },
+        "activities": {}
+      }
+    },
+    {
+      "name": "Multiattack",
+      "img": "icons/skills/melee/blade-tips-triple-steel.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>Make one Bite and one Rake against different targets. After Redline Molt, Silk Snare can replace Rake, still targeting a different creature.</p>"
+        },
+        "activities": {
+          "Loom000000000004": {
+            "_id": "Loom000000000004",
+            "type": "utility",
+            "name": "Multiattack",
+            "img": "icons/skills/melee/blade-tips-triple-steel.webp",
+            "activation": {
+              "type": "action",
+              "value": 1
+            },
+            "range": {
+              "units": "self"
+            },
+            "target": {
+              "affects": {
+                "type": "self",
+                "count": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Bite",
+      "img": "icons/creatures/invertebrates/spider-mandibles-brown.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>One creature within 5 feet. On a hit, deal 1d8 + 4 piercing and 1d6 poison damage.</p>"
+        },
+        "activities": {
+          "Loom000000000005": {
+            "_id": "Loom000000000005",
+            "type": "attack",
+            "name": "Bite",
+            "img": "icons/creatures/invertebrates/spider-mandibles-brown.webp",
+            "activation": {
+              "type": "action",
+              "value": 1
+            },
+            "range": {
+              "value": "5",
+              "units": "ft"
+            },
+            "target": {
+              "affects": {
+                "type": "creature",
+                "count": "1"
+              }
+            },
+            "attack": {
+              "ability": "dex",
+              "type": {
+                "value": "melee",
+                "classification": "weapon"
+              }
+            },
+            "damage": {
+              "includeBase": false,
+              "onSave": "half",
+              "parts": [
+                {
+                  "number": 1,
+                  "denomination": 8,
+                  "bonus": "4",
+                  "types": [
+                    "piercing"
+                  ]
+                },
+                {
+                  "number": 1,
+                  "denomination": 6,
+                  "bonus": "",
+                  "types": [
+                    "poison"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Rake",
+      "img": "icons/creatures/claws/claw-talons-yellow-red.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>One creature within 10 feet takes 1d8 + 4 slashing damage on a hit.</p>"
+        },
+        "activities": {
+          "Loom000000000006": {
+            "_id": "Loom000000000006",
+            "type": "attack",
+            "name": "Rake",
+            "img": "icons/creatures/claws/claw-talons-yellow-red.webp",
+            "activation": {
+              "type": "action",
+              "value": 1
+            },
+            "range": {
+              "value": "10",
+              "units": "ft"
+            },
+            "target": {
+              "affects": {
+                "type": "creature",
+                "count": "1"
+              }
+            },
+            "attack": {
+              "ability": "dex",
+              "type": {
+                "value": "melee",
+                "classification": "weapon"
+              }
+            },
+            "damage": {
+              "includeBase": false,
+              "onSave": "half",
+              "parts": [
+                {
+                  "number": 1,
+                  "denomination": 8,
+                  "bonus": "4",
+                  "types": [
+                    "slashing"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Silk Snare",
+      "img": "icons/creatures/webs/web-spider-pink.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>One Large or smaller creature within 60 feet must succeed on a DC 14 Dexterity save or be restrained until the end of the Loomback’s next turn. An adjacent creature or the victim can use an action to tear it open (DC 12 Strength check). The silk can also be destroyed (AC 10, 5 HP, vulnerable to fire, immune to psychic and poison).</p>"
+        },
+        "activities": {
+          "Loom000000000007": {
+            "_id": "Loom000000000007",
+            "type": "save",
+            "name": "Silk Snare",
+            "img": "icons/creatures/webs/web-spider-pink.webp",
+            "activation": {
+              "type": "action",
+              "value": 1
+            },
+            "range": {
+              "value": "60",
+              "units": "ft"
+            },
+            "target": {
+              "affects": {
+                "type": "creature",
+                "count": "1"
+              }
+            },
+            "save": {
+              "ability": [
+                "dex"
+              ],
+              "dc": {
+                "calculation": "",
+                "formula": "14"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Legendary Resistance",
+      "img": "icons/equipment/shield/targe-steel-blue.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>When the Loomback fails a save, it can succeed instead. A silver knot on its back snaps each time.</p>"
+        },
+        "activities": {
+          "Loom000000000008": {
+            "_id": "Loom000000000008",
+            "type": "utility",
+            "name": "Legendary Resistance",
+            "img": "icons/equipment/shield/targe-steel-blue.webp",
+            "activation": {
+              "type": "special",
+              "value": 1
+            },
+            "range": {
+              "units": "self"
+            },
+            "target": {
+              "affects": {
+                "type": "self",
+                "count": "1"
+              }
+            },
+            "consumption": {
+              "targets": [
+                {
+                  "type": "attribute",
+                  "target": "resources.legres.value",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Skitter",
+      "img": "icons/creatures/amphibians/treefrog-underneath-teal.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>Use after another creature’s turn. Move up to 20 feet without provoking opportunity attacks, including along walls and ceilings.</p>"
+        },
+        "activities": {
+          "Loom000000000009": {
+            "_id": "Loom000000000009",
+            "type": "utility",
+            "name": "Skitter",
+            "img": "icons/creatures/amphibians/treefrog-underneath-teal.webp",
+            "activation": {
+              "type": "legendary",
+              "value": 1
+            },
+            "range": {
+              "units": "self"
+            },
+            "target": {
+              "affects": {
+                "type": "self",
+                "count": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Reel In",
+      "img": "icons/creatures/abilities/tail-swipe-green.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>Use after another creature’s turn. One creature touching web within 40 feet must succeed on a DC 14 Strength save or slide up to 15 feet toward the Loomback along the ground.</p>"
+        },
+        "activities": {
+          "Loom000000000010": {
+            "_id": "Loom000000000010",
+            "type": "save",
+            "name": "Reel In",
+            "img": "icons/creatures/abilities/tail-swipe-green.webp",
+            "activation": {
+              "type": "legendary",
+              "value": 1
+            },
+            "range": {
+              "value": "40",
+              "units": "ft"
+            },
+            "target": {
+              "affects": {
+                "type": "creature",
+                "count": "1"
+              }
+            },
+            "save": {
+              "ability": [
+                "str"
+              ],
+              "dc": {
+                "calculation": "",
+                "formula": "14"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Venom Spur",
+      "img": "icons/skills/toxins/symbol-poison-drop-skull-green.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>Use after another creature’s turn. Strike one creature within 10 feet for 2d6 + 4 piercing damage on a hit.</p>"
+        },
+        "activities": {
+          "Loom000000000011": {
+            "_id": "Loom000000000011",
+            "type": "attack",
+            "name": "Venom Spur",
+            "img": "icons/skills/toxins/symbol-poison-drop-skull-green.webp",
+            "activation": {
+              "type": "legendary",
+              "value": 2
+            },
+            "range": {
+              "value": "10",
+              "units": "ft"
+            },
+            "target": {
+              "affects": {
+                "type": "creature",
+                "count": "1"
+              }
+            },
+            "attack": {
+              "ability": "dex",
+              "type": {
+                "value": "melee",
+                "classification": "weapon"
+              }
+            },
+            "damage": {
+              "includeBase": false,
+              "onSave": "half",
+              "parts": [
+                {
+                  "number": 2,
+                  "denomination": 6,
+                  "bonus": "4",
+                  "types": [
+                    "piercing"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Weaver’s Reach",
+      "img": "icons/commodities/materials/material-webbing.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>Initiative 20, losing ties. Choose one lair action and never repeat on consecutive rounds. Lay a 30-foot by 5-foot line of web on the ground within 60 feet. It is difficult terrain until the next lair action. One creature on the line must save against Silk Snare. On a failure, the same duration and escape options apply as for Silk Snare. Use this roll for that DC 14 Dexterity save.</p>"
+        },
+        "activities": {
+          "Loom000000000012": {
+            "_id": "Loom000000000012",
+            "type": "save",
+            "name": "Weaver’s Reach",
+            "img": "icons/commodities/materials/material-webbing.webp",
+            "activation": {
+              "type": "lair",
+              "value": 1
+            },
+            "range": {
+              "value": "60",
+              "units": "ft"
+            },
+            "target": {
+              "affects": {
+                "type": "creature",
+                "count": "1"
+              }
+            },
+            "save": {
+              "ability": [
+                "dex"
+              ],
+              "dc": {
+                "calculation": "",
+                "formula": "14"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Trip the Threads",
+      "img": "icons/creatures/webs/web-thin-pruple.webp",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>Initiative 20, losing ties. Choose one lair action and never repeat on consecutive rounds. Up to two grounded creatures within 60 feet must each succeed on a DC 14 Strength save or fall prone and slide 10 feet toward a web of the Loomback’s choice.</p>"
+        },
+        "activities": {
+          "Loom000000000013": {
+            "_id": "Loom000000000013",
+            "type": "save",
+            "name": "Trip the Threads",
+            "img": "icons/creatures/webs/web-thin-pruple.webp",
+            "activation": {
+              "type": "lair",
+              "value": 1
+            },
+            "range": {
+              "value": "60",
+              "units": "ft"
+            },
+            "target": {
+              "affects": {
+                "type": "creature",
+                "count": "2"
+              }
+            },
+            "save": {
+              "ability": [
+                "str"
+              ],
+              "dc": {
+                "calculation": "",
+                "formula": "14"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Cocoon Drop",
+      "img": "icons/svg/explosion.svg",
+      "type": "feat",
+      "system": {
+        "source": {
+          "rules": "2014",
+          "custom": "The System • Raid Bosses"
+        },
+        "type": {
+          "value": "monster"
+        },
+        "description": {
+          "value": "<p>Initiative 20, losing ties. Choose one lair action and never repeat on consecutive rounds. Mark a 10-foot-radius circle within 60 feet. A swollen sac creaks overhead. At initiative 20 next round, before the new action, roll this save for everyone still inside (including the spider). DC 14 Dexterity, 3d6 bludgeoning, half on success. Destroying its tether (AC 11, 6 HP, vulnerable to fire, immune to poison and psychic) cancels the drop. Roll only at impact.</p>"
+        },
+        "activities": {
+          "Loom000000000014": {
+            "_id": "Loom000000000014",
+            "type": "save",
+            "name": "Cocoon Drop",
+            "img": "icons/svg/explosion.svg",
+            "activation": {
+              "type": "lair",
+              "value": 1
+            },
+            "range": {
+              "value": "60",
+              "units": "ft"
+            },
+            "target": {
+              "affects": {
+                "type": "creature",
+                "count": "1"
+              }
+            },
+            "save": {
+              "ability": [
+                "dex"
+              ],
+              "dc": {
+                "calculation": "",
+                "formula": "14"
+              }
+            },
+            "damage": {
+              "includeBase": false,
+              "onSave": "half",
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "bonus": "",
+                  "types": [
+                    "bludgeoning"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}
