@@ -47,7 +47,14 @@ function projection(canvas,view){
  return {matrix,rect,width,height};
 }
 export function mapToClient(canvas,point,view=canvasView(canvas)){
- const t=projection(canvas,view);
+ return projectPoint(canvas,point,projection(canvas,view));
+}
+// Reuse the same canvas bounds for all coordinates in a single overlay frame.
+export function frameProjector(canvas){
+ const t=projection(canvas,canvasView(canvas));
+ return point=>projectPoint(canvas,point,t);
+}
+function projectPoint(canvas,point,t){
  try{if(t&&typeof t.matrix.apply==="function"){const p=t.matrix.apply(point);if(finite(p))return {x:t.rect.left+p.x*t.rect.width/t.width,y:t.rect.top+p.y*t.rect.height/t.height};}}catch{}
  try{const p=canvas.clientCoordinatesFromCanvas(point);if(finite(p))return p;}catch{}
  return null;

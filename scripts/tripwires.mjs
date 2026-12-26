@@ -1,6 +1,6 @@
 import {cell,bounds,contains,togglePlate,canReachControl,nearPlate,entries,volley,paintPlates,animatePlates} from "./pressure-plates.mjs";
 import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "./tripwire-rules.mjs";
-import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
+import {canvasView,mapToClient,frameProjector,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
 import {squareEnd,inside,crossesPit,rimDistance,pathNearPit,pitAppearance,fallInto,canAssist,climb,pitForm,bindPit,readPit,restorePits,coverMaterials,canFly,escapePit} from "./pitfalls.mjs";
 import {canReload,kitName,skillName,reloadFields,bindReload,reloadSettings,supplies,spendRope} from "./trap-reload.mjs";
@@ -8,7 +8,18 @@ import {canReload,kitName,skillName,reloadFields,bindReload,reloadSettings,suppl
 import {autoRearms,resetAfterTrigger,settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
 import {animateTrap,clearTrapAnimations,isLifting,knot,warning,snappedLine,snapDuration,wireWarning} from "./trap-visuals.mjs";
 const ID="the-system",KEY="tripwires";
-const wires=s=>Array.from(s?.tiles??[],wireFromTile).filter(Boolean);
+// Only retain the viewed scene. Other scenes may change while no canvas is mounted.
+let indexedScene,index=new Map(),snapshot;
+function wires(s){
+ if(!s||s!==indexedScene)return Array.from(s?.tiles??[],wireFromTile).filter(Boolean);
+ return snapshot??=Array.from(index.values());
+}
+function indexScene(s){
+ indexedScene=null;index.clear();snapshot=null;
+ if(!s)return;
+ for(const w of wires(s))index.set(w.id,w);
+ indexedScene=s;
+}
 const gm=()=>game.user.isGM&&(!game.users.activeGM||game.users.activeGM.id===game.user.id);
 function sameLevel(s,w,level){
  const levels=s.tiles.get(w.id)?.levels;
@@ -95,15 +106,18 @@ const tools=a=>a.items.some(i=>i.type==="tool"&&(i.system.type?.baseItem==="thie
 const dispel=i=>i.type==="spell"&&(i.system.identifier==="dispel-magic"||/^dispel magic$/i.test(i.name));
 const report=e=>{console.error(ID,"Tripwire",e);ui.notifications.error(e.message);};
 let chain=Promise.resolve();
-function change(s,fn){
+function change(s,fn,include){
  chain=chain.then(async()=>{
   if(!gm())return;
-  const before=wires(s),list=structuredClone(before),alerts=[];
+  const all=wires(s),before=include?all.filter(include):all;
+  if(include&&!before.length)return;
+  const list=structuredClone(before),alerts=[];
   let refund;
   if(!await fn(list,alerts,undo=>{refund=undo;}))return;
   const updates=[],removed=[],resets=[];
+  const byId=new Map(list.map(w=>[w.id,w]));
   for(const old of before){
-   const next=list.find(x=>x.id===old.id);
+   const next=byId.get(old.id);
    if(!next){removed.push(old.id);continue;}
    // Broadcast resolved wire hits before resetting so clients can animate the impact.
    const reset={...next};
@@ -184,6 +198,25 @@ function reveal(w,ids,t){
  if(next.length===w.seen.length)return false;
  w.seen=next;return true;
 }
+// Broad phase only. Exact segment tests still decide crossings and discoveries.
+function movementFilter(t,path,passive){
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+ for(const p of path){
+  left=Math.min(left,p.x);right=Math.max(right,p.x);
+  top=Math.min(top,p.y);bottom=Math.max(bottom,p.y);
+ }
+ const scale=units(t.parent);
+ return w=>{
+  if(w.state!=="armed")return false;
+  const r=(passive>=w.passiveDC?w.passiveRange/scale:0)+1e-6;
+  const overlaps=(a,b)=>Math.min(a.x,b.x)<=right+r&&Math.max(a.x,b.x)>=left-r&&
+   Math.min(a.y,b.y)<=bottom+r&&Math.max(a.y,b.y)>=top-r;
+  if(overlaps(w.a,w.b))return true;
+  if(!w.controlBox)return false;
+  const box={x:w.a.x+w.controlBox.x,y:w.a.y+w.controlBox.y};
+  return overlaps(box,box);
+ };
+}
 function checkMovement(t,m){
  const s=t.parent;
  if(!gm()||!creature(t)||!wires(s).length)return;
@@ -195,12 +228,12 @@ function checkMovement(t,m){
  if(!pc(t)&&!ids.length&&!m)return;
  const passive=skill?.passive?.value??skill?.passive??(Number.isFinite(skill?.total)?10+skill.total:undefined);
  return change(s,async(list,alerts)=>{
-  let dirty=false;
+  let dirty=false,blocked=held(t);
   for(const w of list){
    if(!sameLevel(s,w,t.level?.id??t.level))continue;
    if(w.kind==="plate"){
     if(w.state!=="armed")continue;
-    const hits=m&&!held(t)?entries(w,path):0;
+    const hits=m&&!blocked?entries(w,path):0;
     if(hits){
      await firePlates(w,t,hits,alerts,true);dirty=true;
     }else if((pc(t)||ids.length)&&passive>=w.passiveDC&&nearPlate(w,path,w.passiveRange/units(s))){
@@ -211,7 +244,7 @@ function checkMovement(t,m){
    if(w.kind==="pit"){
     if(w.state!=="armed")continue;
     const stop=path.at(-1);
-    if(!stop||list.some(x=>x.victims?.some(v=>v.id===t.id)||(x.state==="hanging"&&x.target===t.id)))continue;
+    if(!stop||blocked)continue;
     if(m&&inside(w,stop)&&(!m.origin||m.origin.x!==m.destination?.x||m.origin.y!==m.destination?.y)){
      w.state="open";
      const opened=await s.updateEmbeddedDocuments("Tile",[{_id:w.id,...pitAppearance(w),["flags."+ID+".tripwire.state"]:"open"}]);
@@ -220,6 +253,7 @@ function checkMovement(t,m){
      await new Promise(resolve=>setTimeout(resolve,450));
      dirty=true;
      try{alerts.push(t.name+await fallInto(w,t,chooseMode,path));}catch(error){report(error);}
+     blocked=!!w.victims?.some(v=>v.id===t.id);
     }else if((pc(t)||ids.length)&&passive>=w.passiveDC&&pathNearPit(w,path,w.passiveRange/units(s))){
      dirty=reveal(w,ids,t)||dirty;
     }
@@ -228,15 +262,15 @@ function checkMovement(t,m){
    if(w.state!=="armed")continue;
    const result=inspectPath(w,path,units(s),passive);
    if(result==="triggered"){
-    if(held(t)||list.some(x=>(x.state==="hanging"&&x.target===t.id)||x.victims?.some(v=>v.id===t.id)))continue;
-    const detail=await activate(w,t);dirty=true;alerts.push(t.name+" triggered "+w.name+" on "+s.name+"."+detail);
+    if(blocked)continue;
+    const detail=await activate(w,t);blocked=w.state==="hanging";dirty=true;alerts.push(t.name+" triggered "+w.name+" on "+s.name+"."+detail);
     ui.notifications.warn(alerts.at(-1));
    }else if(result==="found"&&(pc(t)||ids.length)&&reveal(w,ids,t)){
     dirty=true;ui.notifications.info(t.name+" spotted "+w.name+" (passive Perception).");
    }
   }
   return dirty;
- });
+ },movementFilter(t,path,passive));
 }
 function scan(s){
  if(gm()&&wires(s).length)for(const t of s.tokens)checkMovement(t);
@@ -477,7 +511,7 @@ async function assistPit(w){
  if(victim)await ChatMessage.create({speaker:ChatMessage.getSpeaker({token:t}),content:esc(t.name)+" lowers a rope.",
   flags:{[ID]:{ropeRequest:{scene:t.parent.id,token:t.id,id:w.id,action:"climb",victim}}}});
 }
-function paintPit(w,a,b){
+function paintPit(w,a,b,project){
  const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),width=Math.abs(a.x-b.x),height=Math.abs(a.y-b.y);
  const open=w.state==="open",manage=game.user.isGM&&!preview().length&&!(open&&canvas.tokens?.controlled?.some(o=>w.victims.some(v=>v.id===o.document.id)));
  const g=document.createElementNS(layer.namespaceURI,"g");
@@ -491,7 +525,7 @@ function paintPit(w,a,b){
   for(const v of w.victims){
    const t=canvas.scene.tokens.get(v.id);
    if(!t||(!game.user.isGM&&(t.hidden||!t.object?.visible)))continue;
-   const p=mapToClient(canvas,center(t)),bottom=mapToClient(canvas,{x:center(t).x,y:t.y+t.height*canvas.scene.grid.size});
+   const p=project(center(t)),bottom=project({x:center(t).x,y:t.y+t.height*canvas.scene.grid.size});
    if(!p||!bottom)continue;
    const badge=document.createElementNS(layer.namespaceURI,"g");
    badge.setAttribute("transform","translate("+p.x+" "+bottom.y+")");
@@ -509,26 +543,34 @@ function paintPit(w,a,b){
  }
  layer.append(g);
 }
-let layer,frame,drawing;
-function paint(){
- layer?.remove();layer=null;
+let layer,frame,drawing,baseView,needsPaint=false;
+function paint(panOnly){
  if(!canvas.ready)return;
+ const project=frameProjector(canvas);
+ const origin=project({x:0,y:0}),axis=project({x:100,y:100});
+ const view=origin&&axis&&{x:origin.x,y:origin.y,dx:axis.x-origin.x,dy:axis.y-origin.y,level:canvas.level?.id};
+ if(panOnly&&layer&&view&&baseView&&baseView.level===view.level&&
+    Math.abs(view.dx-baseView.dx)<1e-7&&Math.abs(view.dy-baseView.dy)<1e-7){
+  layer.style.transform="translate("+ (view.x-baseView.x)+"px,"+(view.y-baseView.y)+"px)";
+  return;
+ }
+ baseView=view;
+ layer?.remove();layer=null;
  const list=wires(canvas.scene).filter(w=>visible(w)&&sameLevel(canvas.scene,w,canvas.level?.id));
  if(drawing?.a)list.push(drawing);
  if(!list.length)return;
  layer=document.createElementNS("http://www.w3.org/2000/svg","svg");
  layer.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50;overflow:hidden";
- document.body.append(layer);
  for(const w of list){
-  const a=mapToClient(canvas,w.a),b=mapToClient(canvas,w.b);
+  const a=project(w.a),b=project(w.b);
   if(!a||!b)continue;
   if(w.kind==="plate"){
    const gmEdit=game.user.isGM&&!preview().length;
    const click=!drawing&&(gmEdit||w.state==="armed")?()=> (gmEdit?edit(canvas.scene,w):attempt(w)).catch(report):null;
-   paintPlates(layer,w,p=>mapToClient(canvas,p),click,pulses.delete(w.id)?warning:null);
+   paintPlates(layer,w,project,click,pulses.delete(w.id)?warning:null);
    continue;
   }
-  if(w.kind==="pit"){paintPit(w,a,b);continue;}
+  if(w.kind==="pit"){paintPit(w,a,b,project);continue;}
   const color=w.state==="disarmed"?"#70d7b3":broken(w)?"#ff6856":"#ffcc52";
   const group=document.createElementNS(layer.namespaceURI,"g");
   const line='x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'"';
@@ -541,7 +583,7 @@ function paint(){
    '<circle r="9"/></g><circle r="4" fill="#132739"/></g>';
   if(w.state==="hanging"&&!isLifting(w.id)){
    const victim=canvas.scene.tokens.get(w.target);
-   const pos=victim&&mapToClient(canvas,center(victim));
+   const pos=victim&&project(center(victim));
    if(pos&&(game.user.isGM||(!victim.hidden&&victim.object?.visible!==false))){
     const cord=document.createElementNS(layer.namespaceURI,"g");
     cord.setAttribute("transform","translate("+pos.x+" "+pos.y+") scale("+(canvas.scene.grid.size*(canvas.stage?.scale?.x??1)/100)+")");
@@ -581,9 +623,11 @@ function paint(){
    requestAnimationFrame(recoil);
   }
  }
+ document.body.append(layer);
 }
-function redraw(){
- if(!frame)frame=requestAnimationFrame(()=>{frame=null;paint();});
+function redraw(panOnly=false){
+ if(panOnly!==true)needsPaint=true;
+ if(!frame)frame=requestAnimationFrame(()=>{frame=null;const full=needsPaint;needsPaint=false;paint(!full);});
 }
 function draw(s,settings){
  drawing?.stop();
@@ -800,6 +844,7 @@ const positions=new WeakMap();
 function remember(t){positions.set(t,{x:t.x,y:t.y});}
 Hooks.on("canvasReady",()=>{
  const s=canvas.scene;
+ indexScene(s);
  for(const t of s.tokens)remember(t);
  refresh(s,false);
  const level=canvas.level;
@@ -810,10 +855,17 @@ Hooks.on("canvasReady",()=>{
   if(canvas.scene===s){refresh(s,false);scan(s);}
  });
 });
-Hooks.on("canvasTearDown",()=>{drawing?.stop();cancelAnimationFrame(frame);frame=null;layer?.remove();layer=null;known.clear();armed.clear();pending.clear();snaps.clear();pulses.clear();clearTrapAnimations();});
-Hooks.on("canvasPan",()=>{if(layer||drawing)redraw();});
+Hooks.on("canvasTearDown",()=>{indexScene(null);baseView=null;needsPaint=false;drawing?.stop();cancelAnimationFrame(frame);frame=null;layer?.remove();layer=null;known.clear();armed.clear();pending.clear();snaps.clear();pulses.clear();clearTrapAnimations();});
+Hooks.on("canvasPan",()=>{if(layer||drawing)redraw(true);});
 for(const hook of ["createTile","updateTile","deleteTile"])Hooks.on(hook,tile=>{
- if(tile.parent===canvas.scene&&tile.flags?.[ID]?.tripwire)refresh(tile.parent,true);
+ if(tile.parent!==canvas.scene)return;
+ const w=hook==="deleteTile"?null:wireFromTile(tile);
+ if(!w&&!tile.flags?.[ID]?.tripwire&&!index.has(tile.id))return;
+ if(indexedScene===tile.parent){
+  if(w)index.set(tile.id,w);else index.delete(tile.id);
+  snapshot=null;
+ }
+ refresh(tile.parent,true);
 });
 const moved=new WeakMap();
 Hooks.on("moveToken",(t,m)=>{
