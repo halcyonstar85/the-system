@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {readCreature} from "../scripts/material-origins.mjs";
+import {creatureProgressionTheme,progressionRewardEligible} from "../scripts/progression-loot.mjs";
+import {builtinProfile,resolveBestiary,creatureKey} from "../scripts/harvest-bestiary.mjs";
+import {lootProfile} from "../scripts/corpse-loot-tables.mjs";
+const boss=JSON.parse(readFileSync(new URL("../data/raid-bosses/The-Loomback.json",import.meta.url)));
+const theme=info=>creatureProgressionTheme(info).label;
+const monster=(type,identifier,items=[])=>({name:"Nameless",system:{details:{type,cr:5},identifier},items});
+const renamed={...boss,name:"Ash",items:[]};
+const info=readCreature(renamed);
+const crystal={type:"consumable",flags:{"the-system":{consumable:{kind:"ascension",key:"ranger:swarmkeeper",name:"Swarmkeeper",tier:"rare",cls:"ranger"}}}};
+assert.equal(info.name,"Ash");
+assert.equal(info.type,"beast");
+assert(progressionRewardEligible(info,"boss","ascension",crystal));
+assert(!progressionRewardEligible(info,"normal","ascension",crystal));
+for(const doc of [boss,renamed,monster({value:"beast",subtype:"Spider"}),monster("Beast (Arachnid)"),monster("monstrosity","phase-spider"),monster("beast","named",[{name:"Web Sense"},{name:"Web Walker"}]),{actor:monster("beast"),baseActor:renamed}]){
+ const c=readCreature(doc);
+ assert.equal(theme(c),"Spider / ambusher");
+ assert(lootProfile(c).recipes.includes("silk-mantle"));
+ assert(builtinProfile(c).silk||builtinProfile(c).profile.silk);
+}
+assert.equal(theme({name:"Spider",type:"undead"}),"Undead");
+assert.equal(theme({name:"Wizard",type:"beast"}),"Primal hunter");
+assert.equal(theme({name:"Giant Spider",type:"beast"}),"Spider / ambusher");
+assert(!lootProfile({name:"Spider",type:"humanoid"}).recipes.includes("silk-mantle"));
+assert.equal(readCreature({name:"Ancient Red Dragon",system:{details:{type:"undead"}}}).type,"undead");
+assert.equal(theme(readCreature(monster("dragon"))),"Draconic");
+assert.equal(resolveBestiary(info,{}, {overrides:{[creatureKey(info)]:{hide:1}}}).kind,"GM override");
+console.log("Type, family, boss, crystal, recipe, harvest, and override checks passed.");

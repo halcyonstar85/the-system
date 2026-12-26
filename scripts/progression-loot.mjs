@@ -1,3 +1,4 @@
+import {lootIdentity} from "./loot-identity.mjs";
 import {BOSS_VISION_KEY,bossVisionBook} from "./hunting-rules.mjs";
 import {normalizeRarity} from "./item-rarity-frame.mjs";
 const ID="the-system";
@@ -77,12 +78,13 @@ const themes={
  general:theme("Martial adventurer","fighter rogue","fighting|interception|crusher|piercer|slasher|skill expert|steady aim|fancy footwork|master of tactics|squire|knight","champion|battle master|thief|scout")
 };
 export function creatureProgressionTheme(info){
- const type=String(info?.type??"").toLowerCase(),name=String(info?.name??"").toLowerCase();
- // Creature identity overrides broad type where the name clearly identifies a role.
+ const type=String(info?.type??"").trim().toLowerCase(),name=lootIdentity(info);
+ // Specific creature types win. Refine broad families before falling back to roles.
  if(type==="dragon")return themes.dragon;
  if(/\b(?:drider|spider|ettercap|scorpion)\b/.test(name))return themes.spider;
  if(type==="undead"||type==="fiend"||type==="celestial"||type==="construct"||type==="aberration"||type==="plant"||type==="ooze"||type==="fey"||type==="elemental"||type==="giant")return themes[type];
  if(/\b(?:shark|kraken|merfolk|sahuagin|merrow|sea serpent|aboleth|water weird|sea hag|water elemental|octopus|aquatic)\b/.test(name))return themes.aquatic;
+ if(type==="beast"||type==="monstrosity")return themes.beast;
  if(/\b(?:assassin|thief|spy|rogue|cutpurse|bandit|pirate|ninja)\b/.test(name))return themes.rogue;
  if(/\b(?:wizard|mage|archmage|sorcerer|spellcaster|arcanist|warlock|witch|cult fanatic)\b/.test(name))return themes.wizard;
  if(/\b(?:priest|cleric|paladin|acolyte|healer|templar)\b/.test(name))return themes.priest;
@@ -90,7 +92,6 @@ export function creatureProgressionTheme(info){
  if(/\b(?:bard|minstrel|performer)\b/.test(name))return themes.bard;
  if(/\b(?:ranger|scout|hunter|archer|tracker)\b/.test(name))return themes.hunter;
  if(/\b(?:knight|soldier|warrior|guard|gladiator|veteran|berserker|orc|hobgoblin|fighter)\b/.test(name))return themes.martial;
- if(type==="beast"||type==="monstrosity")return themes.beast;
  return themes.general;
 }
 const canonicalName=s=>String(s??"").replace(/\s*\((?:PHB|SRD|2014|XGtE|TCoE|SCAG|MPMM|DMG|Legacy)\)\s*$/i,"").replace(/^(?:the |path of the |path of |college of |circle of the |circle of |way of the |way of |oath of the |oath of |school of )/i,"").replace(/ (?:domain|patron|origin)$/i,"").trim();

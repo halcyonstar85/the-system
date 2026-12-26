@@ -1,3 +1,4 @@
+import {lootIdentity} from "./loot-identity.mjs";
 import {readCreature,sourceMaterial} from "./material-origins.mjs";
 import {MATERIAL_TIERS,rarityForMaterialLevel} from "./harvesting-foundation.mjs";
 import {edibleProfile} from "./edible-materials.mjs";
@@ -47,15 +48,16 @@ function dragonProfile(info){
  return common;
 }
 export function builtinProfile(info){
+ const identity=lootIdentity(info);
  if(info.type==="dragon")return {kind:"Family",profile:dragonProfile(info)};
- if(/\bdrider\b/i.test(info.name))return {kind:"Individual",profile:{driderchitin:row("rare",1,6,65),silkgland:one("rare",30),dridervenom:row("rare",1,2,45),umbral:one("epic",15)}};
+ if(/\bdrider\b/i.test(identity))return {kind:"Individual",profile:{driderchitin:row("rare",1,6,65),silkgland:one("rare",30),dridervenom:row("rare",1,2,45),umbral:one("epic",15)}};
  // Name matches are restricted to compatible creature types, to avoid e.g. humanoid Wolf cultists.
  if(!["humanoid","celestial","fiend","fey","aberration","undead","construct","elemental","ooze","plant"].includes(info.type)){
-  const match=profiles.slice(0,21).find(([re])=>re.test(info.name));if(match){const profile=clone(match[1]);if(/\bowlbear\b/i.test(info.name))profile.feather=ordinary(2);if(/\bscorpion\b/i.test(info.name))profile.venom=one("uncommon",45);return {kind:"Individual / family",profile};}
+  const match=profiles.slice(0,21).find(([re])=>re.test(identity));if(match){const profile=clone(match[1]);if(/\bowlbear\b/i.test(identity))profile.feather=ordinary(2);if(/\bscorpion\b/i.test(identity))profile.venom=one("uncommon",45);return {kind:"Individual / family",profile};}
  }
- const match=profiles.slice(21).find(([re])=>re.test(info.name));
+ const match=profiles.slice(21).find(([re])=>re.test(identity));
  if(match)return {kind:"Family",profile:clone(match[1])};
- if(info.type==="aberration"){const m=profiles[17];if(m[0].test(info.name))return {kind:"Individual",profile:clone(m[1])};}
+ if(info.type==="aberration"){const m=profiles[17];if(m[0].test(identity))return {kind:"Individual",profile:clone(m[1])};}
  return null;
 }
 // Upgrade ordinary anatomy to the creature's material band, preserving named

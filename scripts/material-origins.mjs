@@ -1,3 +1,4 @@
+import {creatureMetadata} from "./loot-identity.mjs";
 import {MATERIAL_TIERS,rarityForMaterialLevel} from "./harvesting-foundation.mjs";
 import {creatureSize} from "./harvest-claims.mjs";
 import {enrichMaterial,materialFamilies} from "./material-families.mjs";
@@ -31,11 +32,11 @@ export function readCreature(doc){
  const actor=doc?.actor??doc,base=doc?.baseActor??actor?.baseActor,live=actor?.system?.details??{},raw=actor?._source?.system?.details??{},original=base?.system?.details??{};
  const names=[actor?.name,actor?._source?.name,base?.name,doc?.name].map(cleanName).filter(Boolean),name=names[0]??"";
  const namedDragon=names.find(n=>dragonAge(n)),age=dragonAge(namedDragon??name);
- const type=age?"dragon":parseType(live.type)||parseType(raw.type)||parseType(original.type);
+ const type=parseType(live.type)||parseType(raw.type)||parseType(original.type)||(age?"dragon":"");
  const candidates=[live.cr,raw.cr,original.cr,live.challengeRating,raw.challengeRating,original.challengeRating].map(readCR).filter(x=>x!==null);
  const cr=candidates.find(n=>n>0)??candidates[0]??null;
  const size=creatureSize(actor?.system?.traits?.size??actor?._source?.system?.traits?.size??base?.system?.traits?.size);
- return {name:name||namedDragon||"",type,cr,dragonAge:age,size};
+ return {name:name||namedDragon||"",type,cr,dragonAge:type==="dragon"?age:"",size,...creatureMetadata(actor,base,type)};
 }
 export function tierForCR(cr){return rarityForMaterialLevel(numericCR(cr));}
 const labels={meat:"Meat",liver:"Liver",organ:"Organ",blood:"Blood",horn:"Horn",claw:"Claw",fur:"Fur",feather:"Feathers",gland:"Gland",hide:"Hide",bone:"Bone",tooth:"Fang",scale:"Scales",chitin:"Chitin",silk:"Silk",venom:"Venom Sac",elemental:"Elemental Essence",spectral:"Spectral Essence",radiant:"Radiant Essence",infernal:"Ichor",psychic:"Psychic Residue",fey:"Glamour Dust",gel:"Gel",sap:"Sap",spore:"Spores",scrap:"Scrap",gear:"Gear",core:"Power Core"};

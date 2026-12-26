@@ -1,3 +1,4 @@
+import {lootIdentity} from "./loot-identity.mjs";
 import {searchQuality} from "./party-investigation.mjs";
 import {normalizeRarity} from "./item-rarity-frame.mjs";
 import {recipeSource} from "./recipe-knowledge.mjs";
@@ -42,7 +43,7 @@ const pick=(a,rng)=>a[Math.floor(rng()*a.length)];
 const shuffle=(a,rng)=>{const out=[...a];for(let i=out.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[out[i],out[j]]=[out[j],out[i]];}return out;};
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 export function lootProfile(info){
- const key=Object.hasOwn(LOOT_PROFILES,info.type)?info.type:"fallback",p=LOOT_PROFILES[key],name=String(info.name??"").toLowerCase();
+ const key=Object.hasOwn(LOOT_PROFILES,info.type)?info.type:"fallback",p=LOOT_PROFILES[key],name=lootIdentity(info);
  let mats=[...p.mats],recipes=[...p.recipes],items=[...p.items];
  if(key==="construct"&&/flesh|clay|stone|wood|straw/.test(name))mats=["core","relic","crystal","gem"];
  if(/drider|spider/.test(name))recipes.push("widow","silk-mantle","cloak");
@@ -54,7 +55,7 @@ const recipeThemes={
  cooking:["humanoid","giant","fey"],blacksmithing:["humanoid","giant","construct"],alchemy:["humanoid","plant","ooze","fiend","monstrosity"],enchanting:["celestial","fiend","aberration","elemental","construct","fey","dragon"],leatherworking:["humanoid","monstrosity","dragon","giant"],tailoring:["humanoid","fey","monstrosity"],archaeology:["undead","construct","humanoid"]
 };
 export function themedRecipeDrops(info,recipes){
- const band=lootBand(info.cr),type=lootProfile(info).key,name=String(info.name??"").toLowerCase();
+ const band=lootBand(info.cr),type=lootProfile(info).key,name=lootIdentity(info);
  return Object.entries(recipes).filter(([id,r])=>{
   if(recipeSource(r)!=="drop"||lootTier(recipeDropTier(r))>band||lootTier(r.output?.system?.rarity)>band)return false;
   if(r.lootThemes)return r.lootThemes.includes(type)||r.lootThemes.some(t=>name.includes(t));
