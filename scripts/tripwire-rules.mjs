@@ -33,6 +33,12 @@ export function outcome(wire,method,total){
 
 export function tileData(w,level){
  const {a,b,id,...config}=w;
+ if(w.kind==="plate"){
+  return {name:w.name,x:(a.x+b.x)/2,y:(a.y+b.y)/2,width:b.x-a.x,height:b.y-a.y,
+   rotation:0,anchorX:.5,anchorY:.5,hidden:true,locked:true,
+   ...(level?.id?{levels:[level.id],elevation:level.elevation?.bottom??0}:{}),
+   texture:{src:"modules/the-system/assets/pit-cover.svg"},flags:{"the-system":{tripwire:config}}};
+ }
  if(w.kind==="pit"){
   const size=Math.round(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y)));
   return {name:w.name,x:Math.round(Math.min(a.x,b.x))+size/2,y:Math.round(Math.min(a.y,b.y))+size/2,width:size,height:size,
@@ -51,9 +57,9 @@ export function tileData(w,level){
 export function wireFromTile(tile){
  const cfg=tile.flags?.["the-system"]?.tripwire;
  if(!cfg)return null;
- if(cfg.kind==="pit"){
+ if(cfg.kind==="pit"||cfg.kind==="plate"){
   // Legacy traps stored the outline's top-left at the artwork's center.
-  const offset=cfg.pitOrigin==="center"?0.5:0;
+  const offset=cfg.kind==="plate"||cfg.pitOrigin==="center"?0.5:0;
   const x=tile.x-tile.width*offset,y=tile.y-tile.height*offset;
   return {...cfg,id:tile.id,a:{x,y},b:{x:x+tile.width,y:y+tile.height}};
  }

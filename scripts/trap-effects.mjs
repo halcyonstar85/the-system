@@ -1,6 +1,7 @@
 import {safeShopAudioPath} from "./shop-sounds.mjs";
 
 const abilities={str:"Strength",dex:"Dexterity",con:"Constitution",int:"Intelligence",wis:"Wisdom",cha:"Charisma"};
+export const plateKinds={darts:"Poison darts",blades:"Swinging blades",debris:"Falling debris"};
 const kinds={alert:"Alert only",logs:"Swinging logs",spikes:"Spring spike frame",snare:"Rope snare"};
 const damageTypes="bludgeoning piercing slashing acid cold fire force lightning necrotic poison psychic radiant thunder".split(" ");
 const options=(items,value)=>Object.entries(items).map(([id,label])=>'<option value="'+id+'" '+(value===id?"selected":"")+'>'+label+'</option>').join("");
@@ -8,7 +9,7 @@ export function settingsHTML(v,field,esc){
  const select=(label,name,choices,value)=>field(label,'<select name="'+name+'">'+options(choices,value)+'</select>');
  const num=(label,key,val)=>field(label,'<input type="number" name="'+key+'" min="1" value="'+Number(v[key]??val)+'">');
  const formula=(label,key)=>field(label,'<input type="text" name="'+key+'" value="'+esc(v[key]??"")+'" placeholder="None">');
- return select("Trigger", "payload",kinds,v.payload??"alert")+
+ return select("Trigger", "payload",v.kind==="plate"?plateKinds:kinds,v.payload??"alert")+
  '<div data-impact>'+
  select("Avoidance save","save",abilities,v.save??"dex")+num("Save DC","saveDC",13)+
  '<div data-rope>'+num("Lift height (ft)","height",20)+
@@ -31,7 +32,8 @@ export function bindSettings(root){
  kind.addEventListener("change",()=>{
   const spikes=kind.value==="spikes";
   field("damage").value=["alert","snare"].includes(kind.value)?"":"2d6";
-  field("damageType").value=spikes?"piercing":"bludgeoning";
+  if(kind.value in plateKinds)field("condition").value=kind.value==="darts"?"poisoned":"none";
+  field("damageType").value=kind.value==="blades"?"slashing":spikes||kind.value==="darts"?"piercing":"bludgeoning";
   show();
  });
  field("condition").addEventListener("change",show);
