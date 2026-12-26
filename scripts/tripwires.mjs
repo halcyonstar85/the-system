@@ -151,7 +151,6 @@ async function askMode({name,flavor,assisted}){
  return foundry.applications.api.DialogV2.wait({
   window:{title:"Trap | "+esc(name)},position:{width:470},
   content:"<p><strong>"+esc(flavor)+"</strong></p>"+
-   (/poison/i.test(flavor)?"<p>Choose Advantage if you have Dwarven Resilience or another applicable poison defense.</p>":"")+
    (assisted?"<p>Help grants advantage. Choose Normal if disadvantage cancels it.</p>":""),
   buttons:modes.map(action=>({action,label:action[0].toUpperCase()+action.slice(1),default:action===(assisted?"advantage":"normal")})),
   rejectClose:false,close:()=>null
