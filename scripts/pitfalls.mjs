@@ -1,4 +1,4 @@
-import {save,damage,secondaryEffect,fallDice,lowering} from "./trap-effects.mjs";
+import {rearmField,save,damage,secondaryEffect,fallDice,lowering} from "./trap-effects.mjs";
 import {supplies} from "./trap-reload.mjs";
 import {distance,crosses} from "./tripwire-rules.mjs";
 import {inventorySupplyAvailable} from "./inventory-storage.mjs";
@@ -162,7 +162,7 @@ export function pitForm(v,field,esc){
  return '<div style="max-height:60vh;overflow:auto;padding-right:8px">'+input("Name","name","Pitfall")+
   num("Passive range (ft)","passiveRange",15)+num("Passive Perception DC","passiveDC",15)+
   num("Active range (ft)","activeRange",15)+num("Perception / Investigation DC","activeDC",15)+
-  num("Dexterity save DC","saveDC",13)+num("Depth (ft)","depth",10)+num("Cover Survival DC","coverDC",15)+
+  num("Dexterity save DC","saveDC",13)+num("Depth (ft)","depth",10)+num("Cover Survival DC","coverDC",15)+rearmField(v,field)+
   select("Bottom","bottom",{empty:"Empty",spikes:"Spikes",snakes:"Snakes"},"empty")+
   '<div data-hazard><div data-spikes>'+select("Piercing per 10 ft (min. 1 die)","spikeDie",{4:"1d4",6:"1d6",8:"1d8",10:"1d10",12:"1d12"},6)+'</div>'+
   '<div data-snakes>'+input("Bite damage","bite","1d4")+'</div>'+
@@ -182,7 +182,7 @@ export function bindPit(_e,app){
  condition.onchange=show;show();
 }
 export function readPit(f){
- const out={kind:"pit",damageType:"piercing"};
+ const out={kind:"pit",autoRearm:f.has("autoRearm"),damageType:"piercing"};
  for(const k of ["depth","passiveRange","passiveDC","activeRange","activeDC","saveDC","effectDC","spikeDie","coverDC"])out[k]=Math.max(1,Number(f.get(k))||1);
  for(const k of ["name","bottom","condition","resist","bite","extra"])out[k]=String(f.get(k)??"").trim();
  out.name||="Pitfall";

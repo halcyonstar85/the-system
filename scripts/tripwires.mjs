@@ -5,7 +5,7 @@ import {safeShopAudioPath} from "./shop-sounds.mjs";
 import {squareEnd,inside,crossesPit,rimDistance,pathNearPit,pitAppearance,fallInto,canAssist,climb,pitForm,bindPit,readPit,restorePits,coverMaterials,canFly,escapePit} from "./pitfalls.mjs";
 import {canReload,kitName,skillName,reloadFields,bindReload,reloadSettings,supplies,spendRope} from "./trap-reload.mjs";
 
-import {settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
+import {autoRearms,resetAfterTrigger,settingsHTML,bindSettings,readSettings,strike,release,lowering,ropeCheck,cutRope} from "./trap-effects.mjs";
 import {animateTrap,clearTrapAnimations,isLifting,knot,warning,snappedLine,snapDuration,wireWarning} from "./trap-visuals.mjs";
 const ID="the-system",KEY="tripwires";
 const wires=s=>Array.from(s?.tiles??[],wireFromTile).filter(Boolean);
@@ -101,17 +101,28 @@ function change(s,fn){
   const before=wires(s),list=structuredClone(before),alerts=[];
   let refund;
   if(!await fn(list,alerts,undo=>{refund=undo;}))return;
-  const updates=[],removed=[];
+  const updates=[],removed=[],resets=[];
   for(const old of before){
    const next=list.find(x=>x.id===old.id);
    if(!next){removed.push(old.id);continue;}
-   if(JSON.stringify(old)===JSON.stringify(next))continue;
+   // Broadcast resolved wire hits before resetting so clients can animate the impact.
+   const reset={...next};
+   if(resetAfterTrigger(old,reset)){
+    if(next.state==="triggered")resets.push(reset);
+    else Object.assign(next,reset);
+   }else if(JSON.stringify(old)===JSON.stringify(next))continue;
    const {id,a,b,...config}=next;
    updates.push({_id:id,name:next.name,...(next.kind==="pit"?pitAppearance(next):{}),["flags."+ID+".tripwire"]:config});
   }
   if(updates.length){
    try{
     const saved=await s.updateEmbeddedDocuments("Tile",updates);
+    if(resets.length&&saved?.length){
+     await new Promise(resolve=>setTimeout(resolve,snapDuration));
+     const ready=resets.filter(w=>s.tiles.get(w.id)&&wireFromTile(s.tiles.get(w.id))?.state==="triggered");
+     if(gm()&&ready.length)await s.updateEmbeddedDocuments("Tile",ready.map(({id,state,target,helpers,capture,base})=>
+      ({_id:id,["flags."+ID+".tripwire"]:{state,target,helpers,capture,base}})));
+    }
     if(refund&&!saved?.length)throw Error("Reload cancelled. Rope returned.");
    }catch(error){if(refund)await refund();throw error;}
   }
@@ -159,7 +170,7 @@ async function firePlates(w,t,count,alerts,stepped){
   await new Promise(resolve=>setTimeout(resolve,1100));
   const result=await volley(w,targets,chooseMode,report);
   alerts.push(t.name+" triggered "+w.name+". "+result);
-  await setState(w.payload==="blades"?"armed":"triggered");
+  await setState(autoRearms(w)?"armed":"triggered");
  }
 }
 async function activate(w,t){

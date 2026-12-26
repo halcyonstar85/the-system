@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {tileData,wireFromTile} from "../scripts/tripwire-rules.mjs";
 import {cell,bounds,togglePlate,entries,nearPlate} from "../scripts/pressure-plates.mjs";
-import {settingsHTML} from "../scripts/trap-effects.mjs";
+import {pitForm,readPit} from "../scripts/pitfalls.mjs";
+import {autoRearms,resetAfterTrigger,readSettings,settingsHTML} from "../scripts/trap-effects.mjs";
 
 const point=(x,y=50)=>({x,y});
 function trap(payload){
@@ -64,8 +65,26 @@ test("GM resolves each same-level target once per swing and spends single-use tr
   assert.equal(config.state,"triggered");
   assert.deepEqual(rolls,["mover","pc","npc"]);
  }
+ config.state="armed";config.autoRearm=true;rolls.length=0;
+ await cross();
+ assert.equal(config.state,"armed");assert.equal(rolls.length,6);
+ config.payload="blades";config.autoRearm=false;rolls.length=0;
+ await cross();await cross();
+ assert.equal(config.state,"triggered");assert.equal(rolls.length,3);
  config.state="disarmed";rolls.length=0;
  await cross();assert.equal(rolls.length,0);
+ // Exercise the actual scene write path, including the transient sprung state.
+ Object.assign(tile,tileData({a:point(200,0),b:point(200,200),state:"armed",payload:"alert",autoRearm:true,seen:[]}));
+ tile.flags["the-system"].tripwire=config;
+ Object.assign(config,{kind:"wire",state:"armed",payload:"alert",autoRearm:true});
+ const writes=[];
+ scene.updateEmbeddedDocuments=async(_, [patch])=>{
+  Object.assign(config,patch["flags.the-system.tripwire"]);writes.push(config.state);return [tile];
+ };
+ ui.notifications.warn=()=>{};
+ await cross();
+ assert.deepEqual(writes,["sprung","triggered","armed"]);
+ assert.equal(config.target,null);
 });
 
 test("GM drags area and toggles cells before saving",async()=>{
@@ -105,4 +124,26 @@ test("GM drags area and toggles cells before saving",async()=>{
  const w=wireFromTile(tiles[0]);
  assert.deepEqual(w.a,point(10,20));assert.deepEqual(w.b,point(510,220));
  assert.deepEqual(w.plates,trap("darts").plates);
+});
+
+test("automatic rearming respects explicit choices, legacy blades and occupied traps",()=>{
+ const field=(_,html)=>html;
+ assert.match(settingsHTML(trap("blades"),field,String),/name="autoRearm" checked/);
+ assert.match(pitForm({autoRearm:true},field,String),/name="autoRearm" checked/);
+ for(const read of [readPit,readSettings]){
+  assert.equal(read(new Map([["autoRearm","on"]])).autoRearm,true);
+  assert.equal(read(new Map()).autoRearm,false);
+ }
+ assert.equal(autoRearms(trap("darts")),false);
+ const armed={state:"armed",autoRearm:true},wire={...armed,state:"triggered",target:"t"};
+ assert.ok(resetAfterTrigger(armed,wire));
+ assert.equal(wire.target,null);
+ assert.equal(resetAfterTrigger(armed,{...armed,state:"disarmed"}),false);
+ const hanging={...armed,state:"hanging"};
+ assert.equal(resetAfterTrigger(armed,hanging),false);
+ assert.ok(resetAfterTrigger(hanging,{...hanging,state:"disarmed"}));
+ const pit={...armed,kind:"pit",state:"open",victims:[{id:"t"}]};
+ assert.equal(resetAfterTrigger(armed,pit),false);
+ assert.ok(resetAfterTrigger(pit,{...pit,victims:[]}));
+ assert.ok(resetAfterTrigger(armed,{...pit,victims:[]}));
 });

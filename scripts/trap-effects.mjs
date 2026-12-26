@@ -5,11 +5,26 @@ export const plateKinds={darts:"Poison darts",blades:"Swinging blades",debris:"F
 const kinds={alert:"Alert only",logs:"Swinging logs",spikes:"Spring spike frame",snare:"Rope snare"};
 const damageTypes="bludgeoning piercing slashing acid cold fire force lightning necrotic poison psychic radiant thunder".split(" ");
 const options=(items,value)=>Object.entries(items).map(([id,label])=>'<option value="'+id+'" '+(value===id?"selected":"")+'>'+label+'</option>').join("");
+export const autoRearms=w=>w.autoRearm??(w.kind==="plate"&&w.payload==="blades");
+export function rearmField(v,field){
+ return field("Rearm after triggering",'<input type="checkbox" name="autoRearm" '+(autoRearms(v)?"checked":"")+'>');
+}
+export function resetAfterTrigger(old,next){
+ if(!autoRearms(next)||next.kind==="plate")return false;
+ if(next.kind==="pit"){
+  if(next.state!=="open"||next.victims.length||!(old.state==="armed"||old.victims.length))return false;
+  next.state="armed";
+  return true;
+ }
+ if(!(old.state==="armed"&&next.state==="triggered")&&!(old.state==="hanging"&&next.state==="disarmed"))return false;
+ Object.assign(next,{state:"armed",target:null,helpers:[],capture:null,base:null});
+ return true;
+}
 export function settingsHTML(v,field,esc){
  const select=(label,name,choices,value)=>field(label,'<select name="'+name+'">'+options(choices,value)+'</select>');
  const num=(label,key,val)=>field(label,'<input type="number" name="'+key+'" min="1" value="'+Number(v[key]??val)+'">');
  const formula=(label,key)=>field(label,'<input type="text" name="'+key+'" value="'+esc(v[key]??"")+'" placeholder="None">');
- return select("Trigger", "payload",v.kind==="plate"?plateKinds:kinds,v.payload??"alert")+
+ return select("Trigger", "payload",v.kind==="plate"?plateKinds:kinds,v.payload??"alert")+rearmField(v,field)+
  '<div data-impact>'+
  select("Avoidance save","save",abilities,v.save??"dex")+num("Save DC","saveDC",13)+
  '<div data-rope>'+num("Lift height (ft)","height",20)+
@@ -29,7 +44,11 @@ export function bindSettings(root){
   root.querySelector("[data-rope]").hidden=kind.value!=="snare";
   root.querySelector("[data-secondary]").hidden=field("condition").value==="none";
  }
+ const rearm=field("autoRearm");
+ let touched=false;
+ rearm?.addEventListener("change",()=>{touched=true;});
  kind.addEventListener("change",()=>{
+  if(rearm&&!touched&&kind.value in plateKinds)rearm.checked=kind.value==="blades";
   const spikes=kind.value==="spikes";
   field("damage").value=["alert","snare"].includes(kind.value)?"":"2d6";
   if(kind.value in plateKinds)field("condition").value=kind.value==="darts"?"poisoned":"none";
@@ -40,7 +59,7 @@ export function bindSettings(root){
  show();
 }
 export function readSettings(f){
- const out={lowerAbility:f.get("lowerAbility")||"str",lowerDC:Number(f.get("lowerDC"))||15,cutDC:Number(f.get("cutDC"))||15};
+ const out={autoRearm:f.has("autoRearm"),lowerAbility:f.get("lowerAbility")||"str",lowerDC:Number(f.get("lowerDC"))||15,cutDC:Number(f.get("cutDC"))||15};
  for(const key of ["payload","save","condition","resist","damageType"])out[key]=f.get(key)??"";
  for(const key of ["saveDC","height","effectDC"])out[key]=Math.max(1,Math.floor(Number(f.get(key))||1));
  for(const key of ["damage","extra"]){

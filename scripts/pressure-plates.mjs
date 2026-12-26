@@ -1,5 +1,5 @@
 import {distance} from "./tripwire-rules.mjs";
-import {save,damage,secondaryEffect,plateKinds} from "./trap-effects.mjs";
+import {autoRearms,save,damage,secondaryEffect,plateKinds} from "./trap-effects.mjs";
 
 export function cell(p,size,origin){
  return {x:origin.x+Math.floor((p.x-origin.x)/size)*size,y:origin.y+Math.floor((p.y-origin.y)/size)*size};
@@ -36,7 +36,7 @@ export function entries(w,path){
  for(const p of w.plates){
   const a={x:w.a.x+p.x,y:w.a.y+p.y},box=bounds(a,a,w.size);
   for(let i=1;i<path.length;i++)if(enters(path[i-1],path[i],box)){
-   if(w.payload!=="blades")return 1;
+   if(!autoRearms(w))return 1;
    count++;
   }
  }
