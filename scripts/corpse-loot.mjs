@@ -1,3 +1,4 @@
+import {rollReviveCrystal,reviveCrystal} from "./revive-rules.mjs";
 import {packedItemAccess} from "./inventory-storage.mjs";
 import {npcDefeated,visibleNpcToken,corpseChestFloor,corpseParticipantToken} from "./npc-token-state.mjs";
 import {physicalCorpseItem,validCorpseLootRow,sanitizeCorpseLoot} from "./corpse-item-policy.mjs";
@@ -195,6 +196,7 @@ export function createCorpseLoot(api){
     requireAuthority();
     const rows=await generate(info,investigation.total,bestiary,role);requireAuthority();
      rows.push(...guaranteedCorpseItems(corpse.actor));
+    if(rollReviveCrystal(corpse))rows.push({id:uid(),kind:"item",quantity:1,item:reviveCrystal()});
     // A combat catch is a guaranteed bonus fish after defeat, not a second
     // reward at hook time. The existing shared corpse receipt prevents duplicates.
     const fish=flag(corpse,"combatCatchReward");if(fish){const item=api.clean(clone(fish));rows.push({id:uid(),kind:"item",quantity:1,item});}

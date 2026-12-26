@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs>
+ <radialGradient id="sky"><stop stop-color="#15948c"/><stop offset="1" stop-color="#08142a"/></radialGradient>
+ <linearGradient id="gem" x2=".3" y2="1"><stop stop-color="#fffed2"/><stop offset=".55" stop-color="#48f2ca"/><stop offset="1" stop-color="#147599"/></linearGradient>
+</defs>
+<rect width="128" height="128" rx="14" fill="url(#sky)"/>
+<circle cx="64" cy="62" r="47" fill="none" stroke="#cfaa5d" stroke-width="2"/>
+<path fill="#f4ce78" d="M7 36Q19 54 48 56L52 91Q26 92 19 78L36 81Q11 71 10 59L30 67Q9 53 7 36M121 36Q109 54 80 56L76 91Q102 92 109 78L92 81Q117 71 118 59L98 67Q119 53 121 36"/>
+<path fill="url(#gem)" stroke="#fff4bd" stroke-width="3" d="M64 7L92 40 83 89 64 120 45 89 36 40Z"/>
+<path fill="#058191" d="M36 40L52 48 64 120 45 89M92 40L76 48 64 120 83 89"/>
+<path fill="#dffff5" d="M64 7L52 48 36 40M64 7L76 48 92 40"/>
+<path fill="#fff" d="M64 31L69 56 85 61 69 66 64 93 59 66 43 61 59 56Z"/>
+</svg>

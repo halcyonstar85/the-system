@@ -1,3 +1,5 @@
+import {installRevival} from "./revive-crystal.mjs";
+import {deadCharacter,reviveState,costOperation,revivalCleanup} from "./revive-rules.mjs";
 import {nearbyObelisk} from "./inventory-storage.mjs";
 import {conflictingHighSorcery,featureKeys} from "./progression-source-model.mjs";
 import {raiseWindow,registerWindow} from "./window-manager.mjs";
@@ -532,7 +534,7 @@ async function learn(a,item,b){return exclusive(a,async()=>{
  await runSystemAdvancement(M(),manager,{}, {prepare:clone=>{tagNew(clone,prior,"book:"+b.key);writeState(clone,s);consume(clone,item.id);removeSuppressed(clone,s);}});
  }
  });}
-export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);if(["profession","recipe"].includes(p.kind))return game.modules.get(ID).api.useProfessionBook(item);if(p.kind==="rune")return game.modules.get(ID).api.shatterRune(item);throw Error("Unknown progression item.");}
+export async function useProgressionItem(item){const p=item?.getFlag(ID,"consumable");if(!p)return false;const a=item.actor;if(!a?.isOwner)throw Error("Use this item from an owned character inventory.");if(p.kind==="revive")return useReviveCrystal(item);if(p.kind==="ascension")return ascend(a,item,p);if(p.kind==="book")return learn(a,item,p);if(["profession","recipe"].includes(p.kind))return game.modules.get(ID).api.useProfessionBook(item);if(p.kind==="rune")return game.modules.get(ID).api.shatterRune(item);throw Error("Unknown progression item.");}
 
 // SIDE may reconfigure choices, but never replace the original class,
 // ancestry or background documents. Operate exclusively on the staged actor.
@@ -665,25 +667,55 @@ function respecWarning(a,s,plan,k,original,keepSub,existingSub,refund){
  '<div class="ts-respec-ap"><span>AP recovered <b>'+recovered+'</b></span><span>Available AP <b>'+refund+'</b></span></div>'+
  '<p>Proceed with respecialization?</p></div>';
 }
-export async function respec(a){if(!respecReady(a))throw Error("SIDE respecialization has not been authorized.");return exclusive(a,async()=>{
- const s=state(a);if(!respecReady(a))throw Error("SIDE respecialization has not been authorized.");
- const authorization=s.respecAuthorization,originalActor=JSON.stringify(a.toObject());
- const plan=respecPlan(s),k=plan.initial;
- if(!k)throw Error("Original Tower attunement is missing from this older character. Restore the original skill line before respecializing.");
- if(rank(a,k)<1)throw Error("Restore the locked first rank of "+title(k)+" in Progression before respecializing. Its AP is already reserved.");
- const refund=Math.max(0,s.level-1);
- const early=ASC_RANK[k]===1;
- let chosen=null;
- if(early){
- try{chosen=await chooseRespecOrigin(k,s.lines[k]);}
- catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
- plan.retained[k].ascension=chosen.name;plan.retained[k].baseOrigin=chosen.name;
- }
- const existingSub=a.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
- const keepSub=early&&!!existingSub&&sameOrigin(existingSub.name,chosen?.name);
- const replacing=early&&!keepSub;
- const original=skillLineName(k,plan.retained[k].ascension);
- if(!await workflowConfirm("S.I.D.E OVERRIDE AUTHORIZED",respecWarning(a,s,plan,k,original,keepSub,existingSub,refund),{confirmLabel:"Proceed",compact:true,override:true}))return;
+const useReviveCrystal=installRevival(reviveCharacter);
+async function reviveCharacter(a,crystal,check){
+ return exclusive(a,async()=>{
+  const s=state(a),k=initialKey(s);
+  if(!game.user.isActiveGM||!deadCharacter(a)||a.getFlag(ID,"draft")||!progressionMatchesActor(s,a,norm,CLASSES)||!k||rank(a,k)<1)
+   throw Error("A dead, fully initialized System character with their original rank is required.");
+  const next=reviveState(s,k),before=JSON.stringify(a.toObject()),qty=crystal.system.quantity;
+  const sub=a.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
+  const keepSub=ASC_RANK[k]===1&&!!sub;
+  if(ASC_RANK[k]===1&&!keepSub&&s.lines[k].ascension)throw Error("Restore the missing starting subclass before revival.");
+  const {work,cls}=await reverseToFirstRank(a,s,k,keepSub,false,sub,true);
+  const preserved=a.items.filter(i=>i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:")||["equipment","weapon","loot","consumable","container","backpack","tool"].includes(i.type));
+  const missing=preserved.filter(i=>!work.items.has(i.id)).map(i=>i.toObject());
+  if(missing.length)work.updateSource({items:[...work.items.map(i=>i.toObject()),...missing]});
+  work.reset();
+  removeSuppressed(work,next);
+  const patch={"system.details.originalClass":cls.id,"system.details.xp.value":0,
+   "system.attributes.hp.max":null,"system.attributes.hp.temp":0,"system.attributes.hp.tempmax":0,
+   "system.attributes.death.success":0,"system.attributes.death.failure":0};
+  if(Number(a.system.attributes.exhaustion)>=6)patch["system.attributes.exhaustion"]=0;
+  work.updateSource(patch);writeState(work,next);work.reset();
+  const max=work.system.attributes.hp.max;
+  if(!Number.isFinite(max)||max<1||rank(work,k)!==1||ranks(work)!==1||availableAP(work)!==0||
+    work.items.filter(i=>i.type==="subclass").length!==Number(keepSub)||
+    !sameProfessionState(work.getFlag(ID,"professions")??null,a.getFlag(ID,"professions")??null)||
+    preserved.some(i=>!work.items.has(i.id))||!sameProfessionState(state(work),next)||!sameProfessionState(work.getFlag(ID,"progressionBackup"),next))
+   throw Error("Level-one revival could not be verified. No crystal was spent.");
+  work.updateSource({"system.attributes.hp.value":max});
+  const {item,target}=check();
+  if(!game.user.isActiveGM||target.uuid!==a.uuid||item.uuid!==crystal.uuid||item.system.quantity!==qty||JSON.stringify(a.toObject())!==before)
+   throw Error("The character or crystal changed during revival. Please retry.");
+  const operations=[],payer=item.actor,paidId=item.id;
+  if(item.actor.uuid===a.uuid)consume(work,item.id);
+  else operations.push(costOperation(item));
+  const data=work.toObject(),items=data.items;
+  delete data.items;delete data.effects;
+  const keep=new Set(items.map(i=>i._id)),removed=a.items.filter(i=>!keep.has(i.id)).map(i=>i.id);
+  operations.push(...revivalCleanup(a,removed,game.combats));
+  // The crystal, death conditions and progression are submitted in one Foundry batch.
+  await a.performBulkUpdate({operations,actor:data,delete:removed,create:items.filter(i=>!a.items.has(i._id)),
+   item:items.filter(i=>a.items.has(i._id)&&!sameProfessionState(a.items.get(i._id).toObject(),i))},
+   {isAdvancement:true,updateOptions:{diff:false,recursive:false}});
+  if(!sameProfessionState(state(a),next)||rank(a,k)!==1||ranks(a)!==1||availableAP(a)!==0||a.system.attributes.hp.value<=0||
+    (payer.items.get(paidId)?.system.quantity??0)!==qty-1)
+   throw Error("Revival was submitted but could not be verified. Inspect both inventories and the target before retrying.");
+ });
+}
+
+async function reverseToFirstRank(a,s,k,keepSub,replacing,existingSub,revive=false){
  const work=stage(a),{low,high}=initialFeatureIds(a,k,{includeSubclass:keepSub});
  const oldSubGrants=replacing?subclassGrantIds(a,existingSub):new Set();
  const replacedGrant=i=>replacing&&!low.has(i.id)&&(oldSubGrants.has(i.id)||i.getFlag(ID,"progressionSource")==="ascension:"+k);
@@ -691,8 +723,11 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  const root=i=>i.type==="class"&&norm(i.system.identifier??i.name)===k||keepSub&&i.type==="subclass"&&norm(i.system.classIdentifier)===k;
  const protectedFeature=i=>!replacedGrant(i)&&(low.has(i.id)||initialSource(i)&&Number(i.getFlag(ID,"progressionRank"))===1&&!high.has(i.id));
  const removed=i=>{
+ if(revive&&(i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:")))return false;
  if(root(i)||protectedFeature(i))return false;
  if(replacedGrant(i))return true;
+ if(revive&&high.has(i.id))return true;
+ if(revive&&i.type==="spell"&&!i.getFlag(ID,"featSpellSource")&&Number(i.system.level)>1&&initialSource(i))return true;
  if(["class","subclass"].includes(i.type))return true;
  if(initialSource(i)){
  // Legacy grants without a rank tag are removed by native advancement
@@ -706,12 +741,13 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  // Preserve actual low-rank items through reversal of another line/book.
  for(const i of a.items.filter(protectedFeature)){
  const data=i.toObject();data.flags??={};data.flags[ID]??={};
- delete data.flags[ID].bookKey;shared.set(i.id,data);
+ if(!revive)delete data.flags[ID].bookKey;shared.set(i.id,data);
  }
  // A skill book may have replaced a rank-one item. Restore that original
  // document only when its ID is still granted or it was a starting spell.
  for(const data of s.initialFeatures??[]){
  const id=data._id,source=data.flags?.[ID]?.progressionSource;
+ if(revive&&(data.type==="spell"&&Number(data.system?.level)>1))continue;
  if(!id||a.items.has(id)||replacing&&!low.has(id)&&(oldSubGrants.has(id)||source==="ascension:"+k)||!(low.has(id)||data.type==="spell"&&source==="class:"+k))continue;
  const restored=foundry.utils.deepClone(data);delete restored.flags?.[ID]?.bookKey;shared.set(id,restored);
  }
@@ -736,12 +772,35 @@ export async function respec(a){if(!respecReady(a))throw Error("SIDE respecializ
  await reverseTree(work,cls,n,n);
  cls.updateSource({"system.levels":n-1});work.reset();
  }
- for(const i of work.items.filter(i=>i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:"))){
+ if(!revive)for(const i of work.items.filter(i=>i.getFlag(ID,"bookKey")||String(i.getFlag(ID,"progressionSource")??"").startsWith("book:"))){
  if(root(i)||protectedFeature(i)||shared.has(i.id)){const flags=foundry.utils.deepClone(i.flags?.[ID]??{});delete flags.bookKey;i.updateSource({flags:{[ID]:professionFlagDelta(i.flags?.[ID]??{},flags)}},{recursive:true});continue;}
  if(i.hasAdvancement)await reverseTree(work,i,ranks(a));work.items.delete(i.id);work.reset();
  }
  for(const i of work.items.filter(removed))if(!shared.has(i.id))work.items.delete(i.id);
  work.reset();restoreSharedGrants(work,shared);
+ return {work,cls};
+}
+
+export async function respec(a){if(!respecReady(a))throw Error("SIDE respecialization has not been authorized.");return exclusive(a,async()=>{
+ const s=state(a);if(!respecReady(a))throw Error("SIDE respecialization has not been authorized.");
+ const authorization=s.respecAuthorization,originalActor=JSON.stringify(a.toObject());
+ const plan=respecPlan(s),k=plan.initial;
+ if(!k)throw Error("Original Tower attunement is missing from this older character. Restore the original skill line before respecializing.");
+ if(rank(a,k)<1)throw Error("Restore the locked first rank of "+title(k)+" in Progression before respecializing. Its AP is already reserved.");
+ const refund=Math.max(0,s.level-1);
+ const early=ASC_RANK[k]===1;
+ let chosen=null;
+ if(early){
+ try{chosen=await chooseRespecOrigin(k,s.lines[k]);}
+ catch(err){if(err.message==="Character initialization canceled.")return;throw err;}
+ plan.retained[k].ascension=chosen.name;plan.retained[k].baseOrigin=chosen.name;
+ }
+ const existingSub=a.items.find(i=>i.type==="subclass"&&norm(i.system.classIdentifier)===k);
+ const keepSub=early&&!!existingSub&&sameOrigin(existingSub.name,chosen?.name);
+ const replacing=early&&!keepSub;
+ const original=skillLineName(k,plan.retained[k].ascension);
+ if(!await workflowConfirm("S.I.D.E OVERRIDE AUTHORIZED",respecWarning(a,s,plan,k,original,keepSub,existingSub,refund),{confirmLabel:"Proceed",compact:true,override:true}))return;
+ const {work,cls}=await reverseToFirstRank(a,s,k,keepSub,replacing,existingSub);
  s.lines=plan.retained;s.initial=k;s.books=[];s.approved=false;s.respecAuthorization=null;
  work.updateSource({"system.details.originalClass":cls.id});writeState(work,s);work.reset();
  let finished=work;
