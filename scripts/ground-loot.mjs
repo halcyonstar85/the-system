@@ -1,6 +1,25 @@
 import {tileCenter} from "./map-geometry.mjs";
 const ID="the-system";
 const physical=new Set(["weapon","equipment","consumable","tool","loot","container","backpack"]);
+export function dropSource(item,scene,controlled){
+ const sheet=item.actor;
+ const matches=[...scene.tokens].filter(token=>{
+  if(token.hidden||token.actor?.type!=="character"||!token.actor.isOwner)return false;
+  if(sheet.isToken)return token.id===sheet.token?.id&&sheet.token.parent?.id===scene.id;
+  return token.actor.uuid===sheet.uuid||token.actorId===sheet.id;
+ });
+ const chosen=matches.filter(token=>controlled.some(o=>(o.document??o).id===token.id));
+ const selected=chosen.length===1?chosen[0]:matches.length===1?matches[0]:null;
+ if(!selected)throw Error(matches.length?"Select just one matching character token.":"No visible owned token for this character on the current scene.");
+ const actor=selected.actor,source=actor.items.get(item.id);
+ if(!source?.isOwner||source.type!==item.type||source.name!==item.name)
+  throw Error("The selected token has a separate inventory. Open its bag to choose an item.");
+ return {selected,actor,source};
+}
+export function validDropTarget(actor,scene,token,user){
+ return !!(user?.active&&actor?.type==="character"&&actor.testUserPermission(user,"OWNER")&&
+  token&&scene&&token.parent?.id===scene.id&&!token.hidden&&token.actor?.uuid===actor.uuid);
+}
 export function canDropItem(item,items=[]){
  if(!item||!physical.has(item.type)||!Number.isSafeInteger(Number(item.system?.quantity))||Number(item.system.quantity)<1)return false;
  const f=item.flags?.[ID]??{};

@@ -11,7 +11,7 @@ import {readCreature} from "./material-origins.mjs";
 import {itemRarity,normalizeRarity,rarityAttribute,nativeItemRarity} from "./item-rarity-frame.mjs";
 import {lootTooltipData,installLootTips} from "./loot-tooltip.mjs";
 import {needsLootVariant} from "./loot-variants.mjs";
-import {canDropItem,droppedItemData,settleLootClaim,nearbyGroundChest,createGroundDropQueue} from "./ground-loot.mjs";
+import {dropSource,validDropTarget,canDropItem,droppedItemData,settleLootClaim,nearbyGroundChest,createGroundDropQueue} from "./ground-loot.mjs";
 const ID="the-system",CORPSE="corpseLoot",CHEST="lootChest",CHANNEL="module."+ID;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clone=x=>foundry.utils.deepClone(x),uid=()=>foundry.utils.randomID(24);
@@ -257,7 +257,7 @@ export function createCorpseLoot(api){
  function dropCandidates(a){return [...a.items].filter(i=>canDropItem(i,a.items));}
  function validateDrop(a,scene,token,userId){
   const user=game.users.get(userId);
-  if(!user?.active||a?.type!=="character"||!a.testUserPermission(user,"OWNER")||!token||token.parent?.id!==scene?.id||token.actor?.uuid!==a.uuid||token.hidden||!isFriendly(token))throw Error("Select an owned friendly character token on the current scene.");
+  if(!validDropTarget(a,scene,token,user))throw Error("The selected token or its inventory is no longer available.");
  }
  async function deposit(a,target,itemId,quantity,userId,create=false){
   if(create)return queueGroundDrop(target.parent?.id,()=>depositResolved(a,target,itemId,quantity,userId,true));
@@ -314,16 +314,15 @@ export function createCorpseLoot(api){
    return {uuid:tile.uuid,view:summary(next,a,userId)};
   }finally{locks.delete(key);if(chestKey)locks.delete(chestKey);}
  }
- async function dropItem(item){
-  const a=item?.actor;if(!a?.isOwner||!item.isOwner||!canDropItem(item,a.items))throw Error("This item cannot be dropped. Empty containers first.");
-  if(!packedItemAccess(item))throw Error("Unpack your bags before dropping packed items.");
+ async function dropItem(original){
+  if(!original?.actor?.isOwner||!original.isOwner)throw Error("You do not own this item.");
   const scene=canvas.scene;if(!scene)throw Error("Open a scene and select your character token.");
-  const candidates=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden&&isFriendly(t));
-  const selected=canvas.tokens.controlled.find(t=>candidates.some(c=>c.id===t.id))?.document??(candidates.length===1?candidates[0]:null);
-  if(!selected)throw Error("Select the character's token on the current scene.");
+  const {selected,actor:a,source:item}=dropSource(original,scene,canvas.tokens.controlled);
+  if(!canDropItem(item,a.items))throw Error("This item cannot be dropped. Empty containers first.");
+  if(!packedItemAccess(item))throw Error("Unpack your bags before dropping packed items.");
   const n=Number(item.system.quantity),name=game.user.isGM||item.system.identified!==false?item.name:item.system.unidentified?.name||"Unidentified item";
   const q=await new Promise(resolve=>{
-   const el=dialog("DROP ITEM",'<div class="ts-ground-drop"><p>Drop '+esc(name)+' beside '+esc(a.name)+'?</p><label>Quantity <input type="number" min="1" max="'+n+'" step="1" value="'+n+'" data-drop-qty></label><button type="button" data-drop-confirm>Drop Item</button></div>');let choice=null;
+   const el=dialog("DROP ITEM",'<div class="ts-ground-drop"><p>Drop '+esc(name)+' beside '+esc(selected.name??a.name)+'?</p><label>Quantity <input type="number" min="1" max="'+n+'" step="1" value="'+n+'" data-drop-qty></label><button type="button" data-drop-confirm>Drop Item</button></div>');let choice=null;
    el.querySelector("[data-drop-confirm]").onclick=()=>{const value=Number(el.querySelector("[data-drop-qty]").value);if(Number.isSafeInteger(value)&&value>0&&value<=n){choice=value;el.close();}};
    el.addEventListener("close",()=>resolve(choice),{once:true});
   });
