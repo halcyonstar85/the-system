@@ -1,3 +1,4 @@
+import {isTorch,litTorch,torchPatch} from "./timed-effects.mjs";
 import {GATHERING} from "./foraging-rules.mjs";
 import {sideConfirm,sidePrompt,sideChoice,bankTransferOptions} from "./side-dialogs.mjs";
 import {inventoryAvailabilityCheck,POTION_BELT_KEY,isPotion,isPotionBelt,potionBeltCapacity,storageItemArtwork,migrateOwnedLegacyBank,PACKED_KEY,isPreparedLocation,inventoryView,inventoryAvailable,requirePrepared,overflowItem,isStorageBag,isEquippedStorageBag,availableStorageBags,equipStorageBag,replacePrimaryBackpack,isBackpackReplacement,isPrimaryBackpack,backpackCapacity,bagCapacity,slotCost,initializeInventory,inventoryTabs,inventoryBagBar,chooseStorage,displayedInventoryZones,inventoryDragScrollVelocity,highlightInventoryDragSlot,inventoryActionPosition,storageTargets,inventoryJob,moveInventory,splitInventoryStack,stackSize,toggleStorageBag,bankDeposit,bankDepositAllowed,bankWithdraw,atGuildBank,packedTransferAccess,inventoryDropDestination,storageSlotLayout,INVENTORY_DRAG_MIME,BANK_DRAG_MIME,readStorageDrag,packingState,packedAccess,packedItemAccess,packingControls,startBagPhase,unequipPatch,requirePackedAccess} from "./inventory-storage.mjs";
@@ -98,6 +99,7 @@ function pickAction(w,name,choices,event){
 async function useItemOptions(item,event,w){
  if(item?.getFlag(ID,"systemCache"))return game.modules.get(ID).api.openSystemCache(item);
  requirePrepared(item);
+ if(isTorch(item)&&item.isOwner)return toggleEquip(item.actor,item);
  if(item?.getFlag(ID,"consumable"))return useProgressionItem(item);
  if(item?.getFlag(ID,"professionAbility")==="harvest")return game.modules.get(ID).api.harvestTarget(item.actor);
 
@@ -162,6 +164,7 @@ const gearSlots=[["head","Head","helmet-safety"],["neck","Neck","gem"],["back","
 const bagTypes=["weapon","equipment","consumable","loot","container","tool","backpack"];
 function isBagItem(i){return bagTypes.includes(i.type)&&i.system.identifier!=="unarmed-strike"&&!isStorageBag(i);}
 function possibleSlots(i){
+ if(isTorch(i))return ["off"];
  if(isPotionBelt(i))return ["waist"];
  if(i.getFlag(ID,"artisanKit"))return ["artisan"];
  if(i.type==="weapon")return ["main","off"];
@@ -182,7 +185,7 @@ function possibleSlots(i){
 }
 function equippedSlots(a){
  const placed=new Map(),overflow=[];
- const items=a.items.filter(i=>isBagItem(i)&&i.system.equipped);
+ const items=a.items.filter(i=>isBagItem(i)&&(i.system.equipped||litTorch(i)));
  // Explicit assignments take priority; older equipped items are placed by their type or name.
  for(const i of items){const slot=i.getFlag(ID,"gearSlot");if(gearSlots.some(s=>s[0]===slot)&&!placed.has(slot)&&(slot!=="artisan"||i.getFlag(ID,"artisanKit"))&&(!i.getFlag(ID,"artisanKit")||slot==="artisan"))placed.set(slot,i);}
  for(const i of items){if([...placed.values()].includes(i))continue;const slot=possibleSlots(i).find(s=>!placed.has(s));if(slot)placed.set(slot,i);else overflow.push(i);}
@@ -265,20 +268,22 @@ function paintBag(w){
  const move=targets.length&&!inactive?'<div class="ts-inv-transfer"><select class="ts-inv-target" aria-label="Destination">'+targets.map(([key,z])=>'<option value="'+esc(key)+'">'+esc(z.name)+'</option>').join("")+'</select>'+btn("transfer:"+k,"Move",icon("right-left"),zone.key===PACKED_KEY&&!open?"disabled":"")+'</div>':"";
 
  const access=!overflow&&(prepared||zone.key===PACKED_KEY&&packedAccess(a));
- const controls=overflow&&!inactive?"":(prepared?("quantity" in t&&!i.getFlag(ID,"systemCache")?'<input data-quantity="'+esc(k)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+(!bag&&"equipped" in t?btn("equip:"+k,t.equipped?"Unequip":"Equip",icon("shirt")):"")+(!bag&&t.attunement&&identified?btn("attune:"+k,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+(!bag&&(t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+k,"Use "+n,icon("dice-d20")):""):"")+(bag&&isBackpackReplacement(i)&&(prepared||selectedZone.key===PACKED_KEY&&open)?btn("replacebackpack:"+k,"Replace primary backpack ("+backpackCapacity(i)+" slots)",icon("right-left"),job?"disabled":""):"")+(bag&&(!isPrimaryBackpack(i)||inactive)?btn("togglebag:"+k,inactive?"Remove bag":"Equip bag",icon(inactive?"minus":"bag-shopping"),!inactive&&(!prepared||v.extras.length>=v.maxBags)?"disabled":""):"")+(!inactive&&!overflow?btn("deposit:"+k,"Deposit in guild bank",icon("landmark"),bankDepositAllowed(a,i,v)?"":"disabled"):"")+(!inactive&&!overflow?btn("dropinventory:"+k,"Drop "+n,icon("box-open"),!access||job?"disabled":""):"");
+ const controls=overflow&&!inactive?"":(prepared?("quantity" in t&&!i.getFlag(ID,"systemCache")?'<input data-quantity="'+esc(k)+'" type="number" min="0" step="1" value="'+esc(t.quantity)+'" title="Quantity">':"")+(!bag&&"equipped" in t?btn("equip:"+k,t.equipped?"Unequip":"Equip",icon("shirt")):"")+(!bag&&t.attunement&&identified?btn("attune:"+k,t.attuned?"Unattune":"Attune",icon("link"),t.attuned?'class="selected"':""):"")+(!bag&&(isTorch(i)||t.activities?.size||i.type==="consumable"||i.getFlag(ID,"consumable")||rawFoodItem(i))?btn("useitem:"+k,"Use "+n,icon("dice-d20")):""):"")+(bag&&isBackpackReplacement(i)&&(prepared||selectedZone.key===PACKED_KEY&&open)?btn("replacebackpack:"+k,"Replace primary backpack ("+backpackCapacity(i)+" slots)",icon("right-left"),job?"disabled":""):"")+(bag&&(!isPrimaryBackpack(i)||inactive)?btn("togglebag:"+k,inactive?"Remove bag":"Equip bag",icon(inactive?"minus":"bag-shopping"),!inactive&&(!prepared||v.extras.length>=v.maxBags)?"disabled":""):"")+(!inactive&&!overflow?btn("deposit:"+k,"Deposit in guild bank",icon("landmark"),bankDepositAllowed(a,i,v)?"":"disabled"):"")+(!inactive&&!overflow?btn("dropinventory:"+k,"Drop "+n,icon("box-open"),!access||job?"disabled":""):"");
 
  detail.innerHTML='<div class="ts-inv-selected-title"><b>'+esc(n)+'</b><small>×'+esc(t.quantity??1)+(bag?" · "+bagCapacity(i)+" capacity":isPotionBelt(i)?" · "+potionBeltCapacity(i)+" potion slots":"")+'</small>'+btn("clearselection","Clear selection",icon("xmark"))+'</div><div class="ts-inv-selected-actions">'+(!overflow?btn("viewitem:"+k,"View Item",icon("book-open")):"")+(i.getFlag(ID,"systemCache")&&game.modules.get(ID)?.api?.canOpenSystemCache?.(i)?btn("useitem:"+k,"Open "+n,icon("box-open")):"")+(prepared&&identified&&preparableFish(i)?btn("preparefish:"+k,"Prepare Fish",icon("fish")):"")+controls+'</div>'+move;
  positionInventoryActions(w);
 }
 async function equipToSlot(a,item,key){
  requirePrepared(item);if(isStorageBag(item))throw Error("Equip bags in the inventory bag slots.");
- if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||!("equipped" in item.system))return;
+ if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||(!("equipped" in item.system)&&!isTorch(item)))return;
+ if(isTorch(item)&&key!=="off")throw Error("Torches use the off hand.");
+ const light={...("equipped" in item.system?{"system.equipped":true}:{}),...(isTorch(item)?torchPatch(item):{})};
  if(!possibleSlots(item).includes(key)&&(key!=="other"||item.getFlag(ID,"artisanKit")||isPotionBelt(item))){ui.notifications.warn("This item does not fit that slot.");return;}
  const {placed}=equippedSlots(a),existing=placed.get(key);
- if(existing&&existing.id!==item.id){await a.updateEmbeddedDocuments("Item",[unequipPatch(a,existing,item),{_id:item.id,"system.equipped":true,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"}],{tsInventorySwap:true});return;}
- await item.update({"system.equipped":true,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"});
+ if(existing&&existing.id!==item.id){await a.updateEmbeddedDocuments("Item",[("equipped" in existing.system?unequipPatch(a,existing,item):{_id:existing.id,"flags.the-system.-=gearSlot":null}),{_id:item.id,...light,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"}],{tsInventorySwap:true});return;}
+ await item.update({...light,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"});
 }
-async function toggleEquip(a,item){if(!item||!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped){const {_id,...patch}=unequipPatch(a,item);return item.update(patch);}if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");if(isPotionBelt(item))return equipToSlot(a,item,"waist");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true,"flags.the-system.inventoryLocation":"prepared"});}
+async function toggleEquip(a,item){if(!item)return;if(isTorch(item)&&!("equipped" in item.system)){if(litTorch(item))return item.update({"flags.the-system.-=gearSlot":null});return equipToSlot(a,item,"off");}if(!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped){const {_id,...patch}=unequipPatch(a,item);return item.update(patch);}if(isTorch(item))return equipToSlot(a,item,"off");if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");if(isPotionBelt(item))return equipToSlot(a,item,"waist");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true,"flags.the-system.inventoryLocation":"prepared"});}
 function installWindowLock(root){
  if(root.classList.contains("ccs-action-popup")||root.querySelector(".ccs-lock"))return;
  const controls=root.querySelector("header>div");if(!controls)return;
@@ -389,7 +394,8 @@ async function gearMenu(item,event){
  const name=visible?item.name:item.system.unidentified?.name||"Unidentified item";
  const buttons=[{action:"chat",label:"Display in Chat",icon:"fas fa-comment"},{action:"description",label:"Item Description",icon:"fas fa-book-open"}];
  if(preparableFish(item)&&item.isOwner)buttons.push({action:"preparefish",label:"Prepare Fish",icon:"fas fa-fish"});
- if(item.system.activities?.size||item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))buttons.push({action:"use",label:rawFoodItem(item)?"Eat Raw":isSpellScroll(item)?"Cast Spell Scroll":"Use Item",icon:"fas fa-dice-d20"});
+ if(isTorch(item))buttons.push({action:"use",label:litTorch(item)?"Extinguish Torch":"Light Torch",icon:"fas fa-fire"});
+ else if(item.system.activities?.size||item.type==="consumable"||item.getFlag(ID,"consumable")||rawFoodItem(item))buttons.push({action:"use",label:rawFoodItem(item)?"Eat Raw":isSpellScroll(item)?"Cast Spell Scroll":"Use Item",icon:"fas fa-dice-d20"});
  if(visible&&canOfferCopy(item))buttons.push({action:"copyspell",label:"Copy to Spellbook",icon:"fas fa-book-open"});
  const choice=await sideChoice({window:{title:name},content:"",buttons,close:()=>null});
  if(choice==="preparefish")await game.modules.get(ID).api.prepareFish(item);
@@ -681,7 +687,8 @@ function installItemContext(w){
  add("Delete","trash",()=>item.deleteDialog({sheet:getNativeSheet(a)}),owned&&accessible&&item.canDelete!==false&&!(cache?.kind==="error"&&cache.contents?.length));
  if(cache)add("Open Cache","box-open",()=>useItemOptions(item,event,w),a.isOwner&&item.isOwner&&game.modules.get(ID)?.api?.canOpenSystemCache?.(item),"action");
  add("Display in Chat","message",()=>{const info=materialView(item,a);return info?ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:a}),content:materialInfoHTML(info),...(game.user.isGM?{whisper:[game.user.id]}:{})}):item.displayCard();});
- if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
+ if(isTorch(item))add(litTorch(item)?"Extinguish Torch":"Light Torch","fire",(e)=>useItemOptions(item,e,w),owned&&usable,"action");
+ else if(item.type==="feat"&&t.activities?.size)add("Use Ability","dice-d20",(e)=>useItemOptions(item,e,w),owned,"action");
   else if(isSpellScroll(item)&&identified){
  add("Cast Spell Scroll","scroll",(e)=>castSpellScroll(item,e),owned&&usable,"action");
  add("Copy to Spellbook","book-open",()=>copyScrollToSpellbook(item),owned&&usable&&canOfferCopy(item),"action");
@@ -696,7 +703,7 @@ function installItemContext(w){
  if(a.concentration?.items?.has(item))add("Break Concentration","bolt",()=>a.endConcentration(item),owned,"state");
  if(isBackpackReplacement(item))add("Replace Primary Backpack ("+backpackCapacity(item)+" slots)","right-left",async()=>{await replacePrimaryBackpack(a,item.id);if(w.root.classList.contains("ccs-bag"))await selectBagInventory(w,"prepared");else (w.paint??(()=>paint(w)))();},owned&&(usable||packedTransferAccess(a)&&inventoryView(a).where.get(item.id)===PACKED_KEY),"state");
  if(isStorageBag(item)&&!isPrimaryBackpack(item)&&!isEquippedStorageBag(item))add("Equip Bag","bag-shopping",async()=>{const key=await equipStorageBag(a,item.id);if(w.root.classList.contains("ccs-bag"))selectBagInventory(w,key);},owned&&usable,"state");
- else if("equipped" in t&&!isStorageBag(item))add(t.equipped?"Unequip":"Equip","shield-halved",()=>toggleEquip(a,item),owned&&usable,"state");
+ else if(!isTorch(item)&&"equipped" in t&&!isStorageBag(item))add(t.equipped?"Unequip":"Equip","shield-halved",()=>toggleEquip(a,item),owned&&usable,"state");
  if(identified&&t.attunement)add(t.attuned?"Unattune":"Attune","sun",()=>toggleAttune(a,item),owned&&usable,"state");
  if(item.hasRecharge)add(item.isOnCooldown?"Charge":"Expend Charge","bolt",()=>item.update({"system.uses.spent":1-t.uses.spent}),owned,"state");
  if(item.type==="spell"&&t.level>0&&t.canPrepare&&t.prepared!==2&&!item.getFlag("dnd5e","cachedFor"))add(t.prepared?"Unprepare":"Prepare","sun",()=>item.update({"system.prepared":Number(!t.prepared)}),owned,"state");

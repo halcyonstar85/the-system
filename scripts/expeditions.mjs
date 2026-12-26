@@ -1,3 +1,5 @@
+import {dungeonTick,effectRows,endTracked,manualClock} from "./timed-effects.mjs";
+import {displayTime} from "./effect-clock.mjs";
 import {adventureFolder,folderPath,withRoster,storedPlan} from "./dungeon-edit.mjs";
 import {PUZZLE_TYPES} from "./puzzle-engine.mjs";
 import {PUZZLE_MAP_MARKER} from "./puzzle-presentation.mjs";
@@ -286,6 +288,7 @@ async function advance(j,p,noise,room,worldClock,searches=[],manualNote=null,res
  if(opening?.roll!=null)events.unshift("Encounter check d8: "+opening.roll+".");
  if(opening?.result)events.push(opening.result);
  for(const effect of p.effects??[]){
+  if(effect.clock&&effect.clock.left>0){effect.clock=manualClock(scene,effect.clock.left-600);effect.ends=p.turn+Math.ceil(effect.clock.left/600);}
   if(effect.ends===p.turn)events.push(effect.name+" expired.");
  }
  if(opening?.encounter&&p.status!=="cleared"&&!p.defense?.active)events.push("Encounter reviewed by the GM.");
@@ -331,6 +334,7 @@ async function advance(j,p,noise,room,worldClock,searches=[],manualNote=null,res
  p.lastActivity={turn:p.turn,dice,category,description:events.filter(Boolean).join(" ")||"Turn recorded."};
  p.log=["Turn "+p.turn+(dice.length?" · d6 "+dice.join(" / "):"")+" · "+p.lastActivity.description,...p.log].slice(0,100);
  await writeDungeonTurn(j,storedPlan(p));
+ await dungeonTick(scene);
  try{const reports=await game.modules.get(ID).api?.completeDungeonForaging?.(scene,p.turn,{plan:p,searches});if(reports?.length){p.log=[...reports.map(s=>"Turn "+p.turn+" · "+s),...p.log].slice(0,100);await saveDungeonClock(j,{log:p.log});}}catch(e){console.warn(ID,"Foraging resolution",e);ui.notifications.warn("Dungeon turn advanced; check pending foraging actions.");}
  if(worldClock){try{await game.time.advance(600);}catch(e){ui.notifications.warn("Dungeon turn saved; world clock advance failed. Adjust time manually.");}}
 }
@@ -354,6 +358,7 @@ const tb=(id,label,extra="")=>'<button type="button" data-expedition-action="'+i
 const choices=(rows,current)=>rows.map(([value,label])=>'<option value="'+esc(value)+'" '+(String(value)===String(current)?"selected":"")+'>'+esc(label)+'</option>').join("");
 function closeTracker(){if(tracker?.working)return;tracker?.root.remove();tracker=null;}
 function trackerPlan(){return dungeonPlanForJournal(tracker?.journal);}
+for(const event of ["createActiveEffect","updateActiveEffect","deleteActiveEffect","updateItem","deleteItem"])Hooks.on(event,doc=>{if(tracker&&(doc.documentName!=="Item"||doc.getFlag(ID,"effectClock")))scheduleTracker();});
 function scheduleTracker(){
  if(!tracker?.root.isConnected||tracker.working||trackerQueued)return;trackerQueued=true;
  requestAnimationFrame(()=>{trackerQueued=false;if(tracker?.root.isConnected&&!tracker.working)paintTracker();});
@@ -451,10 +456,13 @@ function paintTracker(){
   '<div class="ts-exp-actions">'+tb("camp",selectedCamp.secured?"Break Camp":"Secure Camp",combat?"disabled":"")+
   (currentCamp?.secured&&location===w.room?tb("camp-turn","Rest This Turn",phase):"")+
   (p.campRest?.room===w.room?tb("interrupt-rest","Interrupt Rest"):"")+'</div></div>':"";
+ const timed=effectRows(floors.map(f=>f.scene));
  const effectPanel=disclosure("effects","Light & Effects",
+  (timed.length?'<ul class="ts-exp-roster">'+timed.map(row=>'<li><span><b>'+esc(row.name)+'</b><small>'+esc(row.owner)+' · '+esc(row.time)+' left</small></span>'+tb("end-timed-"+row.uuid,"End")+'</li>').join("")+'</ul>':"")+
+  (
   (p.effects??[]).length?'<ul class="ts-exp-roster">'+p.effects.map((effect,index)=>'<li><span><b>'+esc(effect.name)+'</b><small>'+
-  (effectTurnsLeft(effect,p.turn)?effectTurnsLeft(effect,p.turn)*10+" min left":"Expired")+'</small></span>'+
-  tb("effect-remove-"+index,"Remove")+'</li>').join("")+'</ul>'+tb("effect","Track Effect"):tb("effect","Track Effect"));
+  (effectTurnsLeft(effect,p.turn)?displayTime(effect.clock?.left??effectTurnsLeft(effect,p.turn)*600)+" left":"Expired")+'</small></span>'+
+  tb("effect-remove-"+index,"Remove")+'</li>').join("")+'</ul>'+tb("effect","Track Effect"):tb("effect","Track Effect")));
  const marching=p.tracker?.marchingOrder||p.tracker?.pace?'<p class="ts-exp-marching">'+
   esc([p.tracker.marchingOrder,p.tracker.pace].filter(Boolean).join(" · "))+'</p>':"";
  const travel=floors.length>1?'<div class="ts-exp-field"><label for="ts-exp-scene">Map</label><select id="ts-exp-scene" data-exp-field="scene">'+
@@ -529,8 +537,10 @@ async function trackerAction(w,actionId){
     if(!Number.isInteger(effect.minutes)||effect.minutes<1||effect.minutes>2880)throw Error("Enter a duration between 1 and 2880 minutes.");
     const effects=(p.effects??[]).filter(row=>effectTurnsLeft(row,p.turn));
     if(effects.length>=24)throw Error("Remove a tracker before adding another.");
-    await saveDungeonClock(j,{effects:[...effects,{name:effect.name||"Torch",ends:p.turn+Math.ceil(effect.minutes/10)}]});
+    await saveDungeonClock(j,{effects:[...effects,{name:effect.name||"Torch",clock:manualClock(scene,effect.minutes*60),ends:p.turn+Math.ceil(effect.minutes/10)}]});
    }
+  }else if(actionId.startsWith("end-timed-")){
+   await endTracked(actionId.slice(10),trackerFloors(j).map(f=>f.scene));
   }else if(actionId.startsWith("effect-remove-")){
    const index=Number(actionId.slice("effect-remove-".length));
    await saveDungeonClock(j,{effects:(p.effects??[]).filter((_effect,i)=>i!==index)});
