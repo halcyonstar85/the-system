@@ -15,8 +15,15 @@ export function togglePlate(w,p){
  else w.plates.splice(i,1);
 }
 export const centers=w=>w.plates.map(p=>({x:w.a.x+p.x+w.size/2,y:w.a.y+p.y+w.size/2}));
+export const boxPoint=w=>w.controlBox&&({x:w.a.x+w.controlBox.x,y:w.a.y+w.controlBox.y});
+export function canReachControl(w,p,radius){
+ const box=boxPoint(w);
+ return box?Math.hypot(p.x-box.x,p.y-box.y)<=radius+1e-6:nearPlate(w,[p],radius);
+}
 export function nearPlate(w,path,radius){
- return centers(w).some(c=>path.some((p,i)=>distance(c,path[i-1]??p,p)<=radius+1e-6));
+ const points=centers(w);
+ if(w.controlBox)points.push(boxPoint(w));
+ return points.some(c=>path.some((p,i)=>distance(c,path[i-1]??p,p)<=radius+1e-6));
 }
 // Clip each leg to the square. A corner graze has zero length.
 function enters(a,b,box){
@@ -67,12 +74,24 @@ export function paintPlates(layer,w,map,click,pulse){
   g.innerHTML='<rect x="'+(-r)+'" y="'+(-r)+'" width="'+2*r+'" height="'+2*r+'" rx="4" fill="#18202e" fill-opacity=".45" stroke="'+color+'" stroke-width="2"/>'+
    '<g><path d="M0 -15L14 11H-14Z" fill="'+color+'" stroke="#111" stroke-width="2"/><path d="M0 -7V3M0 5V8" stroke="#111" stroke-width="3"/></g>';
   const icon=g.lastElementChild;
-  if(click){
+  if(click&&!w.controlBox){
    icon.style.cssText="pointer-events:all;cursor:pointer";
    icon.addEventListener("click",e=>{e.stopPropagation();click();});
   }
   pulse?.(icon);
   group.append(g);
+ }
+ if(w.controlBox){
+  const p=map(boxPoint(w)),box=document.createElementNS(layer.namespaceURI,"g");
+  box.setAttribute("transform","translate("+p.x+" "+p.y+")");
+  box.innerHTML='<title>Pressure plate control box</title><rect x="-17" y="-17" width="34" height="34" rx="5" fill="#102333" stroke="'+color+'" stroke-width="2"/>'+
+   '<g fill="'+color+'">'+Array.from({length:8},(_,i)=>'<rect x="-2" y="-13" width="4" height="7" transform="rotate('+i*45+')"/>').join("")+
+   '<circle r="10"/></g><circle r="5" fill="#102333"/>';
+  if(click){
+   box.style.cssText="pointer-events:all;cursor:pointer";
+   box.addEventListener("click",e=>{e.stopPropagation();click();});
+  }
+  group.append(box);
  }
  layer.append(group);
 }

@@ -1,4 +1,4 @@
-import {cell,bounds,contains,togglePlate,nearPlate,entries,volley,paintPlates,animatePlates} from "./pressure-plates.mjs";
+import {cell,bounds,contains,togglePlate,canReachControl,nearPlate,entries,volley,paintPlates,animatePlates} from "./pressure-plates.mjs";
 import {distance,inspectPath,detects,outcome,tileData,wireFromTile} from "./tripwire-rules.mjs";
 import {canvasView,mapToClient,clientToMap} from "./map-geometry.mjs";
 import {safeShopAudioPath} from "./shop-sounds.mjs";
@@ -90,7 +90,7 @@ Hooks.on("preDeleteTile",tile=>{
   ui.notifications.warn("Lower the captive before deleting the snare.");return false;
  }
 });
-const inReach=(t,w)=>w.kind==="plate"?nearPlate(w,[center(t)],5/units(t.parent)):distance(center(t),w.a,w.a)*units(t.parent)<=5+1e-6;
+const inReach=(t,w)=>w.kind==="plate"?canReachControl(w,center(t),5/units(t.parent)):distance(center(t),w.a,w.a)*units(t.parent)<=5+1e-6;
 const tools=a=>a.items.some(i=>i.type==="tool"&&(i.system.type?.baseItem==="thief"||/thieves['\u2019]? tools/i.test(i.name)));
 const dispel=i=>i.type==="spell"&&(i.system.identifier==="dispel-magic"||/^dispel magic$/i.test(i.name));
 const report=e=>{console.error(ID,"Tripwire",e);ui.notifications.error(e.message);};
@@ -360,7 +360,7 @@ function rolled(msg){
  });
 }
 const dialog=(title,content,buttons,render)=>foundry.applications.api.DialogV2.wait({
- window:{title},position:{width:title==="Configure Traps"?680:460},content,...(render?{render}:{}),buttons:[...buttons,{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null
+ window:{title},position:{width:title==="Configure Traps"||title.startsWith("Pressure plate - ")?680:460},content,...(render?{render}:{}),buttons:[...buttons,{action:"cancel",label:"Cancel",callback:()=>null}],close:()=>null
 });
 async function playCue(path){
  const src=safeShopAudioPath(path);
@@ -409,7 +409,7 @@ async function attempt(w){
  const t=tokens[0].document,a=t.actor;
  if(w.state==="hanging")return ropeDialog(w,t);
  if(held(t))return guard(t);
- if(!inReach(t,w))return ui.notifications.warn(w.kind==="plate"?"Move within 5 ft of a plate.":"Move within 5 ft of the anchor.");
+ if(!inReach(t,w))return ui.notifications.warn(w.controlBox?"Move within 5 ft of the control box.":w.kind==="plate"?"Move within 5 ft of a plate.":"Move within 5 ft of the anchor.");
  if(!game.users.activeGM)return ui.notifications.warn("A GM must be online.");
  if(canReload(w)){
   const {error}=supplies(a,w);
@@ -594,12 +594,13 @@ function draw(s,settings){
  if(settings.kind==="plate"){
   const size=s.grid.size,origin={x:canvas.dimensions.sceneX,y:canvas.dimensions.sceneY};
   const point=e=>clientToMap(canvas,{x:e.clientX,y:e.clientY},canvasView(canvas));
-  let start,selecting=false;
+  let start,selecting=false,placingBox=!!settings.id;
   drawing={stop,kind:"plate",plates:[],size};
   const done=document.createElement("button");
   done.type="button";done.disabled=true;
   done.style.cssText="position:fixed;top:64px;left:50%;transform:translateX(-50%);width:auto;background:#132739;color:white;padding:8px 16px";
-  done.textContent="Drag across the affected squares";
+  done.textContent=placingBox?"Click to place the control box":"Drag across the affected squares";
+  if(placingBox)done.style.pointerEvents="none";
   cover.append(done);
   const update=e=>{
    const p=point(e);
@@ -610,10 +611,30 @@ function draw(s,settings){
   cover.onpointerdown=e=>{
    if(e.button!==0||e.target===done)return;
    const p=point(e);if(!p)return;
+   if(placingBox){
+    const {a,b,plates}=settings.id?settings:drawing;
+    const controlBox={x:p.x-a.x,y:p.y-a.y};
+    stop();
+    if(settings.id){
+     change(s,list=>{
+      const current=list.find(w=>w.id===settings.id&&w.kind==="plate");
+      if(!current)return false;
+      current.controlBox=controlBox;
+      return true;
+     }).then(()=>scan(s));
+    }else{
+     place(s,{...settings,a,b,size,plates,controlBox,state:"armed",seen:[]},canvas.level).then(()=>{
+      ui.notifications.info(settings.name+" placed.");
+      if(canvas.scene===s)refresh(s,false);
+      scan(s);
+     }).catch(report);
+    }
+    return;
+   }
    if(!selecting){start=p;update(e);return;}
    togglePlate(drawing,cell(p,size,origin));
    done.disabled=!drawing.plates.length;
-   done.textContent=done.disabled?"Select pressure squares":"Save "+drawing.plates.length+" plate(s) (Enter)";
+   done.textContent=done.disabled?"Select pressure squares":"Place control box (Enter)";
    redraw();
   };
   cover.onpointermove=update;
@@ -623,13 +644,8 @@ function draw(s,settings){
   };
   done.onclick=()=>{
    if(!drawing?.plates?.length)return;
-   const {a,b,plates}=drawing;
-   stop();
-   place(s,{...settings,a,b,size,plates,state:"armed",seen:[]},canvas.level).then(()=>{
-    ui.notifications.info(settings.name+" placed.");
-    if(canvas.scene===s)refresh(s,false);
-    scan(s);
-   }).catch(report);
+   placingBox=true;done.disabled=true;done.style.pointerEvents="none";
+   done.textContent="Click to place the control box";
   };
   window.addEventListener("keydown",e=>{
    if(e.key==="Escape"||e.key==="Enter"){
@@ -638,7 +654,7 @@ function draw(s,settings){
    }
   },{signal:abort.signal,capture:true});
   cover.oncontextmenu=e=>{e.preventDefault();stop();};
-  ui.notifications.info("Drag across the affected squares, then click each trigger square. Enter saves. Esc cancels.");
+  ui.notifications.info(placingBox?"Click anywhere to position the control box. Esc cancels.":"Drag the area, click trigger squares, then press Enter and click to place the control box. Esc cancels.");
   return;
  }
  const pit=settings.kind==="pit";
@@ -713,9 +729,10 @@ async function edit(s,w,plate=w?.kind==="plate"){
    const f=new FormData(b.form),settings={...readSettings(f),...(plate?{kind:"plate"}:reloadSettings(f)),name:f.get("label").trim()||(plate?"Pressure plate":"Tripwire"),magic:f.get("kind")==="magic",onFail:f.has("onFail"),sound:safeShopAudioPath(b.form.elements.sound.value)};
    for(const k of ["passiveRange","activeRange","passiveDC","activeDC","disarmDC","dispelDC"])settings[k]=Number(f.get(k));
    return settings;
-  }},...(w?[{action:"reset",label:"Rearm & Hide"},{action:"delete",label:"Delete"}]:[])],bindSound);
+  }},...(plate&&w?[{action:"box",label:w.controlBox?"Move Box":"Add Box"}]:[]),...(w?[{action:"reset",label:"Rearm & Hide"},{action:"delete",label:"Delete"}]:[])],bindSound);
  if(!result||s!==canvas.scene)return;
  if(!w)return draw(s,result);
+ if(result==="box"&&plate)return draw(s,w);
  if(result==="delete"&&!await foundry.applications.api.DialogV2.confirm({window:{title:plate?"Delete pressure plates":"Delete tripwire"},content:"<p>Remove "+esc(w.name)+"?</p>",rejectClose:false}))return;
  await change(s,list=>{
   const i=list.findIndex(x=>x.id===w.id);

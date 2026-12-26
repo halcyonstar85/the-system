@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {tileData,wireFromTile} from "../scripts/tripwire-rules.mjs";
-import {cell,bounds,togglePlate,entries,nearPlate} from "../scripts/pressure-plates.mjs";
+import {cell,bounds,togglePlate,entries,nearPlate,canReachControl,boxPoint} from "../scripts/pressure-plates.mjs";
 import {pitForm,readPit} from "../scripts/pitfalls.mjs";
 import {autoRearms,resetAfterTrigger,readSettings,settingsHTML} from "../scripts/trap-effects.mjs";
 
@@ -119,11 +119,28 @@ test("GM drags area and toggles cells before saving",async()=>{
  flush();
  assert.equal(tiles.length,0);
  cover.child.onclick();
+ assert.equal(tiles.length,0);
+ click(710,70);
  await new Promise(resolve=>setImmediate(resolve));
  flush();
  const w=wireFromTile(tiles[0]);
  assert.deepEqual(w.a,point(10,20));assert.deepEqual(w.b,point(510,220));
  assert.deepEqual(w.plates,trap("darts").plates);
+ assert.deepEqual(boxPoint(w),point(710,70));
+ assert.ok(canReachControl(w,point(610,70),100));
+ assert.ok(!canReachControl(w,point(160,70),100));
+ assert.ok(nearPlate(w,[point(710,70)],1));
+ assert.equal(entries(w,[point(610,70),point(710,70)]),0);
+ assert.ok(canReachControl(trap("darts"),point(150),100));
+ scene.updateEmbeddedDocuments=async(_, [patch])=>{
+  Object.assign(tiles[0].flags["the-system"].tripwire,patch["flags.the-system.tripwire"]);
+  return tiles;
+ };
+ foundry.applications.api.DialogV2.wait=async opts=>opts.window.title==="Configure Traps"?"tile":"box";
+ await configureTraps();
+ elements.at(-1).onpointerdown({button:0,clientX:250,clientY:110});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(boxPoint(wireFromTile(tiles[0])),point(250,110));
 });
 
 test("automatic rearming respects explicit choices, legacy blades and occupied traps",()=>{
