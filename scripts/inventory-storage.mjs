@@ -17,7 +17,7 @@ export const BAG_TIERS=["common","uncommon","rare","veryRare","legendary","artif
 export const BAG_NAMES=["Common","Uncommon","Rare","Epic","Legendary","Mythic"];
 export const BASE_BACKPACK_CAPACITY=12;
 const STARTER_BACKPACK="inventoryStarterBackpack";
-export const DEFAULT_PACKING_SECONDS=15;
+export const DEFAULT_PACKING_SECONDS=3;
 export function isStarterBackpack(i){return flag(i,STARTER_BACKPACK)===true||(/^Base Backpack$/i.test(String(i?.name??""))&&isStorageBag(i)&&!isProfessionBag(i))||(isBaseBackpack(i)&&flag(i,STARTER_BACKPACK)!==false);}
 // Prior releases allowed ordinary backpacks as secondary bags. Preserve the
 // already-equipped legacy extras (and their contents) as universal bags.
@@ -1026,10 +1026,10 @@ export function bankWithdrawalDestination(v,item,api=globalThis.game?.modules?.g
  const preferred=[...new Set([...acquisitionTargets(v,item,api),...v.extras.filter(b=>!isProfessionBag(b)).map(id),PACKED_KEY])];
  return preferred.find(key=>{const z=v.zones.get(key);return storageFits(z,item,api);})??null;
 }
-globalThis.Hooks?.once("init",()=>{game.settings.register(ID,GUILD_BANK,{scope:"world",config:false,type:Object,default:{entries:{},pending:null,bagNames:[]},onChange:()=>Hooks.callAll("tsGuildBankChanged")});game.settings.register(ID,"inventoryBankSlots",{scope:"world",config:false,type:Number,default:120});game.settings.register(ID,"packing15Migration",{scope:"world",config:false,type:Boolean,default:false});for(const [k,name,hint,def] of [["inventoryUnpackSeconds","Unpacking time (seconds)","Real-world seconds for unpacking or repacking the packed bag.",DEFAULT_PACKING_SECONDS]])game.settings.register(ID,k,{name,hint,scope:"world",config:true,type:Number,default:def,range:{min:k==="inventoryUnpackSeconds"?0:1,max:k==="inventoryBankSlots"?1000:k==="inventoryUnpackSeconds"?300:100,step:1}});});
+globalThis.Hooks?.once("init",()=>{game.settings.register(ID,GUILD_BANK,{scope:"world",config:false,type:Object,default:{entries:{},pending:null,bagNames:[]},onChange:()=>Hooks.callAll("tsGuildBankChanged")});game.settings.register(ID,"inventoryBankSlots",{scope:"world",config:false,type:Number,default:120});game.settings.register(ID,"packing3Migration",{scope:"world",config:false,type:Boolean,default:false});for(const [k,name,hint,def] of [["inventoryUnpackSeconds","Packing and unpacking time (seconds)","Real-world seconds for unpacking or repacking the packed bag.",DEFAULT_PACKING_SECONDS]])game.settings.register(ID,k,{name,hint,scope:"world",config:true,type:Number,default:def,range:{min:k==="inventoryUnpackSeconds"?0:1,max:k==="inventoryBankSlots"?1000:k==="inventoryUnpackSeconds"?300:100,step:1}});});
 
 globalThis.Hooks?.once("ready",async()=>{
- if(game.users?.activeGM?.id!==game.user.id||setting("packing15Migration",false))return;
- try{if(setting("inventoryUnpackSeconds",DEFAULT_PACKING_SECONDS)===30)await game.settings.set(ID,"inventoryUnpackSeconds",DEFAULT_PACKING_SECONDS);await game.settings.set(ID,"packing15Migration",true);}
+ if(game.users?.activeGM?.id!==game.user.id||setting("packing3Migration",false))return;
+ try{if([15,30].includes(setting("inventoryUnpackSeconds",DEFAULT_PACKING_SECONDS)))await game.settings.set(ID,"inventoryUnpackSeconds",DEFAULT_PACKING_SECONDS);await game.settings.set(ID,"packing3Migration",true);}
  catch(e){console.error(ID,"Packing duration migration",e);}
 });
