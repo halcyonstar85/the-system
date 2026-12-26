@@ -114,3 +114,61 @@
 .ts-exp-objective-line {padding-bottom:8px;border-bottom:1px solid #537182;}
 .ts-exp-objectives {margin:5px 0;padding-left:20px;}
 .ts-exp-objectives li {overflow-wrap:anywhere;}
+
+/* Map-first tracker. Keep the chart mounted above the active room workspace. */
+.ccs-cs.ts-expedition-tracker{width:min(980px,calc(100vw - 32px));height:min(920px,calc(100vh - 32px));container-type:inline-size;min-height:min(490px,calc(100vh - 16px));background:linear-gradient(152deg,#112d41,#091a2a 60%,#0f2537)}
+.ccs-cs.ts-expedition-tracker>header{min-height:35px;margin:0;padding:4px 12px;border:0;border-bottom:1px solid #365970;border-radius:0}
+.ts-expedition-tracker .ts-exp-status{padding:0 8px;min-height:0;color:#83ead8}
+.ts-expedition-tracker .ts-exp-body{display:flex;flex-flow:column;overflow:hidden;scrollbar-gutter:auto;padding:0 12px 10px;gap:7px}
+.ts-expedition-tracker .dt-summary{display:grid;grid-template-columns:minmax(0,1.4fr) auto auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:2px 0}
+.dt-summary>div:not(.dt-flex),.ts-expedition-tracker .dt-summary>button{display:grid;min-width:0;gap:1px;text-align:left}
+.dt-summary small{font-size:10px!important;text-transform:uppercase;letter-spacing:.09em}
+.dt-summary b,.dt-summary strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;color:#beedff}
+.dt-summary>div:first-child b{font-size:18px;color:#f1f9ff}
+.dt-summary>div:first-child small{color:#6ddbd4}
+.ts-expedition-tracker .dt-flex,.dt-room-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ts-expedition-tracker .dt-flex button,.ts-expedition-tracker .dt-room-bar button,.ts-expedition-tracker .dt-tabs button{width:auto;min-height:30px;padding:5px 10px;white-space:nowrap;font-weight:550;font-size:12px}
+.ts-expedition-tracker .dt-summary .ts-exp-primary{background:linear-gradient(#1c6c85,#155064);border:1px solid #5ebed5;color:#f0ffff;min-height:36px}
+.dt-stage{position:relative;isolation:isolate;min-height:0;flex:1 1 0;border:1px solid #41647a;border-radius:9px;overflow:hidden;background:linear-gradient(#47779416 1px,transparent 1px),linear-gradient(90deg,#47779416 1px,transparent 1px),radial-gradient(ellipse,#173347,#081723 82%);background-size:24px 24px,24px 24px,cover}
+.dt-chart{position:absolute;inset:6px 12px 23px}
+.dt-chart svg{width:100%!important;height:100%!important;max-height:none!important;border:0!important;background:transparent!important;touch-action:none;user-select:none}
+.dt-zone{cursor:pointer;outline:none}
+.dt-zone rect{stroke:#83abc3;stroke-width:1;fill:transparent;transition:fill .12s}
+.dt-zone[aria-pressed=true] rect{fill:#42cff42e;stroke:#68e1ff;stroke-width:2.5}
+.dt-zone:is(:hover,:focus-visible) rect{stroke:white;fill:#7ad3ff38}
+.dt-zone text{font-weight:700;fill:white;paint-order:stroke;stroke:#0b2132;stroke-width:.17em;pointer-events:none}
+.dt-zoom,.dt-key{position:absolute;display:flex;gap:4px;align-items:center}
+.dt-zoom{right:8px;top:8px}
+.ts-expedition-tracker .dt-zoom button,.ts-expedition-tracker button.dt-roll{width:auto;min-width:28px;height:28px;background:#112b3eee;color:#d4f5ff;border:1px solid #456781;padding:3px 7px}
+.dt-key{bottom:4px;left:12px;color:#c2dbe9;font-size:11px;gap:14px;pointer-events:none}
+.dt-key span:before{content:"";display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:#76f4f0}
+.dt-key span:nth-child(2):before{background:#ffae74}.dt-key span:nth-child(3):before{background:#ed575e}.dt-key span:nth-child(4):before{background:#e7bf74;transform:rotate(45deg);border-radius:1px}
+.ts-expedition-tracker button.dt-roll{position:absolute;right:7px;bottom:4px;font-size:11px;height:auto}
+.dt-notice{position:absolute;bottom:23px;right:8px;max-width:min(440px,94%);max-height:55%;overflow:auto;background:#0e2537f5;border-radius:8px}
+.dt-tabs{display:flex;gap:4px;overflow:auto;flex:none;border-bottom:1px solid #345268}
+.ts-expedition-tracker .dt-tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:#a5bfd3}
+.ts-expedition-tracker .dt-tabs button[aria-pressed=true]{color:#a0f0ff;border-color:#61dfff;background:#164459}
+.ts-expedition-tracker .dt-tabs button:hover,.ts-expedition-tracker .dt-zoom button:hover{background:#26536a}
+.dt-room-bar select{flex:1;min-width:120px;max-width:100%;height:32px;background:#112d42;color:#e6f6ff;border:1px solid #476d87;border-radius:5px;font-weight:600}
+.dt-room-bar [data-expedition-action=camp]{color:#a1f3dc;border-color:#459d90}
+.dt-panel{min-height:0;flex:0 1 clamp(132px,25vh,235px);overflow:auto;overscroll-behavior:contain;padding:9px 12px;background:#0d2134;border:1px solid #35566f;border-radius:8px;scrollbar-width:thin}
+.dt-room-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(200px,1fr);gap:18px}
+.dt-room-grid article{overflow-wrap:anywhere;line-height:1.45}
+.dt-room-grid article h2{display:none}
+.dt-room-grid article h3{color:#99e8fa;border:none;margin:8px 0 2px!important}
+.dt-room-grid article h3:first-of-type{margin-top:0!important}
+.dt-room-grid aside{border-left:1px solid #2c4c64;padding-left:12px}
+.dt-panel .ts-exp-event{margin:0 0 6px}
+.dt-panel .ts-exp-actions{margin:5px 0}
+@container(max-width:700px){
+ .ts-expedition-tracker .dt-summary{grid-template-columns:1fr auto auto;gap:4px 12px}
+ .dt-summary>button{grid-column:1}.dt-summary>.dt-flex{grid-column:2/4}
+ .dt-room-grid{grid-template-columns:1fr;gap:6px}
+ .ts-expedition-tracker .dt-tabs button,.ts-expedition-tracker .dt-room-bar button{font-size:11px;padding:4px}
+ .dt-room-bar select{max-width:none}
+ .dt-summary b,.dt-summary strong{font-size:12px}
+ .dt-panel{flex-basis:145px}
+}
+
+.ts-expedition-tracker .dt-summary button.ts-exp-primary{margin:0;width:auto}
+.ts-expedition-tracker .dt-summary>.dt-flex{flex-wrap:nowrap}

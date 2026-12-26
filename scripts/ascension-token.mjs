@@ -4,9 +4,9 @@ export const tokenVendor=shop=>shop?.vendor==="sideAscension";
 export const tokenPrice=n=>n+" Ascension Token"+(n===1?"":"s");
 export function tokenData(){
  const system={quantity:1,source:{rules:"2014"},price:{value:0,denomination:"gp"},
-  description:{value:"<p>Exchange this token for one standard Ascension Crystal at a S.I.D.E. Ascension Vendor starting at character level 3. No gold is required.</p>"}};
+  description:{value:"<p>Exchange this token for one standard Ascension Crystal at a S.I.D.E. Ascension Vendor. No gold is required.</p>"}};
  setNativeRarity(system,"rare");
- return {name:TOKEN_NAME,type:"loot",img:"icons/commodities/currency/coin-engraved-octopus-gold.webp",system,flags:{"the-system":{ascensionToken:true}}};
+ return {name:TOKEN_NAME,type:"loot",img:"modules/the-system/assets/illustrated/ascension-token.png",system,flags:{"the-system":{ascensionToken:true}}};
 }
 export const isToken=i=>i?.type==="loot"&&i.flags?.["the-system"]?.ascensionToken===true;
 export function tokenCount(items,access=()=>true){
@@ -39,3 +39,22 @@ export function exchangeRequest(shop,request){
  if(modes.some(Boolean)&&!modes.every(Boolean))throw Error("Redeem standard crystals separately from gold purchases.");
  return modes.some(Boolean);
 }
+
+export function tokenRefresh(item){
+ if(!isToken(item))return null;
+ const update={_id:item.id};
+ if(item.img==="icons/commodities/currency/coin-engraved-octopus-gold.webp")update.img=tokenData().img;
+ const desc=item.system.description?.value??"";
+ if(desc.includes(" starting at character level 3"))update["system.description.value"]=desc.replace(" starting at character level 3","");
+ return Object.keys(update).length>1?update:null;
+}
+globalThis.Hooks?.once("ready",async()=>{
+ if(!game.user.isActiveGM)return;
+ for(const a of game.actors){
+  if(a.type!=="character")continue;
+  const changes=a.items.map(tokenRefresh).filter(Boolean);
+  if(changes.length)await a.updateEmbeddedDocuments("Item",changes);
+ }
+ const world=game.items.map(tokenRefresh).filter(Boolean);
+ if(world.length)await Item.updateDocuments(world);
+});

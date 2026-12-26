@@ -1,3 +1,5 @@
+import {bindChart,fitMap,roomTargets} from "./tracker-chart.mjs";
+import {syncCamps} from "./camp-tiles.mjs";
 import {dungeonTick,effectRows,endTracked,manualClock} from "./timed-effects.mjs";
 import {displayTime} from "./effect-clock.mjs";
 import {adventureFolder,folderPath,withRoster,storedPlan} from "./dungeon-edit.mjs";
@@ -67,18 +69,18 @@ export function makeLayout(mirror=false,crosslink=true){
 
 function roomPos(layout,id,dx=0,dy=0){const r=layout.rooms.find(r=>r.id===id);return [r.x+Math.floor(r.w/2)+dx,r.y+Math.floor(r.h/2)+dy];}
 const geometry=p=>p.grid??{size:G,x:0,y:0};
-function blueprint(plan,live=false,roomId=null){
+function blueprint(plan,live=false,roomId=null,location=null){
  const g=geometry(plan),width=plan.layout.width??W,height=plan.layout.height??H;
- const full=plan.layout,floor=full.rooms.find(r=>r.id===roomId)?.elevation,visible=id=>floor==null||full.rooms.find(r=>r.id===id)?.elevation==null||full.rooms.find(r=>r.id===id)?.elevation===floor,rooms=full.rooms.filter(r=>visible(r.id)),l=floor==null&&!plan.imported?full:{...full,rooms,paths:full.paths.filter(p=>visible(p.a)&&visible(p.b)),cells:[...new Set(rooms.flatMap(r=>Array.from({length:r.h},(_,y)=>Array.from({length:r.w},(_,x)=>(r.x+x)+","+(r.y+y))).flat()))],walls:[]},beat=n=>plan.beatRooms?.[n]??n,rects=l.cells.map(k=>{const [x,y]=k.split(",");return '<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="#324753"/>';}).join("");
+ const full=plan.layout,floor=full.rooms.find(r=>r.id===roomId)?.elevation,visible=id=>floor==null||full.rooms.find(r=>r.id===id)?.elevation==null||full.rooms.find(r=>r.id===id)?.elevation===floor,rooms=full.rooms.filter(r=>visible(r.id)),l=floor==null&&!plan.imported?full:{...full,rooms,paths:full.paths.filter(p=>visible(p.a)&&visible(p.b)),cells:live?[]:[...new Set(rooms.flatMap(r=>Array.from({length:r.h},(_,y)=>Array.from({length:r.w},(_,x)=>(r.x+x)+","+(r.y+y))).flat()))],walls:[]},beat=n=>plan.beatRooms?.[n]??n,rects=live&&(floor!=null||plan.imported)?rooms.map(r=>'<rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" fill="#233e51"/>').join(""):l.cells.map(k=>{const [x,y]=k.split(",");return '<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="#324753"/>';}).join("");
  const outlines=floor==null&&!plan.imported?l.walls:l.rooms.flatMap(r=>[[r.x,r.y,r.x+r.w,r.y],[r.x+r.w,r.y,r.x+r.w,r.y+r.h],[r.x+r.w,r.y+r.h,r.x,r.y+r.h],[r.x,r.y+r.h,r.x,r.y]]);const lines=outlines.map(c=>'<path d="M'+c[0]+' '+c[1]+'L'+c[2]+' '+c[3]+'" stroke="#90a8b3" stroke-width=".10"/>').join("");
- const labels=l.rooms.map(r=>'<text x="'+(r.x+r.w/2)+'" y="'+(r.y+1.5)+'" text-anchor="middle" fill="#dceef4" font-size="1.0">'+r.id+'</text>').join("");
+ const labels=live?"":l.rooms.map(r=>'<text x="'+(r.x+r.w/2)+'" y="'+(r.y+1.5)+'" text-anchor="middle" fill="#dceef4" font-size="1.0">'+r.id+'</text>').join("");
  const markers=[...plan.enemies.flatMap(e=>{const t=live?liveToken(plan,e):null;if(live&&!alive(t)||floor!=null&&(live?Number(t.elevation??0)!==floor:!visible(e.room)))return [];return [{creature:true,title:t?.name,point:t?[(t.x-g.x+t.width*g.size/2)/g.size-.5,(t.y-g.y+t.height*g.size/2)/g.size-.5]:e.point,color:e.role==="boss"?"#ed575e":e.role==="npc"?"#c9a4e8":"#e59a83",text:e.role==="boss"?"B":e.role==="npc"?"N":"E"}];}),...plan.nodes.filter(n=>visible(n.room)).map(n=>({point:n.point,color:n.kind==="mining"?"#e7bf74":n.kind==="fishing"?"#70cde2":"#68c794",text:n.kind==="mining"?"M":n.kind==="fishing"?"F":"H"})),...((plan.imported||plan.authored)?(plan.markers??[]).filter(m=>visible(m.room)).map(m=>({point:m.point,color:"#c9a4e8",text:({portal:"P",trap:"T",objective:"O",npc:"N",loot:"L",secret:"S",safe:"R"})[m.kind]})):[{point:roomPos(l,1,-3,2),color:"#79d5ea",text:"P"},{point:roomPos(l,beat(2),0,2),color:"#c9a4e8",text:"N"},{point:roomPos(l,beat(3),0,2),color:"#edb16a",text:"T"},{point:roomPos(l,beat(4),0,3),color:"#79d5ea",text:"O"},{point:roomPos(l,beat(5),0,1),color:"#f0d56c",text:"L"}]),...((plan.imported||plan.authored)&&plan.puzzle&&visible(plan.puzzle.room)?[{point:plan.puzzle.point,color:"#79d5ea",text:"O"}]:[])];
  const center=id=>{const r=l.rooms.find(r=>r.id===id);return r?[r.x+r.w/2,r.y+r.h/2]:null;};
  const path=p=>'<polyline points="'+p.points.map(([x,y])=>(x+.5)+","+(y+.5)).join(" ")+'" fill="none" stroke="#58717e" stroke-width=".8" stroke-linejoin="round" '+(p.patrol===false?'stroke-dasharray=".6 .6"':'')+'/>';
  const pending=live&&plan.pending,from=pending&&center(pending.from),to=pending&&center(pending.to);
  const arrow=from&&to?'<path d="M'+from.join(" ")+' L'+to.join(" ")+'" stroke="#e98185" stroke-width=".25" stroke-dasharray=".6 .4" fill="none" marker-end="url(#ts-apex-arrow)"/>':"";
  const party=live?[...game.scenes.get(plan.sceneId)?.tokens??[]].filter(t=>t.actor?.type==="character"&&!t.hidden&&(floor==null||Number(t.elevation)===floor)).map(t=>{const x=(t.x-g.x+t.width*g.size/2)/g.size,y=(t.y-g.y+t.height*g.size/2)/g.size;return '<circle cx="'+x+'" cy="'+y+'" r=".65" fill="none" stroke="#7ed9ee" stroke-width=".22"/><circle cx="'+x+'" cy="'+y+'" r=".22" fill="#7ed9ee"/>';}).join(""):"";
- return '<svg viewBox="0 0 '+width+' '+height+'" style="width:100%;background:#17222b;border:1px solid #47616d"><defs><marker id="ts-apex-arrow" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5" fill="none" stroke="#e98185"/></marker></defs>'+(plan.sourceSceneId?l.paths.map(path).join(""):"")+rects+lines+labels+arrow+party+markers.sort((a,b)=>Number(!!a.creature)-Number(!!b.creature)).map(o=>'<g>'+(o.title?'<title>'+esc(o.title)+'</title>':'')+'<circle cx="'+(o.point[0]+.5)+'" cy="'+(o.point[1]+.5)+'" r=".48" fill="'+o.color+'"/><text x="'+(o.point[0]+.5)+'" y="'+(o.point[1]+.76)+'" text-anchor="middle" font-size=".65" fill="#101820">'+o.text+'</text></g>').join("")+'</svg>';
+ return '<svg viewBox="0 0 '+width+' '+height+'" style="width:100%;background:#17222b;border:1px solid #47616d"><defs><marker id="ts-apex-arrow" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5" fill="none" stroke="#e98185"/></marker></defs>'+(plan.sourceSceneId?l.paths.map(path).join(""):"")+rects+lines+labels+arrow+party+markers.sort((a,b)=>Number(!!a.creature)-Number(!!b.creature)).map(o=>'<g>'+(o.title?'<title>'+esc(o.title)+'</title>':'')+'<circle cx="'+(o.point[0]+.5)+'" cy="'+(o.point[1]+.5)+'" r=".48" fill="'+o.color+'"/><text x="'+(o.point[0]+.5)+'" y="'+(o.point[1]+.76)+'" text-anchor="middle" font-size=".65" fill="#101820">'+o.text+'</text></g>').join("")+(live?roomTargets(l.rooms.map(r=>({...r,name:plan.rooms.find(row=>row.id===r.id)?.name,unit:1})),roomId,location,id=>dungeonCamp(plan,id)?.secured):"")+"</svg>";
 }
 function detail(plan,r,{live=false}={}){
  const e=plan.enemies.filter(e=>live?alive(liveToken(plan,e))&&positionRoom(plan,liveToken(plan,e))===r.id:e.room===r.id),n=plan.nodes.filter(n=>n.room===r.id),zone=plan.layout.rooms.find(x=>x.id===r.id);
@@ -402,30 +404,37 @@ async function addDungeonScene(journal,p){
  if(entry.getFlag(ID,FLAG).status==="paused"&&p.status==="active")await entry.update({[trackerFields+"status"]:"active"});
  await syncDungeonTurn(scene);
 }
-function regionMap(scene,p,roster){
+function regionMap(scene,p,roster,selected,location){
  const {sceneX:x,sceneY:y,sceneWidth:w,sceneHeight:h}=scene.dimensions;
  const size=scene.grid.size;
- const zones=p.rooms.map(room=>{
+ const hits=[];const zones=p.rooms.map(room=>{
   const b=roomRegion(scene,room)?.bounds;
-  return b?'<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="#324753" stroke="#90a8b3" stroke-width="5"/><text x="'+(b.x+size/3)+'" y="'+(b.y+size)+'" font-size="'+size+'" fill="white">'+room.id+'</text>':"";
+  if(!b)return "";
+  hits.push({id:room.id,name:room.name,x:b.x,y:b.y,w:b.width,h:b.height,unit:size});
+  return '<rect x="'+b.x+'" y="'+b.y+'" width="'+b.width+'" height="'+b.height+'" fill="#233e51" stroke="#7093a6" stroke-width="3"/>';
  }).join("");
  const dots=roster.filter(r=>r.alive).map(({token,role})=>{
   const pt=tokenOrigin(token,p);
   return '<circle cx="'+pt.x+'" cy="'+pt.y+'" r="'+size*.48+'" fill="'+(role==="apex"?"#ed575e":"#ffbf70")+'"><title>'+esc(token.name)+'</title></circle>';
  }).join("");
- return '<svg style="width:100%;background:#17222b" viewBox="'+[x,y,w,h].join(" ")+'">'+zones+dots+'</svg>';
+ const party=[...scene.tokens].filter(t=>t.actor?.type==="character"&&!t.hidden).map(t=>{const pt=tokenOrigin(t,p);return '<circle cx="'+pt.x+'" cy="'+pt.y+'" r="'+size*.4+'" fill="#76f4f0"/>';}).join("");
+ return '<svg viewBox="'+[x,y,w,h].join(" ")+'">'+zones+dots+party+roomTargets(hits,selected,location,id=>dungeonCamp(p,id)?.secured)+'</svg>';
 }
 function paintTracker(){
  const w=tracker,base=trackerPlan(),p=base&&game.scenes.get(base.sceneId)?withRoster(base,dungeonRoster(game.scenes.get(base.sceneId),base)):base;if(!w?.root.isConnected||!p)return;
  const scene=game.scenes.get(p.sceneId);if(!scene){w.root.querySelector("[data-exp-body]").textContent="This expedition scene no longer exists.";return;}
  const floors=trackerFloors(w.journal),roster=floors.find(floor=>floor.scene.id===scene.id)?.roster??[];
  const last=p.lastActivity,move=p.pending,entity=move&&p.enemies.find(e=>e.id===move.entity),mt=move&&liveToken(p,entity);
- if(w.room!=null&&!p.rooms.some(r=>r.id===w.room))w.room=p.rooms.find(r=>r.id===p.partyRoom)?.id??p.rooms[0]?.id??null;
+ const location=partyRoom(scene,p);
+ if(w.floor!==scene.id){w.floor=scene.id;w.tab=p.rooms.length?"room":"setup";w.lastLocation=undefined;w.resetPanel=true;}
+ if(location!=null&&location!==w.lastLocation){w.room=location;w.resetPanel=true;w.zoomed=false;}
+ w.lastLocation=location;
+  if(w.room!=null&&!p.rooms.some(r=>r.id===w.room))w.room=p.rooms.find(r=>r.id===p.partyRoom)?.id??p.rooms[0]?.id??null;
  const room=p.rooms.find(r=>r.id===w.room);
  const active=["active","cleared"].includes(p.status),manual=p.manualMap,checked=dungeonUsesEncounterCheck(p)&&p.status==="active";
  const opening=checked&&p.opening?.turn===p.turn+1?p.opening:null;
  const visibleRoster=floors.find(floor=>floor.scene.id===opening?.sceneId)?.roster??roster;
- const location=partyRoom(scene,p),selectedCamp=dungeonCamp(p,w.room),currentCamp=dungeonCamp(p,location);
+ const selectedCamp=dungeonCamp(p,w.room),currentCamp=dungeonCamp(p,location);
  const combat=expeditionInCombat(scene);
  const blocked=move||!active||combat||p.defense?.active&&p.defense.progress>=p.defense.turns;
  const phase=blocked?"disabled":"";
@@ -437,12 +446,11 @@ function paintTracker(){
   "Add at least two apex creatures." : p.dungeonType&&p.dungeonType!=="dungeon"&&!hasCamp?
   "Mark a room as a camp site." : "";
  const heading=(label,value,cls="")=>'<div><small>'+esc(label)+'</small><strong class="'+cls+'">'+esc(value)+'</strong></div>';
- const body=w.root.querySelector("[data-exp-body]"),scroll=body.scrollTop;
+ const body=w.root.querySelector("[data-exp-body]");
  const activity=last?'<div class="ts-exp-event '+(/apex|patrol/i.test(last.category)?"threat":"")+'"><div class="ts-exp-event-head"><strong>'+esc(last.category.toUpperCase())+'</strong><small>Turn '+last.turn+(last.dice?.length?' · d6 '+esc(last.dice.join(" / ")):"")+'</small></div><p>'+esc(last.description)+'</p></div>':"";
  const rooms=p.rooms.map(r=>[r.id,r.id+" · "+r.name+(p.cleared.includes(r.id)?" ✓":"")+(r.elevation==null?"":" ["+r.elevation+" ft]")]);
- const map=manual?manualMapHTML(scene,p,w.room):'<div class="ts-exp-map">'+blueprint(p,true,w.room)+'</div><div class="ts-exp-legend"><span><i class="fas fa-circle" style="color:#e98185"></i> Apex</span><span><i class="fas fa-circle" style="color:#e59a83"></i> Enemy</span><span><i class="fas fa-circle-dot" style="color:#7ed9ee"></i> Party</span><span><i class="fas fa-diamond" style="color:#e7bf74"></i> Resource</span></div>';
- const disclosure=(key,label,content)=>'<details data-exp-detail="'+key+'" '+(w.details.has(key)?"open":"")+'><summary>'+esc(label)+'</summary>'+content+'</details>';
- const setup=disclosure("map-setup","Dungeon Setup",(setupTip?"<p>"+esc(setupTip)+"</p>":"")+'<div class="ts-exp-actions">'+tb("setup","Configure Dungeon")+
+ const map=manual?regionMap(scene,p,roster,w.room,location):blueprint(p,true,w.room,location);
+ const setup=((setupTip?"<p>"+esc(setupTip)+"</p>":"")+'<div class="ts-exp-actions">'+tb("setup","Configure Dungeon")+
   (!(p.nextJournalId||p.previousJournalId)?tb("add-scene","Add Scene"):"")+
   (manual?tb("regions","Use Map Regions")+tb("draw-room","Draw Room")+tb("link-room","Link One Region")+
    (room?tb("edit-room","Edit Room"):""):"")+
@@ -450,14 +458,12 @@ function paintTracker(){
  const region=manual?roomRegion(scene,room):null;
  const roomTools=tb("new-zone","Add Room")+(room?tb("change-zone","Edit Room")+tb("move-zone","Move / Resize")+tb("remove-zone","Remove Room"):"")+((region||manual)?'<div class="ts-exp-actions">'+(region?tb("locate-room","Show on Map")+tb("edit-region","Edit Shape"):"")+
   tb("party-here",room?"Set Party Here":"Set Party Outside Rooms")+'</div>':"");
- const rosterPanel=disclosure("roster",floors.some(floor=>rosterContacts(floor.roster).length)?"Apex & Patrol Roster · Contact":"Apex & Patrol Roster",rosterHTML(floors,scene.id)+tb("configure-roster","Edit Roster")+tb("enemy-folder","Enemy Folder · "+(game.folders.get(p.enemyFolderId)?.name??"Choose")));
- const campPanel=selectedCamp?'<div class="ts-exp-event"><strong>'+esc(selectedCamp.secured?"Secured camp":"Camp site")+'</strong>'+
-  (p.campRest?.room===w.room?'<p>'+p.campRest.turns+' / 6 rest turns'+(p.campRest.turns===6?' · Short rest available':'')+'</p>':"")+
-  '<div class="ts-exp-actions">'+tb("camp",selectedCamp.secured?"Break Camp":"Secure Camp",combat?"disabled":"")+
-  (currentCamp?.secured&&location===w.room?tb("camp-turn","Rest This Turn",phase):"")+
-  (p.campRest?.room===w.room?tb("interrupt-rest","Interrupt Rest"):"")+'</div></div>':"";
+ const rosterPanel=()=>rosterHTML(floors,scene.id)+tb("configure-roster","Edit Roster")+tb("enemy-folder","Enemy Folder · "+(game.folders.get(p.enemyFolderId)?.name??"Choose"));
+ const campPanel=selectedCamp?tb("camp",selectedCamp.secured?"Break Camp":"Secure Camp",combat?"disabled":"")+
+  (currentCamp?.secured&&location===w.room?tb("camp-turn","Rest · "+(p.campRest?.room===location?p.campRest.turns:0)+"/6",phase):"")+
+  (p.campRest?.room===w.room?tb("interrupt-rest",p.campRest.turns===6?"End Rest":"Interrupt Rest"):""):"";
  const timed=effectRows(floors.map(f=>f.scene));
- const effectPanel=disclosure("effects","Light & Effects",
+ const effectPanel=(
   (timed.length?'<ul class="ts-exp-roster">'+timed.map(row=>'<li><span><b>'+esc(row.name)+'</b><small>'+esc(row.owner)+' · '+esc(row.time)+' left</small></span>'+tb("end-timed-"+row.uuid,"End")+'</li>').join("")+'</ul>':"")+
   (
   (p.effects??[]).length?'<ul class="ts-exp-roster">'+p.effects.map((effect,index)=>'<li><span><b>'+esc(effect.name)+'</b><small>'+
@@ -468,33 +474,49 @@ function paintTracker(){
  const travel=floors.length>1?'<div class="ts-exp-field"><label for="ts-exp-scene">Map</label><select id="ts-exp-scene" data-exp-field="scene">'+
   choices(floors.map(floor=>[floor.scene.id,floor.scene.name]),scene.id)+'</select></div>':"";
  const manualObjectives=manual&&p.objectives.length?'<div class="ts-exp-event"><strong>Objectives</strong><ul class="ts-exp-objectives">'+p.objectives.map(o=>'<li>'+esc((p.objectiveState[o.id]?"✓ ":"")+o.text)+'</li>').join("")+'</ul></div>':"";
- body.innerHTML='<div class="ts-exp-turn-deck"><div class="ts-exp-title"><h2>'+esc(p.name)+'</h2><small>'+esc(type+(scene.name!==p.name?" · "+scene.name:""))+'</small></div>'+
- '<div class="ts-exp-stats">'+heading("Dungeon turn",String(p.turn+(opening?1:0)).padStart(2,"0"),"cyan")+
- heading("Elapsed time",Math.floor(p.turn/6)+"h "+(p.turn%6*10)+"m","cyan")+
- heading("Party location",p.rooms.find(r=>r.id===location)?.name??"Outside tracked rooms")+'</div>'+
- (combat?'<p class="ts-exp-combat" role="status">Combat in progress</p>':"")+
- (manual?tb("toggle-active",active?"Pause Tracking":"Start Tracking",!active?'class="ts-exp-primary"':""):"")+
- (active?tb("turn",checked?(opening?"Finish Turn":"Start Dungeon Turn"):"Advance Dungeon Turn",'class="ts-exp-primary" '+phase):"")+'</div>'+
- openingHTML(opening,encountersInRoom(visibleRoster,opening?.room))+marching+
- (manual&&p.brief?disclosure("overview","GM Overview","<p>"+esc(p.brief)+"</p>"):"")+
- travel+'<div class="ts-exp-field"><label for="ts-exp-room">Room</label><select id="ts-exp-room" data-exp-field="room">'+
- choices([["","Outside tracked rooms"],...rooms],w.room??"")+'</select></div>'+campPanel+roomTools+
- (manual?manualMapHTML(scene,p,w.room)+regionMap(scene,p,roster):disclosure("map","Map & Creature Positions",map))+
- (checked?"":disclosure("noise","Noise Level",'<div class="ts-exp-noise">'+["Quiet","Normal","Loud","Extreme"].map(n=>tb("noise-"+n,n,'aria-pressed="'+(w.noise===n)+'" class="'+(w.noise===n?"selected":"")+'"')).join("")+'</div>'))+
- (p.defense?'<div class="ts-exp-event"><strong>STABILIZER DEFENSE</strong><p>'+esc(p.defense.completed?"Complete":p.defense.active?p.defense.progress+" / "+p.defense.turns+" turns · "+p.defense.progress*10+" minutes":"Inactive — prepare defenses or clear threats first.")+'</p><div class="ts-exp-actions">'+(!p.defense.active&&!p.defense.completed&&p.status==="active"?tb("defense-start","Start Defense"):"")+(p.defense.active?tb("defense-reset","Interrupt / Reset Device"):"")+'</div></div>':"")+
- disclosure("actions","Party Actions",dungeonReadyHTML(scene,p))+
- effectPanel+rosterPanel+setup+
- (last?disclosure("latest","Last Turn",activity):"")+
- (p.markers??[]).map((m,i)=>({m,i})).filter(({m})=>m.room===w.room&&m.kind==="loot").map(({m,i})=>'<div class="ts-exp-event"><strong>'+esc(m.name)+'</strong><p>'+esc(m.notes)+'</p>'+(p.claimedLoot?.includes(i)?"<small>Claimed</small>":tb("loot-"+i,"Mark Loot Claimed"))+'</div>').join("")+
- (p.challenges??[]).filter(x=>x.room===w.room).map(x=>'<div class="ts-exp-event"><strong>'+esc(x.name)+'</strong><p>'+esc(p.challengeState?.[x.id]?.solved?x.success:"Puzzle ready · choose the players’ actions") +'</p>'+tb("challenge-"+x.id,p.challengeState?.[x.id]?.solved?"Review Puzzle":"Operate Puzzle")+'</div>').join("")+
- (p.nextJournalId?tb("next-chapter","Continue to Next Map",p.status==="completed"? "": "disabled"):"")+(p.previousJournalId&&p.status==="cleared"?tb("return-portal","Return to Forest Map"):"")+
- (p.entry?tb("place-party","Place Party at Entry"):"")+
- (move?'<div class="ts-exp-pending"><b>'+esc(entity?.label||entity?.name||"Creature")+'</b><small>Proposed movement: Room '+move.from+' → Room '+move.to+'</small><div class="ts-exp-actions">'+tb("move","Confirm Automatic Move",!alive(mt)||positionRoom(p,mt)!==move.from||mt.locked||expeditionInCombat(scene)?"disabled":"")+tb("manual-move","Confirm Manual Move")+tb("dismiss","Dismiss Move")+'</div></div>':"")+
- '<div class="ts-exp-actions">'+(room?tb("run-room","Run Room "+w.room):"")+tb("objective",manual?"Edit Objectives":"Objectives / Clearance")+tb("log-event","Log Event")+tb("journal","GM Journal")+(manual?"":tb("issue","Issue Quest"))+'</div>'+manualObjectives+
- (room?'<details data-exp-detail="room" '+(w.details.has("room")?"open":"")+'><summary>Room '+w.room+' · '+esc(room.name)+'</summary><div class="ts-exp-room">'+detail(p,room,{live:true})+(manual?tb("unlink-room","Remove Room From Tracker"):"")+'</div></details>':"")+
- (manual?"":'<details data-exp-detail="settings" '+(w.details.has("settings")?"open":"")+'><summary>Expedition controls</summary><div class="ts-exp-field"><label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Puzzle: '+(p.puzzleTileId?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":"Not placed")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+'<p>Resources: '+(p.nodes??[]).filter(n=>!!resourceTile(scene,n)?.getFlag(ID,resourceFlag(n))).length+' / '+(p.nodes??[]).length+' configured tiles. Deselect tokens for GM inspection.</p>'+tb("repair-resources","Verify / Repair Resource Nodes")+(p.authored&&!p.imported&&p.rooms.some(r=>!r.guideVersion)?tb("expand-guides","Expand Room Journals"):"")+tb("art","Remove GM Blueprint")+'</details>')+
- '<details data-exp-detail="history" '+(w.details.has("history")?"open":"")+'><summary>Activity log ('+p.log.length+')</summary><ol class="ts-exp-log">'+p.log.slice(0,30).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol></details>';
- body.scrollTop=scroll;w.root.querySelector("[data-exp-state]").textContent=w.working?"Working":combat?"In initiative":active?"Tracking":"Paused";
+ const prev=body.querySelector(".dt-panel")?.scrollTop??0;
+ const turn=(manual?tb("toggle-active",active?"Pause Tracking":"Start Tracking",!active?'class="ts-exp-primary"':""):"")+(active?tb("turn",checked?(opening?"Finish Turn":"Start Dungeon Turn"):"Advance Dungeon Turn",'class="ts-exp-primary" '+phase):"");
+ const encounter=openingHTML(opening,encountersInRoom(visibleRoster,opening?.room));
+ const pending=(move?'<div class="ts-exp-pending"><b>'+esc(entity?.label||entity?.name||"Creature")+'</b><small>Proposed movement: Room '+move.from+' → Room '+move.to+'</small><div class="ts-exp-actions">'+tb("move","Confirm Automatic Move",!alive(mt)||positionRoom(p,mt)!==move.from||mt.locked||expeditionInCombat(scene)?"disabled":"")+tb("manual-move","Confirm Manual Move")+tb("dismiss","Dismiss Move")+'</div></div>':"");
+ const specials=(p.markers??[]).map((m,i)=>({m,i})).filter(({m})=>m.room===w.room&&m.kind==="loot").map(({m,i})=>'<div class="ts-exp-event"><strong>'+esc(m.name)+'</strong><p>'+esc(m.notes)+'</p>'+(p.claimedLoot?.includes(i)?"<small>Claimed</small>":tb("loot-"+i,"Mark Loot Claimed"))+'</div>').join("")+(p.challenges??[]).filter(x=>x.room===w.room).map(x=>'<div class="ts-exp-event"><strong>'+esc(x.name)+'</strong><p>'+esc(p.challengeState?.[x.id]?.solved?x.success:"Puzzle ready · choose the players’ actions") +'</p>'+tb("challenge-"+x.id,p.challengeState?.[x.id]?.solved?"Review Puzzle":"Operate Puzzle")+'</div>').join("");
+ const travelTools=(p.nextJournalId?tb("next-chapter","Continue to Next Map",p.status==="completed"? "": "disabled"):"")+(p.previousJournalId&&p.status==="cleared"?tb("return-portal","Return to Forest Map"):"")+(p.entry?tb("place-party","Place Party at Entry"):"");
+ const settings=(manual?"":'<div class="ts-exp-field">'+'<label>Apex awareness</label><select data-exp-field="awareness">'+choices(["Unaware","Suspicious","Searching","Hunting","Engaged"].map(n=>[n,n]),w.awareness??p.awareness)+'</select></div><label class="ts-exp-check"><input type="checkbox" data-exp-field="clock" '+(w.clock?"checked":"")+'> Advance global Foundry world time</label><p>Puzzle: '+(p.puzzleTileId?scene.tiles.get(p.puzzleTileId)?.getFlag(ID,"puzzleCompletion")?"Solved":"Unsolved":"Not placed")+'</p><p>Expedition: '+esc(p.status)+(p.status==="cleared"?" · "+Math.max(0,(p.portalClosesTurn-p.turn)*10)+" min remaining":"")+'</p>'+'<p>Resources: '+(p.nodes??[]).filter(n=>!!resourceTile(scene,n)?.getFlag(ID,resourceFlag(n))).length+' / '+(p.nodes??[]).length+' configured tiles. Deselect tokens for GM inspection.</p>'+tb("repair-resources","Verify / Repair Resource Nodes")+(p.authored&&!p.imported&&p.rooms.some(r=>!r.guideVersion)?tb("expand-guides","Expand Room Journals"):"")+tb("art","Remove GM Blueprint")+'');
+ const defense=(p.defense?'<div class="ts-exp-event"><strong>STABILIZER DEFENSE</strong><p>'+esc(p.defense.completed?"Complete":p.defense.active?p.defense.progress+" / "+p.defense.turns+" turns · "+p.defense.progress*10+" minutes":"Inactive — prepare defenses or clear threats first.")+'</p><div class="ts-exp-actions">'+(!p.defense.active&&!p.defense.completed&&p.status==="active"?tb("defense-start","Start Defense"):"")+(p.defense.active?tb("defense-reset","Interrupt / Reset Device"):"")+'</div></div>':"");
+ const noise=(checked?"":('<div class="ts-exp-noise">'+["Quiet","Normal","Loud","Extreme"].map(n=>tb("noise-"+n,n,'aria-pressed="'+(w.noise===n)+'" class="'+(w.noise===n?"selected":"")+'"')).join("")+'</div>'));
+ const count=timed.length+(p.effects??[]).filter(e=>effectTurnsLeft(e,p.turn)).length;
+ const party=p.rooms.find(r=>r.id===location);
+ const local=roster.filter(row=>row.alive&&room&&positionRoom(p,row.token)===room.id);
+ const tools='<div class="dt-flex">'+roomTools+(manual&&room?tb("unlink-room","Unlink Room"):"")+'</div>';
+ const pages={
+  room:()=>'<div class="dt-room-grid"><article>'+(room?detail(p,room,{live:true}):'<p>Select a room on the map or add one in Setup.</p>')+'</article><aside>'+
+   (p.campRest?.room===w.room&&p.campRest?.turns===6?'<strong>Short rest available</strong>':"")+
+   specials+(manual?manualMapHTML(scene,p,w.room):"")+
+   (local.length?'<div class="ts-exp-event"><strong>Present · '+local.length+'</strong><p>'+local.map(r=>esc(r.token.name)).join(" · ")+'</p></div>':"")+
+   '<div class="dt-flex">'+tb("objective",manual?"Edit Objectives":"Objectives")+travelTools+'</div>'+manualObjectives+'</aside></div>',
+  party:()=>marching+dungeonReadyHTML(scene,p)+noise,
+  effects:()=>effectPanel,
+  roster:rosterPanel,
+  log:()=>'<div class="dt-flex">'+tb("log-event","Log Event")+tb("journal","GM Journal")+'</div>'+encounter+activity+'<ol class="ts-exp-log">'+p.log.slice(0,30).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>',
+  setup:()=>tools+setup+travel+settings+(manual&&p.brief?'<p>'+esc(p.brief)+'</p>':"")+(manual?"":tb("issue","Issue Quest"))+tb("journal","GM Journal")
+ };
+ if(!pages[w.tab])w.tab=p.rooms.length?"room":"setup";
+ const contact=floors.some(f=>rosterContacts(f.roster).length);
+ const tabs=[["room","Room"],["party","Party Actions"],["effects","Light & Effects"+(count?" · "+count:"")],["roster","Roster"+(contact?" • Contact":"")],["log","Log"],["setup","Setup"]];
+ const notice=pending||(opening?.encounter?encounter:"")||defense;
+ body.innerHTML='<div class="dt-summary"><div><small>'+esc(type)+'</small><b>'+esc(p.name)+'</b></div>'+
+  heading("Turn",String(p.turn+(opening?1:0)).padStart(2,"0"))+heading("Elapsed",Math.floor(p.turn/6)+"h "+(p.turn%6*10)+"m")+
+  '<button data-follow title="Show party location"><small>Party location</small><b>'+esc(party?.name??"Outside rooms")+'</b></button><div class="dt-flex">'+turn+'</div></div>'+
+  '<div class="dt-stage"><div class="dt-chart">'+map+'</div><div class="dt-zoom"><button data-zoom=".75" aria-label="Zoom in">+</button><button data-zoom="1.33" aria-label="Zoom out">−</button><button data-zoom="0">Fit</button></div>'+
+  '<div class="dt-key"><span>Party</span><span>Enemy</span><span>Apex</span>'+(manual?"":"<span>Resource</span>")+'</div>'+
+  (opening&&!opening.encounter?'<button data-panel="log" class="dt-roll">'+(opening.roll==null?"Sheltered":"d8 · "+opening.roll+" · No encounter")+'</button>':"")+
+  (notice?'<div class="dt-notice">'+notice+'</div>':"")+'</div>'+
+  '<nav class="dt-tabs">'+tabs.map(([id,label])=>'<button data-panel="'+id+'" aria-pressed="'+(w.tab===id)+'">'+esc(label)+'</button>').join("")+'</nav>'+
+  (w.tab==="room"?'<div class="dt-room-bar"><select aria-label="Selected room" data-exp-field="room">'+choices([["","Outside tracked rooms"],...rooms],w.room??"")+'</select>'+
+    (room?tb("run-room","Run Room")+(manual?tb("edit-room","Edit Room"):tb("change-zone","Edit Room")):"")+campPanel+'</div>':"")+
+  '<div class="dt-panel">'+pages[w.tab]()+'</div>';
+ body.querySelector(".dt-panel").scrollTop=w.resetPanel?0:prev;w.resetPanel=false;
+ fitMap(w,scene.id);
+ w.root.querySelector("[data-exp-state]").textContent=w.working?"Working":combat?"In initiative":active?"Tracking":"Paused";
 }
 async function trackerAction(w,actionId){
  if(w.working||!game.user.isGM)return;gm();
@@ -651,6 +673,10 @@ if(result.type==="art"){if(await foundry.applications.api.DialogV2.confirm({wind
  if(result){const choice=result.filter(o=>o.state==="completed"||(!o.state&&p.objectiveState[o.id])).map(o=>o.id);if(choice.includes("resolve")&&(p.requiredObjectives??[]).some(id=>!choice.includes(id)))throw Error("Complete the required objectives before resolving this chapter.");if(p.defense&&choice.includes("resolve")&&!p.defense.completed){if(!p.defense.active||p.defense.progress<p.defense.turns||p.pending)throw Error("Finish the uninterrupted defense countdown and resolve any pending creature movement first.");if(!choice.includes("start"))throw Error("The stabilizer activation objective must also be checked.");if(!await foundry.applications.api.DialogV2.confirm({window:{title:"Confirm stabilizer survived"},content:"<p>Did the stabilizer remain operating for all three turns, with any attacks and damage resolved? Confirm only if the crystal was successfully drained.</p>",rejectClose:false}))return;p.defense.active=false;p.defense.completed=true;}if(p.defense?.completed&&!choice.includes("resolve")){p.defense.completed=false;p.defense.active=false;p.defense.progress=0;}p.objectiveDiscovery??={};for(const o of result){if(!o.state)continue;const done=o.state==="completed";if(o.state!==o.previous||!!p.objectiveState[o.id]!==done||p.objectiveDiscovery[o.id]!==o.state){if(o.state!==o.previous)await updateExpeditionObjective(p.id,o.id,o.state);p.objectiveState[o.id]=done;p.objectiveDiscovery[o.id]=o.state;}}if(p.objectiveState.resolve&&p.nextJournalId&&p.status!=="cleared"&&p.status!=="closed"){p.status="completed";p.log.unshift("Approach complete. Continue to the next map; the anomaly remains active.");}else if(p.objectiveState.resolve&&!p.nextJournalId&&p.status!=="cleared"&&p.status!=="closed"){p.status="cleared";p.clearedAt=game.time.worldTime;p.portalClosesAt=p.clearedAt+86400;p.portalClosesTurn=p.turn+144;p.log.unshift("Anomaly cleared. Portal remains open for 24 in-game hours (GM-managed).");if(p.collapseOnClear){for(const e of p.enemies.filter(e=>e.role!=="npc"&&e.type==="undead")){const t=liveToken(p,e);if(t?.actor&&alive(t)&&!t.actorLink){await t.actor.update({"system.attributes.hp.value":0});await t.update({hidden:false});}}p.log.unshift("All remaining animated dead collapse.");}}else if(!p.objectiveState.resolve&&(p.status==="cleared"||p.status==="completed")){p.status="active";p.clearedAt=null;p.portalClosesAt=null;p.portalClosesTurn=null;}await writeDungeonTurn(j,storedPlan(p));}}
 
   }
+  if(["camp","change-zone","move-zone","remove-zone","new-zone","edit-room","unlink-room","draw-room","link-room","regions"].includes(actionId)){
+   const current=dungeonPlanForJournal(j);
+   await syncCamps(scene,current,j.id,floorElevation(scene,current));
+  }
  }finally{w.working=false;if(w===tracker&&w.root.isConnected)paintTracker();}
 }
 function trackerNote(title,description,label){
@@ -707,17 +733,18 @@ export async function openExpeditionTracker(){
   }
   if(!j?.getFlag(ID,FLAG))throw Error("Expedition not found.");
   closeTracker();
-  const root=document.createElement("section");root.className="ccs-cs ts-expedition-tracker";root.style.left=Math.max(8,(innerWidth-560)/2)+"px";root.style.top=Math.max(8,(innerHeight-760)/2)+"px";
-  root.innerHTML='<header><span><i class="fas fa-hourglass-half" aria-hidden="true"></i> Dungeon Turn Tracker</span><div><button type="button" data-minimize aria-label="Minimize"><i class="fas fa-minus"></i></button><button type="button" data-close aria-label="Close"><i class="fas fa-xmark"></i></button></div></header><div class="ts-exp-status" data-exp-state aria-live="polite"></div><div class="ts-exp-body" data-exp-body></div>';
+  const root=document.createElement("section");root.className="ccs-cs ts-expedition-tracker";root.style.left=Math.max(8,(innerWidth-Math.min(980,innerWidth-32))/2)+"px";root.style.top=Math.max(8,(innerHeight-Math.min(920,innerHeight-32))/2)+"px";
+  root.innerHTML='<header><span><i class="fas fa-hourglass-half" aria-hidden="true"></i> Dungeon Turn Tracker</span><div><small class="ts-exp-status" data-exp-state aria-live="polite"></small><button type="button" data-minimize aria-label="Minimize"><i class="fas fa-minus"></i></button><button type="button" data-close aria-label="Close"><i class="fas fa-xmark"></i></button></div></header><div class="ts-exp-body" data-exp-body></div>';
   const p=dungeonPlanForJournal(j),w={root,journal:j,room:p.partyRoom??p.rooms[0]?.id??null,noise:p.noise??"Normal",clock:!!p.tracker?.worldClock,awareness:null,working:false,details:new Set(p.manualMap&&!p.rooms.length?["map-setup"]:[])};tracker=w;
-  document.body.append(root);registerWindow(root,"expedition-tracker");bindDungeonControls(root,()=>game.scenes.get(trackerPlan()?.sceneId));paintTracker();
+  document.body.append(root);registerWindow(root,"expedition-tracker");bindDungeonControls(root,()=>game.scenes.get(trackerPlan()?.sceneId));bindChart(w,paintTracker);paintTracker();
+  await syncCamps(game.scenes.get(p.sceneId),p,j.id,floorElevation(game.scenes.get(p.sceneId),p));
   root.addEventListener("click",e=>{
    const b=e.target.closest("button");if(!b||b.disabled)return;
    if(b.hasAttribute("data-close")){closeTracker();return;}
    if(b.hasAttribute("data-minimize")){root.classList.toggle("collapsed");return;}
    if(b.dataset.expeditionAction)void trackerAction(w,b.dataset.expeditionAction).catch(err=>{console.error(ID,"Expedition tracker",err);ui.notifications.error(err.message);});
   });
-  root.addEventListener("change",e=>{if(w.working)return;const k=e.target.dataset.expField;if(k==="room"){w.room=e.target.value===""?null:Number(e.target.value);paintTracker();}else if(k==="awareness")w.awareness=e.target.value;else if(k==="clock")w.clock=e.target.checked;
+  root.addEventListener("change",e=>{if(w.working)return;const k=e.target.dataset.expField;if(k==="room"){w.resetPanel=true;w.zoomed=false;w.room=e.target.value===""?null:Number(e.target.value);paintTracker();}else if(k==="awareness")w.awareness=e.target.value;else if(k==="clock")w.clock=e.target.checked;
    else if(k==="scene"){const scene=game.scenes.get(e.target.value);if(scene)void scene.view().catch(error=>ui.notifications.error(error.message));}});
   root.addEventListener("toggle",e=>{if(e.target.dataset?.expDetail){if(e.target.open)w.details.add(e.target.dataset.expDetail);else w.details.delete(e.target.dataset.expDetail);}},true);
   const header=root.querySelector("header");header.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button")||root.classList.contains("ccs-external-window"))return;const b=root.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;header.setPointerCapture(e.pointerId);const move=e=>{const view=windowViewport(root);root.style.left=Math.max(0,Math.min(view.innerWidth-80,e.clientX-dx))+"px";root.style.top=Math.max(0,Math.min(view.innerHeight-35,e.clientY-dy))+"px";};header.addEventListener("pointermove",move);header.addEventListener("lostpointercapture",()=>header.removeEventListener("pointermove",move),{once:true});});
@@ -753,6 +780,7 @@ Hooks.on("canvasReady",()=>{
  if(current&&current.id!==tracker.journal.id&&!tracker.working){
   tracker.journal=current;
   const plan=trackerPlan();
+  void syncCamps(canvas.scene,plan,current.id,floorElevation(canvas.scene,plan)).catch(e=>ui.notifications.warn(e.message));
   tracker.room=plan.manualMap?plan.partyRoom??null:plan.partyRoom??plan.rooms[0]?.id;
   tracker.noise=plan.noise??"Normal";tracker.clock=!!plan.tracker?.worldClock;tracker.awareness=null;
  }
