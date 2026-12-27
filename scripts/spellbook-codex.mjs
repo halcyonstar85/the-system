@@ -36,6 +36,7 @@ export function mountCodex(w){
  const summary=document.createElement("div");
  summary.className="codex-summary";tools.after(summary);
  summary.append(root.querySelector(".ts-preparation"),root.querySelector(".ccs-spell-count"));
+ if(w.layout==="tactical")mountTactical(w);
 }
 export function paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFavorite}){
  const {root,actor:a}=w,list=root.querySelector(".codex-list"),detail=root.querySelector(".codex-detail");
@@ -46,7 +47,8 @@ export function paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFa
   const k=b.dataset.do.split(":")[1];b.hidden=k!=="all"&&!levels.has(k)&&k!==w.level;
  }
  const selected=shown.find(i=>i.id===w.chosen)??shown[0];
- if(selected?.id!==w.chosen){w.chosen=selected?.id;w.castKey=null;detail.scrollTop=0;}
+ if(selected?.id!==w.chosen){w.chosen=selected?.id;w.castKey=null;if(detail)detail.scrollTop=0;}
+ if(w.layout==="tactical")return paintTactical(w,shown,items,selected,{btn,esc,icon,abilityArtwork,isFavorite});
  const row=i=>{
   const t=i.system,ready=t.prepared>0,blocked=ready?"":restriction(i,spellOwner(i,w.pools));
   return '<div class="codex-row '+(i===selected?"current":"")+'">'+
@@ -90,4 +92,73 @@ export function paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFa
   }catch{description.textContent="Open the spell description for details.";}
  };
  void render();
+}
+
+function mountTactical(w){
+ const {root}=w,main=root.querySelector(".ccs-cs-main");
+ root.classList.add("ts-compact","tactical");
+ main.prepend(root.querySelector(".codex-resources"));
+ main.insertAdjacentHTML("afterbegin",'<div class="sc-shelf" hidden></div>');
+ root.querySelector(".codex-pages").outerHTML='<div class="sc-library"></div>';
+ const prepared=root.querySelector(".ccs-spell-prepared"),check=prepared.querySelector("input");
+ prepared.hidden=true;
+ prepared.insertAdjacentHTML("afterend",'<select aria-label="Spell availability" class="sc-filter"><option value="all">All spells</option><option value="ready">Prepared</option></select>');
+ root.querySelector(".sc-filter").onchange=e=>{
+  check.checked=e.target.value==="ready";
+  check.dispatchEvent(new Event("change"));
+ };
+}
+const banners=new Set(["fire-bolt","shield","burning-hands","magic-missile"]);
+function banner(i,art){
+ const id=String(i.system.identifier||i.name).toLowerCase().replace(/\s*\(legacy\)$/,"").trim().replace(/\s+/g,"-");
+ return banners.has(id)?"modules/the-system/assets/spellbook/"+id+".webp":art(i);
+}
+export function orderSpells(rows,column,dir){
+ const key=v=>{
+  if(column===2){
+   const text=String(v).toLowerCase();
+   if(text.includes("reaction"))return 2;
+   if(text.includes("bonus"))return 1;
+   if(text.includes("action"))return 0;
+   const n=parseFloat(text)||1;
+   if(text.includes("min"))return n*60;
+   if(text.includes("hour"))return n*3600;
+  }
+  if(column===3){
+   if(/^self/i.test(v))return 0;
+   if(/^touch/i.test(v))return 1;
+   if(Number.isFinite(parseFloat(v)))return parseFloat(v);
+  }
+  return v;
+ };
+ return rows.sort((a,b)=>String(key(a.fields[column])).localeCompare(String(key(b.fields[column])),undefined,{numeric:true})*dir||a.i.name.localeCompare(b.i.name));
+}
+function paintTactical(w,shown,items,selected,{btn,esc,icon,abilityArtwork,isFavorite}){
+ const library=w.root.querySelector(".sc-library");
+ const image=i=>'<img src="'+esc(abilityArtwork(i))+'" alt="" loading="lazy">';
+ const choose=(i,content)=>btn("item:"+i.id,i.name,content,'data-choose aria-pressed="'+(selected===i)+'"');
+ const prep=i=>{
+  const t=i.system;
+  if(!t.level||!t.canPrepare)return '<span class="sc-always" aria-hidden="true"></span>';
+  if(t.prepared===2)return '<span class="sc-always" title="Always prepared">'+icon("lock")+'</span>';
+  const reason=t.prepared?"":restriction(i,spellOwner(i,w.pools));
+  return btn("prepare:"+i.id,reason||(t.prepared?"Unprepare":"Prepare"),t.prepared?icon("check"):reason?icon("lock"):"",'class="sc-check" aria-pressed="'+!!t.prepared+'" '+(reason?"disabled":""));
+ };
+ const stats=i=>{const l=i.system.activities?.find(v=>v.canUse)?.labels??{},b=i.labels??{};return [l.activation||b.activation||"—",l.range||b.range||"—"];};
+ const scroll=library.scrollTop;
+ if(w.keepList){
+  for(const b of library.querySelectorAll("[data-choose]"))b.setAttribute("aria-pressed",String(b.dataset.do==="item:"+selected?.id));
+ }else{
+ const fav=items.filter(i=>isFavorite(w.actor,i)).slice(0,4);
+ const shelf=w.root.querySelector(".sc-shelf");
+ shelf.hidden=!fav.length;
+ shelf.innerHTML=fav.map(i=>btn("useitem:"+i.id,i.name,'<img src="'+esc(banner(i,abilityArtwork))+'" alt="">'+"<span>"+esc(i.name)+"</span>")).join("");
+ const keys=["Spell","Level","Cast Time","Range"];
+ const rows=shown.map(i=>({i,fields:[i.name,i.system.level,...stats(i)]}));
+ const column=w.column??1,dir=w.dir??1;
+ orderSpells(rows,column,dir);
+ library.innerHTML='<div class="sc-head">'+keys.map((label,k)=>btn("sortspell:"+k,label,label+'<small>'+(column===k&&dir===-1?" ▼":" ▲")+"</small>",'aria-pressed="'+(column===k)+'"')).join("")+'</div>'+rows.map(({i,fields})=>'<div class="sc-line">'+choose(i,'<span>'+image(i)+esc(i.name)+'</span><span>'+(fields[1]||"Cantrip")+'</span><span>'+esc(fields[2])+'</span><span>'+esc(fields[3])+'</span>')+prep(i)+'</div>').join("");
+ if(!shown.length)library.innerHTML="<p>No spells found.</p>";
+ library.scrollTop=scroll;
+ }
 }

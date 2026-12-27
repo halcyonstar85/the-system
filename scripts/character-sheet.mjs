@@ -494,7 +494,7 @@ Hooks.on("dnd5e.preActivityConsumption",(activity,config)=>{
 });
 Hooks.once("init",()=>game.settings.register(ID,"spellbookLayout",{
  name:"Spellbook Layout",scope:"client",config:true,type:String,default:"codex",
- choices:{codex:"Arcane Codex",classic:"Classic Grid"},
+ choices:{codex:"Arcane Codex",tactical:"Tactical Roster",classic:"Classic Grid"},
  onChange:()=>{for(const w of [...spellbooks.values()]){closeSpellbook(w.actor);openSpellbook(w.actor);}}
 }));
 function closeSpellbook(a){const w=spellbooks.get(a.uuid);if(w){w.root.remove();spellbooks.delete(a.uuid);}}
@@ -538,7 +538,7 @@ function openSpellbook(a){
  let w=spellbooks.get(a.uuid);if(w?.root.isConnected){w.root.classList.remove("collapsed");raiseWindow(w.root);return;}
  const root=document.createElement("section");root.className="ccs-cs ccs-bag ccs-spellbook";
  root.innerHTML='<header><span>◆ SPELLBOOK · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-spell-slots"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search spells" aria-label="Search spells"><nav class="ccs-spell-filters"></nav><label class="ccs-spell-prepared"><input type="checkbox"> Prepared / available</label></div><div class="ts-preparation"></div><small class="ccs-spell-count"></small><div class="ccs-bag-grid"></div></div>';
- document.body.append(root);w={actor:a,root,level:"all",search:"",prepared:false,paint:()=>paintSpellbook(w)};w.codex=game.settings.get(ID,"spellbookLayout")==="codex";
+ document.body.append(root);w={actor:a,root,level:"all",search:"",prepared:false,paint:()=>paintSpellbook(w)};w.layout=game.settings.get(ID,"spellbookLayout");w.codex=["codex","tactical"].includes(w.layout);
  if(w.codex)mountCodex(w);
  spellbooks.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintSpellbook(w);registerWindow(root,"spellbook",{actor:a});
  root.querySelector('input[type=search]').addEventListener("input",e=>{w.search=e.target.value;w.folds?.clear();paintSpellbook(w);});
@@ -546,6 +546,7 @@ function openSpellbook(a){
  root.addEventListener("click",async e=>{const b=e.target.closest("button[data-do]");if(!b)return;const [op,k]=b.dataset.do.split(":");const i=a.items.get(k);try{switch(op){
  case "close":closeSpellbook(a);break;
  case "minimize":root.classList.toggle("collapsed");break;
+ case "sortspell":w.dir=(w.column??1)===Number(k)?-(w.dir??1):1;w.column=Number(k);paintSpellbook(w);break;
  case "fold":w.folds.has(k)?w.folds.delete(k):w.folds.add(k);paintSpellbook(w);break;
  case "slotchoice":w.castKey=w.castKey===k?null:k;paintSpellbook(w);break;
  case "codexfav":if(i)await toggleFavorite(a,i);paintSpellbook(w);break;
@@ -574,7 +575,7 @@ function openSpellbook(a){
  case "useitem":await useItemOptions(i,e,w);break;
  case "item":
   if(b.hasAttribute("data-choose")){
-   if(e.detail===2){await useItemOptions(i,e,w);break;}
+   if(e.detail===2||(w.layout==="tactical"&&e.detail===0&&e.isTrusted)){await useItemOptions(i,e,w);break;}
    if(w.chosen!==k){
     w.chosen=k;w.castKey=null;
     const copy=root.querySelector(".codex-copy");if(copy)copy.scrollTop=0;
@@ -887,7 +888,7 @@ function installInventoryDragScroll(w){
  root.addEventListener("pointerdown",stop,true);
 }
 function installDragDrop(w){
- const {root,actor:a}=w;if(!w.codex)installItemTips(w);installItemContext(w);installInventoryDragScroll(w);
+ const {root,actor:a}=w;if(!w.codex||w.root.classList.contains("ts-compact"))installItemTips(w);installItemContext(w);installInventoryDragScroll(w);
  root.addEventListener("dragstart",e=>{
  const b=e.target.closest("button[data-do]");if(!b||!draggableAction(b.dataset.do))return;
  const [op,k,i]=b.dataset.do.split(":");const item=a.items.get(k),activity=item?.system.activities?.get?.(i);

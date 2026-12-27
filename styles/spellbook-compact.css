@@ -1,0 +1,83 @@
+.ccs-cs.ccs-spellbook.ts-compact{
+ width:min(665px,96vw);height:min(820px,92vh);max-height:94vh;top:4vh;left:max(2vw,calc(50vw - 308px));
+ border:1px solid #64dce8!important;box-shadow:0 0 0 4px #02101c,0 0 0 5px #38879b,0 16px 48px #000c;
+ background:#031521 url(../assets/spellbook/celestial.webp) center/cover!important;color:#e6fbff
+}
+.ccs-cs.ccs-spellbook.ts-compact>header{grid-template-columns:1fr auto;background:linear-gradient(90deg,#07253c44,#03172966)!important;border-color:#368598;min-height:44px}
+.ccs-cs.ts-compact>header .codex-brand{display:flex;align-items:center;gap:9px;min-height:32px;background:none;padding:0;color:#eefaff}
+.ts-compact .codex-brand strong{font-size:22px;text-shadow:0 0 10px #42d9fb77}
+.ts-compact .codex-brand em{color:#d0eaff}
+.ts-compact .codex-brand em:before,.ts-compact .codex-brand em:after{display:none}
+.ccs-cs.ts-compact>header>div button{color:#c9fbff!important}
+.ccs-cs.ts-compact>.ccs-cs-main{background:transparent!important;padding:6px 12px;gap:6px}
+.ts-compact .codex-resources .ccs-spell-slot{border:none!important;background:transparent!important;flex-direction:row;gap:8px;max-width:none;padding:1px}
+.ts-compact .codex-resources small{color:#cbf4ff}
+.ts-compact .codex-resources .ccs-spell-slots{background:#01142577;border-block:1px solid #3d8998}
+.ccs-cs.ts-compact .ccs-bag-tools{margin:0;flex-wrap:wrap;border:none;background:none;padding:2px;gap:6px}
+.ts-compact .codex-search{flex:1}
+.ts-compact .ccs-spell-filters{flex:1 0 100%;padding:0;border:none;gap:3px}
+.ts-compact .ccs-spell-filters button{min-width:24px}
+.ts-compact .ccs-spell-filters button:nth-child(2){min-width:65px}
+.ccs-cs.ccs-spellbook.ts-compact>.ccs-cs-main>.sc-library{flex:1 1 0;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#35778d transparent;overscroll-behavior:contain}
+.ccs-cs.ts-compact :is(.sc-library,.sc-shelf) button{background:none!important;border:none!important;box-shadow:none!important;margin:0;padding:0;min-width:0;height:auto;color:#e5f9ff;font:15px Georgia;line-height:1.1;cursor:pointer;white-space:normal}
+.ccs-cs.ts-compact :is(.sc-library,.sc-shelf) button:focus-visible{outline:1px solid #fff}
+.ccs-cs.ts-compact .sc-library .sc-check,.sc-library .sc-always{position:absolute;display:grid;place-items:center;width:21px;height:21px;border-radius:4px;font-size:12px;background:#052031ed!important;border:1px solid #68bacd!important}
+.ccs-cs.ts-compact .sc-library .sc-check[aria-pressed=true]{color:white;border-color:#c1ffff!important;background:#125775!important}
+.ts-compact .sc-library .sc-check:disabled{opacity:.6;cursor:default}
+.sc-shelf[hidden]{display:none}
+.sc-shelf{display:flex;gap:7px}
+.ccs-cs.ts-compact .sc-shelf button{position:relative;flex:1;max-width:25%;height:clamp(60px,15cqw,96px);overflow:hidden;border:1px solid #387c92!important;border-radius:6px}
+.sc-shelf img{width:100%;height:100%;object-fit:cover}
+.sc-shelf span{position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#020f1cff 50%);padding:15px 1px 4px}
+.sc-line,.sc-head{position:relative;border-bottom:1px solid #256077;--cols:minmax(0,2fr) 14% 21% 22%;padding-right:34px}
+.sc-head,.ccs-cs.ts-compact .sc-line button[data-choose]{display:grid;grid-template-columns:var(--cols);align-items:center;width:100%;text-align:center}
+.sc-head{position:sticky;top:0;z-index:2;background:#0a303e;border:1px solid #288996;height:31px}
+.ccs-cs.ts-compact .sc-head button{font-size:13px;color:#a7f8fe}
+.sc-line [data-choose] span{display:flex;align-items:center;justify-content:center;gap:7px;overflow-wrap:anywhere;padding:4px 2px}
+.sc-line [data-choose] span:first-child{justify-content:start;text-align:left}
+.sc-line img{width:38px;height:29px;border-radius:3px;object-fit:cover}
+.sc-line:nth-child(even){background:#05203a77}
+.sc-line:has([aria-pressed=true][data-choose]){background:linear-gradient(90deg,#09615d,#062e42);box-shadow:inset 0 0 0 1px #85ffe9}
+.ccs-cs.ts-compact .sc-library .sc-line :is(.sc-check,.sc-always){right:6px;top:50%;transform:translateY(-50%) rotate(45deg);border-radius:1px;width:17px;height:17px}
+.sc-line :is(.sc-check,.sc-always) i{transform:rotate(-45deg)}
+.sc-line:hover,.sc-shelf button:hover{filter:brightness(1.3)}
+@container(max-width:490px){
+
+ .ccs-cs.ts-compact .sc-line button[data-choose],.ccs-cs.ts-compact .sc-head button{font-size:11px}
+ .sc-line img{width:24px;height:24px}
+
+}
+
+.ts-compact .ccs-spell-prepared[hidden]{display:none!important}
+.ts-compact .codex-brand strong{text-transform:none;letter-spacing:0;font-weight:bold}
+.ts-compact .codex-brand:before{content:"◈";color:#82faff;font-size:23px}
+.ts-compact .codex-brand em{border-left:1px solid #7fd8da;padding-left:12px;font-size:18px}
+.ts-compact .sc-filter{height:29px;border:1px solid #508896;background:#051822;color:#dbfaff;font:14px Georgia;width:auto;flex:none}
+.ts-compact .sc-shelf{justify-content:center;gap:12px;padding:4px 6px;border:1px solid #286779;border-radius:7px 7px 0 0}
+.ts-compact .sc-shelf button{clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 8px,100% calc(100% - 8px),calc(100% - 8px) 100%,8px 100%,0 calc(100% - 8px),0 8px)}
+.ts-compact .sc-shelf span{font:bold 15px Georgia;color:#fff;text-shadow:0 1px 4px #000}
+.ts-compact .sc-library{border:1px solid #367789;border-radius:6px}
+.ts-compact .sc-line span:first-child{font-weight:bold}
+.ts-compact .sc-line img{margin-inline:6px}
+.ts-compact .sc-line{border-color:#244656}
+.ts-compact .sc-head button{border-right:1px solid #388595!important}
+.ts-compact .sc-head small{color:#74ffff;font-size:9px}
+.ts-compact .sc-head [aria-pressed=false] small{opacity:.5}
+.ccs-cs.ts-compact .sc-library .sc-line button.sc-check{background:#041420!important;border-color:#98d9e5!important;cursor:pointer}
+.ccs-cs.ts-compact .sc-library .sc-line button.sc-check[aria-pressed=true]{border-color:#67ffed!important;box-shadow:0 0 7px #19dfc588!important;color:#6effeb}
+.ccs-cs.ts-compact .sc-library .sc-line:has([data-choose][aria-pressed=true]){box-shadow:inset 0 0 0 1px #89fff9,inset 0 0 9px #15eec04a}
+.ts-compact .sc-always:empty{opacity:.55}
+@container(min-width:540px){
+ .ccs-cs.ts-compact .ccs-bag-tools{flex-wrap:nowrap}
+ .ts-compact .codex-search{flex:1 1 30%}
+ .ts-compact .ccs-spell-filters{flex:1 1 52%;min-width:0}
+ .ts-compact .ccs-spell-filters button{padding:1px 2px}
+}
+@container(max-height:610px){
+ .ccs-cs.ts-compact .sc-shelf button{height:55px}
+}
+@container(max-width:490px){
+ .ts-compact .sc-line img{margin:0}
+ .ts-compact .sc-shelf span{font-size:11px}
+ .ts-compact .sc-shelf{gap:4px}
+}
