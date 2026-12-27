@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs>
+ <radialGradient id="sky"><stop stop-color="#6349ae"/><stop offset="1" stop-color="#090e24"/></radialGradient>
+ <linearGradient id="ice" x2=".7" y2="1"><stop stop-color="#efffff"/><stop offset=".45" stop-color="#57eaff"/><stop offset="1" stop-color="#9348ff"/></linearGradient>
+</defs>
+<rect width="128" height="128" rx="16" fill="url(#sky)"/>
+<g fill="none" stroke="#e4b876" stroke-width="1.6">
+<path d="M64 4 116 34V94L64 124 12 94V34Z M12 34 116 94H12L116 34Z"/>
+<ellipse cx="64" cy="64" rx="60" ry="17" transform="rotate(-30 64 64)"/>
+</g>
+<g stroke="#b4faff" stroke-linejoin="round"><path fill="url(#ice)" d="m64 10 28 37-7 38-21 33-24-39-4-32Z"/>
+<path fill="#4631ae" d="m64 10 10 40-10 68 21-33 7-38Z"/>
+<path fill="#bfffff" d="m64 10-12 47 12 61-24-39-4-32Z"/>
+<path fill="#19133e" d="m64 37 15 24-15 29-14-29Z"/>
+<path fill="#fff" d="m64 48 3 11 9 2-9 3-3 14-3-14-8-3 8-2Z"/></g>
+<path d="M17 101Q67 93 115 39" stroke="#ffe8a3" stroke-width="2" fill="none"/></svg>

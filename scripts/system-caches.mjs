@@ -204,6 +204,7 @@ async function buildCacheCompendium(){
 }
 function definitions(){return {...BUILTINS,...game.settings.get(ID,SETTING)};}
 function announce(a,record){if(!record)return;ChatMessage.create({speaker:ChatMessage.getSpeaker({alias:"The System"}),content:'<h3><i class="fas fa-trophy"></i> Achievement Unlocked: '+esc(record.title)+'</h3><p>'+esc(a.name)+' — '+esc(record.description)+'</p>'+(record.reward?'<p>Reward: '+esc(record.reward)+'</p>':"")}).catch(e=>console.warn(ID,"Achievement notification",e));}
+export function awardRevival(a){if(!isGM())throw Error("Active GM required.");return award(a,"price-of-tomorrow");}
 async function award(a,key){
  const d=definitions()[key];if(!d)throw Error("Achievement definition not found.");return serial(a,async()=>{const result=await cacheInventoryTransaction(character(a),tx=>awardInto(tx,a,key,d));if(result)announce(a,result);return result;});
 }

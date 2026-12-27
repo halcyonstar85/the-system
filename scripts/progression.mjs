@@ -49,6 +49,7 @@ export function skillLineName(k,ascension){
  if(!name)return base;
  if(norm(name).endsWith(norm(base)))return name;
  const id=norm(name),alias=subclassTitleAliases[k]?.[id];
+ if(k==="wizard"&&name==="Architect of the Fold")return name;
  if(alias)return alias;
  // Keep the class where the short label is ambiguous or reads more
  // naturally with it (Death Cleric, Spores Druid, Wild Magic Sorcerer).
@@ -712,6 +713,8 @@ async function reviveCharacter(a,crystal,check){
   if(!sameProfessionState(state(a),next)||rank(a,k)!==1||ranks(a)!==1||availableAP(a)!==0||a.system.attributes.hp.value<=0||
     (payer.items.get(paidId)?.system.quantity??0)!==qty-1)
    throw Error("Revival was submitted but could not be verified. Inspect both inventories and the target before retrying.");
+  try{await (await import("./system-caches.mjs")).awardRevival(a);}
+  catch(e){console.error(ID,e);ui.notifications.warn("Revival succeeded. Award The Price of Tomorrow from the Achievement Registry.");}
  });
 }
 

@@ -69,7 +69,7 @@ export async function loadCacheRewardRows(pack){
 
 export function matchesReward(item,spec){
  const f=item.flags?.[ID]??{},s=item.system??{},type=item.type,p=f.consumable,k=spec.kind;
- if(f.ascensionToken||f.systemCache||f.gmOnly||f.inventoryStarterBackpack||f.inventoryBaseBackpack||s.source?.rules==="2024"||!isInventoryItem(item))return false;
+ if(f.uniqueAscension||f.ascensionToken||f.systemCache||f.gmOnly||f.inventoryStarterBackpack||f.inventoryBaseBackpack||s.source?.rules==="2024"||!isInventoryItem(item))return false;
  if(spec.rarity&&itemRarity(item,true)!==spec.rarity)return false;
  if(k==="recipe"||k==="book"||k==="ascension")return p?.kind===k;
  if(k==="material")return !!f.material&&(!spec.family||(f.materialDefinition?.families??[]).includes(spec.family));
@@ -89,7 +89,9 @@ export function matchesReward(item,spec){
  if(k==="scroll")return type==="consumable"&&t==="scroll";
  return k==="loot"&&type==="loot";
 }
+import {PRICE,tomorrow} from "./fold-data.mjs";
 export const BUILTINS={
+ [PRICE]:tomorrow,
  "web-of-regret":{title:"Web of Regret",description:"Defeat a giant spider during the very first turn of an encounter.",reward:{kind:"equipment",rarity:"uncommon"}},
  "last-thread":{title:"Hanging by a Thread",description:"Finish a victorious encounter with exactly 1 hit point remaining.",reward:{kind:"equipment",rarity:"rare"}},
  "impossible-standard":{title:"Beyond Specification",description:"Craft a legendary or mythic masterwork.",reward:{kind:"material",rarity:"epic",count:3}}

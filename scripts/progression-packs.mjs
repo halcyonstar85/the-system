@@ -148,6 +148,7 @@ export async function buildProgressionPacks({showReport=true}={}){
 function rewardPatch(item,actor=null){
  const payload=item.getFlag(ID,"consumable");
  if(payload?.kind==="book"&&payload.feature){const meta=bookTier(payload.name,payload.feature,payload.sourceLevel),feature=cleanBookFeature(payload.feature,meta.sourceLevel);return {"system.rarity":meta.rarity,"system.description.value":stripUnlockText(item.system.description?.value??"",meta.sourceLevel),["flags."+ID+".rewardTier"]:meta.tier,["flags."+ID+".consumable"]:{...payload,feature,sourceLevel:meta.sourceLevel,tier:meta.tier}};}
+ if(item.getFlag(ID,"uniqueAscension"))return null;
  if(payload?.kind==="ascension"){const tier=crystalTier(item.getFlag(ID,"fishingCrystal")||["Harpooner","The Worldfish"].includes(payload.name)?"fishing":standard(payload.cls,payload.name)?"standard":"extended",payload.cls);return {"system.rarity":nativeRarity(tier),["flags."+ID+".rewardTier"]:tier,["flags."+ID+".consumable.tier"]:tier};}
  const key=item.getFlag(ID,"bookKey");if(!key||!actor)return null;const book=actor.getFlag(ID,"progression")?.books?.find(b=>b.key===key);if(!book)return null;const meta=bookTier(book.name,item,book.sourceLevel);return {"system.description.value":stripUnlockText(item.system.description?.value??"",meta.sourceLevel),["flags."+ID+".bookTier"]:meta.tier};
 }
@@ -170,3 +171,6 @@ Hooks.once("init",()=>{
 });
 async function seedBossVision(){if(!game.user.isGM||game.users.activeGM&&game.users.activeGM.id!==game.user.id)return;const pack=await packFor(...PACKS[2]);try{const existing=await pack.getDocuments();if(!existing.some(d=>d.getFlag(ID,"consumable")?.key===BOSS_VISION_KEY))await Item.createDocuments([bossVisionBook()],{pack:pack.collection});}finally{await pack.configure({locked:true});}}
 Hooks.once("ready",()=>{seedBossVision().catch(e=>console.warn(ID,"Boss Vision compendium",e));Object.assign(game.modules.get(ID).api??={},{buildProgressionPacks,migrateProgressionRewards});migrateProgressionRewards().catch(e=>console.error(ID,"Progression rarity migration failed",e));if(game.user.isGM&&!game.packs.get("world.ts-standard-ascensions"))ui.notifications.info("The System: use Build All Compendiums in GM Controls.");});
+
+import {installFold} from "./fold.mjs";
+installFold();
