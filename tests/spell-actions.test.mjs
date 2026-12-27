@@ -34,7 +34,7 @@ test("usage chat applies real AC changes to the right recipient",async()=>{
  const caster=actor("caster"),ally=actor("ally");
  const item={uuid:"spell",type:"spell",actor:caster,name:"Mage Armor",system:{}};
  globalThis.fromUuidSync=id=>({caster,ally,spell:item})[id];
- globalThis.document={createElement:()=>({dataset:{},addEventListener(k,f){this.click=f;}})};
+ globalThis.document={createElement:()=>({style:{},dataset:{},addEventListener(k,f){this.click=f;}})};
  installDefenses();
  game.user.targets=[{actor:ally}];
  for(const name of ["Mage Armor","Shield"]){
@@ -42,9 +42,15 @@ test("usage chat applies real AC changes to the right recipient",async()=>{
   const config={data:{}};
   hooks["dnd5e.preCreateUsageMessage"]({item},config);
   let b;
-  hooks.renderChatMessageHTML({id:"card",getFlag:(id,k)=>k==="defensiveCast"?config.data.cast:null},{querySelector:()=>null,append:button=>b=button});
+  hooks["dnd5e.renderChatMessage"]({id:"card",getFlag:(id,k)=>k==="defensiveCast"?config.data.cast:null},{ownerDocument:document,querySelector:selector=>selector===".message-content"?{after:button=>b=button}:null});
+  assert.ok(b.textContent.startsWith("Apply Effect"));
   await b.click({preventDefault(){},stopPropagation(){}});
  }
  assert.deepEqual(effects.map(([id,d])=>[id,d.system.changes[0].key,d.system.changes[0].value,d.duration.value]),[["ally","system.attributes.ac.calc","mage",28800],["caster","system.attributes.ac.bonus","5",1]]);
+ item.name="Mage Armor";
+ const old={type:"usage",system:{targets:new Map([["t",{actor:ally.uuid}]])},getFlag:()=>null,getAssociatedItem:()=>item};
+ let legacy;
+ hooks["dnd5e.renderChatMessage"](old,{ownerDocument:document,querySelector:()=>null,append:b=>legacy=b});
+ assert.equal(legacy.dataset.tsDefense,"mage");
  assert.equal(defenseKind({type:"spell",name:"Shield of Faith"}),null);
 });

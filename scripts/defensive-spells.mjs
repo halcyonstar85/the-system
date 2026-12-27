@@ -47,6 +47,19 @@ export function shieldPoint(p,index){
  if(!p||index<0)return p;
  return {...p,round:p.round-Number(p.turn<index),turn:index};
 }
+// Older usage messages can be rendered again without spending a spell slot.
+function castFromUsage(message){
+ const stored=message.getFlag(ID,KEY);
+ if(stored)return stored;
+ if(message.type!=="usage")return;
+ const item=message.getAssociatedActivity?.()?.item??message.getAssociatedItem?.();
+ const kind=defenseKind(item);
+ if(!kind||!item?.actor)return;
+ const targets=Array.from(message.system?.targets?.values?.()??[]);
+ if(kind==="mage"&&targets.length>1)return;
+ const target=kind==="shield"||!targets.length?item.actor.uuid:targets[0].actor;
+ if(target)return {kind,item:item.uuid,target};
+}
 export function installDefenses(){
  Hooks.on("dnd5e.preCreateUsageMessage",(activity,config)=>{
   const item=activity.item,kind=defenseKind(item);
@@ -61,11 +74,13 @@ export function installDefenses(){
   const targets=[...game.user.targets],target=targets.length?targets[0].actor:activity.actor;
   if(targets.length>1||!target||wearsArmor(target)){ui.notifications.warn("Choose one unarmored target for Mage Armor.");return false;}
  });
- Hooks.on("renderChatMessageHTML",(message,root)=>{
-  const info=message.getFlag(ID,KEY);
+ // D&D5e finishes system.getHTML after core renders the message content.
+ Hooks.on("dnd5e.renderChatMessage",(message,root)=>{
+  const info=castFromUsage(message);
   if(!info||message.isContentVisible===false||root.querySelector("[data-ts-defense]"))return;
   const cast=resolveCast(info);if(!cast)return;
-  const button=document.createElement("button");
+  const button=root.ownerDocument.createElement("button");
+  button.style.cssText="display:flex;align-items:center;justify-content:center;width:100%;min-height:30px;height:auto;margin:5px 0;white-space:normal;color:#dcfcff;background:#103a4d;border:1px solid #58b8cc;cursor:pointer";
   button.type="button";button.dataset.tsDefense=info.kind;
   const applied=message.getFlag(ID,"applied")||cast.target.effects.some(e=>e.getFlag(ID,"castMessage")===message.id);
   button.disabled=!!applied;
@@ -75,7 +90,8 @@ export function installDefenses(){
    try{await apply(message,info);button.textContent="Applied · "+cast.target.name;}
    catch(err){button.disabled=false;ui.notifications.warn(err.message);}
   });
-  (root.querySelector(".message-content")??root).append(button);
+  const content=root.querySelector(".message-content");
+  if(content)content.after(button);else root.append(button);
  });
  const check=i=>{
   if(!game.user.isActiveGM||i.type!=="equipment"||!i.actor||!i.system.equipped||!wearsArmor(i.actor))return;
