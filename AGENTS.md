@@ -128,3 +128,4 @@ GM Controls > World & Scene > Configure Traps. Draw from the disarm anchor to th
 - 0.1.496: Tactical Roster is an optional client spellbook layout with four favorite shortcuts, sortable spell rows and diamond preparation controls. Arcane Codex remains the default.
 - 0.1.498: Custom spellbook preparation meter, controls and cast gate are Wizard only. Preserve other classes' native rules. Existing spell item shortcuts cast. Shield and Mage Armor usage cards include a target-specific AC effect control. Shield clocks use the caster's initiative.
 - Defensive spell buttons use dnd5e.renderChatMessage after the D&D5e system card render. Resolve earlier usage cards from their recorded actor and targets only.
+- 0.1.500: Celestial UI uses the Tactical Roster palette and shared celestial texture. Keep the mini HUD and party frame overlay independent. Preserve spellbook-codex.css in full, including Wizard visibility controls.

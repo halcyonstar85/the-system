@@ -1,0 +1,128 @@
+/* Tactical Roster materials. Scope the palette to windows, never the HUD or page root. */
+:is(.ccs-cs:not(.ccs-spellbook),.ccs-floating-chat,.ccs-sidebar-panel,.ccs-launcher,.ccs-hud-handle,.ccs-item-tooltip,.ccs-item-context,.ts-prof-window,.ts-window,.ts-reward-panel,.ts-combat-carousel,.ts-cc-menu,.ts-dt-panel,.ts-shop-front,.ts-side-dialog,.ts-holographic-dialog,.ts-side-native,.ts-puzzle-window,.ts-hunt-window,.ts-travel-window,.ts-q-window,.ts-cache-window,.ts-expedition-tracker,.ts-gm-panel,.ts-progression,.ccs-hud-hotbar,.ccs-hud-controls){
+ --sky-edge:#589ba9;--sky-rule:#265263;--sky-ink:#03131e;--sky-pale:#ddfaff;--sky-light:#8af5ff;--sky-dim:#a6c9d4;
+ --sky-pane:linear-gradient(108deg,#071e2ef5,#031622db);
+ --sky-row:linear-gradient(105deg,#0a2839,#041824);
+ --sky-pick:linear-gradient(102deg,#095651,#083345 75%,#0c4749);
+ --sky-rail:linear-gradient(96deg,#0a3741,#051c29 70%,#072733);
+ --sky-type:Georgia,"Times New Roman",serif;
+ --ts-holo-button:var(--sky-row);--ts-holo-rule:var(--sky-rule);--ts-holo-edge:var(--sky-edge);
+ --ts-side-control:#071f2c;--ts-side-line:var(--sky-edge);--ts-side-muted:var(--sky-dim);--ts-side-panel:var(--sky-ink);
+ --ccs-tone-0:var(--sky-pale);--ccs-tone-1:#041520;--ccs-tone-2:var(--sky-edge);--ccs-tone-5:var(--sky-dim);
+ --ccs-tone-6:var(--sky-rule);--ccs-tone-7:#9eeff4;--ccs-tone-8:#335a6e;--ccs-tone-9:#071b28;--ccs-tone-11:#79ede9;
+ --ts-dungeon-line:#306172;--ts-dungeon-muted:#b4d4de;--ts-dungeon-cyan:var(--sky-light);
+ scrollbar-color:#377d8a #04131d;scrollbar-width:thin;
+}
+body :is(.ccs-cs:not(.ccs-spellbook),.ccs-floating-chat.application,.ccs-sidebar-panel,.ccs-launcher,.ts-prof-window,.ts-window,.ts-reward-panel,.ts-combat-carousel,.ts-cc-menu,.ts-dt-panel,.ts-side-dialog,.ts-holographic-dialog,.ts-q-window,.ts-puzzle-window,.ts-travel-window,.ts-hunt-window,.ts-cache-window,.ts-expedition-tracker,.ts-progression,.ts-gm-panel){
+ color:var(--sky-pale);border:1px solid var(--sky-edge)!important;border-radius:7px;corner-shape:bevel;
+ background:linear-gradient(105deg,#031b2880,#02121bbb 64%,#04233066),url("../assets/spellbook/celestial.webp") center/cover #02111a!important;
+ box-shadow:inset 0 0 0 3px #03121d,inset 0 0 0 4px #32607077,0 7px 23px #0009!important;
+}
+body :is(.ccs-cs:not(.ccs-spellbook),.ccs-floating-chat,.ccs-sidebar-panel,.ts-prof-window,.ts-window,.ts-q-window,.ts-puzzle-window,.ts-travel-window,.ts-cache-window,.ts-dt-panel,.ts-hunt-window,.ts-expedition-tracker,.ts-side-dialog,.ts-holographic-dialog,.ts-side-native)>:is(header,.window-header),
+body .ccs-hud-handle,body .ts-shop-front .ts-shop-toolbar{
+ background:linear-gradient(90deg,#0a3745c9,#03162299 55%,#08232fe0)!important;
+ border-bottom:1px solid var(--sky-edge)!important;color:#e5fcff!important;letter-spacing:.035em;
+}
+body .ccs-cs:not(.ccs-spellbook)>header>span:first-child,
+body :is(.ccs-floating-chat,.ccs-sidebar-panel,.ts-side-dialog,.ts-holographic-dialog,.ts-side-native) .window-title{
+ font:600 15px/1.15 var(--sky-type);color:var(--sky-pale);letter-spacing:.035em;text-shadow:0 0 7px #7eedff46;
+}
+body :is(.ccs-cs:not(.ccs-spellbook),.ccs-sidebar-panel,.ccs-floating-chat)>header button:not(.selected){
+ background:transparent!important;box-shadow:none!important;border-color:transparent!important;color:#b4e7ed;
+}
+body :is(.ccs-character-window,.ts-inventory-window,.ccs-action-popup,.ccs-learned-skills)>.ccs-cs-main,
+body :is(.ts-prof-window,.ts-gm-panel,.ts-progression,.ts-q-window,.ts-hunt-window,.ts-cache-window,.ts-expedition-tracker)>:is(.ts-q-body,.ts-cache-body,.ts-hunt-body,.ts-prof-layout,.ts-exp-body,.ts-talent-main){
+ background:transparent!important;
+}
+body :is(.ccs-cs:not(.ccs-spellbook),.ts-prof-window,.ts-cache-window,.ts-q-window,.ts-hunt-window,.ts-travel-window,.ts-side-dialog,.ts-holographic-dialog,.ts-shop-front,.ts-dt-panel,.ts-window) :is(input[type=search],input[type=text],input[type=number],select,textarea){
+ border:1px solid #427484;background:#03131f;color:#edfaff;border-radius:4px;box-shadow:inset 0 2px 4px #0005
+}
+body :is(.ccs-cs:not(.ccs-spellbook),.ts-window,.ts-shop-front,.ts-side-dialog,.ts-holographic-dialog) :is(button,input,select,textarea):focus-visible{outline:1px solid var(--sky-light);outline-offset:-1px}
+body :is(.ccs-cs:not(.ccs-spellbook),.ts-window,.ts-shop-front,.ts-side-dialog,.ts-holographic-dialog) input::placeholder{color:#a4c8d1}
+body :is(.ccs-cs:not(.ccs-spellbook),.ts-window,.ts-prof-window,.ts-shop-front,.ts-q-window,.ts-hunt-window,.ts-travel-window,.ts-cache-window,.ts-dt-panel) :is(h2,h3,.ts-detail-title,.ts-shop-part-title,.ts-skill-line-name,.ts-exp-title,.ts-inv-section-heading){
+ font-family:var(--sky-type);color:#e4fbff;letter-spacing:.018em;border-color:var(--sky-rule)
+}
+/* Character overview and gear */
+body .ccs-character-window .ccs-cs-identity h2{font-family:var(--sky-type);color:#f2feff;text-shadow:0 1px 3px #001220,0 0 10px #64d9fc44}
+body .ccs-character-window :is(.ccs-cs-portrait,.ccs-gear-center){
+ background:radial-gradient(ellipse at bottom,#14728a88,#02203155 52%,#02101bcc),url("../assets/spellbook/celestial.webp") center/cover!important;
+ border:1px solid #5599a5!important;border-radius:6px;corner-shape:bevel;box-shadow:inset 0 0 0 3px #031927, inset 0 0 0 4px #36677a
+}
+body .ccs-character-window :is(.ccs-cs-summary,.ccs-cs-stats,.ccs-cs-head){background:transparent;border-color:var(--sky-rule)}
+body .ccs-character-window .ccs-cs-stat .ccs-stat-glyph{color:#4496aa55!important}
+body .ccs-character-window .ccs-stat-value strong{color:#f3fcff;text-shadow:0 1px 4px #000}
+body .ccs-character-window :is(.ccs-cs-ac,.ccs-cs-hd,.ccs-cs-wealth,.ccs-cs-money,.ccs-gear-attunement){
+ background:var(--sky-pane)!important;border-color:#366779!important;border-radius:4px;font-variant-numeric:tabular-nums
+}
+body .ccs-character-window .ccs-cs-ac{background:radial-gradient(ellipse at center,#164456,#071d2a 85%)!important;color:#cfffff;box-shadow:inset 0 0 0 1px #50909c44}
+body .ccs-character-window .ccs-cs-content{background:#02101cb0;border-color:var(--sky-rule);scrollbar-width:thin}
+body .ccs-character-window .ccs-cs-caption,body :is(.ts-inventory-window,.ccs-learned-skills) .ts-inv-section-heading{
+ color:#bffaff;font-family:var(--sky-type);letter-spacing:.045em;background:linear-gradient(90deg,#11415099,transparent);border-bottom:1px solid #2d5b6b
+}
+body .ccs-character-window .ccs-cs-skills{gap:2px 7px}
+body .ccs-character-window .ccs-cs-skills button{
+ background:linear-gradient(95deg,#092739,#051722)!important;border-color:#20485b!important;border-radius:2px;color:#e5f4ff;
+ font:14px/1.12 var(--sky-type);font-variant-numeric:tabular-nums
+}
+body .ccs-character-window .ccs-cs-skills button:nth-child(4n+3),body .ccs-character-window .ccs-cs-skills button:nth-child(4n+4){background:#031621!important}
+body .ccs-character-window .ccs-cs-skills button:has(.proficient,.expertise){color:#9affed}
+body .ccs-character-window .ccs-cs-skills button :is(b,strong){color:#ccf5ff;font-family:system-ui;font-size:12px}
+body .ccs-character-window .ccs-skill-proficiency{transform:rotate(45deg);border-radius:1px!important}
+body .ccs-character-window .ccs-favorites-strip{background:linear-gradient(90deg,#07314488,#03172333);border-top:1px solid #386a7a}
+body .ccs-character-window .ccs-favorites-strip>small{color:#9ce5ec;letter-spacing:.07em;font-family:var(--sky-type)}
+body .ccs-character-window .ccs-favorites-strip button{background:#05141f!important;border-color:#498796!important;corner-shape:bevel;border-radius:5px}
+body .ccs-character-window .ccs-favorites-strip img{border-radius:2px}
+
+/* Navigation, compact lists and controls preserve the existing grid footprints. */
+body :is(.ccs-character-window,.ts-inventory-window,.ts-prof-window,.ts-progression,.ts-q-window,.ts-expedition-tracker,.ts-gm-panel) :is(.ccs-cs-tabs,.ccs-cs-footer,.ts-inv-tabs,.ccs-bag-filters,.ts-tree-tabs,.ts-prof-tabs,.ts-best-tabs,.ts-q-log-tabs,.ts-exp-tabs){
+ background:#020f1acf;border-color:#3a7587;scrollbar-width:thin
+}
+body :is(.ccs-character-window,.ts-inventory-window,.ts-prof-window,.ts-progression,.ts-q-window,.ts-expedition-tracker,.ts-gm-panel,.ts-window) :is(.ccs-cs-tabs,.ccs-cs-footer,.ts-inv-tabs,.ccs-bag-filters,.ts-tree-tabs,.ts-prof-tabs,.ts-best-tabs,.ts-q-log-tabs,.ts-exp-tabs)>button{
+ background:var(--sky-row)!important;border:1px solid #32596a!important;color:#c4e6f1;border-radius:4px;corner-shape:bevel;box-shadow:inset 0 1px #c7ffff0b
+}
+body .ccs-character-window .ccs-cs-footer>button>small{font:10px/12px var(--sky-type);color:inherit}
+body .ccs-character-window .ccs-cs-footer>button i{color:#9bdce7}
+body :is(.ccs-character-window,.ccs-action-popup,.ts-inventory-window,.ccs-learned-skills) :is(.ccs-cs-items,.ccs-cs-activities,.ccs-gear-toolbar,.ccs-cs-rests,.ccs-cs-quick,.ts-inv-selection,.ccs-bag-controls) button:not(.selected,.ccs-cs-dot,.ccs-slot-toggle,[data-rarity]){
+ background:var(--sky-row)!important;border-color:#315767
+}
+body .ccs-character-window :is(.ccs-trait-row,.ccs-effect-row,.ccs-cs-inventory-row,.ccs-gear-slot),
+body .ts-inventory-window :is(.ts-inv-bag-section,.ts-inv-selection,.ts-inv-empty-slot,.ts-inv-bag-row,.ts-inv-purse){
+ background-color:#041925e6;border-color:#2b5868
+}
+body .ts-inventory-window .ts-inv-section-heading{background:var(--sky-rail);color:#bffaff}
+body .ts-inventory-window :is(.ts-inv-item-name,.ts-inv-stack-count,.ts-inv-card-count){text-shadow:0 1px 3px #000,0 0 4px #000}
+body .ts-inventory-window .ts-inv-bag-slot:not(.selected,.active,.ts-inv-overflow-bag){background-color:#08202e;border-color:#437785}
+body :is(.ccs-item-context,.ccs-item-tooltip){color:#e0f4ff;background:linear-gradient(135deg,#0b2736,#030f1b 85%);border-color:#508d9b;box-shadow:0 6px 18px #0009}
+body :is(.ts-prof-window,.ts-q-window,.ts-hunt-window,.ts-cache-window,.ts-progression,.ts-gm-panel,.ts-expedition-tracker,.ts-travel-window,.ts-window,.ts-dt-panel,.ts-shop-front) :is(.ts-talent-details,.ts-prof-summary,.ts-prof-layout>aside,.ts-prof-layout>main,.ts-talent-header,.ts-talent-workspace,.ts-q-log-layout>section,.ts-q-log-layout>aside,.ts-cache-fields,.ts-exp-event,.ts-exp-stats>div,.ts-exp-actions,.ts-travel-toolbar,.ts-hunt-list,.ts-shop-part-body,.ts-dt-row){
+ background:var(--sky-pane);border-color:var(--sky-rule);border-radius:5px
+}
+body :is(.ts-prof-window,.ts-q-window,.ts-hunt-window,.ts-cache-window,.ts-progression,.ts-gm-panel,.ts-expedition-tracker,.ts-travel-window,.ts-window,.ts-dt-panel,.ts-shop-front,.ts-shop-catalog-dialog,.ts-loot-dialog) :is(.ts-cache-row,.ts-skill-line,.ts-shop-row,.ts-loot-row,.ts-hunt-list>button,.ts-q-state-row,.ts-q-log-layout nav button,.ts-catalog-list>button,.ts-shop-category-card,.ts-fishing-picker-row,.ts-exp-event-head,.ts-trainer-list>button):not(.selected,.active,.locked,.complete,[aria-selected=true]){
+ background:var(--sky-row);border-color:var(--sky-rule)
+}
+body :is(.ts-side-dialog,.ts-holographic-dialog,.ts-side-native)>.window-content{background-color:#03131ee8;color:#d9f1ff}
+body :is(.ts-side-dialog,.ts-holographic-dialog,.ts-side-native) :is(.dialog-buttons,.form-footer) button:not(.default,.danger,.delete,[disabled]),
+body :is(.ts-gm-panel,.ts-cache-window,.ts-prof-window,.ts-travel-window,.ts-q-window,.ts-expedition-tracker,.ts-shop-front,.ts-window,.ts-dt-panel,.ts-hunt-window) :is(.ts-exp-actions,.ts-cache-body,.ts-q-tools,.ts-travel-toolbar,.ts-gm-subject,footer) button:not(.primary,.ts-exp-primary,.selected,.active,.danger,[disabled]){
+ background:var(--sky-row);color:#dcf7ff;border-color:#3c7180
+}
+body :is(.ts-side-dialog,.ts-holographic-dialog,.ts-window,.ts-expedition-tracker,.ts-shop-front,.ts-puzzle-window) :is(.dialog-buttons .default,.ts-exp-primary,.ts-puzzle-primary,.ts-shop-action:not(.favorable),footer .primary):not(:disabled){
+ background:linear-gradient(#145469,#082938 65%,#0d4053);border-color:#64cfdb;color:white;box-shadow:inset 0 0 8px #65e6ff33
+}
+body :is(.ccs-character-window,.ccs-action-popup,.ccs-bag:not(.ccs-spellbook),.ccs-item-context,.ts-shop-front,.ts-prof-window,.ts-gm-panel,.ts-q-window,.ts-hunt-window,.ts-cache-window,.ts-expedition-tracker,.ts-dt-panel,.ts-travel-window,.ts-progression,.ts-window,.ts-side-dialog,.ts-holographic-dialog)
+ :is(.ccs-cs-skills,.ccs-cs-tabs,.ccs-cs-footer,.ccs-favorites-strip,.ccs-cs-items,.ccs-bag-filters,.ts-inv-tabs,.ts-prof-tabs,.ts-tree-tabs,.ts-q-log-tabs,.ts-hunt-list,.ts-exp-tabs,.ts-catalog-list,.ts-gm-subject,.dialog-buttons,.ts-exp-actions,.ts-travel-toolbar,.ts-shop-category-grid,.ts-cache-list)
+ button:is(.selected,.active,[aria-selected=true],[aria-current=page],:hover,:focus-visible):not(:disabled,.danger,.delete){
+ background:var(--sky-pick)!important;color:#efffff!important;border-color:#77f6ed!important;box-shadow:inset 0 0 6px #42effb42,0 0 4px #13e0f02e!important
+}
+/* Floating tools and public chat only. Keep message visibility, condition and combat colors. */
+body :is(.ccs-hud-hotbar,.ccs-hud-controls,.ccs-launcher,.ccs-sidebar-panel) :is(.ccs-macro-list,.ccs-launcher-buttons,.ccs-hud-native,.window-content){background-color:#041925ec;border-color:#326175}
+body :is(.ccs-launcher,.ccs-hud-controls,.ccs-hud-hotbar) :is(.ccs-launcher-buttons>button,.macro-slot,.control-tool):not(.active,.selected,[aria-pressed=true]){
+ background-color:#082131;color:#c0e8ef;border-color:#345f70
+}
+body .ccs-floating-chat.application :is(.window-content,#chat-log,.chat-log){background-color:#02101bcc}
+body .ccs-floating-chat.application .chat-message:not(.whisper,.blind){
+ --ts-holo-glass:linear-gradient(120deg,#0b2532,#03131f);
+ background:var(--ts-holo-glass);border-color:#356775;color:#def4fa
+}
+body .ccs-floating-chat.application .chat-message:not(.whisper,.blind) :is(.message-header,.message-sender,.message-metadata){color:#9fdae5}
+body .ccs-floating-chat.application .message-sender{font-family:var(--sky-type)}
+body .ts-combat-carousel .ts-cc-card:not(.active,.current,.defeated){background-color:#071f2d;border-color:#336575}
+body .ts-dt-panel .ts-dt-heading{color:#aeffff;font-family:var(--sky-type)}
