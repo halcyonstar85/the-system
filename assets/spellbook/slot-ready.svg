@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<defs><radialGradient id="core"><stop stop-color="white"/><stop offset=".38" stop-color="#68ffff"/><stop offset="1" stop-color="#0870c7"/></radialGradient></defs>
+<path d="M16 1 31 16 16 31 1 16Z" fill="#08487c" stroke="#b9ffff" stroke-width="1.5"/>
+<path d="M16 4 28 16 16 28 4 16Z" fill="url(#core)" stroke="#40dfff"/>
+<path d="M16 5 18 14 27 16 18 18 16 27 14 18 5 16 14 14Z" fill="#fff"/>
+</svg>

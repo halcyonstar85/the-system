@@ -135,12 +135,16 @@
 .ts-codex .codex-resources .ccs-spell-slot{flex:1 1 auto;min-width:70px;max-width:235px;border:1px solid #b998615e!important;border-radius:35px;background:radial-gradient(ellipse at bottom,#11446688,transparent 70%),#041122a8!important;justify-content:center;gap:0;padding:3px 12px}
 .ts-codex .codex-resources small{font:15px Georgia,serif;letter-spacing:.01em;text-transform:none;color:#f6e5c4}
 .ccs-cs.ts-codex .ccs-spell-slot>div{display:flex;justify-content:center;flex-wrap:wrap;gap:0}
-.ccs-cs.ts-codex .ccs-spell-slot>div>button.ccs-slot-toggle{--gem:29px;width:var(--gem);height:var(--gem);flex:0 0 var(--gem);display:grid;place-items:center;background:none!important;box-shadow:none!important;border:none;outline:none}
-.ccs-cs.ts-codex .ccs-slot-toggle:before{content:"";width:51%;aspect-ratio:1;transform:rotate(45deg);border:1px solid #637e93;background:#071322;box-shadow:inset 0 0 3px #000}
-.ccs-cs.ts-codex .ccs-slot-toggle.filled:before{background:radial-gradient(circle,#fff 0 10%,#8cffff 17%,transparent 55%),conic-gradient(#b3ffff,#1689db,#7afcff,#095ea4,#b3ffff);border-color:#b0ffff;box-shadow:inset 0 0 0 2px #066da0,0 0 5px #22d4ff,0 0 10px #007bea}
-.ccs-cs.ts-codex .ccs-slot-toggle:is(:hover,:focus-visible):before{outline:1px solid gold;outline-offset:2px}
+.ccs-cs.ts-codex .ccs-spell-slot>div>button.ccs-slot-toggle{
+ --gem:34px;--face:28px;--stone:url("../assets/spellbook/slot-spent.svg");
+ width:var(--gem)!important;height:var(--gem)!important;min-width:var(--gem);flex:0 0 var(--gem);
+ padding:0!important;margin:0;box-shadow:none!important;border:0!important;border-radius:3px;
+ background:var(--stone) center / var(--face) var(--face) no-repeat!important;cursor:pointer
+}
+.ccs-cs.ts-codex .ccs-spell-slot>div>button.ccs-slot-toggle.filled{--stone:url("../assets/spellbook/slot-ready.svg");filter:drop-shadow(0 0 3px #18bcff)}
+.ccs-cs.ts-codex .ccs-slot-toggle:is(:hover,:focus-visible){outline:1px solid var(--gold);outline-offset:-1px}
 .ts-codex .codex-resources .many .ccs-spell-slot{padding:2px 6px;min-width:58px;flex-grow:1}
-.ccs-cs.ts-codex .many .ccs-spell-slot>div>button.ccs-slot-toggle{--gem:20px}
+.ccs-cs.ts-codex .many .ccs-spell-slot>div>button.ccs-slot-toggle{--gem:26px;--face:22px}
 .ts-codex .codex-resources .many small{font-size:12px}
 .ccs-cs.ccs-spellbook.ts-codex.collapsed>header{min-height:30px;grid-template-columns:1fr auto;padding:2px 6px}
 .ccs-cs.ts-codex.collapsed>header .codex-brand{min-height:0;display:flex;align-items:center;background:none;padding:0}
@@ -154,9 +158,10 @@
 .ts-codex .codex-search input::placeholder{color:#ccdae7}
 .ccs-cs.ts-codex .ccs-spell-prepared{flex:none;white-space:nowrap;color:#f3e8cd;font:14px Georgia;cursor:pointer}
 .ts-codex .ccs-spell-prepared input{accent-color:#70e8fa}
-.ts-codex .ccs-spell-filters{flex:1;gap:0;border-left:1px solid #937849;padding-left:10px}
-.ccs-cs.ts-codex .ccs-spell-filters button{height:25px;border:none!important;border-radius:2px;background:none!important;box-shadow:none!important;color:#f2e6ce;font:14px Georgia;padding:1px 5px}
-.ccs-cs.ts-codex .ccs-spell-filters button:is(.selected,:hover){background:linear-gradient(#112b43,#16506b)!important;color:#f2ffff;box-shadow:inset 0 0 0 1px #9aeafa,inset 0 0 7px #64e1fc,0 0 7px #40b0df66!important}
+.ts-codex .ccs-spell-filters{flex:1;gap:5px;border-left:1px solid #937849;padding-left:10px}
+.ccs-cs.ts-codex .ccs-spell-filters button{height:27px;border:1px solid #526d84!important;border-radius:4px;background:linear-gradient(#1a3249,#0b1c2f)!important;box-shadow:inset 0 1px #ffffff10!important;color:#f2e6ce;font:14px Georgia;padding:1px 5px}
+.ccs-cs.ts-codex .ccs-spell-filters button:not(.selected):is(:hover,:focus-visible){border-color:var(--gold)!important;color:white}
+.ccs-cs.ts-codex .ccs-spell-filters button.selected{border-color:#9aeafa!important;background:linear-gradient(#112b43,#16506b)!important;color:#f2ffff;box-shadow:inset 0 0 0 1px #9aeafa,inset 0 0 7px #64e1fc,0 0 7px #40b0df66!important}
 .ts-codex .codex-summary{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:0 6px}
 .ts-codex .codex-summary .ccs-spell-count{flex:none;width:auto}
 .ts-codex .codex-list{padding:0 10px 8px 9px;scrollbar-color:#ab9058 #03101b}
@@ -178,7 +183,7 @@
  .ccs-cs.ts-codex>header .codex-brand{display:flex;align-items:center;padding-left:34px;background-size:30px;min-height:28px}
  .ts-codex .codex-resources{grid-row:2;grid-column:1/-1}
  .ts-codex .codex-resources .ccs-spell-slot{flex-direction:row;gap:5px;padding:1px 4px}
- .ccs-cs.ts-codex .ccs-spell-slot>div>button.ccs-slot-toggle{--gem:21px}
+ .ccs-cs.ts-codex .ccs-spell-slot>div>button.ccs-slot-toggle{--gem:28px;--face:24px}
  .ccs-cs.ts-codex .ccs-bag-tools{flex-wrap:wrap;gap:4px}
  .ts-codex .codex-search{flex:1}
  .ts-codex .ccs-spell-filters{flex-basis:100%;border:none;padding:0}
