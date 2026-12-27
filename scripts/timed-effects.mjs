@@ -1,3 +1,5 @@
+import {defenseKind,installDefenses,shieldPoint} from "./defensive-spells.mjs";
+installDefenses();
 import {seconds,anchor,step,displayTime,lightPatch} from "./effect-clock.mjs";
 import {dungeonMembers,dungeonPlanForJournal,saveDungeonClock} from "./dungeon-tracker-state.mjs";
 
@@ -147,7 +149,13 @@ Hooks.on("updateCombat",(c,changes)=>{
 Hooks.on("preCreateActiveEffect",doc=>{
   if(doc.parent?.documentName!=="Actor"||flag(doc)?.kind)return;
   const left=seconds(doc.duration);
-  if(left)doc.updateSource({[PATH]:anchor(left,current(doc.parent))});
+  if(!left)return;
+  let p=current(doc.parent);
+  if(p&&doc.getFlag(ID,"defense")==="shield"){
+   const turns=game.combats.get(p.id)?.turns??[];
+   p=shieldPoint(p,turns.findIndex(t=>t.actor?.uuid===doc.parent.uuid));
+  }
+  doc.updateSource({[PATH]:anchor(left,p)});
 });
 Hooks.on("preUpdateActiveEffect",(doc,change)=>{
   if(doc.parent?.documentName!=="Actor"||flag(doc)?.kind)return;
@@ -179,7 +187,7 @@ Hooks.on("dnd5e.postUseActivity",async (activity,config,results)=>{
     if(!flag(concentration)?.left)await concentration.setFlag(ID,KEY,anchor(left,current(actor,caster)));
     return;
   }
-  if(!light&&activity.effects?.length)return; // Track the applied Active Effects on their recipients.
+  if(defenseKind(item)||(!light&&activity.effects?.length))return; // Track the applied Active Effects on their recipients.
   const kind=light?"light":"spell";
   const timer={...anchor(left,current(actor,caster)),kind,token:target?.uuid??null};
   const old=actor.effects.filter(e=>flag(e)?.kind===kind&&(light||e.origin===item.uuid));

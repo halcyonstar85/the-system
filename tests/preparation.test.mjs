@@ -18,14 +18,20 @@ test("copied spells count independently of always prepared spells and cantrips",
  const copied=spell();copied.system.sourceItem="class:wizard";
  const list=[cls("Wizard",3),cls("Cleric",5),copied,spell("class:wizard",0),spell("class:wizard",1,2),spell("class:cleric"),...Array.from({length:5},()=>spell("class:wizard"))];
  const pools=preparationPools(actor(list),rule),wiz=pools.get("wizard");
- assert.equal(wiz.used,6);assert.equal(pools.get("cleric").used,1);
+ assert.equal(wiz.used,6);assert.equal(pools.has("cleric"),false);
  assert.match(restriction(spell("class:wizard",2,0),wiz),/6\/6/);
  assert.match(restriction(spell("class:wizard",3,0),wiz),/higher/);
  assert.equal(restriction(copied,wiz,true),"");
  list.push(spell("class:wizard"));assert.match(restriction(copied,preparationPools(actor(list),rule).get("wizard"),true),/7\/6/);
  assert.equal(spellOwner(spell("class:sorcerer"),pools),undefined);
 });
-test("half casters and prepared full casters use independent class ranks",()=>{
+test("non-Wizard lists never use Wizard limits or preparation controls",()=>{
  const pools=preparationPools(actor([cls("Paladin",3),cls("Druid",4),cls("Artificer",5)]),rule);
- assert.deepEqual([...pools.values()].map(p=>[p.limit,p.max]),[[5,1],[6,2],[5,2]]);
+ assert.equal(pools.size,0);
+ const mixed=preparationPools(actor([cls("Wizard",3),cls("Druid",3)]),rule);
+ for(const source of ["class:druid","class:paladin",undefined]){
+  const i=spell(source,2,0);assert.equal(spellOwner(i,mixed),undefined);
+  assert.equal(restriction(i,spellOwner(i,mixed),true),"");
+ }
+ assert.equal(spellOwner(spell("class:wizard"),mixed).key,"wizard");
 });

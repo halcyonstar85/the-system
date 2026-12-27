@@ -12,7 +12,7 @@ export function spellOwner(item,pools){
  if(t.classIdentifier)return pools.get(keyOf(t.classIdentifier));
  if(source)return;
  const candidates=[...pools.values()].filter(p=>!t.ability||t.ability===p.ability);
- if(candidates.length===1)return candidates[0];
+ if(candidates.length===1&&!pools.ambiguous)return candidates[0];
 }
 export function preparationPools(actor,entitlement){
  const pools=new Map();
@@ -20,7 +20,8 @@ export function preparationPools(actor,entitlement){
  for(const cls of actor.items){
   if(cls.type!=="class")continue;
   const key=keyOf(cls.system.identifier||cls.name),rank=Number(cls.system.levels),rule=entitlement(key,rank);
-  if(!rule.prepared||!rank)continue;
+  if(key!=="wizard"){if(rank&&rule.max)pools.ambiguous=true;continue;}
+  if(!rank)continue;
   pools.set(key,{key,name:cls.name,ability:rule.prepared,max:rule.max,limit:preparationLimit(actor,key,rank,rule),used:0});
  }
  for(const i of actor.items){

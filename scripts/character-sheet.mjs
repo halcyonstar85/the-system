@@ -459,6 +459,7 @@ const poolsFor=a=>preparationPools(a,spellEntitlement);
 async function togglePrepared(i){
  if(!i?.isOwner||!i.system.canPrepare||!i.system.level||i.system.prepared===2||preparing.has(i.actor.uuid))return;
  const a=i.actor;
+ if(!spellOwner(i,poolsFor(a)))return;
  preparing.add(a.uuid);
  try{
   if(!i.system.prepared){
@@ -517,20 +518,24 @@ function wildShapeSlots(a){
 }
 function paintSpellbook(w){
  const a=w.actor,s=a.system,items=a.items.filter(i=>i.type==="spell"),q=w.search.trim().toLowerCase();
- const shown=items.filter(i=>(w.level==="all"||String(i.system.level)===w.level)&&(!w.prepared||!i.system.canPrepare||i.system.level===0||i.system.prepared>0)&&[i.name,label(CONFIG.DND5E.spellSchools?.[i.system.school]),i.system.method].some(v=>String(v??"").toLowerCase().includes(q))).sort((x,y)=>x.system.level-y.system.level||x.name.localeCompare(y.name));
+ w.pools=poolsFor(a);
+ const prep=w.root.querySelector(".ccs-spell-prepared"),filter=w.root.querySelector(".sc-filter");
+ prep.hidden=!!filter||!w.pools.size;
+ if(filter)filter.hidden=!w.pools.size;
+ if(!w.pools.size)w.prepared=false;
+ const shown=items.filter(i=>(w.level==="all"||String(i.system.level)===w.level)&&(!w.prepared||!spellOwner(i,w.pools)||i.system.prepared>0)&&[i.name,label(CONFIG.DND5E.spellSchools?.[i.system.school]),i.system.method].some(v=>String(v??"").toLowerCase().includes(q))).sort((x,y)=>x.system.level-y.system.level||x.name.localeCompare(y.name));
  const slots=Object.entries(s.spells??{}).filter(([k,v])=>v&&Number(v.max)>0);
  w.root.querySelector(".ccs-spell-slots").innerHTML=wildShapeSlots(a)+slots.map(([k,v])=>'<div class="ccs-spell-slot"><small>'+esc(k==="pact"?"Pact":/^spell[1-9]$/.test(k)?"Level "+k.slice(5):k)+'</small><div>'+Array.from({length:Math.min(30,Number(v.max))},(_,i)=>'<button type="button" class="ccs-slot-toggle '+(i<Number(v.value)?"filled":"")+'" data-do="spellslot:'+esc(k)+'" data-slot-index="'+i+'" title="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-label="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-pressed="'+(i<Number(v.value))+'"></button>').join("")+'</div></div>').join("");
  w.root.querySelector(".ccs-spell-filters").innerHTML=[["all","All"],["0","Cantrips"],...Array.from({length:9},(_,i)=>[String(i+1),String(i+1)])].map(([k,n])=>btn("level:"+k,n,n,w.level===k?'class="selected"':"")).join("");
  w.root.querySelector(".ccs-spell-count").textContent=shown.length+" / "+items.length+" spells";
- w.pools=poolsFor(a);
  const meter=w.root.querySelector(".ts-preparation");
  meter.innerHTML=[...w.pools.values()].map(p=>'<span class="'+(p.used>p.limit?"over":"")+'">'+esc(p.name)+' · Prepared <b>'+p.used+' / '+p.limit+'</b> · Max spell level '+p.max+'</span>').join("");
  meter.hidden=!w.pools.size;
  if(w.codex)return paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFavorite});
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{
- const t=i.system,canPrepare=t.canPrepare&&t.level>0&&t.prepared!==2;
+ const t=i.system,canPrepare=!!spellOwner(i,w.pools);
  const school=label(CONFIG.DND5E.spellSchools?.[t.school]??t.school),tags=[t.level===0?"Cantrip":"Level "+t.level,school,t.properties?.has("ritual")?"Ritual":null,t.properties?.has("concentration")?"Concentration":null].filter(Boolean);
- return '<div class="ccs-bag-card ccs-spell-card '+(t.prepared>0?"equipped":"")+'">'+btn("useitem:"+i.id,i.name,'<img src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')+'<small class="ccs-spell-tags">'+esc(tags.join(" · "))+'</small><div class="ccs-bag-controls">'+(canPrepare?btn("prepare:"+i.id,t.prepared?"Unprepare":"Prepare",icon("check"),t.prepared?'class="selected"':""):t.prepared===2?'<span title="Always prepared">'+icon("lock")+'</span>':"")+btn("item:"+i.id,"Spell Description",icon("book-open"))+btn("spellchat:"+i.id,"Display in Chat",icon("comment"))+btn("deleteitem:"+i.id,"Remove Spell",icon("trash"))+'</div></div>';
+ return '<div class="ccs-bag-card ccs-spell-card '+(canPrepare&&t.prepared>0?"equipped":"")+'">'+btn("useitem:"+i.id,i.name,'<img src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')+'<small class="ccs-spell-tags">'+esc(tags.join(" · "))+'</small><div class="ccs-bag-controls">'+(canPrepare?btn("prepare:"+i.id,t.prepared?"Unprepare":"Prepare",icon("check"),t.prepared?'class="selected"':""):"")+btn("item:"+i.id,"Spell Description",icon("book-open"))+btn("spellchat:"+i.id,"Display in Chat",icon("comment"))+btn("deleteitem:"+i.id,"Remove Spell",icon("trash"))+'</div></div>';
  }).join("")||'<div class="ccs-spell-empty">No spells found.</div>';
 }
 async function tacticalChoice(w,item,event){
@@ -690,12 +695,47 @@ export async function runActorShortcut(a,action,event){
   const activity=item.system.activities?.get(i);if(!activity?.use)throw Error("This activity is no longer available. Drag it onto the hotbar again.");
   return activity.use({event});
  }
- if(op==="useitem")return useItemOptions(item,event,w);
+ if(op==="useitem"||(op==="item"&&item.type==="spell"))return useItemOptions(item,event,w);
  if(op==="gearitem")return gearMenu(item,event);
  if(op==="item")return showItemDescription(a,item);
 }
 async function runShortcut(actorUuid,action){return runActorShortcut(await fromUuid(actorUuid),action);}
 Hooks.once("ready",()=>{const m=game.modules.get(ID);m.api??={};m.api.runShortcut=async(...args)=>{try{return await runShortcut(...args);}catch(e){console.error(ID,e);ui.notifications.error(e.message);}};m.api.openCharacter=openCharacter;m.api.openBag=openBag;m.api.openSpellbook=openSpellbook;m.api.raiseWindow=raiseWindow;});
+function hotbarSpell(node){
+ const slot=Number(node.dataset.slot??node.closest("[data-slot]")?.dataset.slot);
+ const id=node.dataset.macroId||node.querySelector("[data-macro-id]")?.dataset.macroId||game.user.hotbar?.[slot];
+ const macro=game.macros.get(id);
+ const shortcut=macro?.getFlag(ID,"shortcut");
+ if(!shortcut||macro.canExecute===false)return;
+ const [op,key]=shortcutParts(shortcut.action)??[];
+ if(!["item","useitem","activity"].includes(op))return;
+ const actor=fromUuidSync(shortcut.actorUuid),item=actor?.items?.get(key);
+ if(actor?.isOwner&&item?.type==="spell")return item;
+}
+const boundHotbars=new WeakSet();
+Hooks.on("renderHotbar",(_app,root)=>{
+ if(!root?.addEventListener||boundHotbars.has(root))return;
+ boundHotbars.add(root);
+ let hover,timer;
+ const hide=()=>{
+  clearTimeout(timer);hover=null;
+  if(activeTooltip?.owner===root){activeTooltip.el.remove();activeTooltip=null;}
+ };
+ root.addEventListener("pointerover",e=>{
+  const node=e.target.closest("[data-macro-id],[data-slot]");
+  if(!node||node===hover)return;
+  hide();hover=node;
+  timer=setTimeout(()=>{
+   if(!node.isConnected||node!==hover)return;
+   const item=hotbarSpell(node);if(!item)return;
+   const el=renderItemTooltip({item,a:item.actor,visible:true,title:item.name,desc:item.system.description?.value,activity:item.system.activities?.contents?.[0]});
+   game.tooltip?.deactivate?.();activeTooltip?.el.remove();
+   node.ownerDocument.body.append(el);activeTooltip={el,owner:root};placeItemTooltip(el,node);
+  },350);
+ });
+ root.addEventListener("pointerout",e=>{if(hover&&!hover.contains(e.relatedTarget))hide();});
+ for(const event of ["pointerdown","dragstart","pointerleave"])root.addEventListener(event,hide);
+});
 Hooks.on("hotbarDrop",(bar,data,slot)=>{
  if(data.type!=="TheSystemAction")return;
  (async()=>{
@@ -705,6 +745,7 @@ Hooks.on("hotbarDrop",(bar,data,slot)=>{
  const existing=game.macros.find(m=>m.isAuthor&&(m.command===command||m.command===legacy));
  const img=shortcutArtwork(data.action,data.img),patch={};
  if(existing&&existing.command!==command)patch.command=command;
+ if(existing&&!existing.getFlag(ID,"shortcut"))patch["flags.the-system.shortcut"]={actorUuid:a.uuid,action:data.action};
  if(existing&&shortcutParts(data.action)?.[0]==="endturn"&&existing.img!==img)patch.img=img;
  const macro=existing?(Object.keys(patch).length?await existing.update(patch):existing):await Macro.create({name:data.name||"Character Action",type:"script",img,command,flags:{[ID]:{shortcut:{actorUuid:a.uuid,action:data.action}}}});
  if(macro)await game.user.assignHotbarMacro(macro,slot);
@@ -826,7 +867,7 @@ function installItemContext(w){
  else if(!isTorch(item)&&"equipped" in t&&!isStorageBag(item))add(t.equipped?"Unequip":"Equip","shield-halved",()=>toggleEquip(a,item),owned&&usable,"state");
  if(identified&&t.attunement)add(t.attuned?"Unattune":"Attune","sun",()=>toggleAttune(a,item),owned&&usable,"state");
  if(item.hasRecharge)add(item.isOnCooldown?"Charge":"Expend Charge","bolt",()=>item.update({"system.uses.spent":1-t.uses.spent}),owned,"state");
- if(item.type==="spell"&&t.level>0&&t.canPrepare&&t.prepared!==2&&!item.getFlag("dnd5e","cachedFor"))add(t.prepared?"Unprepare":"Prepare","sun",()=>togglePrepared(item),owned,"state");
+ if(item.type==="spell"&&spellOwner(item,poolsFor(a)))add(t.prepared?"Unprepare":"Prepare","sun",()=>togglePrepared(item),owned,"state");
  if("identified" in t&&!t.identified)add("Identify","magnifying-glass",()=>item.update({"system.identified":true}),owned,"state");
  if(typeof a.system.addFavorite==="function")add(isFavorite(a,item)?"Remove Favorite":"Favorite","bookmark",()=>toggleFavorite(a,item),owned,"state");
  if(item.type!=="spell"&&!root.classList.contains("ts-inventory-window"))add("Expand / Collapse","expand",()=>toggleInlineItem(w,item,button),true,"collapsible");
@@ -915,7 +956,8 @@ function installDragDrop(w){
  // inventory materials need no native activity or Foundry drag document.
  if(inventoryDrag&&e.dataTransfer){e.stopPropagation();e.dataTransfer.setData(INVENTORY_DRAG_MIME,JSON.stringify({actor:a.uuid,key:item.id}));e.dataTransfer.effectAllowed="copyMove";}
  const native=(["item","gearitem","useitem"].includes(op)&&item)?item.toDragData?.():null;
- const data=shortcutDragData(a,b.dataset.do,b.getAttribute("aria-label")||b.title||b.textContent.trim(),b.querySelector("img")?.getAttribute("src")||(item?abilityArtwork(item,activity):null),native);
+ const action=op==="item"&&item?.type==="spell"?"useitem:"+item.id:b.dataset.do;
+ const data=shortcutDragData(a,action,b.getAttribute("aria-label")||b.title||b.textContent.trim(),b.querySelector("img")?.getAttribute("src")||(item?abilityArtwork(item,activity):null),native);
  if(!data||!e.dataTransfer)return;e.stopPropagation();e.dataTransfer.setData("text/plain",JSON.stringify(data));if(!inventoryDrag)e.dataTransfer.effectAllowed="copy";
  });
  root.addEventListener("dragover",e=>{const types=Array.from(e.dataTransfer?.types??[]),bank=types.includes(BANK_DRAG_MIME);if(bank&&((!root.classList.contains("ts-inventory-window")&&!e.target.closest("[data-potion-belt-drop]"))||!atGuildBank(a)||!inventoryDropDestination(w,inventoryView(a),e.target)))return;e.preventDefault();e.dataTransfer.dropEffect=bank||types.includes(INVENTORY_DRAG_MIME)?"move":"copy";root.classList.add("ccs-cs-drop");});

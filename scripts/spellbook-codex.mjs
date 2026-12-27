@@ -54,7 +54,7 @@ export function paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFa
   return '<div class="codex-row '+(i===selected?"current":"")+'">'+
    btn("item:"+i.id,i.name,'<img loading="lazy" src="'+esc(abilityArtwork(i))+'" alt=""><span>'+esc(i.name)+'</span>'+
    (t.properties?.has("ritual")?'<small title="Ritual">R</small>':"")+(t.properties?.has("concentration")?'<small title="Concentration">C</small>':""),'data-choose aria-pressed="'+(i===selected)+'"')+
-   (t.level&&t.canPrepare&&t.prepared!==2?btn("prepare:"+i.id,ready?"Unprepare":blocked||"Prepare",icon(ready?"check":blocked?"lock":"plus"),(blocked?"disabled ":"")+'aria-pressed="'+ready+'"'):t.prepared===2?icon("lock"):"")+'</div>';
+   (spellOwner(i,w.pools)?btn("prepare:"+i.id,ready?"Unprepare":blocked||"Prepare",icon(ready?"check":blocked?"lock":"plus"),(blocked?"disabled ":"")+'aria-pressed="'+ready+'"'):"")+'</div>';
  };
  const group=(key,name,rows)=>!rows.length?"":btn("fold:"+key,name,esc(name)+'<span></span><i class="fas fa-angle-'+(w.folds.has(key)?"right":"down")+'"></i>','class="codex-group" aria-expanded="'+!w.folds.has(key)+'"')+(w.folds.has(key)?"":rows.map(row).join(""));
  const scroll=list.scrollTop;
@@ -139,8 +139,7 @@ function paintTactical(w,shown,items,selected,{btn,esc,icon,abilityArtwork,isFav
  const choose=(i,content)=>btn("item:"+i.id,i.name,content,'data-choose aria-pressed="'+(selected===i)+'"');
  const prep=i=>{
   const t=i.system;
-  if(!t.level||!t.canPrepare)return '<span class="sc-always" aria-hidden="true"></span>';
-  if(t.prepared===2)return '<span class="sc-always" title="Always prepared">'+icon("lock")+'</span>';
+  if(!spellOwner(i,w.pools))return "";
   const reason=t.prepared?"":restriction(i,spellOwner(i,w.pools));
   return btn("prepare:"+i.id,reason||(t.prepared?"Unprepare":"Prepare"),t.prepared?icon("check"):reason?icon("lock"):"",'class="sc-check" aria-pressed="'+!!t.prepared+'" '+(reason?"disabled":""));
  };
