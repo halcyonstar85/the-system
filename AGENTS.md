@@ -124,3 +124,4 @@ GM Controls > World & Scene > Configure Traps. Draw from the disarm anchor to th
 - 0.1.491: Architect of the Fold is a unique Wizard ascension at 2/6/10/14. Active GM prepares source and unique crystal packs. Verified revival awards The Price of Tomorrow once via curated cache. Earlier revivals can use Award Once. Manual adjudication of spell targeting, movement and attack changes. No additional concentration.
 - 0.1.492: Spellbook Layout is client-specific. Arcane Codex is the default, Classic Grid retains the original UI. Both use the native item flow. School artwork is selected on demand.
 - 0.1.493: Both spellbooks use class-rank preparation pools and spell levels. Preserve cantrips, always prepared spells, Wizard ritual use and multiclass upcasting. Never silently remove existing preparations on load.
+- 0.1.494: Arcane Codex groups resources in the draggable header. Preserve the header control div for window locking and keep the Classic Grid separate.

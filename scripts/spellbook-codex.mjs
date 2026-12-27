@@ -18,10 +18,29 @@ export function mountCodex(w){
  root.classList.add("ts-codex");
  root.querySelector(".ccs-bag-grid").outerHTML='<div class="codex-pages"><div class="codex-list"></div><article class="codex-detail"></article></div>';
  w.folds=new Set();
- root.querySelector(".ccs-bag-tools").append(root.querySelector(".ccs-spell-count"));
+ const head=root.querySelector("header"),brand=head.querySelector("span"),tools=root.querySelector(".ccs-bag-tools");
+ brand.className="codex-brand";
+ brand.innerHTML='<strong>Spellbook</strong><em></em>';
+ const name=brand.querySelector("em");
+ name.textContent=name.title=w.actor.name;
+ const rail=document.createElement("section");
+ rail.className="codex-resources";
+ rail.append(root.querySelector(".ccs-spell-slots"));
+ brand.after(rail);
+ const search=tools.querySelector("input[type=search]"),box=document.createElement("label");
+ box.className="codex-search";box.innerHTML='<i class="fas fa-magnifying-glass" aria-hidden="true"></i>';
+ search.before(box);box.append(search);
+ const prepared=tools.querySelector(".ccs-spell-prepared");
+ prepared.replaceChildren(prepared.querySelector("input"),"Prepared");
+ prepared.title="Show prepared and available spells";
+ const summary=document.createElement("div");
+ summary.className="codex-summary";tools.after(summary);
+ summary.append(root.querySelector(".ts-preparation"),root.querySelector(".ccs-spell-count"));
 }
 export function paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFavorite}){
  const {root,actor:a}=w,list=root.querySelector(".codex-list"),detail=root.querySelector(".codex-detail");
+ const slotRail=root.querySelector(".ccs-spell-slots");
+ slotRail.classList.toggle("many",slotRail.childElementCount>3||slotRail.querySelectorAll("button").length>14);
  const levels=new Set(items.map(i=>String(i.system.level)));
  for(const b of root.querySelectorAll(".ccs-spell-filters button")){
   const k=b.dataset.do.split(":")[1];b.hidden=k!=="all"&&!levels.has(k)&&k!==w.level;
@@ -35,7 +54,7 @@ export function paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFa
    (t.properties?.has("ritual")?'<small title="Ritual">R</small>':"")+(t.properties?.has("concentration")?'<small title="Concentration">C</small>':""),'data-choose aria-pressed="'+(i===selected)+'"')+
    (t.level&&t.canPrepare&&t.prepared!==2?btn("prepare:"+i.id,ready?"Unprepare":blocked||"Prepare",icon(ready?"check":blocked?"lock":"plus"),(blocked?"disabled ":"")+'aria-pressed="'+ready+'"'):t.prepared===2?icon("lock"):"")+'</div>';
  };
- const group=(key,name,rows)=>!rows.length?"":btn("fold:"+key,name,esc(name)+'<i class="fas fa-angle-'+(w.folds.has(key)?"right":"down")+'"></i>','class="codex-group" aria-expanded="'+!w.folds.has(key)+'"')+(w.folds.has(key)?"":rows.map(row).join(""));
+ const group=(key,name,rows)=>!rows.length?"":btn("fold:"+key,name,esc(name)+'<span></span><i class="fas fa-angle-'+(w.folds.has(key)?"right":"down")+'"></i>','class="codex-group" aria-expanded="'+!w.folds.has(key)+'"')+(w.folds.has(key)?"":rows.map(row).join(""));
  const scroll=list.scrollTop;
  if(w.keepList){
   for(const b of list.querySelectorAll("[data-choose]")){
