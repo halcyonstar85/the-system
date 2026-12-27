@@ -1,3 +1,12 @@
+import {spellOwner,restriction} from "./spell-preparation.mjs";
+function details(i,act,esc){
+ const t=i.system,base=i.labels??{},l=act?.labels??{},m=t.materials;
+ const fields=[base.components?.vsm,l.target||base.target,l.toHit||base.toHit?("Attack "+(l.toHit||base.toHit)):"",
+  act?.save?.dc?.value?("DC "+act.save.dc.value+" "+Array.from(act.save.ability??[]).join("/").toUpperCase()):"",
+  ...(l.damage??base.damages??[]).map(d=>d.label||d.formula),act?.activation?.condition];
+ const material=t.properties?.has("material")&&[m?.value,m?.cost?m.cost+" gp":"",m?.consumed?"consumed":""].filter(Boolean).join(" · ");
+ return '<div class="codex-facts">'+[...new Set(fields.filter(x=>typeof x==="string"&&x.trim()))].map(v=>'<span>'+esc(v)+'</span>').join("")+'</div>'+(material?'<p class="codex-material">Material · '+esc(material)+'</p>':"");
+}
 const schools=["abj","con","div","enc","evo","ill","nec","trs"];
 export function spellSlots(item,spells){
  const t=item.system;
@@ -20,11 +29,11 @@ export function paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFa
  const selected=shown.find(i=>i.id===w.chosen)??shown[0];
  if(selected?.id!==w.chosen){w.chosen=selected?.id;w.castKey=null;detail.scrollTop=0;}
  const row=i=>{
-  const t=i.system,ready=t.prepared>0;
+  const t=i.system,ready=t.prepared>0,blocked=ready?"":restriction(i,spellOwner(i,w.pools));
   return '<div class="codex-row '+(i===selected?"current":"")+'">'+
    btn("item:"+i.id,i.name,'<img loading="lazy" src="'+esc(abilityArtwork(i))+'" alt=""><span>'+esc(i.name)+'</span>'+
    (t.properties?.has("ritual")?'<small title="Ritual">R</small>':"")+(t.properties?.has("concentration")?'<small title="Concentration">C</small>':""),'data-choose aria-pressed="'+(i===selected)+'"')+
-   (t.level&&t.canPrepare&&t.prepared!==2?btn("prepare:"+i.id,ready?"Unprepare":"Prepare",icon(ready?"check":"plus"),'aria-pressed="'+ready+'"'):t.prepared===2?icon("lock"):"")+'</div>';
+   (t.level&&t.canPrepare&&t.prepared!==2?btn("prepare:"+i.id,ready?"Unprepare":blocked||"Prepare",icon(ready?"check":blocked?"lock":"plus"),(blocked?"disabled ":"")+'aria-pressed="'+ready+'"'):t.prepared===2?icon("lock"):"")+'</div>';
  };
  const group=(key,name,rows)=>!rows.length?"":btn("fold:"+key,name,esc(name)+'<i class="fas fa-angle-'+(w.folds.has(key)?"right":"down")+'"></i>','class="codex-group" aria-expanded="'+!w.folds.has(key)+'"')+(w.folds.has(key)?"":rows.map(row).join(""));
  const scroll=list.scrollTop;
@@ -43,20 +52,23 @@ export function paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFa
  const slots=(t.activities?.filter(v=>v.canUse)?.length??0)>1?[]:spellSlots(i,a.system.spells);
  const key=slots.find(([k,v])=>k===w.castKey&&v.value>0)?.[0]??slots.find(([k,v])=>v.value>0&&k===(t.method==="pact"?"pact":"spell"+t.level))?.[0];
  w.castKey=key;
- const pick=slots.length?'<div class="codex-level">Cast at level '+slots.map(([k,v])=>btn("slotchoice:"+k,"Use "+k,k==="pact"?"Pact "+v.level:k.slice(5),(key===k?'class="active" ':"")+(v.value>0?"":"disabled"))).join("")+'</div>':"";
+ const pool=spellOwner(i,w.pools),ritual=pool?.key==="wizard"&&t.properties?.has("ritual")&&t.level<=pool.max;
+ const warning=restriction(i,pool,true);
+ const blocked=warning&&!ritual;
+ const pick=slots.length&&!warning?'<div class="codex-level"><div>Cast at Level</div><nav>'+slots.map(([k,v])=>btn("slotchoice:"+k,"Use "+k,k==="pact"?"Pact "+v.level:k.slice(5),'aria-pressed="'+(key===k)+'" '+(key===k?'class="active" ':"")+(v.value>0?"":"disabled"))).join("")+'</nav></div>':"";
  const fav=isFavorite(a,i),art=schools.includes(t.school)?t.school:"evo";
  const top=detail.querySelector(".codex-copy")?.scrollTop??0;
  detail.innerHTML='<div class="codex-art" style="background-image:linear-gradient(transparent 25%,#071423 99%),url(modules/the-system/assets/spellbook/'+art+'.webp)"><h2>'+esc(i.name)+'</h2><em>'+esc([t.level?"Level "+t.level:"Cantrip",school,t.properties?.has("ritual")?"Ritual":"",t.properties?.has("concentration")?"Concentration":""].filter(Boolean).join(" · "))+'</em></div>'+
- '<div class="codex-stats">'+stats+'</div><div class="codex-copy"></div>'+pick+
+ '<div class="codex-stats">'+stats+'</div><div class="codex-copy">'+details(i,act,esc)+'<div class="codex-description"></div></div>'+(blocked?'<div class="codex-warning">'+esc(warning)+'</div>':pick)+
  '<footer>'+btn("codexfav:"+i.id,fav?"Remove favorite":"Favorite",icon("star"),fav?'class="active"':"")+btn("item:"+i.id,"Spell description",icon("book-open"))+
- btn("useitem:"+i.id,"Cast "+i.name,"Cast Spell",'class="codex-cast"')+btn("spellchat:"+i.id,"Display in chat",icon("comment"))+btn("deleteitem:"+i.id,"Remove spell",icon("trash"))+'</footer>';
- const copy=detail.querySelector(".codex-copy");
+ btn("useitem:"+i.id,"Cast "+i.name,'<span>'+(warning&&ritual?"Ritual":"Cast Spell")+'</span>','class="codex-cast" '+(blocked?"disabled":""))+btn("spellchat:"+i.id,"Display in chat",icon("comment"))+btn("deleteitem:"+i.id,"Remove spell",icon("trash"))+'</footer>';
+ const copy=detail.querySelector(".codex-copy"),description=copy.querySelector(".codex-description");
  const html=t.description?.value||"<p>No description available.</p>";
  const render=async()=>{
   try{
    const enriched=await foundry.applications.ux.TextEditor.implementation.enrichHTML(html,{secrets:i.isOwner,relativeTo:i,rollData:i.getRollData()});
-   if(rev===w.rev){copy.innerHTML=enriched;copy.scrollTop=top;}
-  }catch{copy.textContent="Open the spell description for details.";}
+   if(rev===w.rev){description.innerHTML=enriched;copy.scrollTop=top;}
+  }catch{description.textContent="Open the spell description for details.";}
  };
  void render();
 }

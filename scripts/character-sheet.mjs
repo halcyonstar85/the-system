@@ -1,3 +1,5 @@
+import {spellEntitlement} from "./advancement.mjs";
+import {preparationPools,spellOwner,restriction} from "./spell-preparation.mjs";
 import {isTorch,litTorch,torchPatch} from "./timed-effects.mjs";
 import {GATHERING} from "./foraging-rules.mjs";
 import {sideConfirm,sidePrompt,sideChoice,bankTransferOptions} from "./side-dialogs.mjs";
@@ -452,7 +454,44 @@ function installItemTips(w){
 
 
 import {mountCodex,paintCodex} from "./spellbook-codex.mjs";
-const spellbooks=new Map();
+const spellbooks=new Map(),preparing=new Set();
+const poolsFor=a=>preparationPools(a,spellEntitlement);
+async function togglePrepared(i){
+ if(!i?.isOwner||!i.system.canPrepare||!i.system.level||i.system.prepared===2||preparing.has(i.actor.uuid))return;
+ const a=i.actor;
+ preparing.add(a.uuid);
+ try{
+  if(!i.system.prepared){
+   const reason=restriction(i,spellOwner(i,poolsFor(a)));
+   if(reason)return ui.notifications.warn(reason);
+  }
+  await i.update({"system.prepared":Number(!i.system.prepared)});
+ }finally{preparing.delete(a.uuid);}
+}
+Hooks.on("preUpdateItem",(i,changes,options)=>{
+ if(i.type!=="spell"||!i.actor||options?.isAdvancement||i.system.prepared||Number(changes["system.prepared"]??changes.system?.prepared)!==1)return;
+ const reason=restriction(i,spellOwner(i,poolsFor(i.actor)));
+ if(reason){ui.notifications.warn(reason);return false;}
+});
+Hooks.on("preCreateItem",(i,data,options)=>{
+ if(i.type!=="spell"||!i.actor||options?.isAdvancement||i.system.prepared!==1)return;
+ const pool=spellOwner(i,poolsFor(i.actor));
+ if(pool&&(pool.used>=pool.limit||i.system.level>pool.max))i.updateSource({"system.prepared":0});
+});
+Hooks.on("dnd5e.preUseActivity",(activity,config)=>{
+ const i=activity.item;
+ if(i?.type!=="spell"||!i.actor||!i.system.level||i.system.prepared===2||config?.cause?.activity)return;
+ const pool=spellOwner(i,poolsFor(i.actor));
+ if(pool?.key==="wizard"&&i.system.properties?.has("ritual")&&i.system.level<=pool.max)return;
+ const reason=restriction(i,pool,true);
+ if(reason){ui.notifications.warn(reason);return false;}
+});
+Hooks.on("dnd5e.preActivityConsumption",(activity,config)=>{
+ const i=activity.item;
+ if(i?.type!=="spell"||!i.actor||!i.system.properties?.has("ritual")||config?.cause?.activity||!(config?.consume===true||config?.consume?.spellSlot))return;
+ const reason=restriction(i,spellOwner(i,poolsFor(i.actor)),true);
+ if(reason){ui.notifications.warn(reason);return false;}
+});
 Hooks.once("init",()=>game.settings.register(ID,"spellbookLayout",{
  name:"Spellbook Layout",scope:"client",config:true,type:String,default:"codex",
  choices:{codex:"Arcane Codex",classic:"Classic Grid"},
@@ -483,6 +522,10 @@ function paintSpellbook(w){
  w.root.querySelector(".ccs-spell-slots").innerHTML=wildShapeSlots(a)+slots.map(([k,v])=>'<div class="ccs-spell-slot"><small>'+esc(k==="pact"?"Pact":/^spell[1-9]$/.test(k)?"Level "+k.slice(5):k)+'</small><div>'+Array.from({length:Math.min(30,Number(v.max))},(_,i)=>'<button type="button" class="ccs-slot-toggle '+(i<Number(v.value)?"filled":"")+'" data-do="spellslot:'+esc(k)+'" data-slot-index="'+i+'" title="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-label="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-pressed="'+(i<Number(v.value))+'"></button>').join("")+'</div></div>').join("");
  w.root.querySelector(".ccs-spell-filters").innerHTML=[["all","All"],["0","Cantrips"],...Array.from({length:9},(_,i)=>[String(i+1),String(i+1)])].map(([k,n])=>btn("level:"+k,n,n,w.level===k?'class="selected"':"")).join("");
  w.root.querySelector(".ccs-spell-count").textContent=shown.length+" / "+items.length+" spells";
+ w.pools=poolsFor(a);
+ const meter=w.root.querySelector(".ts-preparation");
+ meter.innerHTML=[...w.pools.values()].map(p=>'<span class="'+(p.used>p.limit?"over":"")+'">'+esc(p.name)+' · Prepared <b>'+p.used+' / '+p.limit+'</b> · Max spell level '+p.max+'</span>').join("");
+ meter.hidden=!w.pools.size;
  if(w.codex)return paintCodex(w,shown,items,{btn,esc,icon,label,abilityArtwork,isFavorite});
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{
  const t=i.system,canPrepare=t.canPrepare&&t.level>0&&t.prepared!==2;
@@ -494,7 +537,7 @@ function openSpellbook(a){
  if(!a?.isOwner)return;
  let w=spellbooks.get(a.uuid);if(w?.root.isConnected){w.root.classList.remove("collapsed");raiseWindow(w.root);return;}
  const root=document.createElement("section");root.className="ccs-cs ccs-bag ccs-spellbook";
- root.innerHTML='<header><span>◆ SPELLBOOK · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-spell-slots"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search spells" aria-label="Search spells"><nav class="ccs-spell-filters"></nav><label class="ccs-spell-prepared"><input type="checkbox"> Prepared / available</label></div><small class="ccs-spell-count"></small><div class="ccs-bag-grid"></div></div>';
+ root.innerHTML='<header><span>◆ SPELLBOOK · '+esc(a.name)+'</span><div>'+btn("minimize","Minimize",icon("minus"))+btn("close","Close",icon("xmark"))+'</div></header><div class="ccs-cs-main"><div class="ccs-spell-slots"></div><div class="ccs-bag-tools"><input type="search" placeholder="Search spells" aria-label="Search spells"><nav class="ccs-spell-filters"></nav><label class="ccs-spell-prepared"><input type="checkbox"> Prepared / available</label></div><div class="ts-preparation"></div><small class="ccs-spell-count"></small><div class="ccs-bag-grid"></div></div>';
  document.body.append(root);w={actor:a,root,level:"all",search:"",prepared:false,paint:()=>paintSpellbook(w)};w.codex=game.settings.get(ID,"spellbookLayout")==="codex";
  if(w.codex)mountCodex(w);
  spellbooks.set(a.uuid,w);moveWindow(root);installDragDrop(w);paintSpellbook(w);registerWindow(root,"spellbook",{actor:a});
@@ -540,7 +583,7 @@ function openSpellbook(a){
   }else await showItemDescription(a,i);
   break;
  case "spellchat":await i?.displayCard();break;
- case "prepare":if(i?.system.canPrepare&&i.system.level>0&&i.system.prepared!==2)await i.update({"system.prepared":i.system.prepared?0:1});break;
+ case "prepare":await togglePrepared(i);break;
  case "deleteitem":if(i&&await sideConfirm({window:{title:"Remove "+i.name},content:"<p>Remove "+esc(i.name)+"?</p>"}))await i.delete();break;
  }}catch(err){console.error(ID,err);ui.notifications.error(err.message);}});
 }
@@ -764,7 +807,7 @@ function installItemContext(w){
  else if(!isTorch(item)&&"equipped" in t&&!isStorageBag(item))add(t.equipped?"Unequip":"Equip","shield-halved",()=>toggleEquip(a,item),owned&&usable,"state");
  if(identified&&t.attunement)add(t.attuned?"Unattune":"Attune","sun",()=>toggleAttune(a,item),owned&&usable,"state");
  if(item.hasRecharge)add(item.isOnCooldown?"Charge":"Expend Charge","bolt",()=>item.update({"system.uses.spent":1-t.uses.spent}),owned,"state");
- if(item.type==="spell"&&t.level>0&&t.canPrepare&&t.prepared!==2&&!item.getFlag("dnd5e","cachedFor"))add(t.prepared?"Unprepare":"Prepare","sun",()=>item.update({"system.prepared":Number(!t.prepared)}),owned,"state");
+ if(item.type==="spell"&&t.level>0&&t.canPrepare&&t.prepared!==2&&!item.getFlag("dnd5e","cachedFor"))add(t.prepared?"Unprepare":"Prepare","sun",()=>togglePrepared(item),owned,"state");
  if("identified" in t&&!t.identified)add("Identify","magnifying-glass",()=>item.update({"system.identified":true}),owned,"state");
  if(typeof a.system.addFavorite==="function")add(isFavorite(a,item)?"Remove Favorite":"Favorite","bookmark",()=>toggleFavorite(a,item),owned,"state");
  if(item.type!=="spell"&&!root.classList.contains("ts-inventory-window"))add("Expand / Collapse","expand",()=>toggleInlineItem(w,item,button),true,"collapsible");

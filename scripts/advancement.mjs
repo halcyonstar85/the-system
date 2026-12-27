@@ -1,3 +1,4 @@
+import {preparationLimit} from "./spell-preparation.mjs";
 import {selectedAdvancementSize} from "./creator-size.mjs";
 import {preferredBackgroundChoices,traitIdentity} from "./background-choices.mjs";
 import {isFreshStart,eligibleFreshStartFeat} from "./fresh-start.mjs";
@@ -1000,9 +1001,8 @@ export async function completeRankMagic(actor,k,n,sub=""){
  // Prepared spells may be changed on the spellbook independently; prompt
  // after advancing to make new spells usable without manual configuration.
  if(rule.prepared){
- const base=k==="paladin"||k==="artificer"?Math.floor(n/2):n;
- const count=Math.max(1,Number(actor.system.abilities[rule.prepared]?.mod??0)+base);
- const available=actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)>0&&Number(i.system.level)<=rule.max&&i.getFlag("the-system","progressionSource")===classSpellSource(k)&&Number(i.system.prepared)!==2);
+ const count=preparationLimit(actor,k,n,rule);
+ const available=actor.items.filter(i=>i.type==="spell"&&Number(i.system.level)>0&&Number(i.system.level)<=rule.max&&(i.getFlag("the-system","progressionSource")===classSpellSource(k)||(!i.getFlag("the-system","progressionSource")&&i.system.sourceItem===classSpellSource(k)))&&Number(i.system.prepared)!==2);
  const current=available.filter(i=>Number(i.system.prepared)===1);
  if(available.length&&(rule.max>previous.max||current.length!==Math.min(count,available.length))){
  const need=Math.min(count,available.length),selected=new Set(await choose("Prepare "+k[0].toUpperCase()+k.slice(1)+" Spells",available.map(i=>({...documentOption(i,i.id),group:"Level "+i.system.level})),need,{initialValues:current.map(i=>i.id)}));
