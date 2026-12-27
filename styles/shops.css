@@ -157,3 +157,7 @@ body .application.ts-holographic-dialog.ts-shop-category:not(.ts-shop-catalog-di
 .ts-shop-sound-controls button{flex:none;width:32px;min-height:29px;padding:4px}
 .ts-shop-sound-volume{display:grid;grid-template-columns:1fr auto;gap:2px 6px;font-size:11px;color:#b9d9ee}
 .ts-shop-sound-volume input{grid-column:1/-1;width:100%;accent-color:#90d5f7}
+
+.ts-shop-category-card[hidden],.ts-shop-row[hidden],[data-no-wares][hidden]{display:none!important}
+input[data-ware-search],input[data-vendor-search]{min-width:0;height:30px;flex:0 1 55%;color:#e1faff;background:#0a1c2d;border:1px solid #47708a;border-radius:4px;padding:0 8px}
+input[data-vendor-search]{width:100%;flex:none;margin-bottom:5px}

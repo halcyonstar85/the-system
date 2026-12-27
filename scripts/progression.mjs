@@ -424,13 +424,13 @@ async function advance(a,k,target=rank(a,k)+1){return exclusive(a,async()=>{
  if(old===0&&EARLY.includes(k)&&!s.lines[k].ascension){s.lines[k].ascension=await initialOrigin(k);if(k===initialKey(s))s.lines[k].baseOrigin=s.lines[k].ascension;}
  let work=stage(a),lastManager=null;
  const spellPlan=await planRankMagic(work,k,old,target,s.lines[k].ascension??"");
- const healthMode=target-old>1?{}:undefined;
+ const apHealth=[];
  for(let n=old+1;n<=target;n++){
  const before=new Set(work.items.map(i=>i.id)),item=classItem(work,k);
  const manager=item?M().forLevelChange(work,item.id,1):M().forNewItem(work,classData(doc));
  lastManager=manager;
  const ok=await runSystemAdvancement(M(),manager,{},{
- stageOnly:true,healthMode,skip:(flow,context)=>skipPlannedSpellFlow(flow,k,spellPlan,context),
+ stageOnly:true,apHealth,skip:(flow,context)=>skipPlannedSpellFlow(flow,k,spellPlan,context),
  prepare:async clone=>{
  tagNew(clone,before,"class:"+k,n);
  if(rank(clone,k)!==n)throw Error("Class rank did not advance by exactly one AP.");
@@ -451,7 +451,7 @@ async function advance(a,k,target=rank(a,k)+1){return exclusive(a,async()=>{
  work=manager.clone;
  }
  const slots=rewardChanges(beforeReward,rewardSnapshot(work)).filter(r=>/spell slots|Pact Magic/i.test(r.name)).map(r=>"<p>"+esc(r.name)+": "+esc(r.detail)+"</p>").join("");
- if(!await confirm("Confirm Advancement","<p>"+esc(title(k))+" · Rank "+old+" → "+target+"</p><p>Maximum HP: "+a.system.attributes.hp.max+" → "+work.system.attributes.hp.max+"</p>"+slots+"<p>"+cost+" AP will be spent. Confirm to lock in all selections.</p>"))return;
+ if(!await confirm("Confirm Advancement","<p>"+esc(title(k))+" · Rank "+old+" → "+target+"</p>"+apHealth.map(result=>"<p>"+esc(result)+"</p>").join("")+"<p>Maximum HP: "+a.system.attributes.hp.max+" → "+work.system.attributes.hp.max+"</p>"+slots+"<p>"+cost+" AP will be spent. Confirm to lock in all selections.</p>"))return;
  if(JSON.stringify(a.toObject())!==original||cost>availableAP(a))throw Error("Character changed during selection. Retry.");
  const d=work.toObject(),items=d.items;delete d.items;const create=[],item=[];for(const i of items)(a.items.has(i._id)?item:create).push(i);
  const keep=new Set(items.map(i=>i._id)),remove=a.items.filter(i=>!keep.has(i.id)).map(i=>i.id);

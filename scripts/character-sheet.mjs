@@ -273,17 +273,24 @@ function paintBag(w){
  detail.innerHTML='<div class="ts-inv-selected-title"><b>'+esc(n)+'</b><small>×'+esc(t.quantity??1)+(bag?" · "+bagCapacity(i)+" capacity":isPotionBelt(i)?" · "+potionBeltCapacity(i)+" potion slots":"")+'</small>'+btn("clearselection","Clear selection",icon("xmark"))+'</div><div class="ts-inv-selected-actions">'+(!overflow?btn("viewitem:"+k,"View Item",icon("book-open")):"")+(i.getFlag(ID,"systemCache")&&game.modules.get(ID)?.api?.canOpenSystemCache?.(i)?btn("useitem:"+k,"Open "+n,icon("box-open")):"")+(prepared&&identified&&preparableFish(i)?btn("preparefish:"+k,"Prepare Fish",icon("fish")):"")+controls+'</div>'+move;
  positionInventoryActions(w);
 }
+function bodyArmor(i){return i.type==="equipment"&&possibleSlots(i)[0]==="body";}
+function otherArmor(a,item){return a.items.filter(i=>i.id!==item.id&&i.system.equipped&&bodyArmor(i));}
 async function equipToSlot(a,item,key){
  requirePrepared(item);if(isStorageBag(item))throw Error("Equip bags in the inventory bag slots.");
  if(!a.isOwner||!item?.isOwner||item.parent?.uuid!==a.uuid||(!("equipped" in item.system)&&!isTorch(item)))return;
  if(isTorch(item)&&key!=="off")throw Error("Torches use the off hand.");
+ if(bodyArmor(item)&&key!=="body")throw Error("Armor uses the body slot.");
  const light={...("equipped" in item.system?{"system.equipped":true}:{}),...(isTorch(item)?torchPatch(item):{})};
  if(!possibleSlots(item).includes(key)&&(key!=="other"||item.getFlag(ID,"artisanKit")||isPotionBelt(item))){ui.notifications.warn("This item does not fit that slot.");return;}
  const {placed}=equippedSlots(a),existing=placed.get(key);
+ if(key==="body"){
+  const conflicts=otherArmor(a,item);
+  if(conflicts.length)return a.updateEmbeddedDocuments("Item",[...conflicts.map(i=>unequipPatch(a,i,item)),{_id:item.id,...light,"flags.the-system.gearSlot":"body","flags.the-system.inventoryLocation":"prepared"}],{tsInventorySwap:true});
+ }
  if(existing&&existing.id!==item.id){await a.updateEmbeddedDocuments("Item",[("equipped" in existing.system?unequipPatch(a,existing,item):{_id:existing.id,"flags.the-system.-=gearSlot":null}),{_id:item.id,...light,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"}],{tsInventorySwap:true});return;}
  await item.update({...light,"flags.the-system.gearSlot":key,"flags.the-system.inventoryLocation":"prepared"});
 }
-async function toggleEquip(a,item){if(!item)return;if(isTorch(item)&&!("equipped" in item.system)){if(litTorch(item))return item.update({"flags.the-system.-=gearSlot":null});return equipToSlot(a,item,"off");}if(!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped){const {_id,...patch}=unequipPatch(a,item);return item.update(patch);}if(isTorch(item))return equipToSlot(a,item,"off");if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");if(isPotionBelt(item))return equipToSlot(a,item,"waist");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true,"flags.the-system.inventoryLocation":"prepared"});}
+async function toggleEquip(a,item){if(!item)return;if(isTorch(item)&&!("equipped" in item.system)){if(litTorch(item))return item.update({"flags.the-system.-=gearSlot":null});return equipToSlot(a,item,"off");}if(!("equipped" in item.system))return;if(!item.system.equipped)requirePrepared(item);if(item.system.equipped){const {_id,...patch}=unequipPatch(a,item);return item.update(patch);}if(isTorch(item))return equipToSlot(a,item,"off");if(item.getFlag(ID,"artisanKit"))return equipToSlot(a,item,"artisan");if(isPotionBelt(item))return equipToSlot(a,item,"waist");if(bodyArmor(item))return equipToSlot(a,item,"body");const {placed}=equippedSlots(a),slot=possibleSlots(item).find(k=>!placed.has(k));if(slot)return equipToSlot(a,item,slot);return item.update({"system.equipped":true,"flags.the-system.inventoryLocation":"prepared"});}
 function installWindowLock(root){
  if(root.classList.contains("ccs-action-popup")||root.querySelector(".ccs-lock"))return;
  const controls=root.querySelector("header>div");if(!controls)return;
@@ -444,11 +451,27 @@ function installItemTips(w){
 const spellbooks=new Map();
 function closeSpellbook(a){const w=spellbooks.get(a.uuid);if(w){w.root.remove();spellbooks.delete(a.uuid);}}
 function toggleSpellbook(a){if(spellbooks.get(a.uuid)?.root.isConnected)return closeSpellbook(a);return openSpellbook(a);}
+function wildShapePool(a){
+ const item=a.items.find(i=>i.type==="feat"&&(i.system.identifier==="wild-shape"||/^wild shape$/i.test(i.name.trim())));
+ if(!item)return null;
+ const level=Number(a.classes?.druid?.system.levels);
+ const uses=item.system.uses??{},max=level>=20?Infinity:Number(uses.max)||2;
+ return {item,max,left:Math.max(0,max-(Number(uses.spent)||0))};
+}
+function wildShapeSlots(a){
+ const pool=wildShapePool(a);
+ if(!pool)return "";
+ const {left,max}=pool;
+ return '<div class="ccs-spell-slot"><small>Wild Shape</small><div>'+(max===Infinity?"∞":Array.from({length:Math.min(max,30)},(_,i)=>{
+  const full=i<left,label=(full?"Spend":"Restore")+" one Wild Shape use";
+  return '<button type="button" class="ccs-slot-toggle '+(full?"filled":"")+'" data-do="wildshape" data-slot-index="'+i+'" title="'+label+'" aria-label="'+label+'" aria-pressed="'+full+'"></button>';
+ }).join(""))+'</div></div>';
+}
 function paintSpellbook(w){
  const a=w.actor,s=a.system,items=a.items.filter(i=>i.type==="spell"),q=w.search.trim().toLowerCase();
  const shown=items.filter(i=>(w.level==="all"||String(i.system.level)===w.level)&&(!w.prepared||!i.system.canPrepare||i.system.level===0||i.system.prepared>0)&&[i.name,label(CONFIG.DND5E.spellSchools?.[i.system.school]),i.system.method].some(v=>String(v??"").toLowerCase().includes(q))).sort((x,y)=>x.system.level-y.system.level||x.name.localeCompare(y.name));
  const slots=Object.entries(s.spells??{}).filter(([k,v])=>v&&Number(v.max)>0);
- w.root.querySelector(".ccs-spell-slots").innerHTML=slots.map(([k,v])=>'<div class="ccs-spell-slot"><small>'+esc(k==="pact"?"Pact":/^spell[1-9]$/.test(k)?"Level "+k.slice(5):k)+'</small><div>'+Array.from({length:Math.min(30,Number(v.max))},(_,i)=>'<button type="button" class="ccs-slot-toggle '+(i<Number(v.value)?"filled":"")+'" data-do="spellslot:'+esc(k)+'" data-slot-index="'+i+'" title="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-label="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-pressed="'+(i<Number(v.value))+'"></button>').join("")+'</div></div>').join("");
+ w.root.querySelector(".ccs-spell-slots").innerHTML=wildShapeSlots(a)+slots.map(([k,v])=>'<div class="ccs-spell-slot"><small>'+esc(k==="pact"?"Pact":/^spell[1-9]$/.test(k)?"Level "+k.slice(5):k)+'</small><div>'+Array.from({length:Math.min(30,Number(v.max))},(_,i)=>'<button type="button" class="ccs-slot-toggle '+(i<Number(v.value)?"filled":"")+'" data-do="spellslot:'+esc(k)+'" data-slot-index="'+i+'" title="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-label="'+(i<Number(v.value)?"Spend one slot":"Restore one slot")+'" aria-pressed="'+(i<Number(v.value))+'"></button>').join("")+'</div></div>').join("");
  w.root.querySelector(".ccs-spell-filters").innerHTML=[["all","All"],["0","Cantrips"],...Array.from({length:9},(_,i)=>[String(i+1),String(i+1)])].map(([k,n])=>btn("level:"+k,n,n,w.level===k?'class="selected"':"")).join("");
  w.root.querySelector(".ccs-spell-count").textContent=shown.length+" / "+items.length+" spells";
  w.root.querySelector(".ccs-bag-grid").innerHTML=shown.map(i=>{
@@ -469,6 +492,17 @@ function openSpellbook(a){
  case "close":closeSpellbook(a);break;
  case "minimize":root.classList.toggle("collapsed");break;
  case "level":w.level=k;paintSpellbook(w);break;
+ case "wildshape":{
+  const pool=wildShapePool(a);
+  if(!pool||!a.isOwner||w.slotPending||!Number.isFinite(pool.max))break;
+  const {item,max,left}=pool,spent=max-left+(Number(b.dataset.slotIndex)<left?1:-1);
+  const patch={"system.uses.spent":Math.max(0,Math.min(max,spent))};
+  if(!item.system.uses?.max)patch["system.uses.max"]=String(max);
+  if(!item.system.uses?.recovery?.length)patch["system.uses.recovery"]=[{period:"sr",type:"recoverAll"}];
+  w.slotPending=true;
+  try{await item.update(patch);}finally{w.slotPending=false;if(w.root.isConnected)paintSpellbook(w);}
+  break;
+ }
  case "spellslot":{
  if(!a.isOwner||w.slotPending||!(/^(spell[1-9]|pact)$/.test(k)))break;
  const slot=a.system.spells?.[k],max=Number(slot?.max),value=Number(slot?.value),index=Number(b.dataset.slotIndex);
@@ -1123,10 +1157,62 @@ Hooks.once("ready",()=>{
  }
 });
 
+function thunderCaster(activity){
+ const doc=activity.getUsageToken?.()??activity.actor?.token;
+ if(doc&&doc.parent?.id===canvas.scene?.id)return doc;
+ return null;
+}
+function thunderwave(activity){
+ const item=activity?.item;
+ return item?.system?.identifier==="thunderwave"||/^(?:spell scroll(?: of|:) )?thunderwave(?: \(legacy\))?$/i.test(item?.name?.trim()??"");
+}
+function waveReach(grid){return (/^(m|meters?|metres?)$/i.test(grid.units)?4.5:15)*grid.size/grid.distance;}
+function inWaveReach(source,target,grid){
+ const gap=axis=>Math.abs(source[axis]-target[axis]);
+ const distance=(axis,dim)=>Math.max(source[axis]-target[axis]-target[dim]*grid.size,target[axis]-source[axis]-source[dim]*grid.size);
+ return Math.max(distance("x","width"),distance("y","height"),gap("elevation")*grid.size/grid.distance||0)<waveReach(grid);
+}
+function anchorWave(shape,doc,grid){
+ const size=waveReach(grid),h=size/2,angle=(shape.rotation||0)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+ const w=doc.width*grid.size/2,b=doc.height*grid.size/2,x=doc.x+w,y=doc.y+b;
+ const dx=shape.x+shape.width/2-x,dy=shape.y+shape.height/2-y;
+ const u=dx*c+dy*s,v=dy*c-dx*s;
+ // Use the nearest point on the caster footprint as the origin on a cube face.
+ const clamp=(value,limit)=>Math.min(limit,Math.max(-limit,value));
+ const px=clamp(dx,w),py=clamp(dy,b);
+ const du=u-px*c-py*s,dv=v+px*s-py*c;
+ const horizontal=Math.abs(u)>=Math.abs(v);
+ const a=horizontal?(Math.sign(u)||1)*h:clamp(du,h),d=horizontal?clamp(dv,h):(Math.sign(v)||1)*h;
+ Object.assign(shape,{width:size,height:size,x:x+px+a*c-d*s-h,y:y+py+a*s+d*c-h});
+}
+Hooks.on("dnd5e.preUseActivity",activity=>{
+ if(!thunderwave(activity)||!globalThis.canvas?.scene)return;
+ const caster=thunderCaster(activity);
+ if(!caster){ui.notifications.warn("Select the casting token for Thunderwave.");return false;}
+ if([...game.user.targets].some(t=>!inWaveReach(caster,t.document,canvas.scene.grid))){
+  ui.notifications.warn("Thunderwave must originate at the caster. Clear distant targets.");return false;
+ }
+});
+Hooks.on("dnd5e.createMeasuredTemplate",(activity,regions)=>{
+ if(!thunderwave(activity))return;
+ const caster=thunderCaster(activity);
+ if(!caster)return false;
+ for(const region of regions)for(const shape of region.shapes){
+  if(shape.type!=="rectangle")return false;
+  anchorWave(shape,caster,canvas.scene.grid);
+ }
+});
 Hooks.on("dnd5e.preUseActivity",activity=>{const item=activity?.item;if(item&&!inventoryAvailable(item)){ui.notifications.warn(isPotion(item)?"Transfer this potion to an equipped potion belt before using it.":"Unpack this item before using it.");return false;}});
 
 for(const hook of ["canvasReady","updateCombat","deleteCombat","updateScene"])Hooks.on(hook,()=>{for(const w of inventoryWindows())if(w.root.isConnected)paintBag(w);});
 Hooks.on("updateToken",t=>{const a=t.actor;if(a?.uuid&&(bags.get(a.uuid)?.root.isConnected||packedBags.get(a.uuid)?.root.isConnected))refresh(a);});
 
+Hooks.on("preUpdateItem",(item,changes,options)=>{
+ if(options?.tsInventorySwap||item.actor?.type!=="character"||!(changes["system.equipped"]??changes.system?.equipped))return;
+ if(bodyArmor(item)&&otherArmor(item.actor,item).length){ui.notifications.warn("Remove your current armor first.");return false;}
+});
+Hooks.on("preCreateItem",item=>{
+ if(item.actor?.type==="character"&&item.system.equipped&&bodyArmor(item)&&otherArmor(item.actor,item).length)item.updateSource({"system.equipped":false,"flags.the-system.gearSlot":null});
+});
 // Packing progress is driven only while an open packed-bag window has an active job.
 Hooks.on("preUpdateItem",(item,changes,options)=>{const a=item.actor;if(a?.type!=="character"||!item.system.equipped||options?.tsInventorySwap)return;const equipped=changes["system.equipped"]??changes.system?.equipped;if(equipped!==false)return;try{const {_id,...patch}=unequipPatch(a,item);for(const [key,value] of Object.entries(patch))if(key.startsWith("flags."))foundry.utils.setProperty(changes,key,value);}catch(e){ui.notifications.warn(e.message);return false;}});

@@ -312,9 +312,16 @@ export function harvestingAbility(){const id="tsHarvestAction1";return {name:"Ha
 export async function initializeProfessions(a){if(!a?.isOwner||a.type!=="character")return;return professionState(a);}
 // Explicit GM action only: optional native feat for users of the standard sheet.
 export async function installHarvestAbility(a){gm();ensure(a);if(a.items.some(i=>i.getFlag(ID,"professionAbility")==="harvest"))return;const data=harvestingAbility();validateProfessionItem(data);const [item]=await a.createEmbeddedDocuments("Item",[data]);if(!item)throw Error("Harvest ability could not be created. The System action remains available.");return item;}
+const combatHarvestMessage="You cannot harvest during combat.";
+function harvestBlocked(scene){
+ const active=c=>c?.started&&(!c.scene||(c.scene.id??c.scene)===scene?.id);
+ return active(game.combat)||game.combats?.some(active);
+}
+function requireHarvestPeace(scene){if(harvestBlocked(scene))throw Error(combatHarvestMessage);}
 async function resolveHarvest(a,t,requestId,userId,direct=false){
  requireResourceInventory(a);
  gm();const doc=tokenDoc(t),id=doc?.uuid;if(!id||doc.documentName!=="Token")throw Error("Select one defeated enemy.");
+ requireHarvestPeace(doc.parent);
  const requester=game.users.get(userId);if(!requester?.active||!a?.testUserPermission(requester,"OWNER")||a.type!=="character")throw Error("You do not own that character.");
  if(!doc.parent?.tokens.some(x=>x.actor?.uuid===a.uuid))throw Error("Your character must be present on the enemy's scene.");
  if(doc.hidden&&!requester.isGM)throw Error("Cannot harvest a hidden enemy.");if(direct&&![...doc.parent.tokens].some(token=>corpseParticipantToken(token,a,doc.parent)&&withinLootRange(token,doc,doc.parent.grid?.size??100)))throw Error("Move a friendly character within two grid squares.");
@@ -359,6 +366,7 @@ export async function harvestTarget(a){
  return harvestCorpse(a,targets[0].document);
 }
 export async function harvestCorpse(a,doc,direct=false){
+ requireHarvestPeace(doc.parent);
  requireResourceInventory(a);
  ensure(a);const grid=doc.parent?.grid?.size??100,anchor=gatheringRewardAnchor(a,{x:doc.x+doc.width*grid/2,y:doc.y+doc.height*grid/2});if(!defeated(doc))throw Error("This enemy is not defeated.");const access=harvestAccess(doc.getFlag(ID,"harvested"),creatureInfo(doc).size,a.baseActor?.uuid??a.uuid);if(!access.allowed)throw Error(access.reason);
  const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required to resolve shared corpse loot.");
@@ -606,6 +614,7 @@ function gatheringContext(a,s,k,spot,centers=gatheringCenters(a),scene=canvas.sc
 }
 function canDiscoverResource(a,n,centers=gatheringCenters(a),scene=canvas.scene,gm=gmDiscoveryInspection(canvas,game.user),s=professionState(a)){return nodeDiscovered(n,discoveryObservers(centers,s.learned.harvesting?.talents,backgroundId(s)==="royal-scout"?5:0),scene,{gm});}
 function checkSpot(a,id,k,scene,requester){
+ if(k==="harvesting")requireHarvestPeace(scene);
  requireResourceInventory(a);
  const spot=spots(scene).find(x=>x.id===id&&x.profession===k);if(!spot)throw Error("Gathering spot not available in this scene.");
  const grid=Number(scene.grid?.size)||100,centers=[...scene.tokens].filter(t=>t.actor?.uuid===a.uuid&&!t.hidden&&(requester.isGM||Number(t.disposition)===1)).map(t=>({x:Number(t.x)+Number(t.width)*grid/2,y:Number(t.y)+Number(t.height)*grid/2}));
@@ -738,6 +747,7 @@ async function resolveConcurrentFishing(a,scene,id,requester,requestId,options){
 }
 async function requestResource(a,id,k,direct=false,options={}){
  ensure(a);requireResourceInventory(a);const scene=canvas.scene;if(!scene)throw Error("Open the resource scene.");
+ if(k==="harvesting")requireHarvestPeace(scene);
  const gmUser=activeGM();if(!gmUser)throw Error("An active GM is required to resolve shared gathering.");
  const request=foundry.utils.randomID(24);
  if(game.user.id===gmUser.id)return resolveResource(a,scene,id,k,game.user.id,request,direct,options);
@@ -754,6 +764,7 @@ function verifyReservedResource(a,scene,id,k,requester,requestId,period,original
  return current;
 }
 export async function harvestNearbyPlant(a){
+ requireHarvestPeace(canvas?.scene);
  ensure(a);if(!canvas?.scene)throw Error("Open a scene with your character.");
  const scene=canvas.scene.id,s=professionState(a),centers=gatheringCenters(a);if(!centers.length)throw Error("Your character must be on the current scene.");
  const nearby=nearbyHarvestNodes(spots().filter(n=>canDiscoverResource(a,n,centers,canvas.scene,gmDiscoveryInspection(canvas,game.user),s)),n=>gatheringContext(a,s,"harvesting",n,centers)).filter(n=>n.remaining>0);
@@ -1014,7 +1025,7 @@ const corpseLoot=createCorpseLoot({
  receipt:(a,id)=>!!a.getFlag(ID,KEY)?.claims?.[lootReceipt(id)],
  grant:(a,row,q,id,exact=false)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This loot transfer was already received.");if(row.kind==="currency")tx.credit(row.currency,q);else if(exact&&!inventoryStackKey(row.item)){const data=copy(row.item);delete data._id;delete data.id;data.system.quantity=q;if(data.flags?.[ID]){delete data.flags[ID].inventoryLocation;delete data.flags[ID].inventoryBagEquipped;delete data.flags[ID].inventoryBagSlot;delete data.flags[ID].inventoryBaseBackpack;}tx.creates.push(data);}else tx.add(copy(row.item),q);tx.s.claims[lootReceipt(id)]=true;}),
  debit:(a,itemId,q,snapshot,id)=>atomic(a,tx=>{if(tx.s.claims[lootReceipt(id)])throw Error("This drop was already completed.");const source=tx.items.find(i=>i._id===itemId);if(!canDropItem(source,tx.items)||JSON.stringify(source)!==JSON.stringify(snapshot))throw Error("Inventory changed. Retry the drop.");tx.take(source,q);tx.s.claims[lootReceipt(id)]=true;}),
- harvestAccess:(corpse,a)=>harvestAccess(corpse.getFlag(ID,"harvested"),creatureInfo(corpse).size,a?.baseActor?.uuid??a?.uuid),
+ harvestAccess:(corpse,a)=>harvestBlocked(corpse.parent)?{allowed:false,reason:combatHarvestMessage}:harvestAccess(corpse.getFlag(ID,"harvested"),creatureInfo(corpse).size,a?.baseActor?.uuid??a?.uuid),
  harvest:(a,doc)=>harvestCorpse(a,doc,true),
  reward:(a,row)=>{try{showGatheringRewards("loot",[row],{anchor:gatheringRewardAnchor(a)});}catch(e){console.warn(ID,"Loot reward display",e);}}
 });

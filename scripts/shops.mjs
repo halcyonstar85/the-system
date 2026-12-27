@@ -401,31 +401,45 @@ function selectedTrade(form,rows,deal,sell,actor,shop){
   return {id:row.id,quantity,unit:backgroundShopQuote(row.base,deal,actor,shop)[sell?"sell":"buy"]};
  });
 }
-function installTradeTotal(scope,rows,deal,sell,actor,shop){
+function matchesWare(name,query){return String(name).toLowerCase().includes(query.trim().toLowerCase());}
+function installTradeTotal(scope,rows,deal,sell,actor,shop,search){
  const selector='[data-shop-sale-scope="'+scope+'"]';
  const update=e=>{
   const catalog=e.target?.closest?.(selector);if(!catalog)return;
+  if(e.target.matches("[data-ware-search]")){
+   search.value=e.target.value;
+   let count=0;
+   for(const el of catalog.querySelectorAll(".ts-shop-row")){
+    el.hidden=!matchesWare(el.querySelector(".ts-shop-item-name").textContent,search.value);
+    if(!el.hidden)count++;
+   }
+   catalog.querySelector("[data-matches]").textContent=count+" of "+rows.length;
+   return;
+  }
   const row=e.target.closest(".ts-shop-row");
   if(e.target.matches("[data-sale-quantity]")){const check=row?.querySelector('input[name="item"]');if(check)check.checked=true;}
   const out=catalog.querySelector("[data-sale-total]");
   try{const entries=selectedTrade(catalog,rows,deal,sell,actor,shop);out.innerHTML=priceText(shop,entries.reduce((n,r)=>n+r.unit*r.quantity,0));catalog.querySelector("[data-sale-count]").textContent=entries.length+" selected";}
   catch{out.textContent="Invalid quantity";}
  };
+ const preventTrade=e=>{if(e.key==="Enter"&&e.target?.matches?.(selector+" [data-ware-search]")){e.preventDefault();e.stopPropagation();}};
+ document.addEventListener("keydown",preventTrade,true);
  document.addEventListener("input",update,true);document.addEventListener("change",update,true);
- return ()=>{document.removeEventListener("input",update,true);document.removeEventListener("change",update,true);};
+ return ()=>{document.removeEventListener("keydown",preventTrade,true);document.removeEventListener("input",update,true);document.removeEventListener("change",update,true);};
 }
-async function browse(actor,tile,category,request){
+async function browse(actor,tile,category,request,query=""){
+ const search={value:query};
  let selected=new Map();
  while(tile.parent?.tiles?.get(tile.id)&&shopInRange(actor,tile)){
   if(cfg(tile)?.pending){try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);return;}if(cfg(tile)?.pending){ui.notifications.warn("Shop is synchronizing. Reopen to retry.");return;}}
   const live=refreshedShop(cfg(tile),now()),s=category==="tokenCrystals"?{...live,vendor:"sideAscension"}:live,deal=tokenVendor(s)?null:currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>!isToken(i)&&PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>stockCategory(live,r)===category&&r.quantity>0);
   const tipScope=foundry.utils.randomID(24);
-  const html='<section class="ts-shop-catalog ts-shop-sale-catalog" data-shop-sale-scope="'+tipScope+'"><div class="ts-shop-catalog-meta"><span>'+rows.length+' '+(rows.length===1?"item type":"item types")+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise</span><span>'+(sell?"Owned":"Stock")+'</span>'+'<span>'+(sell?"Sell qty":"Buy qty")+'</span>'+'<span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{
+  const html='<section class="ts-shop-catalog ts-shop-sale-catalog" data-shop-sale-scope="'+tipScope+'"><div class="ts-shop-catalog-meta"><input type="search" data-ware-search placeholder="Search items" aria-label="Search items" value="'+esc(search.value)+'"><span data-matches>'+rows.filter(r=>matchesWare(r.name,search.value)).length+' of '+rows.length+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise</span><span>'+(sell?"Owned":"Stock")+'</span>'+'<span>'+(sell?"Sell qty":"Buy qty")+'</span>'+'<span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{
    const unit=backgroundShopQuote(r.base,deal,actor,s)[sell?"sell":"buy"],saved=selected.get(r.id),name=esc(r.name),id=tipScope+"-"+r.id,img='<img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt="">',nameMarkup='<b style="color:'+rarityColor(r.tier)+'">'+name+'</b>';
-   return '<div class="ts-shop-row" data-shop-tip="'+esc(r.id)+'"><input type="checkbox" id="'+esc(id)+'" name="item" value="'+esc(r.id)+'" aria-label="'+name+'" '+(saved?"checked":"")+'><label class="ts-shop-sale-item" for="'+esc(id)+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span></label><span class="ts-shop-stock-count">'+r.quantity+'</span><input class="ts-shop-sale-quantity" aria-label="Quantity to '+(sell?"sell":"buy")+': '+name+'" data-sale-quantity type="number" min="1" max="'+Math.min(r.quantity,10000)+'" step="1" value="'+Math.max(1,Math.min(r.quantity,10000,saved?.quantity??1))+'"><strong>'+priceText(s,unit)+'</strong></div>';
+   return '<div class="ts-shop-row" '+(matchesWare(r.name,search.value)?"":"hidden")+' data-shop-tip="'+esc(r.id)+'"><input type="checkbox" id="'+esc(id)+'" name="item" value="'+esc(r.id)+'" aria-label="'+name+'" '+(saved?"checked":"")+'><label class="ts-shop-sale-item" for="'+esc(id)+'">'+img+'<span class="ts-shop-item-name">'+nameMarkup+'</span></label><span class="ts-shop-stock-count">'+r.quantity+'</span><input class="ts-shop-sale-quantity" aria-label="Quantity to '+(sell?"sell":"buy")+': '+name+'" data-sale-quantity type="number" min="1" max="'+Math.min(r.quantity,10000)+'" step="1" value="'+Math.max(1,Math.min(r.quantity,10000,saved?.quantity??1))+'"><strong>'+priceText(s,unit)+'</strong></div>';
   }).join(""):'<div class="ts-shop-empty"><i class="fas fa-box-open"></i><p>No items available.</p></div>')+'</div>'+'<div class="ts-shop-catalog-controls ts-shop-sale-total"><small data-sale-count>'+rows.filter(r=>selected.has(r.id)).length+' selected</small><label>'+(sell?"Total payout":"Total cost")+'</label><strong data-sale-total>'+priceText(s,rows.filter(r=>selected.has(r.id)).reduce((n,r)=>n+Math.min(r.quantity,10000,selected.get(r.id).quantity)*backgroundShopQuote(r.base,deal,actor,s)[sell?"sell":"buy"],0))+'</strong></div>'+(!sell?'<small>Available: '+priceText(s,balance(actor,s))+'</small>':"")+'</section>';
   const disposeTips=installShopTips(tipScope,actor,id=>{const row=rows.find(r=>r.id===id);return row?(sell?actor.items.get(id):row.data??fromUuid(row.uuid)):null;});
-  const disposeSale=installTradeTotal(tipScope,rows,deal,sell,actor,s);
+  const disposeSale=installTradeTotal(tipScope,rows,deal,sell,actor,s,search);
   let v;try{v=await foundry.applications.api.DialogV2.wait({classes:["ts-holographic-dialog","ts-shop-category","ts-shop-catalog-dialog"],window:{title:sell?"Sell Items":category==="tokenCrystals"?"Standard Ascension Crystals":CATEGORIES[category]},position:{width:650},content:html,buttons:[{action:"trade",label:sell?"Sell Selected":"Purchase Selected",callback:(_e,b)=>{
    try{return {entries:selectedTrade(b.form,rows,deal,sell,actor,s)};}catch(e){return {error:e.message};}
   }},{action:"close",label:"Back",callback:()=>null}],close:()=>null});}finally{disposeTips();disposeSale();}
@@ -460,6 +474,7 @@ export async function openShop(actor,tile,request){
  const key=e=>{if(e.key==="Escape"&&!busy&&!picker?.rendered&&!document.querySelector(".ts-shop-category")){e.preventDefault();if(draft){draft=null;baseline=null;drag=null;render();}else close(true);}};window.addEventListener("keydown",key);
  const categoryIcons={weapons:"fa-khanda",armor:"fa-shield-halved",gear:"fa-suitcase",ammo:"fa-bullseye",tools:"fa-hammer",potions:"fa-flask",scrolls:"fa-scroll",magic:"fa-wand-magic-sparkles",materials:"fa-cubes",food:"fa-drumstick-bite",gems:"fa-gem",books:"fa-book-open",fishing:"fa-fish",mounts:"fa-horse",clothing:"fa-shirt",goods:"fa-boxes-stacked",misc:"fa-box-open",ascensions:"fa-gem",skills:"fa-book"};
  function panel(key,body){return '<section class="ts-shop-part ts-shop-part-'+key+'" data-shop-panel="'+key+'">'+(draft?'<div class="ts-shop-drag" data-panel-move="'+key+'"><i class="fas fa-arrows-up-down-left-right"></i> '+esc(SHOP_PANELS[key])+'</div>':"")+'<div class="ts-shop-part-body" '+(draft?"inert":"")+'>'+body+'</div>'+(draft?'<span class="ts-shop-resize" data-panel-resize="'+key+'" title="Resize '+esc(SHOP_PANELS[key])+'"></span>':"")+'</section>';}
+ let wareQuery="";
  function render(){if(closed)return;const current=refreshedShop(cfg(tile),now());if(!current){close();return;}const s=draft?{...current,...draft}:{...current,...compactShopAppearance(current)},keeper=game.actors.get(s.keeper),portrait=visualPath(s.portrait||keeper?.img),bg=visualPath(s.background),gm=game.user.isGM;
   root.classList.toggle("editing",!!draft);
   const tools=gm?(draft?'<button data-shop="artwork" title="Artwork settings"><i class="fas fa-image"></i> Artwork</button><button data-shop="sounds" title="Shop sound settings"><i class="fas fa-volume-high"></i> Sounds</button><button data-shop="resetLayout" title="Reset panel layout"><i class="fas fa-table-cells"></i> Reset Layout</button><button data-shop="save" title="Save appearance and layout"><i class="fas fa-check"></i> Save</button><button data-shop="cancel" title="Discard appearance and layout changes"><i class="fas fa-undo"></i> Cancel</button>':'<button data-shop="edit" title="Edit shop"><i class="fas fa-pen-to-square"></i> Edit Shop</button><button data-shop="inventory" title="Manage shop stock"><i class="fas fa-boxes-stacked"></i> Inventory</button>'):"";
@@ -469,7 +484,7 @@ export async function openShop(actor,tile,request){
   const status=s.friendly?"Friendly shopkeeper":deal?"Negotiation successful":!available?"Negotiation attempted":"Negotiate better prices";
   const remaining=attempt?Math.max(0,Math.ceil((attempt.at+86400-now())/3600)):0;
   const barter='<button class="ts-shop-action ts-shop-barter'+(deal?' favorable':'')+'" data-shop="barter" '+(available?"":"disabled")+'><span class="ts-shop-action-icon"><i class="fas fa-handshake"></i></span><span class="ts-shop-action-copy"><b>'+esc(s.friendly?"Friendly Prices":deal?"Favorable Prices":available?"Barter":"Barter Unavailable")+'</b><small>'+esc(deal?"10% off purchases · better sale prices":available?status:"Try again in "+remaining+" game hour"+(remaining===1?"":"s"))+'</small></span><i class="fas '+(deal?"fa-check":available?"fa-chevron-right":"fa-lock")+'"></i></button>';
-  const categories='<h2><i class="fas fa-store"></i> Browse wares</h2><div class="ts-shop-category-grid">'+Object.entries({...CATEGORIES,tokenCrystals:"Standard Crystals · 1 Token"}).filter(([k])=>s.stock.some(r=>stockCategory(s,r)===k&&r.quantity>0)).map(([k,label])=>'<button class="ts-shop-category-card" data-shop="'+k+'"><span class="ts-shop-category-icon"><i class="fas '+(categoryIcons[k]??"fa-box")+'"></i></span><span class="ts-shop-category-name"><b>'+esc(label)+'</b><small>'+s.stock.filter(r=>stockCategory(s,r)===k&&r.quantity>0).length+' item types</small></span><i class="fas fa-chevron-right ts-shop-category-arrow"></i></button>').join("")+'</div>';
+  const categories='<h2><i class="fas fa-store"></i> Browse wares</h2><input type="search" data-vendor-search placeholder="Search all wares" aria-label="Search all wares"><small data-no-wares hidden>No matching items</small><div class="ts-shop-category-grid">'+Object.entries({...CATEGORIES,tokenCrystals:"Standard Crystals · 1 Token"}).filter(([k])=>s.stock.some(r=>stockCategory(s,r)===k&&r.quantity>0)).map(([k,label])=>'<button class="ts-shop-category-card" data-shop="'+k+'"><span class="ts-shop-category-icon"><i class="fas '+(categoryIcons[k]??"fa-box")+'"></i></span><span class="ts-shop-category-name"><b>'+esc(label)+'</b><small>'+s.stock.filter(r=>stockCategory(s,r)===k&&r.quantity>0).length+' item types</small></span><i class="fas fa-chevron-right ts-shop-category-arrow"></i></button>').join("")+'</div>';
   const sell='<button class="ts-shop-action ts-shop-sell" data-shop="sell"><span class="ts-shop-action-icon"><i class="fas fa-coins"></i></span><span class="ts-shop-action-copy"><b>Sell Items</b><small>Trade your belongings for coin</small></span><i class="fas fa-chevron-right"></i></button>';
   const art=draft&&artwork?'<aside class="ts-shop-artwork"><h2>Artwork</h2><button data-shop="portrait"><i class="fas fa-user"></i> Change Shopkeeper Image</button><button data-shop="background"><i class="fas fa-image"></i> Change Background</button><button data-shop="clearPortrait">Use NPC Portrait</button><button data-shop="clearBackground">Clear Background</button><label class="ts-shop-size">Portrait size <output>'+Number(s.portraitScale??92)+'%</output><input type="range" min="10" max="200" step="1" value="'+Number(s.portraitScale??92)+'" data-portrait-size></label><button data-shop="reset">Reset Portrait Position & Size</button><button data-shop="inventory"><i class="fas fa-boxes-stacked"></i> Manage Inventory</button></aside>':"";
   const soundSettings=draft&&soundEditor?'<aside class="ts-shop-artwork ts-shop-sound-editor"><h2><i class="fas fa-volume-high"></i> Shop Sounds</h2>'+Object.entries(SHOP_SOUND_CUES).map(([key,cue])=>{
@@ -479,6 +494,24 @@ export async function openShop(actor,tile,request){
   root.innerHTML='<div class="ts-shop-backdrop"></div><div class="ts-shop-veil"></div>'+(portrait?'<img class="ts-shop-portrait" draggable="false" src="'+esc(portrait)+'" alt="">':"")+'<header class="ts-shop-toolbar"><span class="ts-shop-window-grip" data-shop-window-move title="Drag to move the shop window" aria-label="Move shop window"><i class="fas fa-grip"></i></span><div class="ts-shop-header-tools">'+tools+'<button data-shop="close" aria-label="Close shop"><i class="fas fa-times"></i></button></div></header>'+panel("title",title)+panel("funds",funds)+panel("categories",categories)+(tokenVendor(s)?"":panel("barter",barter)+panel("sell",sell))+(draft?'<div class="ts-shop-edit-hint">Drag the labeled handles to move panels. Drag a corner to resize. Drag the portrait to reposition it.</div>':"")+art+soundSettings;
   const b=root.querySelector(".ts-shop-backdrop");if(bg)b.style.backgroundImage='url("'+bg.replace(/["\\\n\r]/g,"")+'")';
   positionPortrait(s);positionPanels(s);
+  const field=root.querySelector("[data-vendor-search]");
+  if(field){
+   field.value=wareQuery;
+   field.oninput=()=>{
+    wareQuery=field.value;
+    const counts=new Map();
+    for(const r of s.stock)if(r.quantity>0&&matchesWare(r.name,wareQuery)){
+     const key=stockCategory(s,r);counts.set(key,(counts.get(key)||0)+1);
+    }
+    for(const card of root.querySelectorAll(".ts-shop-category-card")){
+     const count=counts.get(card.dataset.shop)||0;
+     card.hidden=!count;
+     card.querySelector("small").textContent=count+(count===1?" item type":" item types");
+    }
+    root.querySelector("[data-no-wares]").hidden=!!counts.size;
+   };
+   field.oninput();
+  }
  }
  function positionPortrait(s){const img=root.querySelector(".ts-shop-portrait");if(img){img.style.left=(s.portraitX??25)+"%";img.style.top=(s.portraitY??100)+"%";img.style.height=(s.portraitScale??92)+"%";}}
  function positionPanels(s){for(const [key,r] of Object.entries(shopLayout(s.layout))){const node=root.querySelector('[data-shop-panel="'+key+'"]');if(node)Object.assign(node.style,{left:r.x+"%",top:r.y+"%",width:r.w+"%",height:r.h+"%"});}}
@@ -559,7 +592,7 @@ export async function openShop(actor,tile,request){
    }catch(err){ui.notifications.warn(err.message);}finally{busy=false;render();}
    return;
   }
-  busy=true;root.classList.add("browsing");playShopCue(cfg(tile)?.sounds,"categoryOpen");try{await browse(actor,tile,k,request);}catch(err){ui.notifications.warn(err.message);}finally{if(!closed)playShopCue(cfg(tile)?.sounds,"categoryClose");busy=false;root.classList.remove("browsing");render();}
+  busy=true;root.classList.add("browsing");playShopCue(cfg(tile)?.sounds,"categoryOpen");try{await browse(actor,tile,k,request,k==="sell"?"":wareQuery);}catch(err){ui.notifications.warn(err.message);}finally{if(!closed)playShopCue(cfg(tile)?.sounds,"categoryClose");busy=false;root.classList.remove("browsing");render();}
  });
  hook=Hooks.on("canvasTearDown",()=>close());updateHook=Hooks.on("updateTile",t=>{if(t.uuid===tile.uuid&&!busy&&!draft)render();});deleteHook=Hooks.on("deleteTile",t=>{if(t.uuid===tile.uuid)close();});fronts.set(actor.uuid,root);document.body.append(root);render();if(storefrontPosition)placeWindow(storefrontPosition.x,storefrontPosition.y);if(!closed)playShopCue(cfg(tile)?.sounds,"enter");
 }

@@ -482,13 +482,14 @@ async function applyFlow(flow,options={}){
  }
  if(type==="HitPoints"){
  const data=await a.automaticApplicationValue(l);
- if(data!==false){await a.apply(l,data);return;}
+ if(data!==false&&!(options.apHealth&&data?.[l]==="avg")){await a.apply(l,data);return;}
  const v=options.healthMode?.value??(await choose("Health Increase",[option("avg","Fixed increase"),option("roll","Roll hit die")]))[0];
  if(options.healthMode)options.healthMode.value=v;
- const record=creatorReview?.journal[creatorReview.cursor-1];
+ const record=options.apHealth?null:creatorReview?.journal[creatorReview.cursor-1];
  const hp=v==="avg"?"avg":record?.roll?.die===a.hitDieValue?record.roll.value:(await new Roll("1d"+a.hitDieValue).evaluate()).total;
  if(v==="roll"&&record)record.roll={die:a.hitDieValue,value:hp};
- await a.apply(l,{[l]:hp});return;
+ await a.apply(l,{[l]:hp});
+ if(v==="roll")options.apHealth?.push("Rank "+l+" · d"+a.hitDieValue+" rolled "+hp);return;
  }
  if(type==="ItemGrant"){
  const abilities=Array.from(c.spell?.ability??[]);
