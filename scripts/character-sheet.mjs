@@ -533,6 +533,20 @@ function paintSpellbook(w){
  return '<div class="ccs-bag-card ccs-spell-card '+(t.prepared>0?"equipped":"")+'">'+btn("useitem:"+i.id,i.name,'<img src="'+esc(abilityArtwork(i))+'"><span>'+esc(i.name)+'</span>')+'<small class="ccs-spell-tags">'+esc(tags.join(" · "))+'</small><div class="ccs-bag-controls">'+(canPrepare?btn("prepare:"+i.id,t.prepared?"Unprepare":"Prepare",icon("check"),t.prepared?'class="selected"':""):t.prepared===2?'<span title="Always prepared">'+icon("lock")+'</span>':"")+btn("item:"+i.id,"Spell Description",icon("book-open"))+btn("spellchat:"+i.id,"Display in Chat",icon("comment"))+btn("deleteitem:"+i.id,"Remove Spell",icon("trash"))+'</div></div>';
  }).join("")||'<div class="ccs-spell-empty">No spells found.</div>';
 }
+async function tacticalChoice(w,item,event){
+ if(!item||w.spellPrompt||event.detail>1)return;
+ w.spellPrompt=true;
+ try{
+  const choice=await sideChoice({window:{title:item.name},content:"",buttons:[
+   {action:"cast",label:"Cast Spell",icon:"fas fa-wand-magic-sparkles"},
+   {action:"details",label:"View Details",icon:"fas fa-book-open"}
+  ],rejectClose:false,close:()=>null});
+  const current=w.actor.items.get(item.id);
+  if(!w.root.isConnected||current?.type!=="spell")return;
+  if(choice==="cast")await useItemOptions(current,event,w);
+  if(choice==="details")await showItemDescription(w.actor,current);
+ }finally{w.spellPrompt=false;}
+}
 function openSpellbook(a){
  if(!a?.isOwner)return;
  let w=spellbooks.get(a.uuid);if(w?.root.isConnected){w.root.classList.remove("collapsed");raiseWindow(w.root);return;}
@@ -572,15 +586,16 @@ function openSpellbook(a){
  try{await a.update({["system.spells."+k+".value"]:target});}finally{w.slotPending=false;if(w.root.isConnected)paintSpellbook(w);}
  break;
  }
- case "useitem":await useItemOptions(i,e,w);break;
+ case "useitem":if(w.layout==="tactical")await tacticalChoice(w,i,e);else await useItemOptions(i,e,w);break;
  case "item":
   if(b.hasAttribute("data-choose")){
-   if(e.detail===2||(w.layout==="tactical"&&e.detail===0&&e.isTrusted)){await useItemOptions(i,e,w);break;}
+   if(w.layout!=="tactical"&&e.detail===2){await useItemOptions(i,e,w);break;}
    if(w.chosen!==k){
     w.chosen=k;w.castKey=null;
     const copy=root.querySelector(".codex-copy");if(copy)copy.scrollTop=0;
     w.keepList=true;try{paintSpellbook(w);}finally{w.keepList=false;}
    }
+   if(w.layout==="tactical")await tacticalChoice(w,i,e);
   }else await showItemDescription(a,i);
   break;
  case "spellchat":await i?.displayCard();break;
@@ -779,7 +794,10 @@ function installItemContext(w){
  const cache=item.getFlag(ID,"systemCache");
  const options=[];
  const add=(label,iconName,onClick,visible=true,group="standard")=>options.push({label,icon:"fa-solid fa-"+iconName,onClick,visible:()=>visible,group});
- add("View Item","eye",()=>openItemSheet(a,item),!overflowItem(item));
+ if(w.layout==="tactical"&&item.type==="spell"){
+  add("Cast Spell","wand-magic-sparkles",()=>useItemOptions(item,event,w),owned,"action");
+  add("View Details","book-open",()=>showItemDescription(a,item));
+ }else add("View Item","eye",()=>openItemSheet(a,item),!overflowItem(item));
  add("Edit","edit",()=>openItemSheet(a,item,true),!cache&&owned&&accessible&&(game.user.isGM||!item.getFlag(ID,"material")));
  add("Duplicate","copy",()=>item.clone({name:"Copy of "+item.name},{save:true,addSource:true}),!cache&&owned&&accessible&&item.canDuplicate!==false);
  if(root.classList.contains("ts-inventory-window")){
