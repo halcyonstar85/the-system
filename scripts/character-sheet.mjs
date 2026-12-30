@@ -483,7 +483,11 @@ Hooks.on("dnd5e.preUseActivity",(activity,config)=>{
  const i=activity.item;
  if(i?.type!=="spell"||!i.actor||!i.system.level||i.system.prepared===2||config?.cause?.activity)return;
  const pool=spellOwner(i,poolsFor(i.actor));
- if(pool?.key==="wizard"&&i.system.properties?.has("ritual")&&i.system.level<=pool.max)return;
+ if(pool?.key==="wizard"&&i.system.properties?.has("ritual")&&i.system.level<=pool.max){
+  // Casting an unprepared ritual uses no spell slot, so start with that box unticked.
+  if(!i.system.prepared&&typeof config?.consume==="object")config.consume.spellSlot=false;
+  return;
+ }
  const reason=restriction(i,pool,true);
  if(reason){ui.notifications.warn(reason);return false;}
 });

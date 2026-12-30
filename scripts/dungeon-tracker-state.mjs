@@ -31,7 +31,7 @@ export function dungeonPlanForJournal(journal) {
  const configuration = root.getFlag(ID,FLAG);
  return {...plan, ...shared, name:configuration.name, dungeonType:configuration.dungeonType,
   tracker:{...plan.tracker,...Object.fromEntries(
-   ["manualTurns","confirmUnready","worldClock","marchingOrder","pace"].filter(key=>Object.hasOwn(configuration.tracker??{},key))
+   ["manualTurns","confirmUnready","holdRooms","worldClock","marchingOrder","pace"].filter(key=>Object.hasOwn(configuration.tracker??{},key))
     .map(key=>[key,configuration.tracker[key]])
   )}};
 }

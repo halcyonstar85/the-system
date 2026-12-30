@@ -1,0 +1,2708 @@
+{
+ "margin": 40,
+ "pieces": {
+  "crate-wood": {
+   "px": [
+    378,
+    378
+   ],
+   "size": [
+    1.2,
+    1.2
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "tank-cryo": {
+   "px": [
+    438,
+    438
+   ],
+   "size": [
+    2.8,
+    2.8
+   ],
+   "tags": [
+    "cryo",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bench-lab": {
+   "px": [
+    448,
+    138
+   ],
+   "size": [
+    2.6,
+    0.8
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "table-surgery": {
+   "px": [
+    438,
+    218
+   ],
+   "size": [
+    5,
+    2.49
+   ],
+   "tags": [
+    "surgery",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "shelf-cold": {
+   "px": [
+    448,
+    148
+   ],
+   "size": [
+    2.4,
+    0.79
+   ],
+   "tags": [
+    "cold",
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "incubator": {
+   "px": [
+    398,
+    258
+   ],
+   "size": [
+    2,
+    1.3
+   ],
+   "tags": [
+    "hatchery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "desk-control": {
+   "px": [
+    448,
+    292
+   ],
+   "size": [
+    2.4,
+    1.56
+   ],
+   "tags": [
+    "control",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "generator": {
+   "px": [
+    449,
+    248
+   ],
+   "size": [
+    5.6,
+    3.09
+   ],
+   "tags": [
+    "power",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "tank-burst": {
+   "px": [
+    405,
+    413
+   ],
+   "size": [
+    7,
+    7.14
+   ],
+   "tags": [
+    "cryo",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "nest-raptor": {
+   "px": [
+    440,
+    356
+   ],
+   "size": [
+    4,
+    3.24
+   ],
+   "tags": [
+    "nest",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "barrels-pallet": {
+   "px": [
+    355,
+    376
+   ],
+   "size": [
+    1.3,
+    1.38
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "table-staff": {
+   "px": [
+    420,
+    418
+   ],
+   "size": [
+    2.1,
+    2.09
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "case-metal": {
+   "px": [
+    417,
+    245
+   ],
+   "size": [
+    1.1,
+    0.65
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "kitchen-range": {
+   "px": [
+    398,
+    278
+   ],
+   "size": [
+    1.4,
+    0.98
+   ],
+   "tags": [
+    "kitchen",
+    "unit",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "kitchen-griddle": {
+   "px": [
+    398,
+    278
+   ],
+   "size": [
+    1.4,
+    0.98
+   ],
+   "tags": [
+    "kitchen",
+    "unit",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "kitchen-sink": {
+   "px": [
+    398,
+    278
+   ],
+   "size": [
+    1.4,
+    0.98
+   ],
+   "tags": [
+    "kitchen",
+    "unit",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "kitchen-worktop": {
+   "px": [
+    398,
+    278
+   ],
+   "size": [
+    1.4,
+    0.98
+   ],
+   "tags": [
+    "kitchen",
+    "unit",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "kitchen-island": {
+   "px": [
+    448,
+    188
+   ],
+   "size": [
+    2.2,
+    0.92
+   ],
+   "tags": [
+    "kitchen",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "kitchen-fridge": {
+   "px": [
+    418,
+    298
+   ],
+   "size": [
+    1.6,
+    1.14
+   ],
+   "tags": [
+    "kitchen",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "bench-lab-notes": {
+   "px": [
+    448,
+    138
+   ],
+   "size": [
+    2.6,
+    0.8
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "bench-lab-claw": {
+   "px": [
+    447,
+    162
+   ],
+   "size": [
+    2.6,
+    0.94
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "glass-scatter": {
+   "px": [
+    438,
+    358
+   ],
+   "size": [
+    4,
+    3.27
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "puddle-cryo": {
+   "px": [
+    448,
+    378
+   ],
+   "size": [
+    7,
+    5.91
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "claw-gouges": {
+   "px": [
+    438,
+    318
+   ],
+   "size": [
+    3,
+    2.18
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "drag-mark": {
+   "px": [
+    450,
+    128
+   ],
+   "size": [
+    3.5,
+    1.0
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "papers-raptor": {
+   "px": [
+    418,
+    358
+   ],
+   "size": [
+    1,
+    0.86
+   ],
+   "tags": [
+    "flat",
+    "clue",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "showcase-fossil": {
+   "px": [
+    448,
+    188
+   ],
+   "size": [
+    3.4,
+    1.43
+   ],
+   "tags": [
+    "museum",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "bench-visitor": {
+   "px": [
+    448,
+    198
+   ],
+   "size": [
+    1.4,
+    0.62
+   ],
+   "tags": [
+    "museum",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "crate-contract": {
+   "px": [
+    448,
+    228
+   ],
+   "size": [
+    4,
+    2.04
+   ],
+   "tags": [
+    "military",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "rack-harness": {
+   "px": [
+    438,
+    278
+   ],
+   "size": [
+    3.6,
+    2.28
+   ],
+   "tags": [
+    "military",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "skeleton-mounted": {
+   "px": [
+    448,
+    228
+   ],
+   "size": [
+    8,
+    4.07
+   ],
+   "tags": [
+    "museum",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "showcase-print": {
+   "px": [
+    448,
+    188
+   ],
+   "size": [
+    3,
+    1.26
+   ],
+   "tags": [
+    "museum",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "desk-tickets": {
+   "px": [
+    448,
+    228
+   ],
+   "size": [
+    2.4,
+    1.22
+   ],
+   "tags": [
+    "museum",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "table-cards": {
+   "px": [
+    418,
+    410
+   ],
+   "size": [
+    2.1,
+    2.06
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "trough": {
+   "px": [
+    438,
+    168
+   ],
+   "size": [
+    2.2,
+    0.84
+   ],
+   "tags": [
+    "zoo",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "vat-cloning": {
+   "px": [
+    448,
+    238
+   ],
+   "size": [
+    4,
+    2.12
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "cot-nursery": {
+   "px": [
+    378,
+    378
+   ],
+   "size": [
+    1.2,
+    1.2
+   ],
+   "tags": [
+    "nursery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "desk-director": {
+   "px": [
+    448,
+    258
+   ],
+   "size": [
+    1.9,
+    1.09
+   ],
+   "tags": [
+    "office",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "bunk": {
+   "px": [
+    438,
+    188
+   ],
+   "size": [
+    1.45,
+    0.62
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "table-contract": {
+   "px": [
+    448,
+    268
+   ],
+   "size": [
+    2.8,
+    1.68
+   ],
+   "tags": [
+    "office",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "table-toys": {
+   "px": [
+    398,
+    298
+   ],
+   "size": [
+    1.4,
+    1.05
+   ],
+   "tags": [
+    "shop",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "papers-loose": {
+   "px": [
+    418,
+    338
+   ],
+   "size": [
+    0.7,
+    0.57
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "trash": {
+   "px": [
+    378,
+    298
+   ],
+   "size": [
+    0.4,
+    0.32
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "chair-fallen": {
+   "px": [
+    298,
+    298
+   ],
+   "size": [
+    0.55,
+    0.55
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "dishes-broken": {
+   "px": [
+    338,
+    278
+   ],
+   "size": [
+    0.42,
+    0.35
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "things-dropped": {
+   "px": [
+    418,
+    338
+   ],
+   "size": [
+    0.65,
+    0.53
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "rubble": {
+   "px": [
+    438,
+    358
+   ],
+   "size": [
+    2.4,
+    1.96
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "body-guard": {
+   "px": [
+    437,
+    228
+   ],
+   "size": [
+    1.5,
+    0.78
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "body-scientist": {
+   "px": [
+    337,
+    318
+   ],
+   "size": [
+    0.85,
+    0.8
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "remains": {
+   "px": [
+    418,
+    317
+   ],
+   "size": [
+    1.9,
+    1.44
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "blood-dried": {
+   "px": [
+    397,
+    337
+   ],
+   "size": [
+    1.7,
+    1.44
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "tracks-raptor": {
+   "px": [
+    450,
+    168
+   ],
+   "size": [
+    3.4,
+    1.27
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "lamp-alarm": {
+   "px": [
+    218,
+    218
+   ],
+   "size": [
+    0.8,
+    0.8
+   ],
+   "tags": [
+    "flat",
+    "alarm",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "sign-raptor-broken": {
+   "px": [
+    448,
+    258
+   ],
+   "size": [
+    1.5,
+    0.86
+   ],
+   "tags": [
+    "flat",
+    "clue",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "file-blacked-out": {
+   "px": [
+    378,
+    338
+   ],
+   "size": [
+    0.7,
+    0.63
+   ],
+   "tags": [
+    "flat",
+    "clue",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "window-frame-burst": {
+   "px": [
+    450,
+    148
+   ],
+   "size": [
+    5,
+    1.64
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "plants-trampled": {
+   "px": [
+    438,
+    378
+   ],
+   "size": [
+    2,
+    1.73
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "fence-torn": {
+   "px": [
+    448,
+    278
+   ],
+   "size": [
+    4,
+    2.48
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "camera-broken": {
+   "px": [
+    438,
+    178
+   ],
+   "size": [
+    0.7,
+    0.28
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "bunk-made": {
+   "px": [
+    438,
+    188
+   ],
+   "size": [
+    1.45,
+    0.62
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bunk-tipped": {
+   "px": [
+    438,
+    278
+   ],
+   "size": [
+    1.45,
+    0.92
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "vat-burst": {
+   "px": [
+    448,
+    238
+   ],
+   "size": [
+    4,
+    2.12
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "shelf-souvenirs": {
+   "px": [
+    448,
+    138
+   ],
+   "size": [
+    1.8,
+    0.55
+   ],
+   "tags": [
+    "shop",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "plant-tub": {
+   "px": [
+    338,
+    338
+   ],
+   "size": [
+    0.9,
+    0.9
+   ],
+   "tags": [
+    "museum",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bin-tipped": {
+   "px": [
+    318,
+    238
+   ],
+   "size": [
+    0.7,
+    0.52
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "lockers": {
+   "px": [
+    428,
+    128
+   ],
+   "size": [
+    1.6,
+    0.48
+   ],
+   "tags": [
+    "rest",
+    "security",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "breaker": {
+   "px": [
+    398,
+    168
+   ],
+   "size": [
+    1.2,
+    0.51
+   ],
+   "tags": [
+    "power",
+    "story",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "shower": {
+   "px": [
+    396,
+    398
+   ],
+   "size": [
+    1.2,
+    1.21
+   ],
+   "tags": [
+    "decon",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "chair-office": {
+   "px": [
+    251,
+    298
+   ],
+   "size": [
+    0.5,
+    0.59
+   ],
+   "tags": [
+    "office",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bed-medical": {
+   "px": [
+    416,
+    240
+   ],
+   "size": [
+    1.5,
+    0.87
+   ],
+   "tags": [
+    "surgery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "sofa": {
+   "px": [
+    416,
+    239
+   ],
+   "size": [
+    1.3,
+    0.75
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "cabinets-filing": {
+   "px": [
+    416,
+    177
+   ],
+   "size": [
+    1.1,
+    0.47
+   ],
+   "tags": [
+    "office",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "trolley-tools": {
+   "px": [
+    416,
+    267
+   ],
+   "size": [
+    0.65,
+    0.42
+   ],
+   "tags": [
+    "power",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "table-side": {
+   "px": [
+    365,
+    380
+   ],
+   "size": [
+    0.5,
+    0.52
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": false,
+   "flat": false
+  },
+  "servers": {
+   "px": [
+    416,
+    191
+   ],
+   "size": [
+    1.5,
+    0.69
+   ],
+   "tags": [
+    "control",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "cage-transport": {
+   "px": [
+    416,
+    276
+   ],
+   "size": [
+    1.5,
+    1.0
+   ],
+   "tags": [
+    "zoo",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "gas-bottles": {
+   "px": [
+    338,
+    335
+   ],
+   "size": [
+    0.8,
+    0.79
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "drawers-fossil": {
+   "px": [
+    405,
+    315
+   ],
+   "size": [
+    1.5,
+    1.17
+   ],
+   "tags": [
+    "museum",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "trolley-hand": {
+   "px": [
+    416,
+    291
+   ],
+   "size": [
+    1.1,
+    0.77
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "can-crushed": {
+   "px": [
+    270,
+    173
+   ],
+   "size": [
+    0.17,
+    0.11
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "flask-broken": {
+   "px": [
+    344,
+    268
+   ],
+   "size": [
+    0.32,
+    0.25
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "clipboard": {
+   "px": [
+    334,
+    393
+   ],
+   "size": [
+    0.25,
+    0.29
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "wrench-bolts": {
+   "px": [
+    347,
+    369
+   ],
+   "size": [
+    0.26,
+    0.28
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "boot": {
+   "px": [
+    417,
+    282
+   ],
+   "size": [
+    0.25,
+    0.17
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "plush-torn": {
+   "px": [
+    344,
+    417
+   ],
+   "size": [
+    0.32,
+    0.39
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "claw-gouges-2": {
+   "px": [
+    191,
+    201
+   ],
+   "size": [
+    1,
+    1.05
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "claw-gouges-3": {
+   "px": [
+    395,
+    91
+   ],
+   "size": [
+    2.4,
+    0.55
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "claw-gouges-4": {
+   "px": [
+    323,
+    343
+   ],
+   "size": [
+    1.5,
+    1.59
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "claw-gouges-5": {
+   "px": [
+    330,
+    295
+   ],
+   "size": [
+    1.3,
+    1.16
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "claw-gouges-6": {
+   "px": [
+    335,
+    204
+   ],
+   "size": [
+    1.6,
+    0.97
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "claw-gouges-7": {
+   "px": [
+    139,
+    369
+   ],
+   "size": [
+    2.2,
+    5.84
+   ],
+   "tags": [
+    "flat",
+    "mess",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "print-raptor-2": {
+   "px": [
+    386,
+    304
+   ],
+   "size": [
+    0.42,
+    0.33
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "print-raptor-3": {
+   "px": [
+    375,
+    262
+   ],
+   "size": [
+    0.42,
+    0.29
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "print-raptor-4": {
+   "px": [
+    367,
+    301
+   ],
+   "size": [
+    0.42,
+    0.34
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "print-raptor-5": {
+   "px": [
+    381,
+    208
+   ],
+   "size": [
+    0.42,
+    0.23
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "print-raptor-6": {
+   "px": [
+    366,
+    356
+   ],
+   "size": [
+    0.42,
+    0.41
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "print-raptor-7": {
+   "px": [
+    371,
+    277
+   ],
+   "size": [
+    0.42,
+    0.31
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "papers-loose-2": {
+   "px": [
+    272,
+    310
+   ],
+   "size": [
+    0.22,
+    0.25
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "papers-loose-3": {
+   "px": [
+    397,
+    375
+   ],
+   "size": [
+    0.45,
+    0.43
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "papers-loose-4": {
+   "px": [
+    412,
+    371
+   ],
+   "size": [
+    0.7,
+    0.63
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "papers-loose-5": {
+   "px": [
+    371,
+    337
+   ],
+   "size": [
+    0.4,
+    0.36
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "papers-loose-6": {
+   "px": [
+    302,
+    361
+   ],
+   "size": [
+    0.25,
+    0.3
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "papers-loose-7": {
+   "px": [
+    370,
+    338
+   ],
+   "size": [
+    0.4,
+    0.37
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "cot-nursery-2": {
+   "px": [
+    407,
+    411
+   ],
+   "size": [
+    1.2,
+    1.21
+   ],
+   "tags": [
+    "nursery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "cot-nursery-3": {
+   "px": [
+    408,
+    411
+   ],
+   "size": [
+    1.2,
+    1.21
+   ],
+   "tags": [
+    "nursery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "cot-nursery-4": {
+   "px": [
+    407,
+    410
+   ],
+   "size": [
+    1.2,
+    1.21
+   ],
+   "tags": [
+    "nursery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "cot-nursery-5": {
+   "px": [
+    408,
+    411
+   ],
+   "size": [
+    1.2,
+    1.21
+   ],
+   "tags": [
+    "nursery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "cot-nursery-6": {
+   "px": [
+    409,
+    411
+   ],
+   "size": [
+    1.2,
+    1.21
+   ],
+   "tags": [
+    "nursery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "cot-nursery-7": {
+   "px": [
+    408,
+    412
+   ],
+   "size": [
+    1.2,
+    1.21
+   ],
+   "tags": [
+    "nursery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "things-dropped-2": {
+   "px": [
+    418,
+    336
+   ],
+   "size": [
+    0.75,
+    0.6
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "things-dropped-3": {
+   "px": [
+    347,
+    357
+   ],
+   "size": [
+    0.3,
+    0.31
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "things-dropped-4": {
+   "px": [
+    276,
+    380
+   ],
+   "size": [
+    0.25,
+    0.34
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "things-dropped-5": {
+   "px": [
+    402,
+    361
+   ],
+   "size": [
+    0.5,
+    0.45
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "things-dropped-6": {
+   "px": [
+    397,
+    398
+   ],
+   "size": [
+    0.5,
+    0.5
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "things-dropped-7": {
+   "px": [
+    395,
+    375
+   ],
+   "size": [
+    0.55,
+    0.52
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "trash-2": {
+   "px": [
+    410,
+    385
+   ],
+   "size": [
+    0.3,
+    0.28
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "trash-3": {
+   "px": [
+    403,
+    242
+   ],
+   "size": [
+    0.3,
+    0.18
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "trash-4": {
+   "px": [
+    397,
+    360
+   ],
+   "size": [
+    0.35,
+    0.32
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "trash-5": {
+   "px": [
+    399,
+    405
+   ],
+   "size": [
+    0.3,
+    0.3
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "trash-6": {
+   "px": [
+    412,
+    370
+   ],
+   "size": [
+    0.32,
+    0.29
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "trash-7": {
+   "px": [
+    412,
+    383
+   ],
+   "size": [
+    0.4,
+    0.37
+   ],
+   "tags": [
+    "flat",
+    "clutter",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "incubator-2": {
+   "px": [
+    408,
+    287
+   ],
+   "size": [
+    2,
+    1.41
+   ],
+   "tags": [
+    "hatchery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "incubator-3": {
+   "px": [
+    408,
+    287
+   ],
+   "size": [
+    2,
+    1.41
+   ],
+   "tags": [
+    "hatchery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "incubator-4": {
+   "px": [
+    408,
+    287
+   ],
+   "size": [
+    2,
+    1.41
+   ],
+   "tags": [
+    "hatchery",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "shelf-cold-2": {
+   "px": [
+    407,
+    167
+   ],
+   "size": [
+    2.4,
+    0.98
+   ],
+   "tags": [
+    "cold",
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "shelf-cold-3": {
+   "px": [
+    407,
+    167
+   ],
+   "size": [
+    2.4,
+    0.98
+   ],
+   "tags": [
+    "cold",
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "shelf-cold-4": {
+   "px": [
+    408,
+    167
+   ],
+   "size": [
+    2.4,
+    0.98
+   ],
+   "tags": [
+    "cold",
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bench-lab-2": {
+   "px": [
+    418,
+    137
+   ],
+   "size": [
+    2.6,
+    0.85
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bench-lab-3": {
+   "px": [
+    418,
+    137
+   ],
+   "size": [
+    2.6,
+    0.85
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bench-lab-4": {
+   "px": [
+    417,
+    137
+   ],
+   "size": [
+    2.6,
+    0.85
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bench-lab-5": {
+   "px": [
+    418,
+    137
+   ],
+   "size": [
+    2.6,
+    0.85
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bench-lab-6": {
+   "px": [
+    418,
+    137
+   ],
+   "size": [
+    2.6,
+    0.85
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "bench-lab-7": {
+   "px": [
+    417,
+    137
+   ],
+   "size": [
+    2.6,
+    0.85
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "shop-counter": {
+   "px": [
+    418,
+    165
+   ],
+   "size": [
+    2.2,
+    0.87
+   ],
+   "tags": [
+    "shop",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "shop-plush": {
+   "px": [
+    395,
+    395
+   ],
+   "size": [
+    1.3,
+    1.3
+   ],
+   "tags": [
+    "shop",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "shop-shirts": {
+   "px": [
+    355,
+    355
+   ],
+   "size": [
+    1.1,
+    1.1
+   ],
+   "tags": [
+    "shop",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "shop-long": {
+   "px": [
+    418,
+    169
+   ],
+   "size": [
+    1.9,
+    0.77
+   ],
+   "tags": [
+    "shop",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "shop-snacks": {
+   "px": [
+    385,
+    385
+   ],
+   "size": [
+    0.9,
+    0.9
+   ],
+   "tags": [
+    "shop",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "rug-big": {
+   "px": [
+    415,
+    284
+   ],
+   "size": [
+    4.5,
+    3.08
+   ],
+   "tags": [
+    "flat",
+    "rug",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "rug-round": {
+   "px": [
+    408,
+    414
+   ],
+   "size": [
+    3.6,
+    3.65
+   ],
+   "tags": [
+    "flat",
+    "rug",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "hazard-box": {
+   "px": [
+    414,
+    274
+   ],
+   "size": [
+    4,
+    2.65
+   ],
+   "tags": [
+    "flat",
+    "rug",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "floor-drain": {
+   "px": [
+    402,
+    385
+   ],
+   "size": [
+    1.1,
+    1.05
+   ],
+   "tags": [
+    "flat",
+    "rug",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "mat-rubber": {
+   "px": [
+    414,
+    264
+   ],
+   "size": [
+    2.4,
+    1.53
+   ],
+   "tags": [
+    "flat",
+    "rug",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "walk-lines": {
+   "px": [
+    414,
+    193
+   ],
+   "size": [
+    4.4,
+    2.05
+   ],
+   "tags": [
+    "flat",
+    "rug",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "rack": {
+   "px": [
+    417,
+    168
+   ],
+   "size": [
+    2,
+    0.81
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "rack-2": {
+   "px": [
+    417,
+    168
+   ],
+   "size": [
+    2,
+    0.81
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "rack-3": {
+   "px": [
+    418,
+    168
+   ],
+   "size": [
+    2,
+    0.8
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "rack-4": {
+   "px": [
+    417,
+    168
+   ],
+   "size": [
+    2,
+    0.81
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "rack-5": {
+   "px": [
+    417,
+    168
+   ],
+   "size": [
+    2,
+    0.81
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "rack-6": {
+   "px": [
+    418,
+    168
+   ],
+   "size": [
+    2,
+    0.8
+   ],
+   "tags": [
+    "storage",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "table-canteen": {
+   "px": [
+    417,
+    302
+   ],
+   "size": [
+    2.4,
+    1.74
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "table-canteen-2": {
+   "px": [
+    418,
+    314
+   ],
+   "size": [
+    2.4,
+    1.8
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "table-work": {
+   "px": [
+    418,
+    202
+   ],
+   "size": [
+    2,
+    0.97
+   ],
+   "tags": [
+    "power",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "table-draw": {
+   "px": [
+    417,
+    242
+   ],
+   "size": [
+    1.7,
+    0.99
+   ],
+   "tags": [
+    "office",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "table-sort": {
+   "px": [
+    417,
+    248
+   ],
+   "size": [
+    1.6,
+    0.95
+   ],
+   "tags": [
+    "lab",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "table-low": {
+   "px": [
+    417,
+    220
+   ],
+   "size": [
+    1.1,
+    0.58
+   ],
+   "tags": [
+    "rest",
+    "facility"
+   ],
+   "plain": true,
+   "flat": false
+  },
+  "mural-mascot": {
+   "px": [
+    468,
+    468
+   ],
+   "size": [
+    6.5,
+    6.5
+   ],
+   "tags": [
+    "flat",
+    "museum",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  },
+  "print-raptor": {
+   "px": [
+    386,
+    304
+   ],
+   "size": [
+    0.42,
+    0.33
+   ],
+   "tags": [
+    "flat",
+    "aftermath",
+    "old",
+    "facility"
+   ],
+   "plain": true,
+   "flat": true
+  }
+ },
+ "looks": {
+  "claw-gouges": [
+   "claw-gouges",
+   "claw-gouges-2",
+   "claw-gouges-3",
+   "claw-gouges-4",
+   "claw-gouges-5",
+   "claw-gouges-6",
+   "claw-gouges-7"
+  ],
+  "print-raptor": [
+   "print-raptor-2",
+   "print-raptor-3",
+   "print-raptor-4",
+   "print-raptor-5",
+   "print-raptor-6",
+   "print-raptor-7"
+  ],
+  "papers-loose": [
+   "papers-loose",
+   "papers-loose-2",
+   "papers-loose-3",
+   "papers-loose-4",
+   "papers-loose-5",
+   "papers-loose-6",
+   "papers-loose-7"
+  ],
+  "cot-nursery": [
+   "cot-nursery",
+   "cot-nursery-2",
+   "cot-nursery-3",
+   "cot-nursery-4",
+   "cot-nursery-5",
+   "cot-nursery-6",
+   "cot-nursery-7"
+  ],
+  "things-dropped": [
+   "things-dropped",
+   "things-dropped-2",
+   "things-dropped-3",
+   "things-dropped-4",
+   "things-dropped-5",
+   "things-dropped-6",
+   "things-dropped-7"
+  ],
+  "trash": [
+   "trash",
+   "trash-2",
+   "trash-3",
+   "trash-4",
+   "trash-5",
+   "trash-6",
+   "trash-7"
+  ],
+  "incubator": [
+   "incubator",
+   "incubator-2",
+   "incubator-3",
+   "incubator-4"
+  ],
+  "shelf-cold": [
+   "shelf-cold",
+   "shelf-cold-2",
+   "shelf-cold-3",
+   "shelf-cold-4"
+  ],
+  "bench-lab": [
+   "bench-lab",
+   "bench-lab-2",
+   "bench-lab-3",
+   "bench-lab-4",
+   "bench-lab-5",
+   "bench-lab-6",
+   "bench-lab-7"
+  ],
+  "rack": [
+   "rack",
+   "rack-2",
+   "rack-3",
+   "rack-4",
+   "rack-5",
+   "rack-6"
+  ],
+  "table-canteen": [
+   "table-canteen",
+   "table-canteen-2"
+  ]
+ }
+}

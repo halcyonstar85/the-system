@@ -1,5 +1,6 @@
 import {stockCategory,exchangeRequest,tokenVendor,tokenCount,tokenPrice,spendTokens,isToken} from "./ascension-token.mjs";
-import {inventorySupplyAvailable} from "./inventory-storage.mjs";
+import {inventorySupplyAvailable,inventoryView,PACKED_KEY,bagsOpen} from "./inventory-storage.mjs";
+import {accessibleRecipeItems} from "./recipe-list-sort.mjs";
 const balance=(actor,shop)=>tokenVendor(shop)?tokenCount(actor.items,inventorySupplyAvailable):walletValue(actor.system.currency);
 const priceText=(shop,n)=>tokenVendor(shop)?tokenPrice(n):coloredMoney(n);
 import {SHOP_SOUND_CUES,SHOP_SOUND_PRESETS,shopSounds,shopSoundEffect,safeShopAudioPath} from "./shop-sounds.mjs";
@@ -432,7 +433,7 @@ async function browse(actor,tile,category,request,query=""){
  let selected=new Map();
  while(tile.parent?.tiles?.get(tile.id)&&shopInRange(actor,tile)){
   if(cfg(tile)?.pending){try{await request(actor,tile,{action:"refresh"});}catch(e){ui.notifications.warn(e.message);return;}if(cfg(tile)?.pending){ui.notifications.warn("Shop is synchronizing. Reopen to retry.");return;}}
-  const live=refreshedShop(cfg(tile),now()),s=category==="tokenCrystals"?{...live,vendor:"sideAscension"}:live,deal=tokenVendor(s)?null:currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?[...actor.items].filter(i=>!isToken(i)&&PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>stockCategory(live,r)===category&&r.quantity>0);
+  const live=refreshedShop(cfg(tile),now()),s=category==="tokenCrystals"?{...live,vendor:"sideAscension"}:live,deal=tokenVendor(s)?null:currentDeal(s,actor.uuid,now()),sell=category==="sell",rows=sell?accessibleRecipeItems(actor.items,inventoryView(actor).where,PACKED_KEY,bagsOpen(actor)).filter(i=>!isToken(i)&&PHYSICAL.includes(i.type)&&Number(i.system.quantity)>0).map(i=>({id:i.id,name:visibleName(i),img:i.img,tier:i.system.identified===false?0:rarityTier(i),quantity:i.system.quantity,base:marketPrice(i)})):s.stock.filter(r=>stockCategory(live,r)===category&&r.quantity>0);
   const tipScope=foundry.utils.randomID(24);
   const html='<section class="ts-shop-catalog ts-shop-sale-catalog" data-shop-sale-scope="'+tipScope+'"><div class="ts-shop-catalog-meta"><input type="search" data-ware-search placeholder="Search items" aria-label="Search items" value="'+esc(search.value)+'"><span data-matches>'+rows.filter(r=>matchesWare(r.name,search.value)).length+' of '+rows.length+'</span>'+(deal?'<span class="ts-shop-price-status"><i class="fas fa-handshake"></i> Favorable prices</span>':'')+'</div><div class="ts-shop-catalog-head"><span>Merchandise</span><span>'+(sell?"Owned":"Stock")+'</span>'+'<span>'+(sell?"Sell qty":"Buy qty")+'</span>'+'<span>'+(sell?"Sale price":"Unit price")+'</span></div><div class="ts-shop-list" data-shop-tip-scope="'+tipScope+'">'+(rows.length?rows.map(r=>{
    const unit=backgroundShopQuote(r.base,deal,actor,s)[sell?"sell":"buy"],saved=selected.get(r.id),name=esc(r.name),id=tipScope+"-"+r.id,img='<img style="border-color:'+rarityColor(r.tier)+'" src="'+esc(r.img||"icons/svg/item-bag.svg")+'" alt="">',nameMarkup='<b style="color:'+rarityColor(r.tier)+'">'+name+'</b>';

@@ -278,6 +278,13 @@ export async function openPuzzle(a,t,request){
   try{
    await new Promise(resolve=>{
     const finish=()=>{close();resolve();};
+    // A leader closing the window ends the group attempt, so others are not left locked out.
+    // A broken crate stays broken, as before.
+    const dismiss=()=>{
+     const state=response.state;
+     if(!closed&&response.group?.isLeader&&!state.solved&&!(state.failed&&state.type==="crate"))request(a,t,{action:"leave",session:response.session}).catch(error=>console.debug(ID,"Group puzzle already ended",error.message));
+     finish();
+    };
     async function apply(next){
      const stageChanged=next.state?.stage!==response.state?.stage;
      response=next;
@@ -329,12 +336,12 @@ export async function openPuzzle(a,t,request){
      next();
     }
     root.addEventListener("keydown",event=>{
-     if(event.key==="Escape"&&!busy){event.preventDefault();event.stopPropagation();finish();}
+     if(event.key==="Escape"&&!busy){event.preventDefault();event.stopPropagation();dismiss();}
     });
     root.addEventListener("click",async event=>{
      const button=event.target.closest("button");
      if(!button)return;
-     if(button.hasAttribute("data-close")){if(!busy)finish();return;}
+     if(button.hasAttribute("data-close")){if(!busy)dismiss();return;}
      if(busy||button.disabled)return;
      if(button.hasAttribute("data-play")){playEcho();return;}
      if(button.hasAttribute("data-show")){

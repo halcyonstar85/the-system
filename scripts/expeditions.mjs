@@ -5,13 +5,14 @@ import {displayTime} from "./effect-clock.mjs";
 import {adventureFolder,folderPath,withRoster,storedPlan} from "./dungeon-edit.mjs";
 import {PUZZLE_TYPES} from "./puzzle-engine.mjs";
 import {PUZZLE_MAP_MARKER} from "./puzzle-presentation.mjs";
+import {makeMap,checkMapPlan,bundledCreatures} from "./map-maker.mjs";
 import {orderedLevels,chooseExportLevels,assembleAdventurePackage,downloadAdventurePackage} from "./adventure-package.mjs";
 
 import {useCreatureAvatar} from "./creature-art.mjs";
 import {registerWindow,raiseWindow,windowViewport,clampWindowPosition} from "./window-manager.mjs";
 import {activityRoll,drawActivity} from "./expedition-activity.mjs";
 import {dungeonReadyRows,dungeonReadyHTML,bindDungeonControls,beginDungeonAdvance,endDungeonAdvance,syncDungeonTurn} from "./dungeon-turn-actions.mjs";
-import {DUNGEON_ACTIONS,roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
+import {DUNGEON_ACTIONS,actionText,roomAtPoint,tokenOrigin} from "./dungeon-turn-rules.mjs";
 import {findExpeditionRoute,findImportedExpeditionRoute,expeditionDestinationFree} from "./expedition-movement.mjs";
 import {ROOM_GUIDES} from "./expedition-room-guides.mjs";
 
@@ -141,6 +142,8 @@ export async function repairExpeditionResources(){
  const result=await ensureResourceTiles(scene,p,{repair:true});await j.setFlag(ID,FLAG,storedPlan(p));ui.notifications.info("Expedition resources: "+result.total+" verified, "+result.created+" created, "+result.corrected+" corrected. Deselect tokens to inspect every node.");
 }
 
+// Creatures that came inside an adventure file, by their made-up uuid. Filled at preflight, read while building.
+const bundled=new Map();
 async function build(plan){
  gm();const createdActors=[],createdFolders=[];let scene,journal,questCreated=false;
  try{
@@ -154,8 +157,8 @@ async function build(plan){
   const g=geometry(plan);
   if(plan.enemies.length)plan.enemyFolderId=(await adventureFolder(plan.name,createdFolders)).id;
   const ActorClass=CONFIG.Actor.documentClass,bySource=new Map(),occupied=[];
-  for(const e of plan.enemies){if(!bySource.has(e.uuid)){const src=await fromUuid(e.uuid);if(src?.documentName!=="Actor"||src.type!=="npc")throw Error("Missing source: "+e.name);const data=src.toObject();delete data._id;data.ownership=ownership;data.folder=plan.enemyFolderId;data.flags??={};data.flags[ID]??={};data.flags[ID].expeditionSource=e.uuid;const a=await ActorClass.create(data);createdActors.push(a);bySource.set(e.uuid,a);}
-   const a=bySource.get(e.uuid),token=await a.getTokenDocument({hidden:true,actorLink:false},{parent:scene});useCreatureAvatar(token,a);const data=token.toObject();delete data._id;const r=plan.layout.rooms.find(r=>r.id===e.room);if(Number(data.width)>r.w-2||Number(data.height)>r.h-2)throw Error(e.name+" is too large for the generated room.");
+  for(const e of plan.enemies){const carried=bundled.get(e.uuid);if(!bySource.has(e.uuid)){const src=carried?null:await fromUuid(e.uuid);if(!carried&&(src?.documentName!=="Actor"||src.type!=="npc"))throw Error("Missing source: "+e.name);const data=carried?foundry.utils.deepClone(carried):src.toObject();delete data._id;data.ownership=ownership;data.folder=plan.enemyFolderId;data.flags??={};data.flags[ID]??={};if(!carried)data.flags[ID].expeditionSource=e.uuid;const a=await ActorClass.create(data);createdActors.push(a);bySource.set(e.uuid,a);}
+   const a=bySource.get(e.uuid),token=await a.getTokenDocument({hidden:true,actorLink:false},{parent:scene});if(!carried)useCreatureAvatar(token,a);const data=token.toObject();delete data._id;const r=plan.layout.rooms.find(r=>r.id===e.room);if(Number(data.width)>r.w-2||Number(data.height)>r.h-2)throw Error(e.name+" is too large for the generated room.");
    const w=Number(data.width),h=Number(data.height),spots=[],z=elevationOf(plan,e,scene);for(let y=r.y+1;y<=r.y+r.h-h-1;y++)for(let x=r.x+1;x<=r.x+r.w-w-1;x++)if(!occupied.some(o=>o.z===z&&x<o.x+o.w&&x+w>o.x&&y<o.y+o.h&&y+h>o.y))spots.push({x,y});spots.sort((a,b)=>Math.hypot(a.x-e.point[0],a.y-e.point[1])-Math.hypot(b.x-e.point[0],b.y-e.point[1]));if(!spots.length)throw Error("No room for "+e.name+"; generate another preview.");const {x,y}=spots[0];if(plan.sourceSceneId&&(x!==e.point[0]||y!==e.point[1]))throw Error("Authored placement for "+(e.label||e.name)+" overlaps another token or does not fit; correct the placement.");occupied.push({x,y,w,h,z});e.point=[x+w/2-.5,y+h/2-.5];
    data.x=g.x+x*g.size;data.y=g.y+y*g.size;setTokenFloor(data,scene,z);data.hidden=true;data.actorLink=false;data.flags??={};data.flags[ID]={...data.flags[ID],[ROLE_FLAG]:e.role==="npc"||e.ordinaryLoot?"normal":e.role,expeditionEntity:e.id};if(e.role==="boss"||e.faction)data.flags[ID].dungeonRoster={role:e.role==="boss"?"apex":"patrol",faction:e.faction??""};if(e.label)data.name=e.label;if(e.role==="npc")data.disposition=CONST.TOKEN_DISPOSITIONS.NEUTRAL;const [t]=await scene.createEmbeddedDocuments("Token",[data]);e.tokenId=t.id;
   }
@@ -629,7 +632,7 @@ async function trackerAction(w,actionId){
    }
    const searches=await beginDungeonAdvance(scene,p,{force});
    try{
-    const declarations=rows.filter(row=>row.record.ready).map(({actor,record})=>actor.name+" — "+DUNGEON_ACTIONS[record.action]).join("; ");
+    const declarations=rows.filter(row=>row.record.ready).map(({actor,record})=>actor.name+" — "+actionText(record)).join("; ");
     const outcome=p.tracker?.manualTurns||checked?(declarations?"Ready: "+declarations+".":""):null;
     const resting=rest||!!dungeonCamp(p,location)?.secured&&rows.length>0&&
      rows.every(row=>row.record.ready&&["watch","rest"].includes(row.record.action))&&rows.some(row=>row.record.action==="rest");
@@ -871,8 +874,16 @@ async function selectAdventureSources(chapters,{always=false}={}){
  for(const [index,raw] of chapters.entries()){
   const input=validateAdventure(raw,makeLayout(false,true));
   if(!input.sourceSceneId&&!input.sourceSceneName)continue;
-  const candidates=[...game.scenes].map(scene=>({scene,check:checkSourceMap(scene,input)})).filter(x=>x.check.ok);
-  if(!candidates.length)throw Error("No compatible base scene for "+input.name+". Expected "+input.layout.width+" × "+input.layout.height+" five-foot squares"+(input.layout.rooms.some(r=>r.elevation!=null)?"; floors "+[...new Set(input.layout.rooms.map(r=>r.elevation).filter(z=>z!=null))].join(", ")+" ft":"")+". Import the original map into the world before retrying.");
+  const checked=[...game.scenes].map(scene=>({scene,check:checkSourceMap(scene,input)})),candidates=checked.filter(x=>x.check.ok);
+  // The file can bring its own map: make it once, and use it again at the next import.
+  if(raw.map&&!candidates.some(x=>x.scene.id===input.sourceSceneId||x.scene.name===input.sourceSceneName)){
+   bundledCreatures(raw.creatures);
+   const scene=await makeMap(checkMapPlan(raw.map,input.layout),input.sourceSceneName),check=checkSourceMap(scene,input);
+   if(!check.ok)throw Error("The new map does not fit: "+check.reason);
+   candidates.push({scene,check});
+  }
+  const refused=checked.find(x=>!x.check.ok&&x.scene.name===input.sourceSceneName);
+  if(!candidates.length)throw Error((refused?refused.scene.name+" cannot be used: "+refused.check.reason+" ":"")+"No compatible base scene for "+input.name+". Expected "+input.layout.width+" × "+input.layout.height+" five-foot squares"+(input.layout.rooms.some(r=>r.elevation!=null)?"; floors "+[...new Set(input.layout.rooms.map(r=>r.elevation).filter(z=>z!=null))].join(", ")+" ft":"")+". Import the original map into the world before retrying.");
   const byId=candidates.find(x=>x.scene.id===input.sourceSceneId),byName=candidates.filter(x=>x.scene.name===input.sourceSceneName),preferred=byId??(byName.length===1?byName[0]:null);
   items.push({index,input,candidates,preferred});
  }
@@ -930,13 +941,14 @@ export function resolveSourceEntry(raw,scene,party){
 }
 async function prepareImport(raw,p){
  raw=resolveSourceEntry(raw,raw.sourceSceneId?game.scenes.get(raw.sourceSceneId):null,p);
- const input=validateAdventure(raw,makeLayout(false,true)),{rows,errors}=await installedCreatures(),warnings=[];
+ const input=validateAdventure(raw,makeLayout(false,true)),{rows,errors}=await installedCreatures(),warnings=[],own=bundledCreatures(raw.creatures),stamp=uid();
+ for(const {data,...row} of own){row.uuid=stamp+"."+row.uuid;bundled.set(row.uuid,data);rows.unshift(row);}
  const source=input.sourceSceneId?game.scenes.get(input.sourceSceneId):null;
  if((input.sourceSceneId||input.sourceSceneName)&&!source)throw Error("Select an existing base scene for "+input.name+".");
  let grid=null;if(source){const compatible=checkSourceMap(source,input);if(!compatible.ok)throw Error(source.name+": "+compatible.reason);input.sourceSceneId=source.id;input.defaultLevelId=compatible.defaultLevelId;grid=compatible.map.grid;if(compatible.remapped)warnings.push("Default elevation matched on the chosen map using its actual level ID.");}
  const enemies=[];
  for(const e of input.enemies){const name=e.name.toLowerCase(),matches=rows.filter(r=>r.name.toLowerCase()===name&&(e.cr==null||r.cr===e.cr)),match=e.uuid?rows.find(r=>r.uuid===e.uuid):matches[0];if(!match||match.name.toLowerCase()!==name||(e.cr!=null&&e.cr!==match.cr))throw Error("Cannot resolve monster "+e.name+" from installed compendiums. Correct name, UUID or CR and retry.");
-  if(!e.uuid&&matches.length>1)warnings.push(e.name+" matched multiple entries; selected "+match.pack+". Specify UUID to disambiguate.");
+  if(!e.uuid&&matches.length>1&&!bundled.has(match.uuid))warnings.push(e.name+" matched multiple entries; selected "+match.pack+". Specify UUID to disambiguate.");
   if(match.cr==null&&e.role!=="npc")throw Error("Missing creature CR for "+e.name);
   enemies.push({...e,...match,id:uid()});
  }

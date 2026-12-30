@@ -147,14 +147,20 @@ function change(s,fn,include){
 }
 const queryKey="theSystemTrapMode";
 const modes=["normal","advantage","disadvantage"];
+// Traps share one queue, so an unanswered prompt rolls by itself instead of stalling every other trap.
+const PROMPT_SECONDS=20;
 async function askMode({name,flavor,assisted}){
- return foundry.applications.api.DialogV2.wait({
+ let timer,expired=false;
+ const answer=await foundry.applications.api.DialogV2.wait({
   window:{title:"Trap | "+esc(name)},position:{width:470},
   content:"<p><strong>"+esc(flavor)+"</strong></p>"+
-   (assisted?"<p>Help grants advantage. Choose Normal if disadvantage cancels it.</p>":""),
+   (assisted?"<p>Help grants advantage. Choose Normal if disadvantage cancels it.</p>":"")+"<p>Rolls automatically in "+PROMPT_SECONDS+" seconds.</p>",
+  render:(event,dialog)=>{timer??=setTimeout(()=>{expired=true;dialog.close();},PROMPT_SECONDS*1000);},
   buttons:modes.map(action=>({action,label:action[0].toUpperCase()+action.slice(1),default:action===(assisted?"advantage":"normal")})),
   rejectClose:false,close:()=>null
  });
+ clearTimeout(timer);
+ return expired?(assisted?"advantage":"normal"):answer;
 }
 Hooks.on("init",()=>{CONFIG.queries[queryKey]=askMode;});
 async function chooseMode(t,flavor,assisted,requester){
@@ -162,7 +168,7 @@ async function chooseMode(t,flavor,assisted,requester){
  const player=requester??owners(t).map(id=>game.users.get(id)).find(u=>u?.active);
  let answer;
  if(player?.active&&!player.isGM){
-  try{answer=await player.query(queryKey,data,{timeout:90000});}
+  try{answer=await player.query(queryKey,data,{timeout:(PROMPT_SECONDS+10)*1000});}
   catch(error){console.warn(ID,"Trap roll choice unavailable",error);}
  }
  if(!modes.includes(answer))answer=await askMode(data);

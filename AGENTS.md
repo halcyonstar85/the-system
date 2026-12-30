@@ -1,6 +1,12 @@
 # The System — development instructions
 
+**Art:** Before making any image, read `art-styles/README.md` and the style it points to.
+
+**Diary:** If `DIARY.md` exists in this folder, read its newest entries before starting. After finishing a task, add a short note: what you did, where you stopped, and the file name and contents of any image you made. Keep it under about 40 lines: when it gets longer, move the older entries unchanged into `diary-archive/` (one file per date, added to if it exists). Search the archive only when something older is needed. Never commit or publish `DIARY.md` or `diary-archive/`.
+
 ## Project and handoff
+Current versions: Foundry v14 and dnd5e 6.1.2 (checked 2026-12-27); older numbers below are history.
+
 The System is a Foundry VTT module for The Tower Saga, an MMORPG-inspired D&D 5e (2014 rules) campaign. Do not migrate to 2024 mechanics or treat this as a replacement game system. Runtime target at handoff (2026-12-17): Foundry v14.370, dnd5e 6.0.6; module.json on main reported 0.1.440. Always inspect current manifest and source; this snapshot is not a claim that every feature is implemented or tested.
 
 Repository: https://github.com/halcyonstar85/the-system
@@ -10,7 +16,7 @@ Deployment uses Foundry manifest installation on a hosted server. Preserve exist
 ## Engineering contract
 - Follow the requested scope literally; no unsolicited gameplay redesign, UI rearrangement, unrelated cleanup, feature removal, or new dependencies. Preserve all existing functionality unless the requested change explicitly supersedes it.
 - Start by reading git status, current branch, recent history, module.json, and relevant source; inspect callers and data formats, not just the first matching function. Preserve existing uncommitted changes. Do not reset, force-push, overwrite assets, or discard work.
-- Use version-specific Foundry v14 and dnd5e 6.0.6 APIs. Verify schema and lifecycle hooks rather than guessing. Prefer supported APIs and libWrapper where appropriate; avoid global prototype patches, deprecated APIs and conflicting listeners. Keep GM/player ownership and socket authority correct.
+- Use version-specific Foundry v14 and dnd5e 6.1.2 APIs. Verify schema and lifecycle hooks rather than guessing. Prefer supported APIs and libWrapper where appropriate; avoid global prototype patches, deprecated APIs and conflicting listeners. Keep GM/player ownership and socket authority correct.
 - Make small coherent changes. Reuse existing utilities and styling. Consider permissions, data migration, multiple clients, duplicate hooks, cleanup on scene change, and persistence after reload.
 - Inspect existing tests and CI before choosing validation. At handoff there was no root package.json at the checked path; do not invent npm scripts. Run available tests, syntax-check changed JS/MJS, parse changed JSON, check manifest references, review git diff, and exercise changed behavior when possible. For UI changes test actual interaction and viewport sizing in a safe environment if available. For performance changes measure or clearly label hypotheses; preserve functionality and low-end client compatibility.
 - Prefer building regression tests for reproducible defects. Never claim a live Foundry test passed unless actually performed. Distinguish static checks, automated tests, and unverified live behavior. Use a disposable test world, not production actors/scenes, for runtime tests.
@@ -129,3 +135,4 @@ GM Controls > World & Scene > Configure Traps. Draw from the disarm anchor to th
 - 0.1.498: Custom spellbook preparation meter, controls and cast gate are Wizard only. Preserve other classes' native rules. Existing spell item shortcuts cast. Shield and Mage Armor usage cards include a target-specific AC effect control. Shield clocks use the caster's initiative.
 - Defensive spell buttons use dnd5e.renderChatMessage after the D&D5e system card render. Resolve earlier usage cards from their recorded actor and targets only.
 - 0.1.500: Celestial UI uses the Tactical Roster palette and shared celestial texture. Keep the mini HUD and party frame overlay independent. Preserve spellbook-codex.css in full, including Wizard visibility controls.
+- 0.1.501: An adventure file may carry `map` (a map plan) and `creatures` (full NPC data). The importer makes the source scene once (`map-maker*.mjs`, art in `assets/dungeon-maker`) and reuses it by name. Keep plans, stat blocks and story out of this public repository: they belong in the adventure file. Creatures from a file keep their own token art and size and get no `expeditionSource`.

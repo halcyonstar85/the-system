@@ -2,6 +2,10 @@ import {forageActorKey,gatheringBand} from "./foraging-rules.mjs";
 import {roomRegion} from "./manual-expedition-model.mjs";
 
 export const DUNGEON_ACTIONS=Object.freeze({search:"Nature Survey",gather:"Harvest / Gather",interact:"Interact",watch:"Listen / Watch",move:"Move / Explore",talk:"Talk",help:"Help",ritual:"Ritual",other:"Other Action",wait:"Wait",inspect:"Search / Investigate",rest:"Rest"});
+export const NOTE_LENGTH=80;
+export const cleanNote=note=>String(note??"").replace(/\s+/g," ").trim().slice(0,NOTE_LENGTH);
+// "Other Action" reads as whatever the player typed.
+export const actionText=record=>record.action==="other"&&record.note||DUNGEON_ACTIONS[record.action];
 export const actionKey=forageActorKey;
 export function roomAtPoint(plan,point,scene=globalThis.game?.scenes?.get(plan?.sceneId)){
  if(plan?.manualMap){
@@ -42,11 +46,11 @@ export function turnEntry(state,actorUuid,turn,journalId,legacy=null){
  const action=old?.major==="gather"?"gather":old?.pending?.mode==="manifest"?"other":old?.major==="manifest"?"other":old?.major==="search"||old?.minor==="search"?"search":"";
  return {turn,journalId,action,ready:false,spent:!!action,searchMessage:null,searchRoom:null,searchElevation:null};
 }
-export function changeTurnEntry(row,action,ready){
+export function changeTurnEntry(row,action,ready,note=""){
  if(!Object.hasOwn(DUNGEON_ACTIONS,action)&&action!=="")throw Error("Choose a valid dungeon-turn action.");
  if(row.spent&&action!==row.action)throw Error("This character has already taken their action this turn.");
  if(ready&&!action)throw Error("Choose an action before marking ready.");
- return {...row,action,ready:!!ready};
+ return {...row,action,ready:!!ready,note:action==="other"?cleanNote(note):""};
 }
 export function spendTurnEntry(row,action){
  if(row.ready)throw Error("Mark yourself not ready before taking an action.");

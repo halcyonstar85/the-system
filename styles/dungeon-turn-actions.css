@@ -14,3 +14,12 @@
 .ts-dt-panel .ts-dt-checked,.ts-dt-gm .ts-dt-row .ts-dt-checked{background:#204b40;color:#a8f1ca;border-color:#63ae89;}
 .ts-dt-panel small{color:#a4bdc8;display:block;line-height:1.3;margin-top:8px;}
 .ts-dt-gm{padding:9px 0;border-top:1px solid #405867;margin-top:8px;}
+
+.ts-dt-panel .ts-dt-party{margin-top:10px;padding-top:8px;border-top:1px solid #405867;}
+.ts-dt-other span{color:#bcd6df;font-size:11px;overflow-wrap:anywhere;}
+.ts-dt-other em{font-style:normal;font-size:11px;color:#a4bdc8;white-space:nowrap;}
+.ts-dt-panel .ts-dt-other em.ts-dt-checked{background:none;color:#a8f1ca;}
+.ts-dt-panel .ts-dt-free{margin:10px 0 0;color:#dfedf3;line-height:1.35;}
+.ts-dt-hold{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;}
+.ts-dt-hold button{width:auto;}
+.ts-dt-row .ts-dt-note{grid-column:1/-1;width:100%;min-width:0;font-size:12px;overflow-wrap:anywhere;color:#dfedf3;}

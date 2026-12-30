@@ -1,0 +1,24 @@
+{
+  "THE_SYSTEM": {
+    "DungeonTurn": {
+      "Party": "THE PARTY",
+      "Deciding": "Deciding…",
+      "TalkingIsFree": "Talking is free! Chat and role-play as much as you like. Not on the list? Pick Other Action and tell the GM what you are doing.",
+      "HeldInRoom": "{name} is not done here. What are you doing with your turn?",
+      "StopInRoom": "{name} cannot run straight through a room. Stop there first.",
+      "HoldSetting": "Hold the Room: players stay in a room until the turn ends",
+      "HoldOn": "Hold the Room is on.",
+      "HoldOpen": "The party may leave this turn.",
+      "LetThrough": "Let them through",
+      "HoldAgain": "Hold them again",
+      "NotePlaceholder": "What are you doing? Everyone can see this.",
+      "NoteLabel": "What {name} is doing"
+    },
+    "MapMaker": {
+      "Painting": "Making the map for this adventure. The page may freeze for a few seconds...",
+      "Placing": "Placing walls, doors and furniture...",
+      "NoPicture": "The browser could not save the map picture.",
+      "NotSaved": "The server did not save the map picture."
+    }
+  }
+}

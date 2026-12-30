@@ -183,16 +183,21 @@ export function createCorpseLoot(api){
     }
     requireAuthority();
     // Commit the single search before the first roll. No second search can start.
+    // If it fails partway it reopens, keeping any finished roll so nobody rerolls.
+    const before=state;let investigation=before.investigation??null,leadTotal=before.leadTotal;
+    try{
     await corpse.setFlag(ID,CORPSE,{...state,status:"pending",actor:leader.uuid,request:uid()});
-    const leadTotal=await rollInvestigation(leader,corpse,dc);
-    if(!Number.isFinite(leadTotal))throw Error("Lead Investigation did not return a result. Search is locked for GM review.");
+    if(!investigation){
+    leadTotal=await rollInvestigation(leader,corpse,dc);
+    if(!Number.isFinite(leadTotal))throw Error("Lead Investigation did not return a result. Try the search again.");
     const assists=[];
     for(const {actor,member} of helpers){
      requireAuthority();
      try{searchAccess(actor,corpse,member.user);assists.push({...member,total:await rollInvestigation(actor,corpse,dc,true)});}
      catch(e){assists.push({...member,total:null});console.warn(ID,"Investigation assistance unavailable",member.name,e.message);}
     }
-    const investigation=partyInvestigation({...searchMember(leader,state.leader.user),total:leadTotal},assists,dc);
+    investigation=partyInvestigation({...searchMember(leader,state.leader.user),total:leadTotal},assists,dc);
+    }
     requireAuthority();
     const rows=await generate(info,investigation.total,bestiary,role);requireAuthority();
      rows.push(...guaranteedCorpseItems(corpse.actor));
@@ -201,6 +206,10 @@ export function createCorpseLoot(api){
     // reward at hook time. The existing shared corpse receipt prevents duplicates.
     const fish=flag(corpse,"combatCatchReward");if(fish){const item=api.clean(clone(fish));rows.push({id:uid(),kind:"item",quantity:1,item});}
     state={version:2,status:"ready",name:corpse.name,investigation,rows:rows.filter(validCorpseLootRow)};await corpse.setFlag(ID,CORPSE,state);
+    }catch(error){
+     if(flag(corpse,CORPSE)?.status==="pending")await corpse.setFlag(ID,CORPSE,{...before,...(investigation?{investigation,leadTotal}:{})});
+     throw error;
+    }
     try{await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:leader}),content:'<h3>Party search — '+esc(corpse.name)+'</h3><p>'+esc(investigation.leader)+' '+leadTotal+investigation.helpers.map(h=>'<br>'+esc(h.name)+': '+(h.total===null?'Unavailable':h.total+(h.success?' (+2 assistance)':' (no bonus)'))).join("")+'</p><p><strong>'+esc(investigation.quality)+' · '+investigation.total+' / DC '+dc+'</strong> (assistance +'+investigation.bonus+', loot ×'+investigation.factor+')</p>'});}catch(e){console.warn(ID,"Party search chat summary",e);}
 
    }
@@ -226,13 +235,16 @@ export function createCorpseLoot(api){
  async function view(a,tile,userId){
   const data=flag(tile,CHEST);if(tile?.documentName!=="Tile"||!data)throw Error("This loot chest is unavailable.");
   accessibleCharacter(a,tile.parent,tile,userId,true);
-  const key="chest:"+tile.uuid;if(data.pending&&!locks.has(key)){locks.add(key);try{const current=clone(flag(tile,CHEST));if(current.pending){const prior=await fromUuid(current.pending.actor);if(prior&&api.receipt(prior,current.pending.id)){const next=sanitizeCorpseLoot(applyClaim(current,current.pending));await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);return summary(next,a,userId);}}}finally{locks.delete(key);}}
+  const key="chest:"+tile.uuid;if(data.pending&&!locks.has(key)){locks.add(key);try{const current=clone(flag(tile,CHEST));if(current.pending){const prior=await fromUuid(current.pending.actor);if(prior&&api.receipt(prior,current.pending.id)){const next=sanitizeCorpseLoot(applyClaim(current,current.pending));await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);return summary(next,a,userId);}if(abandonedTake(current.pending,prior))await tile.setFlag(ID,CHEST,{...current,pending:null});}}finally{locks.delete(key);}}
   if(!locks.has(key)){locks.add(key);try{await upgradeBlankRows(tile,clone(flag(tile,CHEST)));}finally{locks.delete(key);}}
   fadeEmptyChest(tile);return summary(flag(tile,CHEST),a,userId);
  }
  function applyClaim(data,claim){
   return settleLootClaim(data,claim);
  }
+ // A pickup that left no receipt on the character gave them nothing, so it is safe to unlock the chest.
+ // Deposits and claims whose character is gone still wait for the GM.
+ function abandonedTake(claim,actor){return !!actor&&claim.direction!=="deposit"&&!api.receipt(actor,claim.id);}
  async function take(a,tile,rowId,quantity,userId){
   if(tile?.documentName!=="Tile"||!flag(tile,CHEST))throw Error("This loot chest is unavailable.");
   accessibleCharacter(a,tile.parent,tile,userId,true);
@@ -251,7 +263,8 @@ export function createCorpseLoot(api){
    const claim={id:uid(),actor:a.uuid,row:rowId,quantity:q};
    await tile.setFlag(ID,CHEST,{...data,pending:claim});
    // The actor receipt and reward are written in the same actor transaction.
-   await api.grant(a,row,q,claim.id,!!data.ground||!!row.guaranteed);
+   try{await api.grant(a,row,q,claim.id,!!data.ground||!!row.guaranteed);}
+   catch(error){if(!api.receipt(a,claim.id))await tile.setFlag(ID,CHEST,{...data,pending:null});throw error;}
    const next=applyClaim(data,claim);await tile.setFlag(ID,CHEST,next);fadeEmptyChest(tile);
    const remaining=summary(next,a,userId);return {view:remaining,received:{...summary({...data,rows:[{...row,quantity:q}]},a,userId).rows[0]}};
   }finally{locks.delete(key);}

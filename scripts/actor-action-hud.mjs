@@ -3,6 +3,8 @@ import {openCharacter,equipHUDItem,runActorShortcut,shortcutDragData,combatTurnS
 import {abilityArtwork,standardArtwork,actionGlyph,skillProficiencyClass,basicActionArtwork} from "./ability-artwork.mjs";
 import {renderItemTooltip,placeItemTooltip} from "./inventory-tooltip.mjs";
 import {tokenPositionOnly} from "./refresh-scope.mjs";
+import {preparationPools,spellOwner} from "./spell-preparation.mjs";
+import {spellEntitlement} from "./advancement.mjs";
 const ID="the-system",SETTING="actorActionHUD",LAYOUT="actorActionHUDLayout";
 const CATS={attack:["Attack","swords"],magic:["Magic","wand-magic-sparkles"],feature:["Feature","bolt"],utility:["Utility","dice-d20"],inventory:["Inventory","box-open"]};
 const UTILITY={saves:"Saves",skills:"Skills",tools:"Tools",checks:"Checks",rest:"Rest",actions:"Actions",macros:"Macros"};
@@ -18,7 +20,7 @@ const sign=v=>Number.isFinite(Number(v))?(Number(v)>=0?"+":"")+Number(v):"";
 const identified=i=>game.user.isGM||i.system.identified!==false;
 const itemName=i=>identified(i)?i.name:i.system.unidentified?.name||"Unidentified item";
 export function equippedWeapons(items){return [...items].filter(i=>i.type==="weapon"&&i.system?.equipped);}
-export function availableSpells(items){return [...items].filter(i=>i.type==="spell"&&(Number(i.system?.level)===0||!i.system?.canPrepare||Number(i.system?.prepared)>0));}
+export function availableSpells(items,a){const pools=preparationPools(a,spellEntitlement),ritual=i=>{const pool=pools.size&&i.system?.properties?.has("ritual")&&spellOwner(i,pools);return pool?.key==="wizard"&&i.system.level<=pool.max;};return [...items].filter(i=>i.type==="spell"&&(Number(i.system?.level)===0||!i.system?.canPrepare||Number(i.system?.prepared)>0||ritual(i)));}
 function itemActions(i){return [...(i.system.activities??[])].filter(a=>a.canUse!==false);}
 function itemFavorite(a,i){try{return !!a.system.hasFavorite?.(foundry.utils.buildRelativeUuid(i,a));}catch{return false;}}
 function favorite(row){return row.item?itemFavorite(actor,row.item):!!localFavorites[actor.uuid]?.includes(row.id);}
@@ -33,7 +35,7 @@ function getRows(a,cat,sub){
   for(const i of equippedWeapons(items)){const aTypes=itemActions(i).filter(x=>x.type==="attack");const dmg=i.system.damage?.base?.formula??"";results.push(rowItem(i,"Equipped weapons",[dmg,uses(i)].filter(Boolean).join(" · "),aTypes.length||i.system.activities?.size?"use":"inspect"));}
   if(!results.some(r=>r.item.system.identifier==="unarmed-strike"))results.push({id:"unarmed",name:"Unarmed Strike",img:standardArtwork("Unarmed Strike")||"icons/skills/melee/unarmed-punch-fist.webp",group:"Basic attacks",action:"unarmed"});
  }
- if(cat==="magic"){for(const i of availableSpells(items)){const n=Number(i.system.level)||0;if(sub!=="all"&&sub!==String(n))continue;const tags=[i.system.properties?.has("concentration")?"Concentration":"",i.system.properties?.has("ritual")?"Ritual":"",uses(i)].filter(Boolean);results.push(rowItem(i,spellLevel(i),tags.join(" · ")));}}
+ if(cat==="magic"){for(const i of availableSpells(items,actor)){const n=Number(i.system.level)||0;if(sub!=="all"&&sub!==String(n))continue;const tags=[i.system.properties?.has("concentration")?"Concentration":"",i.system.properties?.has("ritual")?"Ritual":"",uses(i)].filter(Boolean);results.push(rowItem(i,spellLevel(i),tags.join(" · ")));}}
  if(cat==="feature"){for(const i of items.filter(i=>i.type==="feat")){const usable=!!i.system.activities?.size||!!i.getFlag(ID,"professionAbility")||!!i.getFlag(ID,"consumable");const g=usable?"actions":"traits";if(sub!=="all"&&sub!==g)continue;results.push(rowItem(i,FEATURE[g],uses(i),usable?"use":"inspect"));}}
  if(cat==="inventory"){for(const i of items){let g=i.type==="weapon"?"weapons":["equipment","tool","container"].includes(i.type)?"gear":i.type==="consumable"||i.getFlag(ID,"consumable")||game.modules.get(ID)?.api?.isRawFood?.(i)?"consumables":i.type==="loot"?"loot":null;if(!g||g!==sub)continue;const canUse=i.system.activities?.size||g==="consumables"||i.getFlag(ID,"consumable");results.push(rowItem(i,INV[g],("quantity" in i.system?"×"+i.system.quantity:"")+(uses(i)?" · "+uses(i):""),canUse?"use":"inspect"));}}
  if(cat==="utility"){
@@ -48,7 +50,7 @@ function getRows(a,cat,sub){
  if(cat==="utility"&&sub==="rest")return results;
  return results.sort((x,y)=>cat==="magic"?((Number(x.item?.system.level)||0)-(Number(y.item?.system.level)||0)||x.name.localeCompare(y.name)):x.group.localeCompare(y.group)||x.name.localeCompare(y.name));
 }
-function tabs(a,cat){if(cat==="magic"){const spells=availableSpells(a.items),slots=a.system.spells??{},levels=[...new Set(spells.map(i=>Number(i.system.level)||0))].sort((x,y)=>x-y);return {all:"All",...Object.fromEntries(levels.map(n=>[String(n),n===0?"Cantrips":"Lv "+n+(slots["spell"+n]?.max?" ("+slots["spell"+n].value+"/"+slots["spell"+n].max+")":"")]))};}return cat==="feature"?FEATURE:cat==="utility"?UTILITY:cat==="inventory"?INV:{all:"All"};}
+function tabs(a,cat){if(cat==="magic"){const spells=availableSpells(a.items,a),slots=a.system.spells??{},levels=[...new Set(spells.map(i=>Number(i.system.level)||0))].sort((x,y)=>x-y);return {all:"All",...Object.fromEntries(levels.map(n=>[String(n),n===0?"Cantrips":"Lv "+n+(slots["spell"+n]?.max?" ("+slots["spell"+n].value+"/"+slots["spell"+n].max+")":"")]))};}return cat==="feature"?FEATURE:cat==="utility"?UTILITY:cat==="inventory"?INV:{all:"All"};}
 function clearTip(){clearTimeout(tipTimer);tip?.remove();tip=null;}
 function showTip(el){clearTip();const row=rows.get(el.dataset.row);if(!row?.item)return;const item=row.item,visible=identified(item);tip=renderItemTooltip({item,a:actor,visible,title:itemName(item),desc:visible?item.system.description?.value:item.system.unidentified?.description});document.body.append(tip);placeItemTooltip(tip,el);}
 function schedule(){if(!game.ready||queued)return;queued=true;requestAnimationFrame(()=>{queued=false;try{render();}catch(e){console.error(ID,"Actor HUD",e);}});}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {roomAtPoint,tokenOrigin,sameRoomResources,natureSearchDC,turnEntry,changeTurnEntry,spendTurnEntry,actionKey} from "../scripts/dungeon-turn-rules.mjs";
+import {roomAtPoint,tokenOrigin,sameRoomResources,natureSearchDC,actionText,turnEntry,changeTurnEntry,spendTurnEntry,actionKey} from "../scripts/dungeon-turn-rules.mjs";
 const plan={grid:{size:100,x:100,y:200},layout:{rooms:[{id:1,x:0,y:0,w:4,h:4,elevation:0},{id:2,x:4,y:0,w:4,h:4,elevation:0},{id:3,x:0,y:0,w:4,h:4,elevation:10}]}};
 const node=(id,x,y,profession="harvesting",elevation=0)=>({id,x,y,profession,elevation,uses:1,rank:1});
 test("same room only, including outdoor boundaries and overlapping floors",()=>{
@@ -28,4 +28,12 @@ test("ready must select an action; completed action cannot change; new turn rese
  assert.equal(turnEntry(state,"Actor.a",5,"j").ready,false);
  assert.equal(turnEntry(state,"Actor.a",4,"other").ready,false);
  assert.equal(turnEntry({},"Actor.a",4,"j",{turn:4,major:"gather"}).spent,true);
+});
+
+test("Other Action carries the player's own words, and nothing else does",()=>{
+ const row=turnEntry({},"Actor.a",4,"j"),other=changeTurnEntry(row,"other",true,"  singing  to the\n eggs ");
+ assert.equal(other.note,"singing to the eggs");assert.equal(actionText(other),"singing to the eggs");
+ assert.equal(actionText(changeTurnEntry(row,"other",false)),"Other Action");
+ assert.equal(changeTurnEntry(row,"other",false,"x".repeat(500)).note.length,80);
+ const search=changeTurnEntry({...other,ready:false},"search",false,"left over");assert.equal(search.note,"");assert.equal(actionText(search),"Nature Survey");
 });

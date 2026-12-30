@@ -14,6 +14,7 @@ for(const k of damage){
  add("food.resist."+k,"Cooking · "+k+" resistance","edible","food","resist:"+k,1,1,1,true);
  add("armor.resist."+k,"Armor · "+k+" resistance","hide-fiber","armor","resistance",1,1,1,false,k);
 }
+for(const [k,label] of Object.entries(abilities))add("armor.save."+k,"Armor · "+label+" save bonus","hide-fiber","armor","save:"+k,1,3,1);
 add("armor.ac","Armor · AC bonus","hide-fiber","armor","armorBonus",1,3,1);
 add("weapon.bonus","Weapon · Attack and damage bonus","hide-fiber","weapon","weaponBonus",1,3,1);
 add("alchemy.healing","Alchemy · Extra healing (d4s; manual)","reagent","alchemy","healingDice",1,5,1);
@@ -89,6 +90,12 @@ export function applyInherentGear(data,category,materials){
  if(category==="armor"){
   const saves=Math.max(0,...props.filter(p=>p.kind==="saveBonus").map(p=>Number(p.value)||0));
   if(saves){data.effects??=[];if(!data.effects.some(e=>e.name==="Inherent saving throw bonus")){data.effects.push({name:"Inherent saving throw bonus",img:"icons/svg/aura.svg",transfer:true,disabled:false,changes:[{key:"system.rolls.ability.save.bonus",mode:2,value:String(saves),priority:20}]});applied.push({kind:"saveBonus",value:saves,label:"+"+saves+" to saving throws while equipped"});}}
+ }
+ // One ability at a time, such as a hide that gives +1 to Dexterity saves. The best material counts, they do not add up.
+ if(category==="armor")for(const [k,label] of Object.entries(abilities)){
+  const bonus=Math.min(3,Math.max(0,...props.filter(p=>p.kind==="save:"+k).map(p=>Number(p.value)||0))),name="Inherent "+label+" save bonus";
+  if(!bonus)continue;data.effects??=[];if(data.effects.some(e=>e.name===name))continue;
+  data.effects.push({name,img:"icons/svg/aura.svg",transfer:true,disabled:false,changes:[{key:"system.abilities."+k+".save.roll.bonus",mode:2,value:String(bonus),priority:20}]});applied.push({kind:"save:"+k,value:bonus,label:"+"+bonus+" to "+label+" saving throws while equipped"});
  }
  if(!applied.length)return;
  sys.properties=[...new Set([...(sys.properties??[]),"mgc"])];sys.equipped=false;data.flags??={};data.flags["the-system"]??={};data.flags["the-system"].inheritedProperties=[...(data.flags["the-system"].inheritedProperties??[]),...applied];

@@ -54,12 +54,13 @@ export async function configureExpedition(journal, plan, scene, dialog) {
   check("Run turns manually (skip encounter checks)","manualTurns",!!config.manualTurns)+
   check("GM resolves Search / Nature Survey","manualSearch",!!config.manualSearch)+
   check("Prompt before advancing with unready characters","confirmUnready",config.confirmUnready===true)+
+  check(game.i18n.localize("THE_SYSTEM.DungeonTurn.HoldSetting"),"holdRooms",config.holdRooms===true)+
   check("Advance Foundry world time by 10 minutes each turn","worldClock",!!config.worldClock)+"</details>"+actors,
   [{action:"save",label:"Save Setup",callback:(_event,button)=>{
    const form=button.form;
    return {name:value(form,"name"),dungeonType:value(form,"dungeonType"),brief:value(form,"brief"),overview:value(form,"overview"),omen:value(form,"omen"),rewards:value(form,"rewards"),
     tracker:{autoMove:form.elements.autoMove.checked,manualTurns:form.elements.manualTurns.checked,manualSearch:form.elements.manualSearch.checked,
-     confirmUnready:form.elements.confirmUnready.checked,worldClock:form.elements.worldClock.checked,
+     confirmUnready:form.elements.confirmUnready.checked,holdRooms:form.elements.holdRooms.checked,worldClock:form.elements.worldClock.checked,
      marchingOrder:value(form,"marchingOrder"),pace:value(form,"pace"),encounters:value(form,"encounters").split("\n").map(line=>line.trim()).filter(Boolean)},
     ...(plan.manualMap?{partyTokenIds:form.elements.allParty.checked?null:ids(form,"party")}: {})};
   }}],520);
